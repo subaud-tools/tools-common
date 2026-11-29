@@ -2035,6 +2035,21 @@ test('dom: textField omits its hint and takes mono', () => {
   assert(textField({ label: 'a' }).input.id !== textField({ label: 'b' }).input.id, 'each its own id');
 });
 
+test('dom: textField with lines is a label over a textarea with the input look', () => {
+  const got = [];
+  const f = textField({ label: 'Config', lines: 6, mono: true, value: 'a\nb', onInput: v => got.push(v) });
+  fixture().append(f.el);
+  const [label, area] = f.el.children;
+  assert(area === f.input && label.htmlFor === area.id && area.id, 'the label names the textarea');
+  eq([area.tagName, area.className, area.rows, area.value], ['TEXTAREA', 'kit-input mono', 6, 'a\nb']);
+  area.value = 'c';
+  area.dispatchEvent(new Event('input'));
+  eq(got, ['c']);
+  eq([cs(area).fontSize, cs(area).paddingTop, cs(area).paddingLeft, cs(area).borderRadius], ['14.5px', '6px', '10px', '6px']);
+  assert(Math.abs(area.getBoundingClientRect().width - f.el.getBoundingClientRect().width) < 1, 'the textarea takes the width');
+  fixture().replaceChildren();
+});
+
 test('dom: confirmBox holds its words and its buttons in its tone', () => {
   let ran = 0;
   const box = confirmBox({ tone: 'danger', body: [h('p', null, 'Remove alice?')], buttons: [{ label: 'Remove', danger: true, run: () => ran++ }, { label: 'Cancel' }] });
