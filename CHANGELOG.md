@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb` and
 `mermaidkit` modules are tagged `sqlitedb/vX.Y.Z` and `mermaidkit/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.138.0
 
 ### Added
 - page kit: `textField` takes `lines`: with 2 or more it draws a `textarea.kit-input` of that many rows in place of the input, for text with line breaks such as a pasted config. Its label, id, hint, mono, value, placeholder and onInput are as the input's, and it still returns `{ el, input }`, `input` being the textarea. It has the input's look, resizes only up and down, and keeps each line on one line, scrolling sideways rather than wrapping. In `kit.d.ts` a call without `lines` still types `input` as `HTMLInputElement`; the options are `TextFieldOptions`. A call with no `lines` draws exactly what it drew before.
