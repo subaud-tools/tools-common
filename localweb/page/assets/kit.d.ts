@@ -1790,6 +1790,10 @@ export interface RepoPickOptions {
   typed?: boolean | { label?: string; placeholder?: string };
   /** One mark on a ticked repo (the setup page's ★): on (the marked repo's words), off (the other ticked repos'), title (a string, or the repo's name to one). It sits on the first ticked unless pressed elsewhere, and follows the first ticked when its repo is unticked. */
   mark?: { on: string; off: string; title?: string | ((name: string) => string) };
+  /** The repos to start ticked, in this order: a name in o.have is left out; a name not in the list stays chosen and is drawn first, marked not in the list. */
+  chosen?: string[];
+  /** The ticked repo to start marked; otherwise the first ticked. */
+  marked?: string;
   /** Hears every change: a tick, tick-all, a mark, or the typed field. */
   onChange?(state: { chosen: string[]; marked: string }): void;
 }
@@ -1802,8 +1806,8 @@ export interface RepoPick {
   chosen(): string[];
   /** The marked repo ('' with no mark or nothing chosen). */
   marked(): string;
-  /** Draws the list (ending listing or failed). */
-  setRepos(list: PickRepo[]): void;
+  /** Draws the list (ending listing or failed). With start, its chosen and marked replace the ticks and the mark as o.chosen and o.marked would; without it, it keeps the ticks there are. */
+  setRepos(list: PickRepo[], start?: { chosen?: string[]; marked?: string }): void;
   /** Puts text in the list's place (default: the list couldn't be read); the typed field still works. */
   failed(text?: string): void;
 }

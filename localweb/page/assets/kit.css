@@ -146,9 +146,13 @@ code { font: .88em var(--kit-mono); }
 .kit-repo-typed .kit-input { display: block; width: 100%; margin-top: 4px; }
 .kit-repo-typed-error { margin: 4px 0 0; font: 12px var(--kit-mono); color: var(--kit-danger); }
 .kit-repo-typed-error:empty { display: none; }
+/* on a phone the name (its label reaching back over the row's indent) takes
+   line one, and the mark and the meta share line two under the name, so the
+   mark sits in the same place whatever the name's length */
 @media (width <= 640px) {
-  .kit-repo-row { flex-wrap: wrap; row-gap: 2px; }
-  .kit-repo-meta { flex-basis: 100%; padding-left: 26px; }
+  .kit-repo-row { flex-wrap: wrap; row-gap: 2px; padding-left: 28px; }
+  .kit-repo-name { flex-basis: calc(100% + 26px); margin-left: -26px; }
+  .kit-repo-meta { flex-basis: auto; padding-left: 0; }
 }
 
 /* the ? overlay */
