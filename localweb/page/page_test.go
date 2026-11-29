@@ -178,6 +178,32 @@ func TestLayoutStarterServed(t *testing.T) {
 	}
 }
 
+// The starter's ?page=walk is a walkthrough: its steps are sections the kit's
+// mockup.js shows one at a time, each with its title, and presses that jump.
+func TestLayoutStarterWalk(t *testing.T) {
+	srv := httptest.NewServer(http.FileServerFS(With(nil)))
+	defer srv.Close()
+	code, body, _ := get(t, srv.URL+"/_kit/layout/?page=walk")
+	if code != 200 {
+		t.Fatalf("/_kit/layout/?page=walk: %d", code)
+	}
+	for _, want := range []string{`src="/_kit/mockup.js"`, `?page=walk`, `data-where=`, `data-say=`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the walk page has no %s", want)
+		}
+	}
+	page := regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(body, "") // not the comment's example
+	steps := regexp.MustCompile(`<section data-step="([a-z-]+)" data-title="[^"]+"`).FindAllStringSubmatch(page, -1)
+	if len(steps) != 3 {
+		t.Fatalf("the walk page has %d titled steps, want 3", len(steps))
+	}
+	for _, m := range regexp.MustCompile(`data-go="([a-z-]+)"`).FindAllStringSubmatch(page, -1) {
+		if !strings.Contains(page, `data-step="`+m[1]+`"`) {
+			t.Errorf("data-go=%q names no step", m[1])
+		}
+	}
+}
+
 // mockup.js loads nothing from the kit, so it carries its own copy of
 // frame.js's KIT_WIDTHS: the two must say the same widths.
 func TestMockupWidthsMatchFrame(t *testing.T) {
