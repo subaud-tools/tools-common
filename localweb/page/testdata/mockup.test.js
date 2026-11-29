@@ -129,6 +129,9 @@ test('mockup: #step= opens on its step, and the hash follows the shown step', as
   const other = await page(STEPS, { hash: '#step=nope' });
   eq(shown(other.d), ['open']);
   eq(other.w.location.hash, '#step=open');
+  const bad = await page(STEPS, { hash: '#step=100%' });
+  eq(shown(bad.d), ['open']);
+  eq(bad.errs, []);
 });
 
 test('mockup: each shown step posts kit:walk-step to the parent', async () => {

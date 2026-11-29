@@ -122,7 +122,10 @@
       show(k);
     });
     var m = /^#step=(.*)$/.exec(location.hash);
-    var start = m ? find(decodeURIComponent(m[1])) : -1;
+    var start = -1;
+    if (m) {
+      try { start = find(decodeURIComponent(m[1])); } catch (err) { start = -1; } // a malformed address opens the first step
+    }
     show(start < 0 ? 0 : start);
   }
 
