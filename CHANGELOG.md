@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb` and
 `mermaidkit` modules are tagged `sqlitedb/vX.Y.Z` and `mermaidkit/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.136.0
+
+### Added
+- page kit: `repoPick` takes `chosen` (the repos to start ticked, in order) and `marked` (the one to start starred), and `setRepos(list, start)` takes the same pair; without `start` it keeps the ticks there are, so ticks given before the list arrives survive it. A chosen repo not in the list stays chosen and is drawn first, marked "not in the list".
+
+### Changed
+- page kit: on a phone (640px or narrower) a repo row puts its name on line one and its mark and meta on line two, indented under the name, so the star no longer jumps between lines with the name's length.
+
 ## 0.135.0
 
 ### Added
