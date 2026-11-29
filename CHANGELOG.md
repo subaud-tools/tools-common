@@ -4,6 +4,15 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb` and
 `mermaidkit` modules are tagged `sqlitedb/vX.Y.Z` and `mermaidkit/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.137.0
+
+### Added
+- page kit: `mockup.js`, the kit's script for mockups: a classic script with no imports that runs with nothing of the kit loaded but kit.css, so a tool can inline it into a sandboxed mockup. It lays out each `.kit-app` by the window's width as `narrowMode` does on a real page (`kit-narrow` at 999px or less, `kit-two` with the right side open, or the left with no right, up to 1319px, its widths pinned to `KIT_WIDTHS` by a test), and on a page with `section[data-step]` elements draws a walkthrough: one step shown at a time above a fixed dark bar with a "Mockup walkthrough:" label, Back, a picker of "n of N · title", the step's `data-where`, Next and its `data-say`. A press on `[data-go="<id>"]` (outlined dashed) shows that step; the page opens on `#step=<id>`, else the first, and keeps the address on the shown step. Each shown step is posted to a framing page as `{type: 'kit:walk-step', id, title, n, of}`. The bar's rules are `.kit-walk` in kit.css.
+- page kit: the mockup starter's `/_kit/layout/?page=walk`, a three-step walkthrough to copy, its comment saying how to write one.
+
+### Changed
+- page kit: the mockup starter loads `/_kit/mockup.js` for its column layout instead of a script of its own; its item and front pages lay out as before.
+
 ## 0.136.0
 
 ### Added
