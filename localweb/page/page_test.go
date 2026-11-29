@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,7 +15,7 @@ import (
 )
 
 // manifest is every file the kit ships; each task that adds an asset adds it here.
-var manifest = []string{"kit.css", "kit.js", "kit.d.ts", "boot.js", "theme.js", "keys.js", "api.js", "live.js", "dom.js", "selection.js", "sheet.js", "share.js", "share.css", "msgstate.js", "tip.js", "frame.js", "index.js", "thread.js", "track.js", "drafts.js", "elsewhere.js", "frontpage.js", "tabs.js", "draftlist.js", "remembered.js", "prose.js", "decision.js", "record.js", "tour.js", "spotlight.js", "guide.js", "guide/index.html", "layout/index.html", "vendor/marked.esm.js", "vendor/LICENSE.marked"}
+var manifest = []string{"kit.css", "kit.js", "kit.d.ts", "boot.js", "theme.js", "keys.js", "api.js", "live.js", "dom.js", "selection.js", "sheet.js", "share.js", "share.css", "msgstate.js", "tip.js", "frame.js", "index.js", "thread.js", "track.js", "drafts.js", "elsewhere.js", "frontpage.js", "tabs.js", "draftlist.js", "remembered.js", "prose.js", "decision.js", "record.js", "tour.js", "spotlight.js", "guide.js", "mockup.js", "guide/index.html", "layout/index.html", "vendor/marked.esm.js", "vendor/LICENSE.marked"}
 
 func TestFSEmbedsAssets(t *testing.T) {
 	for _, name := range manifest {
@@ -174,5 +175,26 @@ func TestLayoutStarterServed(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the starter has no %s", want)
 		}
+	}
+}
+
+// mockup.js loads nothing from the kit, so it carries its own copy of
+// frame.js's KIT_WIDTHS: the two must say the same widths.
+func TestMockupWidthsMatchFrame(t *testing.T) {
+	widths := func(name string) []string {
+		src := read(t, name)
+		var out []string
+		for _, key := range []string{"oneAtATime", "twoColumns"} {
+			m := regexp.MustCompile(key + `: (\d+)`).FindStringSubmatch(src)
+			if m == nil {
+				t.Fatalf("%s has no %s width", name, key)
+			}
+			out = append(out, m[1])
+		}
+		return out
+	}
+	frame, mockup := widths("frame.js"), widths("mockup.js")
+	if strings.Join(frame, " ") != strings.Join(mockup, " ") {
+		t.Errorf("mockup.js widths %v, frame.js KIT_WIDTHS %v", mockup, frame)
 	}
 }

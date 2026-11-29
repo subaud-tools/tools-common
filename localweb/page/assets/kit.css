@@ -1554,3 +1554,34 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-fold { color: var(--kit-muted); font-style: italic; padding: 0 12px 0 1.6em; font-size: 12px; }
 .kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: 13px; }
 @media (max-width: 520px) { .kit-diff.numbered .kit-dl { grid-template-columns: 2.4em 2.4em 1.4em minmax(0, 1fr); } }
+
+/* mockup.js's walkthrough, for mockups only: a page of section[data-step]
+   shows one step at a time (kit-walk-on) above a fixed bar that reads plainly
+   as mockup chrome, not the tool: dark and mono at every theme. Each step's
+   foot clears the bar (--kit-walk-h, the bar's height), and a press that goes
+   to another step ([data-go]) is outlined dashed. On a phone the label goes
+   and the picker narrows, so the bar never runs past the window. */
+.kit-walk-page section[data-step]:not(.kit-walk-on) { display: none; }
+.kit-walk-page section[data-step] { padding-bottom: calc(var(--kit-walk-h, 96px) + 16px); }
+.kit-walk-page [data-go] { outline: 2px dashed #3b6aa8; outline-offset: 3px; }
+.kit-walk {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 14px;
+  background: #1f2937; color: #f3f4f6; font: 13px/1.4 var(--kit-mono);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 15%);
+}
+.kit-walk button, .kit-walk select {
+  font: inherit; color: #f3f4f6; background: #374151; border: 1px solid #4b5563; border-radius: 6px;
+}
+.kit-walk button { padding: 3px 10px; cursor: pointer; }
+.kit-walk button:disabled { opacity: .4; cursor: default; }
+.kit-walk select { padding: 2px 4px; min-width: 0; max-width: 46vw; }
+.kit-walk-tag { color: #9ca3af; }
+.kit-walk-where { background: #3b6aa8; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.kit-walk-say { flex: 1 1 100%; min-width: 0; color: #d1d5db; font-family: var(--kit-sans); overflow-wrap: anywhere; }
+.kit-walk [hidden] { display: none; }
+@media (max-width: 640px) {
+  .kit-walk-tag { display: none; }
+  .kit-walk select { max-width: 38vw; }
+  .kit-walk-where { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+}
