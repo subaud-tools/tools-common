@@ -599,6 +599,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   background: var(--kit-bg); border: 1px solid var(--kit-line); border-radius: 6px; padding: 6px 10px;
 }
 .kit-input.mono { font-family: var(--kit-mono); }
+/* textField with lines: a pasted config keeps its lines and scrolls sideways */
+textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; overflow-x: auto; }
 .kit-input::placeholder { color: var(--kit-muted); }
 .kit-input:focus-visible { outline: 1px solid var(--kit-signal); outline-offset: 0; }
 .kit-field-hint { font-size: 13px; color: var(--kit-muted); margin: 6px 0 0; }

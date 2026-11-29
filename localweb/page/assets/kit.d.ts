@@ -474,8 +474,8 @@ export function settingLine(o: {
   id?: string;
 }): HTMLElement;
 
-/** A label over a text input (its id, given or made, ties them), with an optional hint line; onInput gets the value on every input. mono sets the input in the mono face. */
-export function textField(o: {
+/** The options of textField. */
+export interface TextFieldOptions {
   label: string;
   value?: string;
   placeholder?: string;
@@ -483,7 +483,12 @@ export function textField(o: {
   hint?: string;
   id?: string;
   onInput?(value: string): void;
-}): { el: HTMLElement; input: HTMLInputElement };
+}
+
+/** A label over a text input (its id, given or made, ties them), with an optional hint line; onInput gets the value on every input. mono sets the input in the mono face. */
+export function textField(o: TextFieldOptions & { lines?: undefined }): { el: HTMLElement; input: HTMLInputElement };
+/** With lines (2 or more) the field is a textarea of that many rows, for text with line breaks such as a pasted config. */
+export function textField(o: TextFieldOptions & { lines: number }): { el: HTMLElement; input: HTMLInputElement | HTMLTextAreaElement };
 
 /** A checkbox and its words in one label.kit-tick, the box centred on the words, 8px between them; a press on the words ticks the box. onChange gets checked on every change. */
 export function tick(o: {

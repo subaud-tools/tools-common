@@ -791,12 +791,14 @@ export function settingLine(o) {
 
 // textField is a label over a text input, with an optional hint line under it;
 // onInput gets the value on every input. mono sets the input in the mono face
-// (a repo, a code). It returns { el, input }.
+// (a repo, a code). lines of 2 or more draws a textarea of that many rows in
+// place of the input (a pasted config). It returns { el, input }.
 export function textField(o) {
-  const input = h('input', {
-    class: 'kit-input' + (o.mono ? ' mono' : ''), type: 'text', id: o.id || `kit-field-${++fieldIds}`,
-    value: o.value || '', placeholder: o.placeholder || '',
-  });
+  const cls = 'kit-input' + (o.mono ? ' mono' : '');
+  const id = o.id || `kit-field-${++fieldIds}`;
+  const input = o.lines >= 2
+    ? h('textarea', { class: cls, id, rows: o.lines, value: o.value || '', placeholder: o.placeholder || '' })
+    : h('input', { class: cls, type: 'text', id, value: o.value || '', placeholder: o.placeholder || '' });
   if (o.onInput) input.addEventListener('input', () => o.onInput(input.value));
   const el = h('div', { class: 'kit-field' },
     h('label', { class: 'kit-field-label', for: input.id }, o.label),
