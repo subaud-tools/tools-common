@@ -18,6 +18,15 @@
 // o.mark is { on, off, title } for one mark on a ticked repo (the setup
 // page's ★): on the first ticked unless pressed elsewhere, and following the
 // first ticked when its repo is unticked. title is a string or name => string.
+// o.chosen is the repos to start ticked (owner/name, kept in the order
+// given) and o.marked the one of them to start marked; setRepos(list, start)
+// takes the same { chosen, marked } and replaces the ticks with them, and
+// without start keeps the ticks there are. A name is ticked under the list's
+// spelling (matched in any case); one in o.have is dropped, and duplicates
+// count once. A name the list lacks stays chosen and, once a list is drawn,
+// is a row of its own at the top, ticked and "not in the list", which
+// tick-all never counts or ticks; unticking it leaves its row until the next
+// setRepos. o.marked naming no ticked repo leaves the mark on the first.
 // scroll is the list's element: a wide sheet marks it kit-sheet-scroll.
 
 import { h } from './dom.js';
@@ -70,6 +79,8 @@ export function repoPick(o = {}) {
   const order = [];
   let mark = '';
   let typedRepo = '';
+  // The chosen repos the list lacks, each drawn as a row of its own first.
+  let extras = [];
 
   const search = h('input', { class: 'kit-input kit-repo-search', type: 'search', placeholder: 'Search your repos', 'aria-label': 'Search your repos' });
   const owners = h('div', { class: 'kit-chips kit-repo-owners' });
@@ -101,6 +112,29 @@ export function repoPick(o = {}) {
   const chosen = () => (typedRepo && !order.some(n => n.toLowerCase() === typedRepo.toLowerCase()) ? [...order, typedRepo] : [...order]);
   const marked = () => (o.mark ? mark || chosen()[0] || '' : '');
 
+  // start ticks the given names in order and marks the given one if ticked.
+  function start(s) {
+    order.length = 0;
+    mark = '';
+    for (const n of s.chosen || []) {
+      if (!n || haveName(n)) continue;
+      const r = listed(n);
+      const name = r ? r.name : n;
+      if (!order.some(x => x.toLowerCase() === name.toLowerCase())) order.push(name);
+    }
+    if (s.marked) mark = order.find(n => n.toLowerCase() === s.marked.toLowerCase()) || '';
+  }
+  // respell gives the ticks and the mark the list's spelling.
+  function respell() {
+    for (let i = 0; i < order.length; i++) {
+      const r = listed(order[i]);
+      if (r) order[i] = r.name;
+    }
+    const r = mark && listed(mark);
+    if (r) mark = r.name;
+  }
+  const findExtras = () => { extras = all ? order.filter(n => !listed(n)) : []; };
+
   function tickRepo(name, on) {
     if (have.has(name)) return;
     const i = order.indexOf(name);
@@ -116,7 +150,7 @@ export function repoPick(o = {}) {
   // The repos the search and the chip leave, over every page.
   function matches() {
     const q = query.toLowerCase();
-    return all.filter(r => (!owner || ownerOf(r.name) === owner) && (!q || r.name.toLowerCase().includes(q)));
+    return [...extras.map(name => ({ name, extra: true })), ...all].filter(r => (!owner || ownerOf(r.name) === owner) && (!q || r.name.toLowerCase().includes(q)));
   }
 
   function drawOwners() {
@@ -140,7 +174,7 @@ export function repoPick(o = {}) {
       const title = typeof o.mark.title === 'function' ? o.mark.title(r.name) : o.mark.title;
       markBtn = h('button', { class: 'kit-repo-mark' + (here ? ' on' : ''), type: 'button', title, 'aria-pressed': String(here), onclick: () => { mark = r.name; changed(); } }, here ? o.mark.on : o.mark.off);
     }
-    const meta = had ? o.have.label : (r.private ? 'private · ' : '') + ago(r.updated);
+    const meta = had ? o.have.label : r.extra ? 'not in the list' : (r.private ? 'private · ' : '') + ago(r.updated);
     return h('div', { class: 'kit-repo-row' + (had ? ' kit-repo-had' : ''), dataset: { name: r.name } },
       h('label', { class: 'kit-tick kit-repo-name' }, input, h('span', null, r.name)), markBtn, h('span', { class: 'kit-repo-meta' }, meta));
   }
@@ -189,9 +223,11 @@ export function repoPick(o = {}) {
     // The line ticks every repo the search and the chip leave, on every
     // page: half-ticked while only some are, and a press then unticks them
     // all. Repos already chosen elsewhere are counted but never ticked.
-    const free = m.filter(r => !have.has(r.name));
+    // Rows not in the list are neither counted nor ticked.
+    const inList = m.filter(r => !r.extra);
+    const free = inList.filter(r => !have.has(r.name));
     const ticked = free.filter(r => order.includes(r.name)).length;
-    const words = `Tick all ${m.length}${query ? (m.length === 1 ? ' match' : ' matches') : ''}${owner ? ` in ${owner}` : ''}`;
+    const words = `Tick all ${inList.length}${query ? (inList.length === 1 ? ' match' : ' matches') : ''}${owner ? ` in ${owner}` : ''}`;
     allWords.textContent = words;
     allBox.setAttribute('aria-label', words);
     allBox.checked = free.length > 0 && ticked === free.length;
@@ -201,7 +237,7 @@ export function repoPick(o = {}) {
       for (const r of free) tickRepo(r.name, ticked === 0);
       changed();
     };
-    allLine.hidden = m.length === 0;
+    allLine.hidden = inList.length === 0;
     scroll.replaceChildren(...(shown.length
       ? shown.map(rowOf)
       : [h('p', { class: 'kit-repo-msg' }, query ? `No repo matches “${query}”.` : 'There are no repos to list.')]));
@@ -259,15 +295,20 @@ export function repoPick(o = {}) {
     });
   }
 
+  if (o.chosen || o.marked) start(o);
+  findExtras();
   draw();
   return {
     el,
     scroll,
     chosen,
     marked,
-    setRepos(list) {
+    setRepos(list, s) {
       all = sorted(list || []);
       failure = '';
+      if (s) start(s);
+      else respell();
+      findExtras();
       if (typedOnly) el.replaceChildren(...listParts, typedPart);
       typedOnly = false;
       draw();

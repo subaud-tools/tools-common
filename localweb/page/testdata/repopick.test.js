@@ -290,3 +290,111 @@ test('repoPick: a typed repo already chosen elsewhere errors and is not chosen, 
   eq(l.chosen(), [], 'a have name the list does not hold');
   eq(typedError(l).textContent, 'Org/Kept: already on the workspace');
 });
+
+const countText = p => p.el.querySelector('.kit-repo-count').textContent;
+const meta = (p, name) => row(p, name).querySelector('.kit-repo-meta').textContent;
+const STAR = { on: '★ plans saved here', off: '☆' };
+
+test('repoPick: chosen and marked start the picker ticked, in the order given, the mark where given', () => {
+  const p = make({ chosen: ['b/r3', 'a/r1'], marked: 'a/r1', mark: STAR });
+  eq(p.chosen(), ['b/r3', 'a/r1']);
+  eq(p.marked(), 'a/r1');
+  eq(countText(p), '2 chosen');
+  assert(box(p, 'a/r1').checked, 'a/r1 ticked');
+  btn(p, 'Next').click();
+  assert(box(p, 'b/r3').checked, 'b/r3 ticked');
+});
+
+test('repoPick: marked naming an unticked repo falls back to the first ticked', () => {
+  const p = make({ chosen: ['b/r3', 'a/r1'], marked: 'c/r0', mark: STAR });
+  eq(p.marked(), 'b/r3');
+});
+
+test('repoPick: chosen given while listing is kept, and resolved to the listed spelling once the list arrives', () => {
+  const p = repoPick({ repos: null, chosen: ['A/R1', 'b/r3'], marked: 'a/r1', mark: STAR });
+  fixture().append(p.el);
+  eq(p.chosen(), ['A/R1', 'b/r3']);
+  p.setRepos(repos());
+  eq(p.chosen(), ['a/r1', 'b/r3']);
+  eq(p.marked(), 'a/r1');
+  assert(box(p, 'a/r1').checked, 'a/r1 ticked');
+  eq(names(p)[0], 'a/r0', 'no row of its own for a listed repo');
+  eq(countText(p), '2 chosen');
+});
+
+test('repoPick: setRepos with a start replaces the ticks and the mark', () => {
+  const p = make({ repos: null, chosen: ['a/r0'], mark: STAR });
+  p.setRepos(repos(), { chosen: ['c/r2', 'a/r4'], marked: 'a/r4' });
+  eq(p.chosen(), ['c/r2', 'a/r4']);
+  eq(p.marked(), 'a/r4');
+  assert(!box(p, 'a/r0').checked, 'the old tick is gone');
+  assert(box(p, 'a/r4').checked, 'a/r4 ticked');
+});
+
+test('repoPick: a chosen repo not in the list stays chosen, drawn first as "not in the list", outside tick-all', () => {
+  const p = make({ chosen: ['gone/away', 'a/r2', 'GONE/AWAY'] });
+  eq(p.chosen(), ['gone/away', 'a/r2']);
+  eq(names(p)[0], 'gone/away');
+  eq(meta(p, 'gone/away'), 'not in the list');
+  assert(box(p, 'gone/away').checked, 'ticked');
+  eq(allText(p), 'Tick all 30');
+  assert(all(p).indeterminate, 'half-ticked: only a/r2 of the 30 counts');
+  all(p).click();
+  eq(p.chosen(), ['gone/away'], 'a press unticks only the listed');
+  all(p).click();
+  eq(p.chosen().length, 31, 'and the next ticks the 30 listed');
+  all(p).click();
+  press(p, 'gone/away');
+  eq(p.chosen(), []);
+  eq(names(p)[0], 'gone/away', 'its row stays');
+  assert(!box(p, 'gone/away').checked, 'unticked');
+  press(p, 'gone/away');
+  eq(p.chosen(), ['gone/away'], 'and can be ticked again');
+  search(p, 'r2');
+  assert(!names(p).includes('gone/away'), 'the search filters it');
+  search(p, 'gone');
+  eq(names(p), ['gone/away']);
+});
+
+test('repoPick: a chosen repo in have is not chosen', () => {
+  const p = make({ chosen: ['A/R0', 'a/r1'], have: { names: ['a/r0'], label: 'already on the workspace' } });
+  eq(p.chosen(), ['a/r1']);
+  eq(names(p)[0], 'a/r0');
+});
+
+async function phoneWindow(w) {
+  const win = document.createElement('iframe');
+  win.style.cssText = `width:${w}px; height:400px; border:0; display:block`;
+  win.srcdoc = '<!doctype html><link rel="stylesheet" href="/_kit/kit.css"><style>html,body{margin:0}</style><body>';
+  const loaded = new Promise(r => win.addEventListener('load', r, { once: true }));
+  fixture().append(win);
+  await loaded;
+  await new Promise(r => setTimeout(r, 50));
+  return win.contentDocument;
+}
+
+test('repoPick: on a phone a row is the name, then the mark and the meta on one line under it', async () => {
+  const doc = await phoneWindow(390);
+  const long = 'learning-with-court/weather-service-sample-with-a-long-name';
+  const list = [{ name: 'a/short', updated: new Date(now - HOUR).toISOString() }, { name: long, private: true, updated: new Date(now - DAY).toISOString() }];
+  const p = repoPick({ repos: list, chosen: ['a/short', long], mark: STAR });
+  doc.body.append(p.el);
+  const lefts = [];
+  for (const name of ['a/short', long]) {
+    const r = [...p.scroll.querySelectorAll('.kit-repo-row')].find(x => x.dataset.name === name);
+    const text = r.querySelector('.kit-repo-name > span').getBoundingClientRect();
+    const mk = r.querySelector('.kit-repo-mark').getBoundingClientRect();
+    const mt = r.querySelector('.kit-repo-meta').getBoundingClientRect();
+    assert(mk.top >= text.bottom - 1, `${name}: the mark is under the name (${mk.top} < ${text.bottom})`);
+    assert(Math.abs(mk.top + mk.height / 2 - (mt.top + mt.height / 2)) < 4, `${name}: the mark and the meta share a line`);
+    assert(Math.abs(mk.left - text.left) <= 2, `${name}: the mark (${mk.left}) is under the name's text (${text.left})`);
+    lefts.push(mk.left);
+  }
+  assert(text2lines(p, long), 'the long name wraps');
+  eq(lefts[0], lefts[1], 'the mark sits in the same place in both rows');
+});
+
+function text2lines(p, name) {
+  const r = [...p.scroll.querySelectorAll('.kit-repo-row')].find(x => x.dataset.name === name);
+  return r.querySelector('.kit-repo-name > span').getClientRects().length > 1 || r.querySelector('.kit-repo-name > span').getBoundingClientRect().height > 24;
+}
