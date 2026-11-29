@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,7 +15,7 @@ import (
 )
 
 // manifest is every file the kit ships; each task that adds an asset adds it here.
-var manifest = []string{"kit.css", "kit.js", "kit.d.ts", "boot.js", "theme.js", "keys.js", "api.js", "live.js", "dom.js", "selection.js", "sheet.js", "share.js", "share.css", "msgstate.js", "tip.js", "frame.js", "index.js", "thread.js", "track.js", "drafts.js", "elsewhere.js", "frontpage.js", "tabs.js", "draftlist.js", "remembered.js", "prose.js", "decision.js", "record.js", "tour.js", "spotlight.js", "guide.js", "guide/index.html", "layout/index.html", "vendor/marked.esm.js", "vendor/LICENSE.marked"}
+var manifest = []string{"kit.css", "kit.js", "kit.d.ts", "boot.js", "theme.js", "keys.js", "api.js", "live.js", "dom.js", "selection.js", "sheet.js", "share.js", "share.css", "msgstate.js", "tip.js", "frame.js", "index.js", "thread.js", "track.js", "drafts.js", "elsewhere.js", "frontpage.js", "tabs.js", "draftlist.js", "remembered.js", "prose.js", "decision.js", "record.js", "tour.js", "spotlight.js", "guide.js", "mockup.js", "guide/index.html", "layout/index.html", "vendor/marked.esm.js", "vendor/LICENSE.marked"}
 
 func TestFSEmbedsAssets(t *testing.T) {
 	for _, name := range manifest {
@@ -174,5 +175,52 @@ func TestLayoutStarterServed(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the starter has no %s", want)
 		}
+	}
+}
+
+// The starter's ?page=walk is a walkthrough: its steps are sections the kit's
+// mockup.js shows one at a time, each with its title, and presses that jump.
+func TestLayoutStarterWalk(t *testing.T) {
+	srv := httptest.NewServer(http.FileServerFS(With(nil)))
+	defer srv.Close()
+	code, body, _ := get(t, srv.URL+"/_kit/layout/?page=walk")
+	if code != 200 {
+		t.Fatalf("/_kit/layout/?page=walk: %d", code)
+	}
+	for _, want := range []string{`src="/_kit/mockup.js"`, `?page=walk`, `data-where=`, `data-say=`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the walk page has no %s", want)
+		}
+	}
+	page := regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(body, "") // not the comment's example
+	steps := regexp.MustCompile(`<section data-step="([a-z-]+)" data-title="[^"]+"`).FindAllStringSubmatch(page, -1)
+	if len(steps) != 3 {
+		t.Fatalf("the walk page has %d titled steps, want 3", len(steps))
+	}
+	for _, m := range regexp.MustCompile(`data-go="([a-z-]+)"`).FindAllStringSubmatch(page, -1) {
+		if !strings.Contains(page, `data-step="`+m[1]+`"`) {
+			t.Errorf("data-go=%q names no step", m[1])
+		}
+	}
+}
+
+// mockup.js loads nothing from the kit, so it carries its own copy of
+// frame.js's KIT_WIDTHS: the two must say the same widths.
+func TestMockupWidthsMatchFrame(t *testing.T) {
+	widths := func(name string) []string {
+		src := read(t, name)
+		var out []string
+		for _, key := range []string{"oneAtATime", "twoColumns"} {
+			m := regexp.MustCompile(key + `: (\d+)`).FindStringSubmatch(src)
+			if m == nil {
+				t.Fatalf("%s has no %s width", name, key)
+			}
+			out = append(out, m[1])
+		}
+		return out
+	}
+	frame, mockup := widths("frame.js"), widths("mockup.js")
+	if strings.Join(frame, " ") != strings.Join(mockup, " ") {
+		t.Errorf("mockup.js widths %v, frame.js KIT_WIDTHS %v", mockup, frame)
 	}
 }

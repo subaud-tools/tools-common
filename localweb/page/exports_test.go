@@ -18,13 +18,14 @@ var (
 	specRE   = regexp.MustCompile(`(?m)(?:^import|^export)[^'"\n]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]`)
 )
 
-// modules are the ES modules kit.js re-exports; boot.js is a classic script.
+// modules are the ES modules kit.js re-exports; boot.js and mockup.js are
+// classic scripts.
 func modules(t *testing.T) []string {
 	t.Helper()
 	var out []string
 	es, _ := fs.ReadDir(FS(), ".")
 	for _, e := range es {
-		if n := e.Name(); strings.HasSuffix(n, ".js") && n != "kit.js" && n != "boot.js" {
+		if n := e.Name(); strings.HasSuffix(n, ".js") && n != "kit.js" && n != "boot.js" && n != "mockup.js" {
 			out = append(out, n)
 		}
 	}
