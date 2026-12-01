@@ -75,11 +75,6 @@ func TestTheBackendRunsThroughTheAgentsSocket(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	ctx := context.Background()
-	f, err := st.Changes(ctx, 0)
-	if err != nil {
-		t.Fatalf("Changes: %v", err)
-	}
-	defer func() { _ = f.Close() }()
 	k := wire.Key{PK: "plan", SK: "p1"}
 	if _, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: k, Data: json.RawMessage(`1`)}}}}); err != nil {
 		t.Fatalf("Write: %v", err)
@@ -87,8 +82,27 @@ func TestTheBackendRunsThroughTheAgentsSocket(t *testing.T) {
 	if it, err := st.Get(ctx, k); err != nil || string(it.Data) != "1" {
 		t.Fatalf("Get = %+v, %v", it, err)
 	}
-	if b := next(t, f); b.Seq != 1 {
-		t.Fatalf("the feed's first batch is %d, want 1", b.Seq)
+	// From cursor 0 the feed opens with a snapshot holding the first write.
+	snap, err := st.Changes(ctx, 0)
+	if err != nil {
+		t.Fatalf("Changes(0): %v", err)
+	}
+	if b := next(t, snap); !b.Snapshot || len(b.Changes) != 1 || b.Changes[0].Item.Key != k {
+		t.Fatalf("the snapshot is %+v, want one batch marked Snapshot holding %v", b, k)
+	}
+	_ = snap.Close()
+	// From cursor 1 a later write arrives live, over the websocket.
+	f, err := st.Changes(ctx, 1)
+	if err != nil {
+		t.Fatalf("Changes(1): %v", err)
+	}
+	defer func() { _ = f.Close() }()
+	k2 := wire.Key{PK: "plan", SK: "p2"}
+	if _, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: k2, Data: json.RawMessage(`2`)}}}}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if b := next(t, f); b.Seq != 2 || b.Snapshot {
+		t.Fatalf("the feed's first live batch is %+v, want seq 2", b)
 	}
 	for _, p := range agent.paths() {
 		if p == "/socket" {
