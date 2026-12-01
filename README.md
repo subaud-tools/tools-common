@@ -447,6 +447,13 @@ machine).
   repeated, a late push caught up, a silent socket replaced) and ends with
   `store.ErrReload` when billet says to reload, or with `billet.ErrSignIn`
   when the person must sign in again.
+- `store/join`: `join.Open(ctx, wire.Diazo, localPath, join.Options{Owns:
+  rule})` opens the tool's store where the machine's join setting
+  (`join.json` beside `session.json`, written by `billet join` and `billet
+  eject`) says: the local database, or billet's workspace. The first joined
+  open copies the local database into billet (absent items only) and renames
+  it to `<localPath>.joined-<date>`; while the machine ejects, the next open
+  copies the items `rule` says are yours into a fresh local database.
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.

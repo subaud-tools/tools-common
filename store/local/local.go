@@ -145,6 +145,34 @@ func (s *Store) Get(ctx context.Context, k wire.Key) (wire.Item, error) {
 	return it, err
 }
 
+// Each calls fn with every live item, in the order of the writes that last
+// wrote them: what joining and ejecting copy. It stops at fn's first error.
+func (s *Store) Each(ctx context.Context, fn func(wire.Item) error) error {
+	rows, err := s.db.QueryContext(ctx, "SELECT "+itemCols+" FROM store_items WHERE tool = ? AND deleted = 0 ORDER BY seq, pk, sk", s.tool)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	var items []wire.Item
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			return err
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_ = rows.Close()
+	for _, it := range items {
+		if err := fn(it); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func indexCols(k *wire.Key) (any, any) {
 	if k == nil {
 		return nil, nil
