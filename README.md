@@ -420,6 +420,14 @@ machine).
   `ErrReload` when a cursor is older than the oldest change kept: read
   everything, then follow changes after the error's `From`.
 
+- `store/local`: the backend over `sqlitedb`, one tool's store in a database
+  file, `local.Open(ctx, path, wire.Diazo, local.Options{})`. One process owns
+  it, and its `Changes` feeds get each write as it commits: a feed reads its
+  backlog and then live writes with nothing missed and nothing twice.
+- `store/storetest`: the conformance suite every backend passes,
+  `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
+  `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.
+
 ```go
 seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{
 	{Put: &wire.Item{Key: wire.Key{PK: "plan", SK: id}, Data: data}, If: &wire.Condition{Seq: read.Seq}},
