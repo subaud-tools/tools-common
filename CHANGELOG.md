@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.140.0
+
+### Changed
+- `PAGE-STANDARD.md` and the laying-out-a-page skill say a note box sends on Enter: Enter presses its send through `submitOnEnter` and Shift-Enter starts a new line, in every box a page draws with a send; Enter never presses a named answer. The kit's `submitOnEnter` was already there, but each box opted in by hand, so some boxes added a line on Enter instead.
+
 ## store 0.4.1
 
 ### Changed
