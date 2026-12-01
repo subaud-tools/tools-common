@@ -135,14 +135,26 @@ for (const from of [1180, 390]) {
 
 // A tool's own width-keyed rules resize bar parts (diazo's narrow bar): the
 // fit is measured again at the new width, never kept from the old one.
+// The widths come from the bar's own unfolded width on this machine, since
+// fonts (and so the width) differ between machines.
 test('bar fold: a part a narrow window draws narrower is measured again when the window grows', async () => {
-  const narrow = '@media (width < 1300px) { .kit-bar .kit-status { max-width: 80px; overflow: hidden; white-space: nowrap } }';
-  const { doc, b } = await itemPage(1200, narrow);
+  const { doc, b } = await itemPage(1655);
   try {
-    eq(laidOut(doc, b, 1200), false, 'unfolded at 1200, its status drawn narrow');
-    await resize(doc, 1310);
-    eq(laidOut(doc, b, 1310), true, 'folded at 1310, where the status is whole and the parts no longer fit');
-    await resize(doc, 1200);
-    eq(laidOut(doc, b, 1200), false, 'unfolded again at 1200');
+    eq(laidOut(doc, b, 1655), false, 'unfolded at 1655');
+    b.el.style.width = 'max-content';
+    const need = Math.ceil(b.el.getBoundingClientRect().width);
+    b.el.style.width = '';
+    const status = b.el.querySelector('.kit-status').getBoundingClientRect().width;
+    assert(status > 200, `the status is wide enough to matter (${status}px)`);
+    const wide = need - 5, narrowW = need - 60, cut = need - 10;
+    doc.head.append(Object.assign(doc.createElement('style'), {
+      textContent: `@media (width < ${cut}px) { .kit-bar .kit-status { max-width: 80px; overflow: hidden; white-space: nowrap } }`,
+    }));
+    await resize(doc, narrowW);
+    eq(laidOut(doc, b, narrowW), false, `unfolded at ${narrowW}, its status drawn narrow`);
+    await resize(doc, wide);
+    eq(laidOut(doc, b, wide), true, `folded at ${wide}, where the status is whole and the parts no longer fit (need ${need})`);
+    await resize(doc, narrowW);
+    eq(laidOut(doc, b, narrowW), false, `unfolded again at ${narrowW}`);
   } finally { fixture().replaceChildren(); }
 });
