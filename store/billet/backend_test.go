@@ -61,7 +61,8 @@ func TestTheBackendReadsAndWritesThroughTheStateAPI(t *testing.T) {
 	}
 }
 
-// A refusal's wire.Error body keeps its code; a 503 with none is busy; and
+// A refusal's wire.Error body keeps its code; a 503 or 504 with none is
+// unavailable, only the busy code is busy; and
 // billet's guard's {"error": ...} answers stay the Client's refusals, never
 // read as a wire.Error.
 func TestRefusalsMapOntoStoresErrors(t *testing.T) {
@@ -71,6 +72,8 @@ func TestRefusalsMapOntoStoresErrors(t *testing.T) {
 	}{
 		"/api/state/ws/diazo/write":  {409, `{"code":"condition_failed","message":"changed","op":2}`},
 		"/api/state/ws/diazo/get":    {503, ``},
+		"/api/state/busy/diazo/get":  {503, `{"code":"busy","message":"lost the counter race"}`},
+		"/api/state/gw/diazo/get":    {504, `{"message":"Endpoint request timed out"}`},
 		"/api/state/ws/diazo/query":  {404, `{"code":"not_found","message":"no grant to ws"}`},
 		"/api/state/guard/diazo/get": {403, `{"error":"missing X-Billet header"}`},
 	}
@@ -94,8 +97,14 @@ func TestRefusalsMapOntoStoresErrors(t *testing.T) {
 	if !errors.Is(err, store.ErrConditionFailed) || !errors.As(err, &we) || we.Op == nil || *we.Op != 2 || we.Message != "changed" {
 		t.Errorf("409 with a wire.Error: %v", err)
 	}
-	if _, err := st.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrBusy) {
-		t.Errorf("503 with no body: %v, want ErrBusy", err)
+	if _, err := st.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrUnavailable) || errors.Is(err, store.ErrBusy) {
+		t.Errorf("503 with no body: %v, want ErrUnavailable (it may have been written)", err)
+	}
+	if _, err := openOn(t, srv.URL, "gw", StoreOptions{}).Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrUnavailable) {
+		t.Errorf("504 from the front: %v, want ErrUnavailable", err)
+	}
+	if _, err := openOn(t, srv.URL, "busy", StoreOptions{}).Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrBusy) {
+		t.Errorf("503 with the busy code: %v, want ErrBusy", err)
 	}
 	_, err = st.Query(ctx, wire.QueryRequest{PK: "p"})
 	if !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "no grant to ws") {

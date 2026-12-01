@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -48,9 +49,18 @@ type Server struct {
 	pageBatches int
 	onChanges   func(after int64) error
 	onTicket    func() error
+	onGet       func(*wire.GetResponse)
+	held        []held // pushes held by HoldPushes
+	holding     bool
+	silent      bool // pings go unanswered
 	issued      int
 	pings       int
 	keyOnly     int
+}
+
+type held struct {
+	scope scope
+	push  wire.Push
 }
 
 type ticket struct {
@@ -119,6 +129,54 @@ func (s *Server) OnTicket(fn func() error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onTicket = fn
+}
+
+// OnGet lets fn change each get's answer before it is sent (an item gone,
+// or an older version), as an eventually consistent read might. nil
+// removes it.
+func (s *Server) OnGet(fn func(*wire.GetResponse)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onGet = fn
+}
+
+// HoldPushes keeps every write's push back until ReleasePushes.
+func (s *Server) HoldPushes() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.holding = true
+}
+
+// ReleasePushes sends the held pushes, in reverse order when reversed, and
+// stops holding.
+func (s *Server) ReleasePushes(reversed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.holding = false
+	if reversed {
+		slices.Reverse(s.held)
+	}
+	for _, h := range s.held {
+		s.send(h.scope, h.push)
+	}
+	s.held = nil
+}
+
+// AnswerPings sets whether pings are answered (at first they are): a
+// socket that answers none is a half-open one.
+func (s *Server) AnswerPings(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.silent = !on
+}
+
+// send queues p to the scope's open sockets. The caller holds s.mu.
+func (s *Server) send(sc scope, p wire.Push) {
+	for so := range s.sockets {
+		if so.scope == sc {
+			s.queue(so, p)
+		}
+	}
 }
 
 // DropSockets closes every open websocket at once, as a network change
@@ -195,10 +253,11 @@ func (s *Server) fanOut(sc scope, f store.Feed) {
 			}
 			pushed.Changes[i] = c
 		}
-		for so := range s.sockets {
-			if so.scope == sc {
-				s.queue(so, wire.Push{Type: wire.PushChanges, Batches: []wire.Batch{pushed}})
-			}
+		p := wire.Push{Type: wire.PushChanges, Batches: []wire.Batch{pushed}}
+		if s.holding {
+			s.held = append(s.held, held{scope: sc, push: p})
+		} else {
+			s.send(sc, p)
 		}
 		s.mu.Unlock()
 	}
@@ -300,14 +359,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		it, err := st.Get(ctx, req.Key)
+		var resp wire.GetResponse
 		switch {
 		case errors.Is(err, &wire.Error{Code: wire.CodeNotFound}):
-			answer(w, http.StatusOK, wire.GetResponse{})
 		case err != nil:
 			answerError(w, err)
+			return
 		default:
-			answer(w, http.StatusOK, wire.GetResponse{Item: &it})
+			resp.Item = &it
 		}
+		s.mu.Lock()
+		fn := s.onGet
+		s.mu.Unlock()
+		if fn != nil {
+			fn(&resp)
+		}
+		answer(w, http.StatusOK, resp)
 	case wire.OpQuery:
 		var req wire.QueryRequest
 		if !decode(&req) {
@@ -442,6 +509,17 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
+	// However the socket ends (a failed write, a failed read, a drop), it
+	// leaves the list, so DropSockets never counts a dead one.
+	defer func() {
+		s.mu.Lock()
+		if _, open := s.sockets[so]; open {
+			delete(s.sockets, so)
+			close(so.done)
+		}
+		s.mu.Unlock()
+		_ = conn.CloseNow()
+	}()
 	go func() {
 		defer cancel()
 		for {
@@ -455,7 +533,7 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal(msg, &frame) == nil && frame.Type == "ping" {
 				s.mu.Lock()
 				s.pings++
-				if _, open := s.sockets[so]; open {
+				if _, open := s.sockets[so]; open && !s.silent {
 					s.queue(so, wire.Push{Type: wire.PushPong})
 				}
 				s.mu.Unlock()
@@ -470,16 +548,8 @@ func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-so.done:
-			_ = conn.CloseNow()
 			return
 		case <-ctx.Done():
-			s.mu.Lock()
-			if _, open := s.sockets[so]; open {
-				delete(s.sockets, so)
-				close(so.done)
-			}
-			s.mu.Unlock()
-			_ = conn.CloseNow()
 			return
 		}
 	}

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -67,10 +67,11 @@ func (f *feed) end(err error) {
 // socket is one open websocket and its reader, which hands each push frame
 // on through frames and closes it, with err set, when the socket closes.
 type socket struct {
-	ws     *websocket.Conn
-	frames chan wire.Push
-	err    error // set before frames closes
-	cancel context.CancelFunc
+	ws       *websocket.Conn
+	frames   chan wire.Push
+	err      error // set before frames closes
+	cancel   context.CancelFunc
+	lastRead atomic.Int64 // when the last frame of any type came, in Unix nanoseconds
 }
 
 // close closes the socket and ends its reader.
@@ -112,6 +113,7 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 				so.err = fmt.Errorf("the state websocket closed: %w", err)
 				return
 			}
+			so.lastRead.Store(time.Now().UnixNano())
 			var p wire.Push
 			if json.Unmarshal(b, &p) != nil {
 				continue
@@ -166,12 +168,12 @@ type endFeed struct{ err error }
 func (e endFeed) Error() string { return e.err.Error() }
 
 // retryable says whether a feed connects again after err: a network error,
-// a closed socket, or a refusal with a 5xx (busy among them), 408 or 429;
-// not any other refusal (not found, forbidden, sign in again, ...), the
-// reload answer or an error frame.
+// a closed or silent socket, a stale get, or a refusal with a 5xx (busy and
+// unavailable among them), 408 or 429; not ErrSignIn, any other refusal
+// (not found, forbidden, ...), the reload answer or an error frame.
 func retryable(err error) bool {
 	var end endFeed
-	if errors.As(err, &end) {
+	if errors.As(err, &end) || errors.Is(err, ErrSignIn) {
 		return false
 	}
 	status := 0
@@ -233,33 +235,51 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 	}
 }
 
-// session reads the changes after the cursor (first, then page by page),
-// then hands on pushed batches past it, pinging every opts.Ping, until the
-// socket closes or the feed ends. live says it got through the catch-up.
-func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesResponse, cursor *int64) (live bool, err error) {
+// errStale: a get filled a key-only change with an older version than the
+// change's; the session starts over from the cursor.
+var errStale = errors.New("a get answered an older item than its change: reading the changes again")
+
+// catchUp reads the changes after the cursor (first, when given, then page
+// by page) and hands them on.
+func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor *int64) error {
 	page := first
 	for {
 		if page == nil {
 			page = &wire.ChangesResponse{}
 			if err := f.s.call(ctx, wire.OpChanges, wire.ChangesRequest{After: *cursor}, page); err != nil {
 				if errors.Is(err, store.ErrReload) {
-					return false, endFeed{err}
+					return endFeed{err}
 				}
-				return false, err
+				return err
 			}
 		}
 		for _, b := range page.Batches {
 			if err := f.deliver(ctx, b, cursor); err != nil {
-				return false, err
+				return err
 			}
 		}
 		if !page.More {
-			break
+			return nil
 		}
 		page = nil
 	}
-	ping := time.NewTicker(f.s.opts.Ping)
+}
+
+// session catches up from the cursor, then hands on pushed batches past
+// it, until the socket closes or the feed ends. Sequences have no gaps, so
+// a push past cursor+1 means one was missed or is late: the changes after
+// the cursor are read first. It pings every opts.Ping, and a socket that
+// sends no frame within opts.PongTimeout of a ping is taken for dead. live
+// says it got through the catch-up.
+func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesResponse, cursor *int64) (live bool, err error) {
+	if err := f.catchUp(ctx, first, cursor); err != nil {
+		return false, err
+	}
+	opts := f.s.opts
+	ping := time.NewTicker(opts.Ping)
 	defer ping.Stop()
+	var pongDue <-chan time.Time
+	var pinged int64
 	for {
 		select {
 		case p, ok := <-so.frames:
@@ -269,6 +289,11 @@ func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesRespo
 			switch p.Type {
 			case wire.PushChanges:
 				for _, b := range p.Batches {
+					if b.Seq > *cursor+1 {
+						if err := f.catchUp(ctx, nil, cursor); err != nil {
+							return true, err
+						}
+					}
 					if err := f.deliver(ctx, b, cursor); err != nil {
 						return true, err
 					}
@@ -293,6 +318,15 @@ func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesRespo
 			if err != nil {
 				return true, fmt.Errorf("ping the state websocket: %w", err)
 			}
+			if pongDue == nil {
+				pinged = time.Now().UnixNano()
+				pongDue = time.After(opts.PongTimeout)
+			}
+		case <-pongDue:
+			if so.lastRead.Load() < pinged {
+				return true, fmt.Errorf("the state websocket answered no ping in %s", opts.PongTimeout)
+			}
+			pongDue = nil
 		case <-ctx.Done():
 			return true, ctx.Err()
 		}
@@ -301,14 +335,18 @@ func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesRespo
 
 // deliver hands b on when it is past the cursor, its key-only changes filled
 // with a get first, and moves the cursor to it. A key-only change whose item
-// is gone by the get stays key-only: a later batch carries its delete.
+// the get no longer finds is dropped (a later batch carries its delete), and
+// a batch left with no change moves the cursor without being handed on. A
+// get older than its change is errStale. No key-only change reaches the
+// tool.
 func (f *feed) deliver(ctx context.Context, b wire.Batch, cursor *int64) error {
 	if b.Seq <= *cursor {
 		return nil
 	}
-	b.Changes = slices.Clone(b.Changes)
-	for i, c := range b.Changes {
+	changes := make([]wire.Change, 0, len(b.Changes))
+	for _, c := range b.Changes {
 		if !c.KeyOnly {
+			changes = append(changes, c)
 			continue
 		}
 		it, err := f.s.Get(ctx, c.Item.Key)
@@ -316,10 +354,17 @@ func (f *feed) deliver(ctx context.Context, b wire.Batch, cursor *int64) error {
 		case errors.Is(err, store.ErrNotFound):
 		case err != nil:
 			return err
+		case it.Seq < c.Item.Seq:
+			return errStale
 		default:
-			b.Changes[i] = wire.Change{Item: it}
+			changes = append(changes, wire.Change{Item: it})
 		}
 	}
+	if len(changes) == 0 {
+		*cursor = b.Seq
+		return nil
+	}
+	b.Changes = changes
 	select {
 	case f.out <- b:
 		*cursor = b.Seq

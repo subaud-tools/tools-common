@@ -27,7 +27,8 @@ func TestStatePathNamesTheScopeAndTheOp(t *testing.T) {
 }
 
 // Every code a server answers has billet's status, and a refusal with no
-// code in its body is busy when it is a 503 and nothing else.
+// code in its body is unavailable when it is a 503 or 504, and nothing else:
+// only a body's busy code says nothing was written.
 func TestStatusAndCodeAgree(t *testing.T) {
 	for code, status := range map[string]int{
 		CodeBadRequest:      http.StatusBadRequest,
@@ -44,7 +45,8 @@ func TestStatusAndCodeAgree(t *testing.T) {
 		}
 	}
 	for status, code := range map[int]string{
-		http.StatusServiceUnavailable: CodeBusy,
+		http.StatusServiceUnavailable: CodeUnavailable,
+		http.StatusGatewayTimeout:     CodeUnavailable,
 		http.StatusForbidden:          "",
 		http.StatusUnauthorized:       "",
 		http.StatusNotFound:           "",

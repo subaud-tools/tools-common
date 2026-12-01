@@ -240,3 +240,170 @@ func TestClosingTheStoreEndsItsFeeds(t *testing.T) {
 		t.Fatal("the feed outlived its store")
 	}
 }
+
+// A push that arrives ahead of one before it (seq 4 before 3) is caught up
+// through the changes route first: 3 and 4 come once each, in order.
+func TestAnOutOfOrderPushIsCaughtUpNotLost(t *testing.T) {
+	srv := storetest.NewServer(t)
+	st := openOn(t, srv.URL, "ws", fast)
+	putN(t, st, 0, 2)
+	f := openFeed(t, st, 0)
+	wantSeqs(t, f, 1, 2)
+	srv.HoldPushes()
+	putN(t, st, 2, 2)
+	srv.ReleasePushes(true)
+	wantSeqs(t, f, 3, 4)
+}
+
+// bigWrite writes p/big (key-only when pushed) and p/small in one write.
+func bigWrite(t *testing.T, st store.Store) int64 {
+	t.Helper()
+	big := json.RawMessage(`"` + strings.Repeat("x", wire.PushInlineMax) + `"`)
+	seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{
+		{Put: &wire.Item{Key: wire.Key{PK: "p", SK: "big"}, Data: big}},
+		{Put: &wire.Item{Key: wire.Key{PK: "p", SK: "small"}, Data: json.RawMessage(`1`)}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return seq
+}
+
+// A key-only change whose get finds nothing is dropped from its batch: a
+// later batch carries the delete. No change reaches the tool key-only.
+func TestAKeyOnlyChangeWhoseItemIsGoneIsDropped(t *testing.T) {
+	srv := storetest.NewServer(t)
+	st := openOn(t, srv.URL, "ws", fast)
+	f := openFeed(t, st, 0)
+	srv.OnGet(func(r *wire.GetResponse) { r.Item = nil })
+	seq := bigWrite(t, st)
+	b := next(t, f)
+	if b.Seq != seq || len(b.Changes) != 1 || b.Changes[0].Item.SK != "small" || b.Changes[0].KeyOnly {
+		t.Fatalf("batch %d = %+v, want only p/small", b.Seq, b.Changes)
+	}
+}
+
+// A get that returns an item older than its change starts the session over
+// from the cursor; the batch then comes once, whole, from the changes route.
+func TestAKeyOnlyChangeFilledWithAnOlderItemStartsOver(t *testing.T) {
+	srv := storetest.NewServer(t)
+	st := openOn(t, srv.URL, "ws", fast)
+	f := openFeed(t, st, 0)
+	var stale atomic.Bool
+	stale.Store(true)
+	srv.OnGet(func(r *wire.GetResponse) {
+		if r.Item != nil && stale.Swap(false) {
+			r.Item.Seq--
+			r.Item.Data = json.RawMessage(`"old"`)
+		}
+	})
+	seq := bigWrite(t, st)
+	wantSeqs(t, f, seq, seq)
+	if srv.Tickets() < 2 {
+		t.Fatalf("%d tickets: the session did not start over", srv.Tickets())
+	}
+}
+
+// A socket whose pings go unanswered is closed and opened again.
+func TestAHalfOpenSocketIsReplaced(t *testing.T) {
+	srv := storetest.NewServer(t)
+	opts := fast
+	opts.Ping, opts.PongTimeout = 10*time.Millisecond, 30*time.Millisecond
+	st := openOn(t, srv.URL, "ws", opts)
+	f := openFeed(t, st, 0)
+	srv.AnswerPings(false)
+	deadline := time.Now().Add(5 * time.Second)
+	for srv.Tickets() < 3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if srv.Tickets() < 3 {
+		t.Fatalf("%d tickets: a silent socket was kept", srv.Tickets())
+	}
+	srv.AnswerPings(true)
+	putN(t, st, 0, 1)
+	wantSeqs(t, f, 1, 1)
+}
+
+// wantEnd reads until the feed ends and returns Err.
+func wantEnd(t *testing.T, f store.Feed) error {
+	t.Helper()
+	for {
+		select {
+		case _, ok := <-f.C():
+			if !ok {
+				return f.Err()
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the feed did not end")
+		}
+	}
+}
+
+// On a reconnect, a 404 or 403 from the ticket or changes route ends the
+// feed with that refusal; a 5xx is retried.
+func TestWhichRefusalsEndTheFeed(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ticket bool
+		err    error
+		want   error
+	}{
+		{"ticket 404", true, &wire.Error{Code: wire.CodeNotFound, Message: "no grant"}, store.ErrNotFound},
+		{"changes 403", false, &wire.Error{Code: wire.CodeForbidden, Message: "another workspace"}, &wire.Error{Code: wire.CodeForbidden}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := storetest.NewServer(t)
+			st := openOn(t, srv.URL, "ws", fast)
+			f := openFeed(t, st, 0)
+			if tc.ticket {
+				srv.OnTicket(func() error { return tc.err })
+			} else {
+				srv.OnChanges(func(int64) error { return tc.err })
+			}
+			srv.DropSockets()
+			if err := wantEnd(t, f); !errors.Is(err, tc.want) {
+				t.Fatalf("Err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+	t.Run("5xx retried", func(t *testing.T) {
+		srv := storetest.NewServer(t)
+		st := openOn(t, srv.URL, "ws", fast)
+		f := openFeed(t, st, 0)
+		var n atomic.Int32
+		srv.OnChanges(func(int64) error {
+			if n.Add(1) <= 3 {
+				return errors.New("a 500")
+			}
+			return nil
+		})
+		srv.DropSockets()
+		putN(t, st, 0, 1)
+		wantSeqs(t, f, 1, 1)
+	})
+}
+
+// A person whose sign-in ends mid-feed: the reconnect ends the feed with
+// ErrSignIn rather than retrying forever.
+func TestAnEndedSignInEndsTheFeed(t *testing.T) {
+	srv := storetest.NewServer(t)
+	a, fc := withFake(t)
+	fc.refuse = true
+	a.RefreshBefore = 50 * time.Millisecond
+	signedInTo(t, a, srv.URL, time.Now().Add(400*time.Millisecond))
+	c, err := a.Person(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(c, "ws", wire.Diazo, fast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f := openFeed(t, st, 0)
+	time.Sleep(400 * time.Millisecond)
+	srv.DropSockets()
+	if err := wantEnd(t, f); !errors.Is(err, ErrSignIn) {
+		t.Fatalf("Err = %v, want ErrSignIn", err)
+	}
+}

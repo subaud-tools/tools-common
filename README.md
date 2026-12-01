@@ -442,7 +442,9 @@ machine).
   check. Its `Changes` follows the state API's
   websocket (a new one-use ticket per connect, a ping every 5 minutes, the
   changes after its cursor read on every reconnect so nothing is missed or
-  repeated) and ends with `store.ErrReload` when billet says to reload.
+  repeated, a late push caught up, a silent socket replaced) and ends with
+  `store.ErrReload` when billet says to reload, or with `billet.ErrSignIn`
+  when the person must sign in again.
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.

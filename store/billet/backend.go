@@ -22,6 +22,9 @@ type StoreOptions struct {
 	// after its socket closed or a connect failed: from 1 second, doubling,
 	// up to 1 minute.
 	MinBackoff, MaxBackoff time.Duration
+	// PongTimeout is how long a feed waits for any frame after a ping
+	// before it takes the socket for dead and opens another: 30 seconds.
+	PongTimeout time.Duration
 }
 
 // Store is one tool's store in one billet workspace, over the state API
@@ -49,6 +52,9 @@ func Open(c *Client, workspace string, tool wire.Tool, opts StoreOptions) (*Stor
 	}
 	if opts.Ping <= 0 {
 		opts.Ping = 5 * time.Minute
+	}
+	if opts.PongTimeout <= 0 {
+		opts.PongTimeout = 30 * time.Second
 	}
 	if opts.MinBackoff <= 0 {
 		opts.MinBackoff = time.Second

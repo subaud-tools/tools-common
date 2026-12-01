@@ -17,7 +17,7 @@ func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 		"Auth", "Auth.Person", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
 		"BusyRefusal", "BusyRefusal.Error",
 		"Client", "Client.Address", "Client.Call",
-		"Cognito", "Machine", "Open",
+		"Cognito", "ErrSignIn", "Machine", "Open",
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
 		"Session", "Signer",

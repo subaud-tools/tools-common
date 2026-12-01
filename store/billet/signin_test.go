@@ -299,3 +299,38 @@ func TestAPlainHTTPAddressIsRefusedUnlessItIsThisMachine(t *testing.T) {
 		}
 	}
 }
+
+// Every way a person's sign-in can be unusable is ErrSignIn, with billet's
+// words unchanged; a server that can't be reached is not.
+func TestAnUnusableSignInIsErrSignIn(t *testing.T) {
+	a, f := withFake(t)
+	_, err := a.Person(context.Background(), "https://nowhere.example")
+	if !errors.Is(err, ErrSignIn) || err.Error() != "not signed in to nowhere.example: run billet signin nowhere.example <email> and type the code it emails" {
+		t.Fatalf("not signed in: %v", err)
+	}
+	var exit *tools.ExitError
+	if !errors.As(err, &exit) || exit.Code != 1 {
+		t.Fatalf("not signed in is no longer an exit 1: %v", err)
+	}
+	signedInTo(t, a, "https://x.example", time.Now().Add(-time.Minute))
+	f.refuse = true
+	if _, err := a.Person(context.Background(), "https://x.example"); !errors.Is(err, ErrSignIn) {
+		t.Fatalf("a refused refresh: %v", err)
+	}
+	srv, _ := recordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"your sign-in has ended"}`))
+	})
+	signedInTo(t, a, srv.URL, time.Now().Add(time.Hour))
+	c, err := a.Person(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Call(context.Background(), http.MethodGet, "/x", nil); !errors.Is(err, ErrSignIn) {
+		t.Fatalf("a 401: %v", err)
+	}
+	down := Machine("http://127.0.0.1:1", func(context.Context, *http.Request, string) error { return nil }, nil)
+	if _, err := down.Call(context.Background(), http.MethodGet, "/x", nil); err == nil || errors.Is(err, ErrSignIn) {
+		t.Fatalf("could not reach: %v, want an error that is not ErrSignIn", err)
+	}
+}

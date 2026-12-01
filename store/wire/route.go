@@ -28,8 +28,8 @@ import (
 //     write lost the race for the scope's counter five times; nothing was
 //     written). billet's guard in front of it answers its own 401 (sign in
 //     again) and 403 (no X-Billet) as {"error": "..."}, not as an Error; a
-//     client reads a code only from an Error body, and from a bare 503
-//     (CodeOf).
+//     client reads a code only from an Error body, and unavailable from a
+//     bare 503 or 504 (CodeOf), after which a write may have been applied.
 //   - The websocket opens at the TicketResponse's URL with the ticket as the
 //     query parameter TicketParam. The server sends Push frames; a client
 //     sends PingFrame inside the idle limit and the server answers with a Push
@@ -94,11 +94,14 @@ func StatusOf(code string) int {
 }
 
 // CodeOf is the code a client reads from a refusal whose body is not an
-// Error: busy for a 503, which is always safe to send again, and "" for any
-// other status (billet's guard's 401 and 403 are not state errors).
+// Error: unavailable for a 503 or 504, which comes from the front (a
+// gateway, a timeout) and may follow an applied write, and "" for any other
+// status (billet's guard's 401 and 403 are not state errors). Only an
+// Error body's busy code says nothing was written.
 func CodeOf(status int) string {
-	if status == http.StatusServiceUnavailable {
-		return CodeBusy
+	switch status {
+	case http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return CodeUnavailable
 	}
 	return ""
 }
