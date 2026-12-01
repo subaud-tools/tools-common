@@ -3,17 +3,36 @@ package wire
 import (
 	"encoding/json"
 	"fmt"
+	"unicode/utf8"
 )
 
 func opError(code string, i int, format string, args ...any) *Error {
 	return &Error{Code: code, Op: &i, Message: fmt.Sprintf(format, args...)}
 }
 
+// checkKey checks one key of op i: both parts non-empty valid UTF-8, the
+// partition key at most MaxPartitionKeyBytes and the sort key at most
+// MaxSortKeyBytes.
+func checkKey(i int, k Key) error {
+	switch {
+	case k.PK == "" || k.SK == "":
+		return opError(CodeBadRequest, i, "a key with an empty part")
+	case !utf8.ValidString(k.PK) || !utf8.ValidString(k.SK):
+		return opError(CodeBadRequest, i, "a key that is not UTF-8")
+	case len(k.PK) > MaxPartitionKeyBytes:
+		return opError(CodeTooLarge, i, "a %d-byte partition key, at most %d", len(k.PK), MaxPartitionKeyBytes)
+	case len(k.SK) > MaxSortKeyBytes:
+		return opError(CodeTooLarge, i, "a %d-byte sort key, at most %d", len(k.SK), MaxSortKeyBytes)
+	}
+	return nil
+}
+
 // CheckWrite checks a write against the limits and its shape, the same way
 // on every backend, before anything is written. CodeTooLarge: over
-// MaxWriteItems ops, MaxItemData bytes in one item, or MaxWriteData bytes in
-// all. CodeBadRequest: no ops, an op that is not exactly one put or delete,
-// data that is not JSON, an empty key, an index key with an empty part, a
+// MaxWriteItems ops, MaxItemData bytes in one item, MaxWriteData bytes in
+// all, or a key over MaxPartitionKeyBytes or MaxSortKeyBytes. CodeBadRequest:
+// no ops, an op that is not exactly one put or delete, data that is not JSON,
+// a key (table, index or delete) with an empty part or not valid UTF-8, a
 // condition that is not exactly one of absent or a sequence, or two ops on one
 // key. It returns nil or a *Error.
 func CheckWrite(w WriteRequest) error {
@@ -38,8 +57,10 @@ func CheckWrite(w WriteRequest) error {
 			}
 			total += len(op.Put.Data)
 			for _, ik := range []*Key{op.Put.Index1, op.Put.Index2} {
-				if ik != nil && (ik.PK == "" || ik.SK == "") {
-					return opError(CodeBadRequest, i, "an index key with an empty part")
+				if ik != nil {
+					if err := checkKey(i, *ik); err != nil {
+						return err
+					}
 				}
 			}
 		case op.Delete != nil && op.Put == nil:
@@ -47,8 +68,8 @@ func CheckWrite(w WriteRequest) error {
 		default:
 			return opError(CodeBadRequest, i, "an op is one put or one delete")
 		}
-		if k.PK == "" || k.SK == "" {
-			return opError(CodeBadRequest, i, "an empty key")
+		if err := checkKey(i, k); err != nil {
+			return err
 		}
 		if seen[k] {
 			return opError(CodeBadRequest, i, "a second op on %s", k)

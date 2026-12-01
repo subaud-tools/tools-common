@@ -71,6 +71,8 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"WriteOverItemCountRefused", writeOverItemCountRefused},
 		{"ItemOverDataLimitRefused", itemOverDataLimitRefused},
 		{"WriteOverDataLimitRefused", writeOverDataLimitRefused},
+		{"KeysOverLimitRefused", keysOverLimitRefused},
+		{"KeyNotUTF8Refused", keyNotUTF8Refused},
 		{"FailedConditionWritesNothing", failedConditionWritesNothing},
 		{"FailedWriteTakesNoSequence", failedWriteTakesNoSequence},
 		{"OneSequencePerWrite", oneSequencePerWrite},
@@ -191,6 +193,46 @@ func writeOverDataLimitRefused(t *testing.T, st store.Store) {
 	_, err := st.Write(context.Background(), wire.WriteRequest{Ops: ops})
 	wantErr(t, err, store.ErrTooLarge)
 	wantAbsent(t, st, key("p", "k0"))
+}
+
+// keysOverLimitRefused writes a key one byte over its limit in each place a
+// key goes: the table's, each index's, and a delete's.
+func keysOverLimitRefused(t *testing.T, st store.Store) {
+	long := func(n int) string { return strings.Repeat("k", n+1) }
+	pk, sk := long(wire.MaxPartitionKeyBytes), long(wire.MaxSortKeyBytes)
+	for name, op := range map[string]wire.Op{
+		"table pk":  put(key(pk, "a")),
+		"table sk":  put(key("p", sk)),
+		"index1 pk": {Put: &wire.Item{Key: key("p", "a"), Index1: &wire.Key{PK: pk, SK: "a"}}},
+		"index1 sk": {Put: &wire.Item{Key: key("p", "a"), Index1: &wire.Key{PK: "i", SK: sk}}},
+		"index2 pk": {Put: &wire.Item{Key: key("p", "a"), Index2: &wire.Key{PK: pk, SK: "a"}}},
+		"index2 sk": {Put: &wire.Item{Key: key("p", "a"), Index2: &wire.Key{PK: "i", SK: sk}}},
+		"delete pk": {Delete: &wire.Key{PK: pk, SK: "a"}},
+		"delete sk": {Delete: &wire.Key{PK: "p", SK: sk}},
+	} {
+		_, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{op}})
+		if !errors.Is(err, store.ErrTooLarge) {
+			t.Errorf("%s one byte over: err = %v, want too_large", name, err)
+		}
+	}
+	// At the limit is fine.
+	write(t, st, put(key(strings.Repeat("k", wire.MaxPartitionKeyBytes), strings.Repeat("k", wire.MaxSortKeyBytes))))
+}
+
+func keyNotUTF8Refused(t *testing.T, st store.Store) {
+	bad := "a\xff"
+	for name, op := range map[string]wire.Op{
+		"table pk":  put(key(bad, "a")),
+		"table sk":  put(key("p", bad)),
+		"index1 pk": {Put: &wire.Item{Key: key("p", "a"), Index1: &wire.Key{PK: bad, SK: "a"}}},
+		"index2 sk": {Put: &wire.Item{Key: key("p", "a"), Index2: &wire.Key{PK: "i", SK: bad}}},
+		"delete sk": {Delete: &wire.Key{PK: "p", SK: bad}},
+	} {
+		_, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{op}})
+		if !errors.Is(err, store.ErrBadRequest) {
+			t.Errorf("%s not UTF-8: err = %v, want bad_request", name, err)
+		}
+	}
 }
 
 func failedConditionWritesNothing(t *testing.T, st store.Store) {

@@ -65,6 +65,13 @@ const (
 	// MaxWriteData is the most bytes of data one write may carry in all its
 	// ops together, under DynamoDB's 4 MB transaction cap.
 	MaxWriteData = 3_000_000
+	// MaxPartitionKeyBytes is the longest partition key, in the table or
+	// either index, in bytes: DynamoDB allows 2048, and billet prefixes every
+	// stored partition key with "<workspace>#", up to 21 bytes.
+	MaxPartitionKeyBytes = 2000
+	// MaxSortKeyBytes is the longest sort key, in the table or either index,
+	// in bytes: DynamoDB's own limit. Every key is valid UTF-8.
+	MaxSortKeyBytes = 1024
 	// TombstoneTTL is how long a delete's tombstone is kept. A changes
 	// request whose cursor is older than the oldest change still kept gets
 	// the reload answer.
