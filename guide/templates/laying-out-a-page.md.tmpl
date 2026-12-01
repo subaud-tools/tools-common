@@ -47,6 +47,7 @@ A front page has no right column: leave `right` out of `frame` and its middle ru
 - Search and sort go only through the band: `band`'s `search`, and `sortedList` given the band. A list never draws its own sort over its cards.
 - Actions on picked rows go in the band, never in a toolbar or button row over the list: the main one a `fold` entry with `at: 'end'` at the title line's end (on a phone it moves into the ⋯), the rest in the band's one ⋯, each label counting the picked rows showing.
 - No tool CSS for the band's height, the columns' widths or start, or the cards' padding, corner or 1100px cap. The kit sets them; a tool's own rules for them are removed when it adopts the kit's layout.
+- A note box never adds a line on Enter: Enter presses its send (`submitOnEnter`, or `thread` given `note.send`) and Shift-Enter starts a new line. Enter never presses a named answer.
 - One ⋯ in the band, the kit's: give it items with `menu`, never a second button of the tool's own.
 - What the places hold (a page's stages, its left rows, its cards' contents, its ⋯ items) is the tool's own; where they go is not.
 
