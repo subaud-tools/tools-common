@@ -267,6 +267,11 @@ type TicketResponse struct {
 	Expires time.Time `json:"expires"`
 }
 
+// MaxFileBytes is the largest file a FilePutRequest may carry: its bytes
+// travel base64 in JSON (4 MB becomes about 5.3 MB), which must stay under a
+// Lambda's 6 MB request and response payload.
+const MaxFileBytes = 4_000_000
+
 // FilePartition is the partition every file's pointer item lives in.
 const FilePartition = "file"
 

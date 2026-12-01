@@ -406,24 +406,30 @@ state API. A store is one tool's, in one scope (a billet workspace, or the
 machine).
 
 - `store/wire`: the state API's JSON bodies, the limits (99 ops and 3,000,000
-  bytes of data per write, 350,000 bytes per item), the 30-day tombstone
-  lifetime and the list of shared-state tools. billet's state service imports
+  bytes of data per write, 350,000 bytes per item, partition keys 2,000 bytes
+  and sort keys 1,024 bytes of UTF-8, files 4,000,000 bytes), the 30-day
+  tombstone lifetime, the server's rules for changes and reload
+  (`wire.ChangesRequest`) and the list of shared-state tools. billet's state service imports
   it, so both sides agree field for field.
 - `store.Store`: `Get` by key; `Query` a partition by sort-key prefix or range,
   ascending or descending, on the table or either generic index (`Index1`,
   `Index2`, which an item fills with its own keys), a page at a time; `Write`
   puts and deletes all or nothing, each with an optional condition (absent, or
   still at the sequence the tool read), every item given the write's one
-  sequence; `Changes` from a cursor, ranged over until closed.
+  sequence (a delete always leaves a tombstone); `Changes` from a cursor,
+  ranged over until closed, one whole batch per write (`wire.Batch`, its
+  `Seq` the next cursor). Cursor 0 is the complete snapshot.
 - Errors are matched with `errors.Is`: `ErrNotFound`, `ErrConditionFailed`
   (the `*wire.Error`'s `Op` names the op), `ErrTooLarge`, `ErrBadRequest`, and
-  `ErrReload` when a cursor is older than the oldest change kept: read
-  everything, then follow changes after the error's `From`.
+  `ErrReload` when a cursor is before a purged tombstone or past the newest
+  sequence: read everything (`Changes` from 0), then follow changes after the
+  error's `From`.
 
 - `store/local`: the backend over `sqlitedb`, one tool's store in a database
   file, `local.Open(ctx, path, wire.Diazo, local.Options{})`. One process owns
   it, and its `Changes` feeds get each write as it commits: a feed reads its
-  backlog and then live writes with nothing missed and nothing twice.
+  backlog and then live writes with nothing missed and nothing twice, each
+  write's changes in key order.
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.

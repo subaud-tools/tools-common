@@ -458,9 +458,9 @@ func changesFromCursorThenLive(t *testing.T, st store.Store) {
 	defer func() { _ = f.Close() }()
 	backlog := take(t, f, 2)
 	s4 := write(t, st, put(key("p", "d")))
-	got := append(backlog, take(t, f, 1)...)
+	live := take(t, f, 1)
 	var parts []string
-	for _, b := range got {
+	for _, b := range append(backlog, live...) {
 		parts = append(parts, fmt.Sprint(b.Seq, ":", b.Changes[0].Item.SK))
 	}
 	if want := fmt.Sprint(s2, ":b ", s3, ":c ", s4, ":d"); strings.Join(parts, " ") != want {
@@ -580,7 +580,7 @@ func keys(bs []wire.Batch) string {
 	var out []string
 	for _, b := range bs {
 		for _, c := range b.Changes {
-			s := c.Item.Key.String()
+			s := c.Item.PK + "/" + c.Item.SK
 			if c.Item.Deleted {
 				s += " deleted"
 			}
