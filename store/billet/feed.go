@@ -31,6 +31,8 @@ type feed struct {
 	mu     sync.Mutex
 	err    error
 	closed bool
+
+	snapped bool // a snapshot was handed on
 }
 
 var _ store.Feed = (*feed)(nil)
@@ -141,6 +143,13 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 // after the cursor read again. The first connect and the first page are
 // read before Changes returns, so a refusal or the reload answer is its
 // error.
+//
+// From cursor 0 the changes route answers a snapshot, page by page
+// (wire.ChangesRequest): the feed gathers its pages and hands it on as one
+// batch marked Snapshot, Seq its From, then moves the cursor to From and goes
+// on as from any cursor. A snapshot whose page fails or whose connection
+// drops is begun again from the first page, as a page token is good only
+// within one snapshot.
 func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 	fctx, cancel := context.WithCancel(ctx)
 	so, err := s.connect(fctx)
@@ -240,8 +249,18 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 var errStale = errors.New("a get answered an older item than its change: reading the changes again")
 
 // catchUp reads the changes after the cursor (first, when given, then page
-// by page) and hands them on.
+// by page) and hands them on. At cursor 0 that is the snapshot, then the
+// changes after its From.
 func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor *int64) error {
+	if *cursor == 0 {
+		if err := f.snapshot(ctx, first, cursor); err != nil {
+			return err
+		}
+		if *cursor == 0 {
+			return nil // a scope with no write: there is nothing after
+		}
+		first = nil
+	}
 	page := first
 	for {
 		if page == nil {
@@ -262,6 +281,50 @@ func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor 
 			return nil
 		}
 		page = nil
+	}
+}
+
+// snapshot reads a snapshot's pages (first, when given, then by Page) and
+// hands the snapshot on as one batch marked Snapshot with Seq its From,
+// moving the cursor to From. Only the feed's first snapshot is handed on
+// when it is empty; a later one comes only at cursor 0, after the first
+// found the scope with no write.
+func (f *feed) snapshot(ctx context.Context, first *wire.ChangesResponse, cursor *int64) error {
+	snap := wire.Batch{Snapshot: true, Changes: []wire.Change{}}
+	page, token := first, ""
+	for {
+		if page == nil {
+			page = &wire.ChangesResponse{}
+			if err := f.s.call(ctx, wire.OpChanges, wire.ChangesRequest{Page: token}, page); err != nil {
+				if errors.Is(err, store.ErrReload) {
+					return endFeed{err}
+				}
+				return err
+			}
+		}
+		for _, b := range page.Batches {
+			snap.Changes = append(snap.Changes, b.Changes...)
+		}
+		if !page.More {
+			snap.Seq = page.From
+			break
+		}
+		if page.Page == "" {
+			return endFeed{errors.New("the state API answered a snapshot page with more to come and no page token")}
+		}
+		page, token = nil, page.Page
+	}
+	if f.snapped && len(snap.Changes) == 0 {
+		*cursor = snap.Seq
+		return nil
+	}
+	select {
+	case f.out <- snap:
+		f.snapped = true
+		*cursor = snap.Seq
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
