@@ -85,6 +85,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"TombstoneHiddenFromGet", tombstoneHiddenFromGet},
 		{"TombstoneHiddenFromQuery", tombstoneHiddenFromQuery},
 		{"TombstoneInChanges", tombstoneInChanges},
+		{"DeleteAbsentLeavesTombstone", deleteAbsentLeavesTombstone},
 		{"ChangesFromCursorThenLive", changesFromCursorThenLive},
 		{"ChangesNoGapNoDuplicateWhileWriting", changesNoGapNoDuplicateWhileWriting},
 		{"ChangesEndWithContext", changesEndWithContext},
@@ -623,4 +624,15 @@ func cursorAheadOfHeadReload(t *testing.T, st store.Store) {
 	head := write(t, st, put(key("p", "a")))
 	_, err := st.Changes(context.Background(), head+1)
 	wantErr(t, err, store.ErrReload)
+}
+
+// deleteAbsentLeavesTombstone: a delete always writes its tombstone, item or
+// none, as DynamoDB can't skip a write inside a transaction.
+func deleteAbsentLeavesTombstone(t *testing.T, st store.Store) {
+	before := write(t, st, put(key("p", "x")))
+	del := write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "never"}})
+	b := drain(t, st, before, 1)[0]
+	if got := keys([]wire.Batch{b}); b.Seq != del || got != "p/never deleted" {
+		t.Fatalf("batch %d = %q, want %d: p/never deleted", b.Seq, got, del)
+	}
 }

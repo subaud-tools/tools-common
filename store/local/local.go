@@ -178,18 +178,14 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 				changed = append(changed, it)
 				continue
 			}
-			// A delete leaves a tombstone; deleting what isn't there writes
-			// nothing.
-			res, err := tx.ExecContext(ctx, `UPDATE store_items SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
-				seq = ?, deleted = 1, deleted_at = ? WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0`, seq, now, s.tool, k.PK, k.SK)
-			if err != nil {
+			// A delete always leaves a tombstone with the write's sequence,
+			// whether or not the item was there, as billet's does.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, deleted, deleted_at) VALUES (?, ?, ?, ?, 1, ?)
+				ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
+				  seq = excluded.seq, deleted = 1, deleted_at = excluded.deleted_at`, s.tool, k.PK, k.SK, seq, now); err != nil {
 				return err
 			}
-			if n, err := res.RowsAffected(); err != nil {
-				return err
-			} else if n > 0 {
-				changed = append(changed, wire.Item{Key: k, Seq: seq, Deleted: true})
-			}
+			changed = append(changed, wire.Item{Key: k, Seq: seq, Deleted: true})
 		}
 		return s.purge(ctx, tx)
 	})
