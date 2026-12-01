@@ -61,16 +61,18 @@ func TestTheBackendReadsAndWritesThroughTheStateAPI(t *testing.T) {
 	}
 }
 
-// A refusal's wire.Error body keeps its code; a refusal with no such body
-// takes the code wire.CodeOf gives its status.
+// A refusal's wire.Error body keeps its code; a 503 with none is busy; and
+// billet's guard's {"error": ...} answers stay the Client's refusals, never
+// read as a wire.Error.
 func TestRefusalsMapOntoStoresErrors(t *testing.T) {
 	answers := map[string]struct {
 		status int
 		body   string
 	}{
-		"/api/state/ws/diazo/write": {409, `{"code":"condition_failed","message":"changed","op":2}`},
-		"/api/state/ws/diazo/get":   {503, ``},
-		"/api/state/ws/diazo/query": {404, `{"error":"no grant"}`},
+		"/api/state/ws/diazo/write":   {409, `{"code":"condition_failed","message":"changed","op":2}`},
+		"/api/state/ws/diazo/get":     {503, ``},
+		"/api/state/ws/diazo/query":   {404, `{"code":"not_found","message":"no grant to ws"}`},
+		"/api/state/guard/diazo/get":  {403, `{"error":"missing X-Billet header"}`},
 	}
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,14 +95,18 @@ func TestRefusalsMapOntoStoresErrors(t *testing.T) {
 		t.Errorf("409 with a wire.Error: %v", err)
 	}
 	if _, err := st.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrBusy) {
-		t.Errorf("503: %v, want ErrBusy", err)
+		t.Errorf("503 with no body: %v, want ErrBusy", err)
 	}
 	_, err = st.Query(ctx, wire.QueryRequest{PK: "p"})
-	if !errors.Is(err, &wire.Error{Code: wire.CodeNoGrant}) || !strings.Contains(err.Error(), "no grant") {
-		t.Errorf("404: %v, want no_grant with the server's text", err)
+	if !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "no grant to ws") {
+		t.Errorf("404: %v, want not_found with the server's text", err)
+	}
+	var refused *Refusal
+	_, err = openOn(t, srv.URL, "guard", StoreOptions{}).Get(ctx, wire.Key{PK: "p", SK: "a"})
+	if errors.As(err, &we) || !errors.As(err, &refused) || refused.Status != http.StatusForbidden || err.Error() != "missing X-Billet header" {
+		t.Errorf("the guard's 403: %v, want its *Refusal and no wire.Error", err)
 	}
 	_, err = openOn(t, srv.URL, "elsewhere", StoreOptions{}).Get(ctx, wire.Key{PK: "p", SK: "a"})
-	var refused *Refusal
 	if errors.As(err, &we) || !errors.As(err, &refused) || refused.Status != http.StatusBadGateway {
 		t.Errorf("502: %v, want a *Refusal and no store code", err)
 	}

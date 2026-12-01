@@ -1,7 +1,9 @@
 package wire
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -24,32 +26,69 @@ func TestStatePathNamesTheScopeAndTheOp(t *testing.T) {
 	}
 }
 
-// Every code a server answers has the agreed status, and a client reading a
-// refusal with no wire.Error body gets the code back from the status.
+// Every code a server answers has billet's status, and a refusal with no
+// code in its body is busy when it is a 503 and nothing else.
 func TestStatusAndCodeAgree(t *testing.T) {
 	for code, status := range map[string]int{
 		CodeBadRequest:      http.StatusBadRequest,
-		CodeTooLarge:        http.StatusBadRequest,
-		CodeReload:          http.StatusBadRequest,
-		CodeNoGrant:         http.StatusNotFound,
+		CodeNotFound:        http.StatusNotFound,
 		CodeForbidden:       http.StatusForbidden,
 		CodeConditionFailed: http.StatusConflict,
+		CodeReload:          http.StatusGone,
+		CodeTooLarge:        http.StatusRequestEntityTooLarge,
 		CodeBusy:            http.StatusServiceUnavailable,
+		"internal":          http.StatusInternalServerError,
 	} {
 		if got := StatusOf(code); got != status {
 			t.Errorf("StatusOf(%s) = %d, want %d", code, got, status)
 		}
 	}
 	for status, code := range map[int]string{
-		http.StatusBadRequest:         CodeBadRequest,
-		http.StatusNotFound:           CodeNoGrant,
-		http.StatusForbidden:          CodeForbidden,
-		http.StatusConflict:           CodeConditionFailed,
 		http.StatusServiceUnavailable: CodeBusy,
+		http.StatusForbidden:          "",
+		http.StatusUnauthorized:       "",
+		http.StatusNotFound:           "",
 		http.StatusBadGateway:         "",
 	} {
 		if got := CodeOf(status); got != code {
 			t.Errorf("CodeOf(%d) = %q, want %q", status, got, code)
+		}
+	}
+}
+
+func TestCheckFilePath(t *testing.T) {
+	// The longest prefix: "state/" + a 20-character workspace + "/" + the
+	// longest tool + "/".
+	longestTool := 0
+	for _, tl := range Tools {
+		longestTool = max(longestTool, len(tl))
+	}
+	room := MaxFilePathBytes - len("state/") - MaxWorkspaceChars - 1 - longestTool - 1
+	for _, ok := range []string{"a", "plans/1-store.md", "a/b/c.txt", "é/ü.md", strings.Repeat("x", room)} {
+		if err := CheckFilePath(ok); err != nil {
+			t.Errorf("CheckFilePath(%.40q) = %v, want nil", ok, err)
+		}
+	}
+	for p, code := range map[string]string{
+		"":                          CodeBadRequest,
+		"/abs":                      CodeBadRequest,
+		"a//b":                      CodeBadRequest,
+		"a/":                        CodeBadRequest,
+		"./a":                       CodeBadRequest,
+		"a/./b":                     CodeBadRequest,
+		"..":                        CodeBadRequest,
+		"a/../b":                    CodeBadRequest,
+		`a\b`:                       CodeBadRequest,
+		"a\nb":                      CodeBadRequest,
+		"a\x00b":                    CodeBadRequest,
+		"a\x7fb":                    CodeBadRequest,
+		"a\u0085b":                  CodeBadRequest,
+		"a\xffb":                    CodeBadRequest,
+		strings.Repeat("x", room+1): CodeTooLarge,
+	} {
+		err := CheckFilePath(p)
+		if !errors.Is(err, &Error{Code: code}) {
+			t.Errorf("CheckFilePath(%.40q) = %v, want %s", p, err, code)
 		}
 	}
 }

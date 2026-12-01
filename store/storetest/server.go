@@ -226,7 +226,8 @@ func (s *Server) store(ctx context.Context, sc scope) (*local.Store, error) {
 	return st, nil
 }
 
-// answerError answers err: a *wire.Error with its status, any other as 500.
+// answerError answers err as a state refusal: a *wire.Error with the status
+// wire.StatusOf gives its code, any other as a 500 with code internal.
 func answerError(w http.ResponseWriter, err error) {
 	var we *wire.Error
 	if !errors.As(err, &we) {
@@ -261,12 +262,13 @@ func route(r *http.Request) (scope, wire.StateOp, bool) {
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	sc, op, ok := route(r)
-	if !ok || !sc.tool.Known() {
-		answerError(w, &wire.Error{Code: wire.CodeNoGrant, Message: "no such workspace or tool"})
+	if r.Header.Get("X-Billet") != "1" {
+		// billet's guard, in front of the state API, answers in its own shape.
+		answer(w, http.StatusForbidden, map[string]string{"error": "missing X-Billet header"})
 		return
 	}
-	if r.Header.Get("X-Billet") != "1" {
-		answerError(w, &wire.Error{Code: wire.CodeForbidden, Message: "no X-Billet header"})
+	if !ok || !sc.tool.Known() {
+		answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "no such workspace or tool"})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -374,7 +376,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		answer(w, http.StatusOK, wire.TicketResponse{Ticket: tk, URL: "ws" + strings.TrimPrefix(s.URL, "http") + "/socket", Expires: expires})
 	default:
-		answerError(w, &wire.Error{Code: wire.CodeNoGrant, Message: "no such op " + string(op)})
+		answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "no such op " + string(op)})
 	}
 }
 

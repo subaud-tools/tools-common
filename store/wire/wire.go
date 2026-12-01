@@ -314,18 +314,15 @@ type FileGetResponse struct {
 	Item Item   `json:"item"`
 }
 
-// The error codes a call answers with.
+// The error codes a call answers with. not_found is also the answer to a
+// caller with no grant to the workspace, or an unknown workspace or tool.
 const (
 	CodeBadRequest      = "bad_request"
 	CodeTooLarge        = "too_large"
 	CodeConditionFailed = "condition_failed"
 	CodeNotFound        = "not_found"
 	CodeReload          = "reload"
-	// CodeNoGrant: the caller has no grant to the workspace, or the
-	// workspace or tool is unknown.
-	CodeNoGrant = "no_grant"
-	// CodeForbidden: a machine of another workspace, or a call without
-	// X-Billet.
+	// CodeForbidden: a machine calling about another workspace.
 	CodeForbidden = "forbidden"
 	// CodeBusy: the write lost the race for the scope's counter too often;
 	// nothing was written and it may be sent again.

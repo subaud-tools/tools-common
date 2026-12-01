@@ -62,10 +62,10 @@ func Open(c *Client, workspace string, tool wire.Tool, opts StoreOptions) (*Stor
 	return &Store{c: c, workspace: workspace, tool: tool, opts: opts, feeds: map[*feed]struct{}{}}, nil
 }
 
-// call POSTs req to op and decodes the answer into resp. A refusal is a
-// *wire.Error: the body's own when it is one, else the code wire.CodeOf
-// gives its status with the API's text; a refusal with no code stays the
-// Client's *Refusal.
+// call POSTs req to op and decodes the answer into resp. A refusal whose
+// body is a wire.Error is that error (errors.As finds the *wire.Error); a
+// bare 503 is busy; any other refusal (billet's guard's 401 and 403, a
+// proxy's 502) stays the Client's error.
 func (s *Store) call(ctx context.Context, op wire.StateOp, req, resp any) error {
 	answer, err := s.c.Call(ctx, http.MethodPost, wire.StatePath(s.workspace, s.tool, op), req)
 	if err != nil {
@@ -77,6 +77,16 @@ func (s *Store) call(ctx context.Context, op wire.StateOp, req, resp any) error 
 	return nil
 }
 
+// stateError is a state refusal: its *wire.Error and the status it came
+// with, which says whether a feed tries again.
+type stateError struct {
+	status int
+	err    *wire.Error
+}
+
+func (e *stateError) Error() string { return e.err.Error() }
+func (e *stateError) Unwrap() error { return e.err }
+
 func refusal(err error) error {
 	var r *Refusal
 	if !errors.As(err, &r) {
@@ -84,10 +94,10 @@ func refusal(err error) error {
 	}
 	var we wire.Error
 	if json.Unmarshal(r.body, &we) == nil && we.Code != "" {
-		return &we
+		return &stateError{status: r.Status, err: &we}
 	}
 	if code := wire.CodeOf(r.Status); code != "" {
-		return &wire.Error{Code: code, Message: r.Error()}
+		return &stateError{status: r.Status, err: &wire.Error{Code: code, Message: r.Error()}}
 	}
 	return err
 }

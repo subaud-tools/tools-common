@@ -1,8 +1,12 @@
 package wire
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // StateOp is one of the state API's calls: the last part of its path.
@@ -17,11 +21,15 @@ import (
 //     files/get (FileGetRequest, FileGetResponse) and ticket (TicketRequest,
 //     TicketResponse).
 //   - Every call carries the header X-Billet: 1.
-//   - A refusal is an Error body with the status StatusOf its code: 400 bad
-//     request (and too large, and the reload answer), 403 a machine of another
-//     workspace or no X-Billet header, 404 no grant (the same as an unknown
-//     workspace or tool), 409 a failed condition, 503 busy (the write lost the
-//     race for the scope's counter five times; nothing was written).
+//   - A state refusal is always an Error body, with the status StatusOf its
+//     code: 400 bad_request, 403 forbidden (a machine of another workspace),
+//     404 not_found (also no grant, or an unknown workspace or tool), 409
+//     condition_failed, 410 reload (with From), 413 too_large, 503 busy (the
+//     write lost the race for the scope's counter five times; nothing was
+//     written). billet's guard in front of it answers its own 401 (sign in
+//     again) and 403 (no X-Billet) as {"error": "..."}, not as an Error; a
+//     client reads a code only from an Error body, and from a bare 503
+//     (CodeOf).
 //   - The websocket opens at the TicketResponse's URL with the ticket as the
 //     query parameter TicketParam. The server sends Push frames; a client
 //     sends PingFrame inside the idle limit and the server answers with a Push
@@ -62,40 +70,85 @@ const TicketParam = "ticket"
 // idle limit; the server answers with a Push of type PushPong.
 const PingFrame = `{"type":"ping"}`
 
-// StatusOf is the HTTP status a server answers an Error with code with: 400
-// bad_request, too_large and reload; 403 forbidden; 404 no_grant and
-// not_found; 409 condition_failed; 503 busy; 500 any other.
+// StatusOf is the HTTP status a server answers an Error with code with:
+// 400 bad_request, 403 forbidden, 404 not_found, 409 condition_failed, 410
+// reload, 413 too_large, 503 busy, and 500 any other.
 func StatusOf(code string) int {
 	switch code {
-	case CodeBadRequest, CodeTooLarge, CodeReload:
+	case CodeBadRequest:
 		return http.StatusBadRequest
 	case CodeForbidden:
 		return http.StatusForbidden
-	case CodeNoGrant, CodeNotFound:
+	case CodeNotFound:
 		return http.StatusNotFound
 	case CodeConditionFailed:
 		return http.StatusConflict
+	case CodeReload:
+		return http.StatusGone
+	case CodeTooLarge:
+		return http.StatusRequestEntityTooLarge
 	case CodeBusy:
 		return http.StatusServiceUnavailable
 	}
 	return http.StatusInternalServerError
 }
 
-// CodeOf is the code a client reads from a refusal's status when its body is
-// not an Error (a proxy's answer): 400 bad_request, 403 forbidden, 404
-// no_grant, 409 condition_failed, 503 busy, "" any other.
+// CodeOf is the code a client reads from a refusal whose body is not an
+// Error: busy for a 503, which is always safe to send again, and "" for any
+// other status (billet's guard's 401 and 403 are not state errors).
 func CodeOf(status int) string {
-	switch status {
-	case http.StatusBadRequest:
-		return CodeBadRequest
-	case http.StatusForbidden:
-		return CodeForbidden
-	case http.StatusNotFound:
-		return CodeNoGrant
-	case http.StatusConflict:
-		return CodeConditionFailed
-	case http.StatusServiceUnavailable:
+	if status == http.StatusServiceUnavailable {
 		return CodeBusy
 	}
 	return ""
+}
+
+// File paths: a path names a file within its tool's scope, and billet keeps
+// the bytes at "state/<workspace>/<tool>/<path>", a key of at most
+// MaxFilePathBytes bytes. A workspace name is at most MaxWorkspaceChars
+// characters.
+const (
+	MaxFilePathBytes  = 1024
+	MaxWorkspaceChars = 20
+)
+
+// maxFilePrefix is the longest "state/<workspace>/<tool>/" in bytes.
+var maxFilePrefix = func() int {
+	n := 0
+	for _, t := range Tools {
+		n = max(n, len(t))
+	}
+	return len("state/") + MaxWorkspaceChars + 1 + n + 1
+}()
+
+// CheckFilePath checks a file's path the same way on every backend:
+// CodeBadRequest for a path that is empty, absolute, not valid UTF-8, has an
+// empty, "." or ".." part, a backslash or a control character; CodeTooLarge
+// when it is over MaxFilePathBytes with the longest "state/<workspace>/<tool>/"
+// in front. It returns nil or a *Error.
+func CheckFilePath(path string) error {
+	bad := func(why string) error {
+		return &Error{Code: CodeBadRequest, Message: fmt.Sprintf("file path %q %s", path, why)}
+	}
+	switch {
+	case path == "":
+		return bad("is empty")
+	case strings.HasPrefix(path, "/"):
+		return bad("is absolute: give it relative to the tool's files")
+	case !utf8.ValidString(path):
+		return bad("is not UTF-8")
+	case strings.Contains(path, `\`):
+		return bad("has a backslash: separate its parts with /")
+	case strings.IndexFunc(path, unicode.IsControl) >= 0:
+		return bad("has a control character")
+	}
+	for _, part := range strings.Split(path, "/") {
+		if part == "" || part == "." || part == ".." {
+			return bad("has an empty, . or .. part")
+		}
+	}
+	if n := maxFilePrefix + len(path); n > MaxFilePathBytes {
+		return &Error{Code: CodeTooLarge, Message: fmt.Sprintf("file path of %d bytes, at most %d", len(path), MaxFilePathBytes-maxFilePrefix)}
+	}
+	return nil
 }

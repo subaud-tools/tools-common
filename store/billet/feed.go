@@ -166,28 +166,29 @@ type endFeed struct{ err error }
 func (e endFeed) Error() string { return e.err.Error() }
 
 // retryable says whether a feed connects again after err: a network error,
-// a closed socket, a 5xx, 408, 429, busy or a code it does not know; not a
-// refusal of the call (bad request, too large, no grant, forbidden, ...),
-// the reload answer or an error frame.
+// a closed socket, or a refusal with a 5xx (busy among them), 408 or 429;
+// not any other refusal (not found, forbidden, sign in again, ...), the
+// reload answer or an error frame.
 func retryable(err error) bool {
 	var end endFeed
 	if errors.As(err, &end) {
 		return false
 	}
+	status := 0
+	var se *stateError
+	var r *Refusal
 	var we *wire.Error
-	if errors.As(err, &we) {
-		switch we.Code {
-		case wire.CodeBadRequest, wire.CodeTooLarge, wire.CodeConditionFailed, wire.CodeNotFound,
-			wire.CodeNoGrant, wire.CodeForbidden, wire.CodeReload:
-			return false
-		}
+	switch {
+	case errors.As(err, &se):
+		status = se.status
+	case errors.As(err, &r):
+		status = r.Status
+	case errors.As(err, &we):
+		return we.Code == wire.CodeBusy
+	default:
 		return true
 	}
-	var r *Refusal
-	if errors.As(err, &r) {
-		return r.Status >= 500 || r.Status == http.StatusRequestTimeout || r.Status == http.StatusTooManyRequests
-	}
-	return true
+	return status >= 500 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests
 }
 
 func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse, cursor int64) {

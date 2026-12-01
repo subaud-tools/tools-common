@@ -438,7 +438,8 @@ machine).
   given). It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
   billet.StoreOptions{})` is the billet backend: a `store.Store` over billet's
   state API, whose routes and refusal statuses are `wire.StatePath`,
-  `wire.StatusOf` and `wire.CodeOf`. Its `Changes` follows the state API's
+  `wire.StatusOf` and `wire.CodeOf`; `wire.CheckFilePath` is the file path
+  check. Its `Changes` follows the state API's
   websocket (a new one-use ticket per connect, a ping every 5 minutes, the
   changes after its cursor read on every reconnect so nothing is missed or
   repeated) and ends with `store.ErrReload` when billet says to reload.
