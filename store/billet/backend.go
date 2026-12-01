@@ -1,0 +1,129 @@
+package billet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/subaud-tools/tools-common/store"
+	"github.com/subaud-tools/tools-common/store/wire"
+)
+
+// StoreOptions configures Open. Each zero value is its default.
+type StoreOptions struct {
+	// Ping is how often a feed's websocket sends wire.PingFrame: 5 minutes,
+	// well inside billet's 10-minute idle limit.
+	Ping time.Duration
+	// MinBackoff and MaxBackoff bound the wait before a feed connects again
+	// after its socket closed or a connect failed: from 1 second, doubling,
+	// up to 1 minute.
+	MinBackoff, MaxBackoff time.Duration
+}
+
+// Store is one tool's store in one billet workspace, over the state API
+// (wire.StateOp) through a Client, as a person or as a workspace machine.
+type Store struct {
+	c         *Client
+	workspace string
+	tool      wire.Tool
+	opts      StoreOptions
+}
+
+var _ store.Store = (*Store)(nil)
+
+// Open is the tool's store in workspace, called through c. It makes no call:
+// a missing grant shows on the first one.
+func Open(c *Client, workspace string, tool wire.Tool, opts StoreOptions) (*Store, error) {
+	if !tool.Known() {
+		return nil, &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("%q is not a shared-state tool", tool)}
+	}
+	if workspace == "" {
+		return nil, &wire.Error{Code: wire.CodeBadRequest, Message: "no workspace"}
+	}
+	if opts.Ping <= 0 {
+		opts.Ping = 5 * time.Minute
+	}
+	if opts.MinBackoff <= 0 {
+		opts.MinBackoff = time.Second
+	}
+	if opts.MaxBackoff <= 0 {
+		opts.MaxBackoff = time.Minute
+	}
+	if opts.MaxBackoff < opts.MinBackoff {
+		opts.MaxBackoff = opts.MinBackoff
+	}
+	return &Store{c: c, workspace: workspace, tool: tool, opts: opts}, nil
+}
+
+// call POSTs req to op and decodes the answer into resp. A refusal is a
+// *wire.Error: the body's own when it is one, else the code wire.CodeOf
+// gives its status with the API's text; a refusal with no code stays the
+// Client's *Refusal.
+func (s *Store) call(ctx context.Context, op wire.StateOp, req, resp any) error {
+	answer, err := s.c.Call(ctx, http.MethodPost, wire.StatePath(s.workspace, s.tool, op), req)
+	if err != nil {
+		return refusal(err)
+	}
+	if err := json.Unmarshal(answer, resp); err != nil {
+		return fmt.Errorf("%s: the answer is not JSON: %w", op, err)
+	}
+	return nil
+}
+
+func refusal(err error) error {
+	var r *Refusal
+	if !errors.As(err, &r) {
+		return err
+	}
+	var we wire.Error
+	if json.Unmarshal(r.body, &we) == nil && we.Code != "" {
+		return &we
+	}
+	if code := wire.CodeOf(r.Status); code != "" {
+		return &wire.Error{Code: code, Message: r.Error()}
+	}
+	return err
+}
+
+// Get reads one item; ErrNotFound when there is none.
+func (s *Store) Get(ctx context.Context, k wire.Key) (wire.Item, error) {
+	var resp wire.GetResponse
+	if err := s.call(ctx, wire.OpGet, wire.GetRequest{Key: k}, &resp); err != nil {
+		return wire.Item{}, err
+	}
+	if resp.Item == nil {
+		return wire.Item{}, &wire.Error{Code: wire.CodeNotFound, Message: "no item " + k.String()}
+	}
+	return *resp.Item, nil
+}
+
+// Query reads one page of a partition of the table or an index.
+func (s *Store) Query(ctx context.Context, q wire.QueryRequest) (wire.QueryResponse, error) {
+	var resp wire.QueryResponse
+	err := s.call(ctx, wire.OpQuery, q, &resp)
+	return resp, err
+}
+
+// Write checks w against wire's limits, then sends it; billet applies it all
+// or nothing.
+func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
+	if err := wire.CheckWrite(w); err != nil {
+		return 0, err
+	}
+	var resp wire.WriteResponse
+	if err := s.call(ctx, wire.OpWrite, w, &resp); err != nil {
+		return 0, err
+	}
+	return resp.Seq, nil
+}
+
+// Changes is not built yet.
+func (s *Store) Changes(context.Context, int64) (store.Feed, error) {
+	return nil, errors.New("changes: not built yet")
+}
+
+// Close releases the store.
+func (s *Store) Close() error { return nil }

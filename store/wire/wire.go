@@ -240,11 +240,13 @@ const (
 	PushReload PushType = "reload"
 	// PushError carries Error: the server ends the feed.
 	PushError PushType = "error"
+	// PushPong answers a client's PingFrame and carries nothing.
+	PushPong PushType = "pong"
 )
 
 // Values lists the push types.
 func (PushType) Values() []string {
-	return []string{string(PushChanges), string(PushReload), string(PushError)}
+	return []string{string(PushChanges), string(PushReload), string(PushError), string(PushPong)}
 }
 
 // Push is one websocket frame from the server: an envelope whose Type says
@@ -319,6 +321,15 @@ const (
 	CodeConditionFailed = "condition_failed"
 	CodeNotFound        = "not_found"
 	CodeReload          = "reload"
+	// CodeNoGrant: the caller has no grant to the workspace, or the
+	// workspace or tool is unknown.
+	CodeNoGrant = "no_grant"
+	// CodeForbidden: a machine of another workspace, or a call without
+	// X-Billet.
+	CodeForbidden = "forbidden"
+	// CodeBusy: the write lost the race for the scope's counter too often;
+	// nothing was written and it may be sent again.
+	CodeBusy = "busy"
 )
 
 // Error is a call's error answer. Op is the index of the op it is about (a

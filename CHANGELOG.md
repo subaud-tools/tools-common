@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.3.0
+
+### Added
+- `store/wire`: the state API's routes, the one source billet's state service and the store follow: every op a POST of its request type to `wire.StatePath(workspace, tool, op)`, `/api/state/{workspace}/{tool}/` then `get`, `query`, `write`, `changes`, `files/put`, `files/get` or `ticket` (`wire.StateOp`), with `X-Billet: 1`; refusals are a `wire.Error` body with the status `wire.StatusOf` gives its code (400 bad request, too large and reload; 403 forbidden; 404 no grant; 409 a failed condition; 503 busy), and `wire.CodeOf` reads a code back from a bare status. New codes `no_grant`, `forbidden` and `busy`, and `store.ErrBusy`.
+- `store/billet`: the billet backend, `billet.Open(client, workspace, wire.Diazo, billet.StoreOptions{})`, a `store.Store` whose `Get`, `Query` and `Write` are signed calls through the person's or machine's `Client`. A write over wire's limits is refused before it is sent; a refusal keeps its `wire.Error` code.
+- `store/storetest`: `storetest.NewServer(t)`, an in-process state API over the local backend, one store per workspace and tool, on `storetest.Clock(t)`.
+
 ## store 0.2.0
 
 ### Added

@@ -31,6 +31,9 @@ var (
 	// sequence (wire.ChangesRequest). Read everything again (Changes from 0),
 	// then follow changes after the error's From.
 	ErrReload error = &wire.Error{Code: wire.CodeReload}
+	// ErrBusy: billet lost the race for the scope's counter too often;
+	// nothing was written, and the write may be sent again.
+	ErrBusy error = &wire.Error{Code: wire.CodeBusy}
 )
 
 // Store is one tool's store in one scope.

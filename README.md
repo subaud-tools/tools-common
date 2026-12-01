@@ -435,10 +435,15 @@ machine).
   email)` then `Finish(ctx, code)`, `SignOut`, `WhoAmI`, and a `*Client` whose
   `Call(ctx, method, path, body)` signs as the person (`Auth.Person`) or as a
   workspace machine (`Machine(url, sign, nil)`, through the `Signer` it is
-  given). It links no AWS SDK.
+  given). It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
+  billet.StoreOptions{})` is the billet backend: a `store.Store` over billet's
+  state API, whose routes and refusal statuses are `wire.StatePath`,
+  `wire.StatusOf` and `wire.CodeOf`.
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.
+  `storetest.NewServer(t)` serves the state API over the local backend, for a
+  billet backend to run the suite against.
 
 ```go
 seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{
