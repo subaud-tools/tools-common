@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/subaud-tools/tools-common/store"
@@ -30,6 +31,9 @@ type Store struct {
 	workspace string
 	tool      wire.Tool
 	opts      StoreOptions
+
+	mu    sync.Mutex
+	feeds map[*feed]struct{}
 }
 
 var _ store.Store = (*Store)(nil)
@@ -55,7 +59,7 @@ func Open(c *Client, workspace string, tool wire.Tool, opts StoreOptions) (*Stor
 	if opts.MaxBackoff < opts.MinBackoff {
 		opts.MaxBackoff = opts.MinBackoff
 	}
-	return &Store{c: c, workspace: workspace, tool: tool, opts: opts}, nil
+	return &Store{c: c, workspace: workspace, tool: tool, opts: opts, feeds: map[*feed]struct{}{}}, nil
 }
 
 // call POSTs req to op and decodes the answer into resp. A refusal is a
@@ -120,10 +124,16 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	return resp.Seq, nil
 }
 
-// Changes is not built yet.
-func (s *Store) Changes(context.Context, int64) (store.Feed, error) {
-	return nil, errors.New("changes: not built yet")
+// Close ends every feed the store opened.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	feeds := make([]*feed, 0, len(s.feeds))
+	for f := range s.feeds {
+		feeds = append(feeds, f)
+	}
+	s.mu.Unlock()
+	for _, f := range feeds {
+		_ = f.Close()
+	}
+	return nil
 }
-
-// Close releases the store.
-func (s *Store) Close() error { return nil }

@@ -438,12 +438,16 @@ machine).
   given). It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
   billet.StoreOptions{})` is the billet backend: a `store.Store` over billet's
   state API, whose routes and refusal statuses are `wire.StatePath`,
-  `wire.StatusOf` and `wire.CodeOf`.
+  `wire.StatusOf` and `wire.CodeOf`. Its `Changes` follows the state API's
+  websocket (a new one-use ticket per connect, a ping every 5 minutes, the
+  changes after its cursor read on every reconnect so nothing is missed or
+  repeated) and ends with `store.ErrReload` when billet says to reload.
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.
-  `storetest.NewServer(t)` serves the state API over the local backend, for a
-  billet backend to run the suite against.
+  `storetest.NewServer(t)` serves the state API and its websocket over the
+  local backend, for a billet backend to run the suite against; a test can
+  drop its sockets, push a frame, or fail a changes page or a ticket.
 
 ```go
 seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{

@@ -2,8 +2,11 @@ package storetest
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +15,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/coder/websocket"
+
+	"github.com/subaud-tools/tools-common/store"
 	"github.com/subaud-tools/tools-common/store/local"
 	"github.com/subaud-tools/tools-common/store/wire"
 )
@@ -20,16 +27,44 @@ import (
 // Server is an in-process state API, served the way wire.StateOp says over
 // a local backend per workspace and tool (in t's temporary folder, on
 // Clock(t)), so a billet backend can run the conformance suite with no
-// billet. It grants every workspace.
+// billet. It grants every workspace, and its websocket pushes each write
+// as it commits (an item over wire.PushInlineMax key-only). A test can drop
+// the sockets, push a frame, fail a changes page or a ticket, and count
+// tickets and pings.
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
 
-	t   *testing.T
-	srv *httptest.Server
+	t      *testing.T
+	srv    *httptest.Server
+	ctx    context.Context
+	cancel context.CancelFunc
 
-	mu     sync.Mutex
-	stores map[scope]*local.Store
+	mu          sync.Mutex
+	stores      map[scope]*local.Store
+	heads       map[scope]int64
+	tickets     map[string]ticket
+	sockets     map[*socket]struct{}
+	pageBatches int
+	onChanges   func(after int64) error
+	onTicket    func() error
+	issued      int
+	pings       int
+	keyOnly     int
+}
+
+type ticket struct {
+	scope   scope
+	expires time.Time
+}
+
+// socket is one open websocket: the fan-out queues its frames in out, and
+// its writer sends them in order.
+type socket struct {
+	scope scope
+	out   chan wire.Push
+	conn  *websocket.Conn
+	done  chan struct{}
 }
 
 type scope struct {
@@ -39,19 +74,133 @@ type scope struct {
 
 // NewServer starts a state API server for t, closed when t ends.
 func NewServer(t *testing.T) *Server {
-	s := &Server{t: t, stores: map[scope]*local.Store{}}
-	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
+	s := &Server{t: t, stores: map[scope]*local.Store{}, heads: map[scope]int64{},
+		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100}
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	mux := http.NewServeMux()
+	mux.HandleFunc("/socket", s.serveSocket)
+	mux.HandleFunc("/", s.serve)
+	s.srv = httptest.NewServer(mux)
 	s.URL = s.srv.URL
 	t.Cleanup(s.close)
 	return s
 }
 
 func (s *Server) close() {
+	s.cancel()
+	s.DropSockets()
 	s.srv.Close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, st := range s.stores {
 		_ = st.Close()
+	}
+}
+
+// PageBatches sets the most batches one changes page holds (100 at first).
+func (s *Server) PageBatches(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pageBatches = n
+}
+
+// OnChanges calls fn with the cursor of each changes call before it is
+// answered; an error from fn is the answer (a *wire.Error as itself, any
+// other as a 500). nil removes it.
+func (s *Server) OnChanges(fn func(after int64) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onChanges = fn
+}
+
+// OnTicket calls fn before each ticket is issued; an error from fn is the
+// answer, as OnChanges's.
+func (s *Server) OnTicket(fn func() error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onTicket = fn
+}
+
+// DropSockets closes every open websocket at once, as a network change
+// would, and says how many it closed.
+func (s *Server) DropSockets() int {
+	s.mu.Lock()
+	n := len(s.sockets)
+	var conns []*websocket.Conn
+	for so := range s.sockets {
+		delete(s.sockets, so)
+		close(so.done)
+		if so.conn != nil {
+			conns = append(conns, so.conn)
+		}
+	}
+	s.mu.Unlock()
+	for _, c := range conns {
+		_ = c.CloseNow()
+	}
+	return n
+}
+
+// Push sends p to every open websocket.
+func (s *Server) Push(p wire.Push) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for so := range s.sockets {
+		s.queue(so, p)
+	}
+}
+
+// Tickets is how many tickets the server has issued.
+func (s *Server) Tickets() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.issued
+}
+
+// Pings is how many ping frames the server has answered.
+func (s *Server) Pings() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pings
+}
+
+// KeyOnlyPushed is how many changes the server has pushed key-only.
+func (s *Server) KeyOnlyPushed() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.keyOnly
+}
+
+// queue hands p to so's writer; a socket too far behind is dropped. The
+// caller holds s.mu.
+func (s *Server) queue(so *socket, p wire.Push) {
+	select {
+	case so.out <- p:
+	default:
+		delete(s.sockets, so)
+		close(so.done)
+	}
+}
+
+// fanOut follows the scope's store from its start and pushes each write, as
+// it commits, to the scope's open sockets.
+func (s *Server) fanOut(sc scope, f store.Feed) {
+	for b := range f.C() {
+		pushed := wire.Batch{Seq: b.Seq, Changes: make([]wire.Change, len(b.Changes))}
+		s.mu.Lock()
+		for i, c := range b.Changes {
+			if len(c.Item.Data) > wire.PushInlineMax {
+				c = wire.Change{Item: wire.Item{Key: c.Item.Key, Seq: c.Item.Seq}, KeyOnly: true}
+				s.keyOnly++
+			}
+			pushed.Changes[i] = c
+		}
+		for so := range s.sockets {
+			if so.scope == sc {
+				s.queue(so, wire.Push{Type: wire.PushChanges, Batches: []wire.Batch{pushed}})
+			}
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -67,6 +216,12 @@ func (s *Server) store(ctx context.Context, sc scope) (*local.Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	f, err := st.Changes(s.ctx, 0)
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	go s.fanOut(sc, f)
 	s.stores[sc] = st
 	return st, nil
 }
@@ -172,8 +327,158 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			answerError(w, err)
 			return
 		}
+		s.mu.Lock()
+		s.heads[sc] = max(s.heads[sc], seq)
+		s.mu.Unlock()
 		answer(w, http.StatusOK, wire.WriteResponse{Seq: seq})
+	case wire.OpChanges:
+		var req wire.ChangesRequest
+		if !decode(&req) {
+			return
+		}
+		s.mu.Lock()
+		fn := s.onChanges
+		s.mu.Unlock()
+		if fn != nil {
+			if err := fn(req.After); err != nil {
+				answerError(w, err)
+				return
+			}
+		}
+		s.mu.Lock()
+		head, limit := s.heads[sc], s.pageBatches
+		s.mu.Unlock()
+		resp, err := changesPage(ctx, st, req.After, head, limit)
+		if err != nil {
+			answerError(w, err)
+			return
+		}
+		answer(w, http.StatusOK, resp)
+	case wire.OpTicket:
+		s.mu.Lock()
+		fn := s.onTicket
+		s.mu.Unlock()
+		if fn != nil {
+			if err := fn(); err != nil {
+				answerError(w, err)
+				return
+			}
+		}
+		b := make([]byte, 16)
+		_, _ = rand.Read(b)
+		tk := hex.EncodeToString(b)
+		expires := time.Now().Add(wire.TicketTTL)
+		s.mu.Lock()
+		s.tickets[tk] = ticket{scope: sc, expires: expires}
+		s.issued++
+		s.mu.Unlock()
+		answer(w, http.StatusOK, wire.TicketResponse{Ticket: tk, URL: "ws" + strings.TrimPrefix(s.URL, "http") + "/socket", Expires: expires})
 	default:
 		answerError(w, &wire.Error{Code: wire.CodeNoGrant, Message: "no such op " + string(op)})
+	}
+}
+
+// changesPage reads the batches after the cursor, at most limit of them and
+// up to head (the newest sequence a write answered with when the call came),
+// each whole, from the local store's feed.
+func changesPage(ctx context.Context, st *local.Store, after, head int64, limit int) (wire.ChangesResponse, error) {
+	resp := wire.ChangesResponse{Batches: []wire.Batch{}}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	f, err := st.Changes(ctx, after)
+	if err != nil {
+		return resp, err
+	}
+	defer func() { _ = f.Close() }()
+	last := after
+	for last < head && len(resp.Batches) < limit {
+		b, ok := <-f.C()
+		if !ok {
+			return resp, fmt.Errorf("the backlog ended at %d before the head %d: %v", last, head, f.Err())
+		}
+		resp.Batches = append(resp.Batches, b)
+		last = b.Seq
+	}
+	resp.More = last < head
+	return resp, nil
+}
+
+// serveSocket opens a websocket with a ticket, once. The socket joins the
+// fan-out before the handshake answers, so a write the client's catch-up
+// read can't see is pushed to it.
+func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
+	tk := r.URL.Query().Get(wire.TicketParam)
+	s.mu.Lock()
+	t, ok := s.tickets[tk]
+	delete(s.tickets, tk)
+	s.mu.Unlock()
+	if !ok || time.Now().After(t.expires) {
+		answerError(w, &wire.Error{Code: wire.CodeForbidden, Message: "no such ticket, or it was used or expired"})
+		return
+	}
+	so := &socket{scope: t.scope, out: make(chan wire.Push, 1024), done: make(chan struct{})}
+	s.mu.Lock()
+	s.sockets[so] = struct{}{}
+	s.mu.Unlock()
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		s.mu.Lock()
+		if _, open := s.sockets[so]; open {
+			delete(s.sockets, so)
+			close(so.done)
+		}
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Lock()
+	so.conn = conn
+	_, open := s.sockets[so]
+	s.mu.Unlock()
+	if !open {
+		_ = conn.CloseNow()
+		return
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	go func() {
+		defer cancel()
+		for {
+			_, msg, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var frame struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(msg, &frame) == nil && frame.Type == "ping" {
+				s.mu.Lock()
+				s.pings++
+				if _, open := s.sockets[so]; open {
+					s.queue(so, wire.Push{Type: wire.PushPong})
+				}
+				s.mu.Unlock()
+			}
+		}
+	}()
+	for {
+		select {
+		case p := <-so.out:
+			b, _ := json.Marshal(p)
+			if err := conn.Write(ctx, websocket.MessageText, b); err != nil {
+				return
+			}
+		case <-so.done:
+			_ = conn.CloseNow()
+			return
+		case <-ctx.Done():
+			s.mu.Lock()
+			if _, open := s.sockets[so]; open {
+				delete(s.sockets, so)
+				close(so.done)
+			}
+			s.mu.Unlock()
+			_ = conn.CloseNow()
+			return
+		}
 	}
 }
