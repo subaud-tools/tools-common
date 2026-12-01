@@ -31,6 +31,13 @@ var (
 	// sequence (wire.ChangesRequest). Read everything again (Changes from 0),
 	// then follow changes after the error's From.
 	ErrReload error = &wire.Error{Code: wire.CodeReload}
+	// ErrBusy: billet lost the race for the scope's counter too often;
+	// nothing was written, and the write may be sent again.
+	ErrBusy error = &wire.Error{Code: wire.CodeBusy}
+	// ErrUnavailable: the call didn't reach billet's state service, or no
+	// answer came back from it (a 503 or 504 from the front). A write may
+	// have been applied: read before sending it again.
+	ErrUnavailable error = &wire.Error{Code: wire.CodeUnavailable}
 )
 
 // Store is one tool's store in one scope.
@@ -52,9 +59,11 @@ type Store interface {
 }
 
 // Feed is a Changes subscription. Range over C, which yields one batch per
-// write, whole, in sequence order; once it is closed, Err says why (nil after
-// Close, ctx's error when ctx ended, ErrReload when the backend can no longer
-// catch up).
+// write, in sequence order, each holding the write's items as
+// wire.Batch says; once it is closed, Err says why (nil after Close, ctx's
+// error when ctx ended, ErrReload when the backend can no longer catch up,
+// or the error that ended it). A tool never receives a key-only change
+// (wire.Change.KeyOnly): every change carries its item.
 type Feed interface {
 	C() <-chan wire.Batch
 	Err() error

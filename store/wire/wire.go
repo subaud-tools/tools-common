@@ -78,7 +78,8 @@ const (
 	TombstoneTTL = 30 * 24 * time.Hour
 	// PushInlineMax is the largest item a pushed change carries whole; a
 	// change for a bigger item carries only its key and sequence (KeyOnly),
-	// and the client reads the item.
+	// and the client reads the item. A server may also send any smaller
+	// change key-only, to fit a frame.
 	PushInlineMax = 100_000
 	// TicketTTL is how long a websocket ticket stays usable (once).
 	TicketTTL = 60 * time.Second
@@ -205,24 +206,32 @@ type ChangesRequest struct {
 }
 
 // Change is one item a write wrote, or its tombstone. KeyOnly marks a pushed
-// change for an item over PushInlineMax: it carries only the item's key and
-// sequence, and the client reads the item.
+// change sent without the item (always for one over PushInlineMax, and for
+// any change a server sends key-only to fit a frame): it carries only the
+// item's key and sequence, and the client reads the item. A tombstone is
+// never key-only.
 type Change struct {
 	Item    Item `json:"item"`
 	KeyOnly bool `json:"key_only,omitempty"`
 }
 
-// Batch is everything one write wrote: every change with sequence Seq,
-// together. A cursor is a batch's Seq, so a reader that has a batch has the
-// whole write. The order of the changes within a batch is unspecified.
+// Batch is one write's changes: every change with sequence Seq, together.
+// A cursor is a batch's Seq, so a reader that has a batch has the write as
+// it stands. The order of the changes within a batch is unspecified.
+//
+// A pushed batch holds the whole write. A batch read through changes (the
+// catch-up, on billet and on the local backend alike) holds only the write's
+// items that weren't written again since: a batch from an older write can
+// carry fewer items than it wrote (or be gone, all of them rewritten), and
+// each later write's batch carries its items whole.
 type Batch struct {
 	Seq     int64    `json:"seq"`
 	Changes []Change `json:"changes"`
 }
 
-// ChangesResponse is the batches after the cursor in sequence order. A
-// server never splits a batch across pages: a page ends after a whole
-// sequence. More says there are more after the last batch: ask again from its
+// ChangesResponse is the batches after the cursor in sequence order, each
+// as Batch's catch-up rule says. A server never splits a batch across pages:
+// a page ends after a whole sequence. More says there are more after the last batch: ask again from its
 // Seq.
 type ChangesResponse struct {
 	Batches []Batch `json:"batches"`
@@ -233,23 +242,39 @@ type ChangesResponse struct {
 type PushType string
 
 const (
-	// PushChanges carries Batches, in sequence order, each whole.
+	// PushChanges carries Batches, in sequence order, each whole: a batch
+	// is never split across frames (a server sends changes key-only to fit
+	// one).
 	PushChanges PushType = "changes"
 	// PushReload carries Error with CodeReload and its From: the socket can
 	// no longer catch the client up.
 	PushReload PushType = "reload"
 	// PushError carries Error: the server ends the feed.
 	PushError PushType = "error"
+	// PushPong answers a client's PingFrame and carries nothing.
+	PushPong PushType = "pong"
 )
 
 // Values lists the push types.
 func (PushType) Values() []string {
-	return []string{string(PushChanges), string(PushReload), string(PushError)}
+	return []string{string(PushChanges), string(PushReload), string(PushError), string(PushPong)}
 }
 
 // Push is one websocket frame from the server: an envelope whose Type says
 // which of its fields it fills, so a new kind of frame is a new Type rather
 // than a breaking change. A client skips a Type it does not know.
+//
+// The server's rules for pushes, which a client relies on:
+//   - A server MUST push every write committed after a socket's connect
+//     succeeds, on that socket.
+//   - A server MUST push batches in sequence order per workspace and tool,
+//     across frames.
+//   - A server MUST NOT split a batch across frames; it sends changes
+//     key-only (Change.KeyOnly) to fit a batch in one frame.
+//
+// Sequences have no gaps (a failed write takes none), so a client that gets
+// a batch past its cursor plus one reads the changes after its cursor before
+// handing it on: a late or lost push costs a read, never a write.
 type Push struct {
 	Type    PushType `json:"type"`
 	Batches []Batch  `json:"batches,omitempty"`
@@ -312,13 +337,22 @@ type FileGetResponse struct {
 	Item Item   `json:"item"`
 }
 
-// The error codes a call answers with.
+// The error codes a call answers with. not_found is also the answer to a
+// caller with no grant to the workspace, or an unknown workspace or tool.
 const (
 	CodeBadRequest      = "bad_request"
 	CodeTooLarge        = "too_large"
 	CodeConditionFailed = "condition_failed"
 	CodeNotFound        = "not_found"
 	CodeReload          = "reload"
+	// CodeForbidden: a machine calling about another workspace.
+	CodeForbidden = "forbidden"
+	// CodeBusy: the write lost the race for the scope's counter too often;
+	// nothing was written and it may be sent again.
+	CodeBusy = "busy"
+	// CodeUnavailable: a 503 or 504 with no Error body, from the front
+	// rather than the state service; a write may have been applied.
+	CodeUnavailable = "unavailable"
 )
 
 // Error is a call's error answer. Op is the index of the op it is about (a

@@ -174,7 +174,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	if resp.StatusCode == http.StatusUnauthorized && c.auth != nil {
 		return nil, signInAgain(refused.Error, address, session.Email)
 	}
-	return nil, &Refusal{Status: resp.StatusCode, exit: tools.Exitf(1, "%s", refused.Error)}
+	return nil, &Refusal{Status: resp.StatusCode, exit: tools.Exitf(1, "%s", refused.Error), body: answer}
 }
 
 // Refusal is the API refusing a request with Status, other than a person's
@@ -183,6 +183,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 type Refusal struct {
 	Status int
 	exit   *tools.ExitError
+	body   []byte // the answer, which the store backend reads a wire.Error from
 }
 
 func (e *Refusal) Error() string { return e.exit.Msg }

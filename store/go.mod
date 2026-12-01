@@ -3,6 +3,7 @@ module github.com/subaud-tools/tools-common/store
 go 1.26
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/subaud-tools/tools-common v0.138.0
 	github.com/subaud-tools/tools-common/sqlitedb v0.2.0
 )

@@ -108,6 +108,11 @@ func deploymentURL(key string) (string, error) {
 	return "", tools.Exitf(1, "%s is plain http: billet sends your sign-in only over https (give the address without http://)", key)
 }
 
+// ErrSignIn matches (errors.Is) every error that says to sign in again: not
+// signed in, a sign-in that has ended, a refused token refresh, or the
+// API's 401 to a person. A server that can't be reached is not ErrSignIn.
+var ErrSignIn = errors.New("sign in again")
+
 // signInAgain is the error given when there is no usable sign-in for
 // address: what happened, then the command that fixes it.
 func signInAgain(what, address, email string) error {
@@ -117,8 +122,15 @@ func signInAgain(what, address, email string) error {
 	if address == "" {
 		address = "<address>"
 	}
-	return tools.Exitf(1, "%s: run billet signin %s %s and type the code it emails", what, address, email)
+	return signInError{tools.Exitf(1, "%s: run billet signin %s %s and type the code it emails", what, address, email)}
 }
+
+// signInError is billet's exit-1 message that matches ErrSignIn.
+type signInError struct{ exit *tools.ExitError }
+
+func (e signInError) Error() string        { return e.exit.Msg }
+func (e signInError) Unwrap() error        { return e.exit }
+func (e signInError) Is(target error) bool { return target == ErrSignIn }
 
 func expiry(seconds int) time.Time {
 	if seconds <= 0 {
