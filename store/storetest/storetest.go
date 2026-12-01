@@ -89,6 +89,10 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"ChangesNoGapNoDuplicateWhileWriting", changesNoGapNoDuplicateWhileWriting},
 		{"ChangesEndWithContext", changesEndWithContext},
 		{"ReloadForCursorOlderThanOldestKept", reloadForCursorOlderThanOldestKept},
+		{"ChangesFromZeroAfterPurgeIsSnapshot", changesFromZeroAfterPurgeIsSnapshot},
+		{"CursorAtNewestPurgedNotReload", cursorAtNewestPurgedNotReload},
+		{"YoungTombstoneSurvivesPurge", youngTombstoneSurvivesPurge},
+		{"CursorAheadOfHeadReload", cursorAheadOfHeadReload},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -565,4 +569,58 @@ func reloadForCursorOlderThanOldestKept(t *testing.T, st store.Store) {
 		t.Fatalf("Changes(From %d): %v", we.From, err)
 	}
 	_ = f.Close()
+}
+
+// keys lists the batches' changes as "pk/sk" (with " deleted" for a
+// tombstone), in the order they came.
+func keys(bs []wire.Batch) string {
+	var out []string
+	for _, b := range bs {
+		for _, c := range b.Changes {
+			s := c.Item.Key.String()
+			if c.Item.Deleted {
+				s += " deleted"
+			}
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func changesFromZeroAfterPurgeIsSnapshot(t *testing.T, st store.Store) {
+	write(t, st, put(key("p", "a")))
+	write(t, st, put(key("p", "b")))
+	write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "a"}})
+	Clock(t).Add(wire.TombstoneTTL + time.Hour)
+	write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "b"}}) // purges a's tombstone; b's is kept
+	write(t, st, put(key("p", "c")))
+	if got := keys(drain(t, st, 0, 2)); got != "p/b deleted, p/c" {
+		t.Fatalf("Changes(0) after a purge = %q, want the snapshot p/b deleted, p/c", got)
+	}
+}
+
+func cursorAtNewestPurgedNotReload(t *testing.T, st store.Store) {
+	write(t, st, put(key("p", "a")))
+	del := write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "a"}})
+	Clock(t).Add(wire.TombstoneTTL + time.Hour)
+	write(t, st, put(key("p", "b"))) // purges the tombstone at del
+	if got := keys(drain(t, st, del, 1)); got != "p/b" {
+		t.Fatalf("Changes(%d), the purged tombstone's own sequence = %q, want p/b", del, got)
+	}
+}
+
+func youngTombstoneSurvivesPurge(t *testing.T, st store.Store) {
+	s1 := write(t, st, put(key("p", "a")))
+	write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "a"}})
+	Clock(t).Add(wire.TombstoneTTL - time.Hour)
+	write(t, st, put(key("p", "b"))) // a purge that must keep the tombstone
+	if got := keys(drain(t, st, s1, 2)); got != "p/a deleted, p/b" {
+		t.Fatalf("Changes(%d) = %q, want p/a deleted, p/b", s1, got)
+	}
+}
+
+func cursorAheadOfHeadReload(t *testing.T, st store.Store) {
+	head := write(t, st, put(key("p", "a")))
+	_, err := st.Changes(context.Background(), head+1)
+	wantErr(t, err, store.ErrReload)
 }

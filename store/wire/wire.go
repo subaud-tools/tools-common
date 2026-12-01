@@ -72,9 +72,9 @@ const (
 	// MaxSortKeyBytes is the longest sort key, in the table or either index,
 	// in bytes: DynamoDB's own limit. Every key is valid UTF-8.
 	MaxSortKeyBytes = 1024
-	// TombstoneTTL is how long a delete's tombstone is kept. A changes
-	// request whose cursor is older than the oldest change still kept gets
-	// the reload answer.
+	// TombstoneTTL is how long a delete's tombstone is kept; a purge removes
+	// only tombstones older than this. ChangesRequest says which cursors then
+	// get the reload answer.
 	TombstoneTTL = 30 * 24 * time.Hour
 	// PushInlineMax is the largest item a pushed change carries whole; a
 	// change for a bigger item carries only its key and sequence (KeyOnly),

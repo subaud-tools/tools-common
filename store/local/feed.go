@@ -129,20 +129,23 @@ func (s *Store) publish(items []wire.Item) {
 	}
 }
 
-// Changes feeds every change after the cursor after, then each write as it
-// commits. The backlog is read and the feed joins the subscribers under s.mu,
-// which every write holds from its commit through its hand-off, so no write
-// falls between the two and none comes twice. A cursor before the newest
-// purged tombstone is the reload answer, whose From is that tombstone's
-// sequence.
+// Changes feeds every write after the cursor after as one batch, then each
+// write as it commits. The backlog is read and the feed joins the subscribers
+// under s.mu, which every write holds from its commit through its hand-off,
+// so no write falls between the two and none comes twice. Cursor 0 is the
+// snapshot and never reloads; the reload cases are wire.ChangesRequest's.
 func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var purged int64
-	if err := s.db.QueryRowContext(ctx, "SELECT purged FROM store_counter WHERE tool = ?", s.tool).Scan(&purged); err != nil {
+	var head, purged int64
+	if err := s.db.QueryRowContext(ctx, "SELECT seq, purged FROM store_counter WHERE tool = ?", s.tool).Scan(&head, &purged); err != nil {
 		return nil, err
 	}
-	if after < purged {
+	switch {
+	case after > head:
+		return nil, &wire.Error{Code: wire.CodeReload, From: head,
+			Message: fmt.Sprintf("cursor %d is past the newest sequence %d: read everything, then follow changes after %d", after, head, head)}
+	case after > 0 && after < purged:
 		return nil, &wire.Error{Code: wire.CodeReload, From: purged,
 			Message: fmt.Sprintf("changes up to %d are no longer kept: read everything, then follow changes after %d", purged, purged)}
 	}

@@ -2,8 +2,7 @@
 // with sqlitedb. It mirrors billet's model so a tool can't pass locally and
 // break on billet: one sequence per write in commit order, the same two
 // indexes, wire's limits, and deletes kept as tombstones for
-// wire.TombstoneTTL, after which a cursor older than the oldest kept change
-// gets the reload answer.
+// wire.TombstoneTTL, with the reload answers wire.ChangesRequest gives.
 //
 // One process owns a tool's store (diazo serve, muster's daemon), so a
 // committed write is handed to that process's Changes subscribers after it

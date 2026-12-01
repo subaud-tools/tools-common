@@ -27,8 +27,9 @@ var (
 	ErrTooLarge error = &wire.Error{Code: wire.CodeTooLarge}
 	// ErrBadRequest: a request that can't be served as asked.
 	ErrBadRequest error = &wire.Error{Code: wire.CodeBadRequest}
-	// ErrReload: the cursor is older than the oldest change still kept.
-	// Read everything again, then ask for changes after the error's From.
+	// ErrReload: the cursor is before a purged tombstone, or past the newest
+	// sequence (wire.ChangesRequest). Read everything again (Changes from 0),
+	// then follow changes after the error's From.
 	ErrReload error = &wire.Error{Code: wire.CodeReload}
 )
 
