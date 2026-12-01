@@ -54,6 +54,23 @@ type Store interface {
 	// feed is closed. Cursor 0 is the complete snapshot; the cases that answer
 	// ErrReload are wire.ChangesRequest's.
 	Changes(ctx context.Context, after int64) (Feed, error)
+	// PutFile stores a printed file's bytes at path within the scope and
+	// writes its pointer item at wire.FileKey(path), whose data is a
+	// wire.FilePointer, in one write that takes one sequence: the pointer
+	// reaches Changes like any item. The path is checked with
+	// wire.CheckFilePath and the size against wire.MaxFileBytes before
+	// anything is written (ErrBadRequest, ErrTooLarge). Putting a path again
+	// replaces its bytes; the pointer's Commit is kept when the hash is the
+	// same and cleared when it changed. It returns the pointer item.
+	//
+	// A tool records the commit it saved the file at with an ordinary
+	// conditional Write of the pointer item: read it (GetFile, Get or a
+	// change), set Commit in its data, and put it with If{Seq: its Seq}, so
+	// a newer put in between refuses the write with ErrConditionFailed.
+	PutFile(ctx context.Context, path string, data []byte) (wire.Item, error)
+	// GetFile reads the file at path: its bytes and its pointer item;
+	// ErrNotFound when there is none.
+	GetFile(ctx context.Context, path string) ([]byte, wire.Item, error)
 	// Close releases the store.
 	Close() error
 }

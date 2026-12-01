@@ -50,6 +50,15 @@ CREATE TABLE store_counter (
   purged INTEGER NOT NULL DEFAULT 0
 );
 `),
+	// A printed file's bytes, beside its pointer item (wire.FileKey(path)).
+	sqlitedb.SQL(`
+CREATE TABLE store_files (
+  tool TEXT NOT NULL,
+  path TEXT NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (tool, path)
+);
+`),
 }
 
 // Options configures Open.
@@ -154,38 +163,12 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	var seq int64
 	var changed []wire.Item
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "UPDATE store_counter SET seq = seq + 1 WHERE tool = ? RETURNING seq", s.tool).Scan(&seq); err != nil {
+		var err error
+		if seq, err = s.next(ctx, tx); err != nil {
 			return err
 		}
-		now := s.now().UnixMilli()
-		for i, op := range w.Ops {
-			k := opKey(op)
-			if err := s.check(ctx, tx, i, k, op.If); err != nil {
-				return err
-			}
-			if op.Put != nil {
-				i1pk, i1sk := indexCols(op.Put.Index1)
-				i2pk, i2sk := indexCols(op.Put.Index2)
-				if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, deleted, deleted_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
-					ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk,
-					  i2sk = excluded.i2sk, data = excluded.data, seq = excluded.seq, deleted = 0, deleted_at = 0`,
-					s.tool, k.PK, k.SK, i1pk, i1sk, i2pk, i2sk, []byte(op.Put.Data), seq); err != nil {
-					return err
-				}
-				it := *op.Put
-				it.Seq, it.Deleted = seq, false
-				changed = append(changed, it)
-				continue
-			}
-			// A delete always leaves a tombstone with the write's sequence,
-			// whether or not the item was there, as billet's does.
-			if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, deleted, deleted_at) VALUES (?, ?, ?, ?, 1, ?)
-				ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
-				  seq = excluded.seq, deleted = 1, deleted_at = excluded.deleted_at`, s.tool, k.PK, k.SK, seq, now); err != nil {
-				return err
-			}
-			changed = append(changed, wire.Item{Key: k, Seq: seq, Deleted: true})
+		if changed, err = s.apply(ctx, tx, seq, w.Ops); err != nil {
+			return err
 		}
 		return s.purge(ctx, tx)
 	})
@@ -194,6 +177,51 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	}
 	s.publish(changed)
 	return seq, nil
+}
+
+// next takes the next sequence, the first statement of every write's
+// transaction.
+func (s *Store) next(ctx context.Context, tx *sql.Tx) (int64, error) {
+	var seq int64
+	err := tx.QueryRowContext(ctx, "UPDATE store_counter SET seq = seq + 1 WHERE tool = ? RETURNING seq", s.tool).Scan(&seq)
+	return seq, err
+}
+
+// apply checks and writes ops at seq inside tx and returns the items they
+// wrote, for publish once tx commits.
+func (s *Store) apply(ctx context.Context, tx *sql.Tx, seq int64, ops []wire.Op) ([]wire.Item, error) {
+	var changed []wire.Item
+	now := s.now().UnixMilli()
+	for i, op := range ops {
+		k := opKey(op)
+		if err := s.check(ctx, tx, i, k, op.If); err != nil {
+			return nil, err
+		}
+		if op.Put != nil {
+			i1pk, i1sk := indexCols(op.Put.Index1)
+			i2pk, i2sk := indexCols(op.Put.Index2)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, deleted, deleted_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+				ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk,
+				  i2sk = excluded.i2sk, data = excluded.data, seq = excluded.seq, deleted = 0, deleted_at = 0`,
+				s.tool, k.PK, k.SK, i1pk, i1sk, i2pk, i2sk, []byte(op.Put.Data), seq); err != nil {
+				return nil, err
+			}
+			it := *op.Put
+			it.Seq, it.Deleted = seq, false
+			changed = append(changed, it)
+			continue
+		}
+		// A delete always leaves a tombstone with the write's sequence,
+		// whether or not the item was there, as billet's does.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, deleted, deleted_at) VALUES (?, ?, ?, ?, 1, ?)
+			ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
+			  seq = excluded.seq, deleted = 1, deleted_at = excluded.deleted_at`, s.tool, k.PK, k.SK, seq, now); err != nil {
+			return nil, err
+		}
+		changed = append(changed, wire.Item{Key: k, Seq: seq, Deleted: true})
+	}
+	return changed, nil
 }
 
 // check refuses op i when its condition does not hold, inside the write's

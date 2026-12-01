@@ -400,6 +400,32 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.heads[sc] = max(s.heads[sc], seq)
 		s.mu.Unlock()
 		answer(w, http.StatusOK, wire.WriteResponse{Seq: seq})
+	case wire.OpFilePut:
+		var req wire.FilePutRequest
+		if !decode(&req) {
+			return
+		}
+		// The local store checks the path and the size before it writes.
+		it, err := st.PutFile(ctx, req.Path, req.Data)
+		if err != nil {
+			answerError(w, err)
+			return
+		}
+		s.mu.Lock()
+		s.heads[sc] = max(s.heads[sc], it.Seq)
+		s.mu.Unlock()
+		answer(w, http.StatusOK, wire.FilePutResponse{Item: it})
+	case wire.OpFileGet:
+		var req wire.FileGetRequest
+		if !decode(&req) {
+			return
+		}
+		data, it, err := st.GetFile(ctx, req.Path)
+		if err != nil {
+			answerError(w, err)
+			return
+		}
+		answer(w, http.StatusOK, wire.FileGetResponse{Data: data, Item: it})
 	case wire.OpChanges:
 		var req wire.ChangesRequest
 		if !decode(&req) {
