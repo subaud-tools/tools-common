@@ -133,7 +133,8 @@ func (s *Store) publish(items []wire.Item) {
 // write as it commits. The backlog is read and the feed joins the subscribers
 // under s.mu, which every write holds from its commit through its hand-off,
 // so no write falls between the two and none comes twice. Cursor 0 is the
-// snapshot and never reloads; the reload cases are wire.ChangesRequest's.
+// snapshot, in one batch marked Snapshot with Seq the head (its From), and
+// never reloads; the reload cases are wire.ChangesRequest's.
 func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,18 +150,27 @@ func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 		return nil, &wire.Error{Code: wire.CodeReload, From: purged,
 			Message: fmt.Sprintf("changes up to %d are no longer kept: read everything, then follow changes after %d", purged, purged)}
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT "+itemCols+" FROM store_items WHERE tool = ? AND seq > ? ORDER BY seq, pk, sk", s.tool, after)
+	q := "SELECT " + itemCols + " FROM store_items WHERE tool = ? AND seq > ? ORDER BY seq, pk, sk"
+	if after == 0 {
+		q = "SELECT " + itemCols + " FROM store_items WHERE tool = ? AND seq > ? AND deleted = 0 ORDER BY pk, sk"
+	}
+	rows, err := s.db.QueryContext(ctx, q, s.tool, after)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	f := &feed{s: s, out: make(chan wire.Batch), wake: make(chan struct{}, 1), done: make(chan struct{})}
+	if after == 0 {
+		f.queue = []wire.Batch{{Seq: head, Snapshot: true, Changes: []wire.Change{}}}
+	}
 	for rows.Next() {
 		it, err := scanItem(rows)
 		if err != nil {
 			return nil, err
 		}
-		if n := len(f.queue); n > 0 && f.queue[n-1].Seq == it.Seq {
+		if after == 0 {
+			f.queue[0].Changes = append(f.queue[0].Changes, wire.Change{Item: it})
+		} else if n := len(f.queue); n > 0 && f.queue[n-1].Seq == it.Seq {
 			f.queue[n-1].Changes = append(f.queue[n-1].Changes, wire.Change{Item: it})
 		} else {
 			f.queue = append(f.queue, wire.Batch{Seq: it.Seq, Changes: []wire.Change{{Item: it}}})

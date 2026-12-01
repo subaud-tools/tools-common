@@ -29,9 +29,11 @@ import (
 // a local backend per workspace and tool (in t's temporary folder, on
 // Clock(t)), so a billet backend can run the conformance suite with no
 // billet. It grants every workspace, and its websocket pushes each write
-// as it commits (an item over wire.PushInlineMax key-only). A test can drop
-// the sockets, push a frame, fail a changes page or a ticket, and count
-// tickets and pings.
+// as it commits (an item over wire.PushInlineMax key-only). It pages a
+// snapshot as billet does (several pages, From before its head so the
+// changes after it replay what the snapshot holds). A test can drop the
+// sockets, push a frame, fail a changes page or a ticket, cut the
+// connection at a snapshot page, and count tickets, pings and snapshots.
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
@@ -47,6 +49,10 @@ type Server struct {
 	tickets     map[string]ticket
 	sockets     map[*socket]struct{}
 	pageBatches int
+	snapItems   int                  // most items on one snapshot page
+	snaps       map[string]*snapshot // snapshots being paged, by id
+	snapStarts  int
+	dropAtPage  int // the snapshot page whose request is cut, 0 for none
 	onChanges   func(after int64) error
 	onTicket    func() error
 	onGet       func(*wire.GetResponse)
@@ -56,6 +62,13 @@ type Server struct {
 	issued      int
 	pings       int
 	keyOnly     int
+}
+
+// snapshot is one snapshot being paged: its items and the From its last
+// page names.
+type snapshot struct {
+	changes []wire.Change
+	from    int64
 }
 
 type held struct {
@@ -85,7 +98,8 @@ type scope struct {
 // NewServer starts a state API server for t, closed when t ends.
 func NewServer(t *testing.T) *Server {
 	s := &Server{t: t, stores: map[scope]*local.Store{}, heads: map[scope]int64{},
-		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100}
+		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100,
+		snapItems: 1000, snaps: map[string]*snapshot{}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/socket", s.serveSocket)
@@ -112,6 +126,31 @@ func (s *Server) PageBatches(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pageBatches = n
+}
+
+// SnapshotItems sets the most items one snapshot page holds (1,000 at
+// first).
+func (s *Server) SnapshotItems(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snapItems = n
+}
+
+// DropAtSnapshotPage cuts the network once, at the next request for a
+// snapshot's page n (1 is the first): the sockets are dropped and that
+// request's connection is closed with no answer.
+func (s *Server) DropAtSnapshotPage(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dropAtPage = n
+}
+
+// Snapshots is how many snapshots the server has begun (first pages
+// served).
+func (s *Server) Snapshots() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snapStarts
 }
 
 // OnChanges calls fn with the cursor of each changes call before it is
@@ -244,6 +283,9 @@ func (s *Server) queue(so *socket, p wire.Push) {
 // it commits, to the scope's open sockets.
 func (s *Server) fanOut(sc scope, f store.Feed) {
 	for b := range f.C() {
+		if b.Snapshot {
+			continue // the store's start, not a write
+		}
 		pushed := wire.Batch{Seq: b.Seq, Changes: make([]wire.Change, len(b.Changes))}
 		s.mu.Lock()
 		for i, c := range b.Changes {
@@ -440,6 +482,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if req.After == 0 {
+			resp, err := s.snapshotPage(w, r, st, req.Page)
+			if errors.Is(err, errCut) {
+				return
+			}
+			if err != nil {
+				answerError(w, err)
+				return
+			}
+			answer(w, http.StatusOK, resp)
+			return
+		}
 		s.mu.Lock()
 		head, limit := s.heads[sc], s.pageBatches
 		s.mu.Unlock()
@@ -496,6 +550,110 @@ func changesPage(ctx context.Context, st *local.Store, after, head int64, limit 
 	}
 	resp.More = last < head
 	return resp, nil
+}
+
+// errCut: the request's connection was closed with no answer.
+var errCut = errors.New("the connection was cut")
+
+// snapshotPage answers one page of a snapshot: the first (page "") takes the
+// local store's snapshot and keeps it under a new id; each page token is
+// "<id>:<offset>". The last page names From: the sequence after the newest
+// purged tombstone's, at least 1 and at most the snapshot's head (0 for a
+// store with no write), as billet's oldest kept change less one, so the
+// changes after it replay what the snapshot holds.
+func (s *Server) snapshotPage(w http.ResponseWriter, r *http.Request, st *local.Store, page string) (wire.ChangesResponse, error) {
+	resp := wire.ChangesResponse{Batches: []wire.Batch{}}
+	ctx := r.Context()
+	var id string
+	var off int
+	var snap *snapshot
+	if page == "" {
+		var err error
+		if snap, err = takeSnapshot(ctx, st); err != nil {
+			return resp, err
+		}
+		b := make([]byte, 8)
+		_, _ = rand.Read(b)
+		id = hex.EncodeToString(b)
+	} else {
+		var offs string
+		var ok bool
+		if id, offs, ok = strings.Cut(page, ":"); ok {
+			_, err := fmt.Sscan(offs, &off)
+			ok = err == nil && off > 0
+		}
+		s.mu.Lock()
+		snap = s.snaps[id]
+		s.mu.Unlock()
+		if !ok || snap == nil || off > len(snap.changes) {
+			return resp, &wire.Error{Code: wire.CodeBadRequest, Message: "no such snapshot page " + page}
+		}
+	}
+	s.mu.Lock()
+	n := s.snapItems
+	cut := s.dropAtPage > 0 && s.dropAtPage == off/max(n, 1)+1
+	if cut {
+		s.dropAtPage = 0
+	}
+	if page == "" && !cut {
+		s.snapStarts++
+		s.snaps[id] = snap
+	}
+	s.mu.Unlock()
+	if cut {
+		s.DropSockets()
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_ = conn.Close()
+				return resp, errCut
+			}
+		}
+		return resp, errors.New("the connection was cut")
+	}
+	end := min(off+n, len(snap.changes))
+	resp.Batches = append(resp.Batches, wire.Batch{Snapshot: true, Changes: snap.changes[off:end]})
+	if end < len(snap.changes) {
+		resp.More, resp.Page = true, fmt.Sprintf("%s:%d", id, end)
+		return resp, nil
+	}
+	resp.From = snap.from
+	s.mu.Lock()
+	delete(s.snaps, id)
+	s.mu.Unlock()
+	return resp, nil
+}
+
+// takeSnapshot reads the local store's snapshot and works out its From.
+func takeSnapshot(ctx context.Context, st *local.Store) (*snapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	f, err := st.Changes(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	b, ok := <-f.C()
+	_ = f.Close()
+	if !ok {
+		return nil, fmt.Errorf("the local store gave no snapshot: %v", f.Err())
+	}
+	snap := &snapshot{changes: b.Changes}
+	if b.Seq == 0 {
+		return snap, nil
+	}
+	// The local store answers changes after 1 with reload, From its newest
+	// purged tombstone, when that is past 1.
+	snap.from = 1
+	g, err := st.Changes(ctx, 1)
+	var we *wire.Error
+	switch {
+	case err == nil:
+		_ = g.Close()
+	case errors.As(err, &we) && we.Code == wire.CodeReload:
+		snap.from = max(1, min(we.From, b.Seq))
+	default:
+		return nil, err
+	}
+	return snap, nil
 }
 
 // serveSocket opens a websocket with a ticket, once. The socket joins the

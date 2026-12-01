@@ -20,7 +20,9 @@ var fast = StoreOptions{MinBackoff: 5 * time.Millisecond, MaxBackoff: 20 * time.
 
 func TestConformance(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) store.Store {
-		return openOn(t, storetest.NewServer(t).URL, "ws", fast)
+		srv := storetest.NewServer(t)
+		srv.SnapshotItems(2) // every snapshot of more than two items is paged
+		return openOn(t, srv.URL, "ws", fast)
 	})
 }
 
@@ -78,6 +80,63 @@ func openFeed(t *testing.T, st store.Store, after int64) store.Feed {
 	return f
 }
 
+// openLive opens a feed from cursor 0 on an empty store and reads its empty
+// snapshot, so the feed is past it and on to the socket.
+func openLive(t *testing.T, st store.Store) store.Feed {
+	t.Helper()
+	f := openFeed(t, st, 0)
+	if b := next(t, f); !b.Snapshot || len(b.Changes) != 0 {
+		t.Fatalf("first batch %+v, want an empty snapshot", b)
+	}
+	return f
+}
+
+// A snapshot whose connection is cut at its second page starts again from
+// the first: the tool gets it once, whole, and a write made during it
+// arrives in it or after it.
+func TestASnapshotCutMidwayStartsAgainFromTheFirstPage(t *testing.T) {
+	srv := storetest.NewServer(t)
+	srv.SnapshotItems(2)
+	st := openOn(t, srv.URL, "ws", fast)
+	putN(t, st, 0, 5)
+	var calls atomic.Int32
+	srv.OnChanges(func(after int64) error {
+		if after == 0 && calls.Add(1) == 2 {
+			putN(t, st, 5, 1) // a write during the snapshot
+		}
+		return nil
+	})
+	srv.DropAtSnapshotPage(2)
+	f := openFeed(t, st, 0)
+	snap := next(t, f)
+	if !snap.Snapshot || len(snap.Changes) < 5 {
+		t.Fatalf("first batch %d (snapshot %v) holds %d items, want the snapshot of 5 or 6", snap.Seq, snap.Snapshot, len(snap.Changes))
+	}
+	seen := map[string]bool{}
+	for _, c := range snap.Changes {
+		if seen[c.Item.SK] {
+			t.Fatalf("snapshot holds %s twice", c.Item.SK)
+		}
+		seen[c.Item.SK] = true
+	}
+	for cursor := snap.Seq; cursor < 6; {
+		b := next(t, f)
+		if b.Snapshot || b.Seq <= cursor {
+			t.Fatalf("batch %d (snapshot %v) after %d", b.Seq, b.Snapshot, cursor)
+		}
+		cursor = b.Seq
+		for _, c := range b.Changes {
+			seen[c.Item.SK] = true
+		}
+	}
+	if !seen["k005"] {
+		t.Fatal("the write made during the snapshot never arrived")
+	}
+	if n := srv.Snapshots(); n != 2 {
+		t.Fatalf("%d snapshots begun, want 2: the cut one started again from its first page", n)
+	}
+}
+
 func TestAFeedDroppedBetweenBatchesMissesAndRepeatsNothing(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
@@ -114,8 +173,8 @@ func TestAFeedDroppedInsideTheCatchUpMissesAndRepeatsNothing(t *testing.T) {
 		}
 		return nil
 	})
-	f := openFeed(t, st, 0)
-	wantSeqs(t, f, 1, 9)
+	f := openFeed(t, st, 1)
+	wantSeqs(t, f, 2, 9)
 	putN(t, st, 9, 1)
 	wantSeqs(t, f, 10, 10)
 }
@@ -133,8 +192,8 @@ func TestAWriteDuringTheCatchUpComesOnce(t *testing.T) {
 		}
 		return nil
 	})
-	f := openFeed(t, st, 0)
-	wantSeqs(t, f, 1, 3)
+	f := openFeed(t, st, 1)
+	wantSeqs(t, f, 2, 3)
 	srv.DropSockets() // the reconnect's catch-up gets one more
 	wantSeqs(t, f, 4, 4)
 }
@@ -142,7 +201,7 @@ func TestAWriteDuringTheCatchUpComesOnce(t *testing.T) {
 func TestAKeyOnlyChangeIsFilledWithAGet(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	big := json.RawMessage(`"` + strings.Repeat("x", wire.PushInlineMax) + `"`)
 	seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{
 		{Put: &wire.Item{Key: wire.Key{PK: "p", SK: "big"}, Data: big}},
@@ -193,7 +252,7 @@ func TestAReloadFromTheChangesRouteEndsTheFeed(t *testing.T) {
 func TestAReloadPushEndsTheFeed(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	srv.Push(wire.Push{Type: wire.PushReload, Error: &wire.Error{Code: wire.CodeReload, From: 3}})
 	wantReload(t, f)
 }
@@ -203,7 +262,7 @@ func TestAFeedPingsAndRetriesAFailedConnect(t *testing.T) {
 	opts := fast
 	opts.Ping = 10 * time.Millisecond
 	st := openOn(t, srv.URL, "ws", opts)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	deadline := time.Now().Add(5 * time.Second)
 	for srv.Pings() < 3 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
@@ -229,7 +288,7 @@ func TestAFeedPingsAndRetriesAFailedConnect(t *testing.T) {
 func TestClosingTheStoreEndsItsFeeds(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	_ = st.Close()
 	select {
 	case _, ok := <-f.C():
@@ -247,8 +306,7 @@ func TestAnOutOfOrderPushIsCaughtUpNotLost(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
 	putN(t, st, 0, 2)
-	f := openFeed(t, st, 0)
-	wantSeqs(t, f, 1, 2)
+	f := openFeed(t, st, 2)
 	srv.HoldPushes()
 	putN(t, st, 2, 2)
 	srv.ReleasePushes(true)
@@ -274,7 +332,7 @@ func bigWrite(t *testing.T, st store.Store) int64 {
 func TestAKeyOnlyChangeWhoseItemIsGoneIsDropped(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	srv.OnGet(func(r *wire.GetResponse) { r.Item = nil })
 	seq := bigWrite(t, st)
 	b := next(t, f)
@@ -288,7 +346,7 @@ func TestAKeyOnlyChangeWhoseItemIsGoneIsDropped(t *testing.T) {
 func TestAKeyOnlyChangeFilledWithAnOlderItemStartsOver(t *testing.T) {
 	srv := storetest.NewServer(t)
 	st := openOn(t, srv.URL, "ws", fast)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	var stale atomic.Bool
 	stale.Store(true)
 	srv.OnGet(func(r *wire.GetResponse) {
@@ -310,7 +368,7 @@ func TestAHalfOpenSocketIsReplaced(t *testing.T) {
 	opts := fast
 	opts.Ping, opts.PongTimeout = 10*time.Millisecond, 30*time.Millisecond
 	st := openOn(t, srv.URL, "ws", opts)
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	srv.AnswerPings(false)
 	deadline := time.Now().Add(5 * time.Second)
 	for srv.Tickets() < 3 && time.Now().Before(deadline) {
@@ -354,7 +412,7 @@ func TestWhichRefusalsEndTheFeed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := storetest.NewServer(t)
 			st := openOn(t, srv.URL, "ws", fast)
-			f := openFeed(t, st, 0)
+			f := openLive(t, st)
 			if tc.ticket {
 				srv.OnTicket(func() error { return tc.err })
 			} else {
@@ -369,7 +427,7 @@ func TestWhichRefusalsEndTheFeed(t *testing.T) {
 	t.Run("5xx retried", func(t *testing.T) {
 		srv := storetest.NewServer(t)
 		st := openOn(t, srv.URL, "ws", fast)
-		f := openFeed(t, st, 0)
+		f := openLive(t, st)
 		var n atomic.Int32
 		srv.OnChanges(func(int64) error {
 			if n.Add(1) <= 3 {
@@ -400,7 +458,7 @@ func TestAnEndedSignInEndsTheFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	f := openFeed(t, st, 0)
+	f := openLive(t, st)
 	time.Sleep(400 * time.Millisecond)
 	srv.DropSockets()
 	if err := wantEnd(t, f); !errors.Is(err, ErrSignIn) {

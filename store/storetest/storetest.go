@@ -100,6 +100,9 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"CursorAtNewestPurgedNotReload", cursorAtNewestPurgedNotReload},
 		{"YoungTombstoneSurvivesPurge", youngTombstoneSurvivesPurge},
 		{"CursorAheadOfHeadReload", cursorAheadOfHeadReload},
+		{"SnapshotThenReplayMatchesStore", snapshotThenReplayMatchesStore},
+		{"SnapshotHoldsEachLiveItemOnceNoTombstones", snapshotHoldsEachLiveItemOnceNoTombstones},
+		{"WritesDuringSnapshotArriveAfterIt", writesDuringSnapshotArriveAfterIt},
 		{"FilePutThenGet", filePutThenGet},
 		{"FileGetMissingNotFound", fileGetMissingNotFound},
 		{"FilePointerInChanges", filePointerInChanges},
@@ -432,6 +435,7 @@ func tombstoneInChanges(t *testing.T, st store.Store) {
 // returns always includes it. billet's catch-up reads its change log
 // consistently, so a server reading an eventually consistent index fails here.
 func changesStraightAfterWriteIncludeIt(t *testing.T, st store.Store) {
+	write(t, st, put(key("p", "first"))) // so no cursor below is 0, the snapshot
 	for i := 0; i < 20; i++ {
 		k := key("p", fmt.Sprintf("k%02d", i))
 		seq := write(t, st, put(k))
@@ -575,13 +579,17 @@ func changesEndWithContext(t *testing.T, st store.Store) {
 	}
 	defer func() { _ = f.Close() }()
 	cancel()
-	select {
-	case _, ok := <-f.C():
-		if ok {
-			t.Fatal("a change on an empty store")
+	for done := false; !done; {
+		select {
+		case b, ok := <-f.C():
+			if !ok {
+				done = true
+			} else if !b.Snapshot || len(b.Changes) > 0 {
+				t.Fatalf("a batch on an empty store other than its empty snapshot: %+v", b)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("feed still open after its context ended")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("feed still open after its context ended")
 	}
 	if !errors.Is(f.Err(), context.Canceled) {
 		t.Fatalf("Err = %v, want context.Canceled", f.Err())
@@ -632,8 +640,9 @@ func changesFromZeroAfterPurgeIsSnapshot(t *testing.T, st store.Store) {
 	Clock(t).Add(wire.TombstoneTTL + time.Hour)
 	write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "b"}}) // purges a's tombstone; b's is kept
 	write(t, st, put(key("p", "c")))
-	if got := keys(drain(t, st, 0, 2)); got != "p/b deleted, p/c" {
-		t.Fatalf("Changes(0) after a purge = %q, want the snapshot p/b deleted, p/c", got)
+	b := drain(t, st, 0, 1)[0]
+	if got := keys([]wire.Batch{b}); !b.Snapshot || got != "p/c" {
+		t.Fatalf("Changes(0) after a purge = %q (snapshot %v), want the snapshot p/c", got, b.Snapshot)
 	}
 }
 
@@ -822,4 +831,175 @@ func fileReplacedChangesHashClearsCommit(t *testing.T, st store.Store) {
 	if p := pointer(t, ptr); p.Hash != sha([]byte("v2")) || p.Size != 2 || p.Commit != "" {
 		t.Fatalf("pointer after replacing = %+v, want v2's hash, size 2 and no commit", p)
 	}
+}
+
+// copyHeld is a tool's copy of the store, kept by the rule store.Feed gives:
+// a change is applied only when its item's sequence is newer than the one
+// held (a tombstone's included).
+type copyHeld map[wire.Key]wire.Item
+
+func (h copyHeld) apply(b wire.Batch) {
+	for _, c := range b.Changes {
+		if old, ok := h[c.Item.Key]; ok && old.Seq >= c.Item.Seq {
+			continue
+		}
+		h[c.Item.Key] = c.Item
+	}
+}
+
+// follow reads the snapshot from f and the batches after it up to head,
+// applying each to a new held copy. Only the first batch is a snapshot, and
+// the batches after it come in sequence order.
+func follow(t *testing.T, f store.Feed, head int64) copyHeld {
+	t.Helper()
+	h := copyHeld{}
+	snap := take(t, f, 1)[0]
+	if !snap.Snapshot {
+		t.Fatalf("Changes(0) began with batch %d not marked Snapshot", snap.Seq)
+	}
+	h.apply(snap)
+	cursor := snap.Seq
+	for cursor < head {
+		b := take(t, f, 1)[0]
+		if b.Snapshot || b.Seq <= cursor {
+			t.Fatalf("batch %d (snapshot %v) after cursor %d: want ordinary changes in sequence order", b.Seq, b.Snapshot, cursor)
+		}
+		h.apply(b)
+		cursor = b.Seq
+	}
+	return h
+}
+
+// wantHeldIsStore checks that the live items of h are exactly the store's
+// items at ks, each at the store's sequence with its data.
+func wantHeldIsStore(t *testing.T, st store.Store, h copyHeld, ks []wire.Key) {
+	t.Helper()
+	live := 0
+	for _, it := range h {
+		if !it.Deleted {
+			live++
+		}
+	}
+	want := 0
+	for _, k := range ks {
+		it, err := st.Get(context.Background(), k)
+		got, ok := h[k]
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			if ok && !got.Deleted {
+				t.Fatalf("held %v at %d, which the store deleted", k, got.Seq)
+			}
+		case err != nil:
+			t.Fatal(err)
+		default:
+			want++
+			if !ok || got.Deleted || got.Seq != it.Seq || string(got.Data) != string(it.Data) {
+				t.Fatalf("held %v = %+v, want the store's %+v", k, got, it)
+			}
+		}
+	}
+	if live != want {
+		t.Fatalf("held %d live items, want the store's %d", live, want)
+	}
+}
+
+// snapshotThenReplayMatchesStore: a tool that applies the snapshot and the
+// changes after it by the newer-sequence rule ends with what the store
+// holds, whatever the replay repeats.
+func snapshotThenReplayMatchesStore(t *testing.T, st store.Store) {
+	ks := []wire.Key{key("p", "a"), key("p", "b"), key("p", "c"), key("q", "d")}
+	write(t, st, put(ks[0]), put(ks[1]))
+	write(t, st, put(ks[2]))
+	write(t, st, wire.Op{Put: &wire.Item{Key: ks[1], Data: data("b2")}})
+	write(t, st, wire.Op{Delete: &ks[0]})
+	write(t, st, put(ks[3]))
+	head := write(t, st, wire.Op{Put: &wire.Item{Key: ks[2], Data: data("c2")}})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f, err := st.Changes(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	wantHeldIsStore(t, st, follow(t, f, head), ks)
+}
+
+// snapshotHoldsEachLiveItemOnceNoTombstones: the snapshot batch holds every
+// live item once, at its sequence, and no tombstone.
+func snapshotHoldsEachLiveItemOnceNoTombstones(t *testing.T, st store.Store) {
+	for i := range 5 {
+		write(t, st, put(key("p", fmt.Sprintf("k%d", i))))
+	}
+	write(t, st, wire.Op{Put: &wire.Item{Key: key("p", "k1"), Data: data("again")}})
+	write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "k3"}})
+	snap := drain(t, st, 0, 1)[0]
+	if !snap.Snapshot {
+		t.Fatalf("Changes(0) began with batch %d not marked Snapshot", snap.Seq)
+	}
+	seen := map[wire.Key]int{}
+	for _, c := range snap.Changes {
+		if c.Item.Deleted || c.KeyOnly {
+			t.Fatalf("snapshot holds %v deleted %v key-only %v", c.Item.Key, c.Item.Deleted, c.KeyOnly)
+		}
+		seen[c.Item.Key]++
+		it, err := st.Get(context.Background(), c.Item.Key)
+		if err != nil || it.Seq != c.Item.Seq || string(it.Data) != string(c.Item.Data) {
+			t.Fatalf("snapshot's %v at %d, the store's %+v, %v", c.Item.Key, c.Item.Seq, it, err)
+		}
+	}
+	for _, sk := range []string{"k0", "k1", "k2", "k4"} {
+		if n := seen[key("p", sk)]; n != 1 {
+			t.Fatalf("snapshot holds p/%s %d times, want once", sk, n)
+		}
+	}
+	if len(seen) != 4 {
+		t.Fatalf("snapshot holds %d items, want the 4 live ones: %v", len(seen), seen)
+	}
+}
+
+// writesDuringSnapshotArriveAfterIt: writes landing while a snapshot is read
+// (page by page, on a backend that pages it) are in the snapshot or arrive
+// after it, so the tool ends with what the store holds.
+func writesDuringSnapshotArriveAfterIt(t *testing.T, st store.Store) {
+	var ks []wire.Key
+	for i := range 10 {
+		k := key("p", fmt.Sprintf("pre%02d", i))
+		ks = append(ks, k)
+		write(t, st, put(k))
+	}
+	const n = 30
+	done := make(chan int64, 1)
+	errs := make(chan error, 1)
+	for i := range n {
+		ks = append(ks, key("w", fmt.Sprintf("k%02d", i)))
+	}
+	go func() {
+		var last int64
+		for i := range n {
+			seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{put(key("w", fmt.Sprintf("k%02d", i)))}})
+			if err != nil {
+				errs <- err
+				return
+			}
+			last = seq
+		}
+		done <- last
+	}()
+	time.Sleep(2 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f, err := st.Changes(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	var last int64
+	select {
+	case last = <-done:
+	case err := <-errs:
+		t.Fatal(err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("the writes did not finish in 20s")
+	}
+	wantHeldIsStore(t, st, follow(t, f, last), ks)
 }

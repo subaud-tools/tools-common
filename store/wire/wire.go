@@ -191,9 +191,23 @@ type WriteResponse struct {
 
 // ChangesRequest asks for every change after the cursor After, a sequence.
 //
-// The server's rules, the same on every backend:
-//   - After 0 is the complete snapshot: every live item and every tombstone
-//     still kept, as batches in sequence order. It never answers reload.
+// The server's rules for a snapshot, the same on every backend:
+//   - A request with After 0 is a snapshot. It never answers reload.
+//   - A snapshot's pages carry the scope's items in any order, each live
+//     item once (whole, never key-only), with no tombstones: each page holds
+//     them in batches marked Snapshot, whose Seq means nothing.
+//   - A snapshot pages by Page: while a page answers More, the client asks
+//     again with After 0 and that page's Page. A page token is good only
+//     within its snapshot; a client that loses its place starts the
+//     snapshot again from the first page (Page "").
+//   - A snapshot's last page (More false) names From: the cursor to follow
+//     after the snapshot. From is 0 only while the scope has had no write,
+//     since a request after 0 is a snapshot again.
+//   - Every write after From is then readable as ordinary changes, so the
+//     changes after From cover any write the snapshot missed. They may
+//     repeat items the snapshot holds, as they stand now.
+//
+// The server's rules for every other cursor:
 //   - After at or past the newest purged tombstone's sequence, and not past
 //     the scope's newest sequence, is answered with the batches after it.
 //   - After greater than 0 but before the newest purged tombstone's sequence
@@ -205,6 +219,9 @@ type WriteResponse struct {
 // follows changes after From.
 type ChangesRequest struct {
 	After int64 `json:"after"`
+	// Page is the Page of the snapshot page before, sent back while More
+	// is true; "" asks for the first page. Meaningful only with After 0.
+	Page string `json:"page,omitempty"`
 }
 
 // Change is one item a write wrote, or its tombstone. KeyOnly marks a pushed
@@ -221,23 +238,38 @@ type Change struct {
 // A cursor is a batch's Seq, so a reader that has a batch has the write as
 // it stands. The order of the changes within a batch is unspecified.
 //
+// A batch marked Snapshot is not one write: it holds items of a snapshot
+// (ChangesRequest), each at its own sequence. On a snapshot page its Seq
+// means nothing; the store.Feed hands a snapshot on as one batch whose Seq
+// is the snapshot's From.
+//
 // A pushed batch holds the whole write. A batch read through changes (the
 // catch-up, on billet and on the local backend alike) holds only the write's
 // items that weren't written again since: a batch from an older write can
 // carry fewer items than it wrote (or be gone, all of them rewritten), and
 // each later write's batch carries its items whole.
 type Batch struct {
-	Seq     int64    `json:"seq"`
-	Changes []Change `json:"changes"`
+	Seq      int64    `json:"seq"`
+	Changes  []Change `json:"changes"`
+	Snapshot bool     `json:"snapshot,omitempty"`
 }
 
 // ChangesResponse is the batches after the cursor in sequence order, each
 // as Batch's catch-up rule says. A server never splits a batch across pages:
-// a page ends after a whole sequence. More says there are more after the last batch: ask again from its
-// Seq.
+// a page ends after a whole sequence. More says there are more after the
+// last batch: ask again from its Seq.
+//
+// A snapshot's page (After 0) is as ChangesRequest's snapshot rules say:
+// More says there are more pages, asked for with Page, and the last page
+// names From.
 type ChangesResponse struct {
 	Batches []Batch `json:"batches"`
 	More    bool    `json:"more,omitempty"`
+	// Page is the token for a snapshot's next page, set while More is true.
+	Page string `json:"page,omitempty"`
+	// From is set only on a snapshot's last page: the cursor to follow
+	// after the snapshot.
+	From int64 `json:"from,omitempty"`
 }
 
 // PushType says what a websocket push frame carries.

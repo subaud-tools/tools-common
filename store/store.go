@@ -51,8 +51,8 @@ type Store interface {
 	Write(ctx context.Context, w wire.WriteRequest) (int64, error)
 	// Changes feeds every write after the cursor after as one batch each, in
 	// sequence order, then each new write as it commits, until ctx ends or the
-	// feed is closed. Cursor 0 is the complete snapshot; the cases that answer
-	// ErrReload are wire.ChangesRequest's.
+	// feed is closed. Cursor 0 is the snapshot (Feed says how it comes); the
+	// cases that answer ErrReload are wire.ChangesRequest's.
 	Changes(ctx context.Context, after int64) (Feed, error)
 	// PutFile stores a printed file's bytes at path within the scope and
 	// writes its pointer item at wire.FileKey(path), whose data is a
@@ -81,6 +81,19 @@ type Store interface {
 // error when ctx ended, ErrReload when the backend can no longer catch up,
 // or the error that ended it). A tool never receives a key-only change
 // (wire.Change.KeyOnly): every change carries its item.
+//
+// From cursor 0, the feed first hands on the snapshot as one batch marked
+// Snapshot (wire.Batch.Snapshot), even when it is empty: every live item
+// once, each at its own sequence, in any order, with no tombstones. Its Seq
+// is the cursor it was taken at (wire.ChangesResponse.From). The batches
+// after it are the changes after that cursor, which may hand on again an
+// item the snapshot holds (a replay, as it stands now). So a tool applies a
+// change only when its item's sequence is newer than the one it holds (a
+// tombstone's included); by that rule applying a change twice is harmless.
+// Outside the batches that follow a snapshot, no write comes twice. A feed
+// from cursor 0 on a scope with no write yet stays at cursor 0, and its
+// catch-up after a reconnect is a snapshot again: handed on, marked
+// Snapshot, when it holds any item.
 type Feed interface {
 	C() <-chan wire.Batch
 	Err() error
