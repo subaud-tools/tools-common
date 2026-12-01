@@ -73,6 +73,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"WriteOverDataLimitRefused", writeOverDataLimitRefused},
 		{"KeysOverLimitRefused", keysOverLimitRefused},
 		{"KeyNotUTF8Refused", keyNotUTF8Refused},
+		{"PutSettingSeqOrDeletedRefused", putSettingSeqOrDeletedRefused},
 		{"FailedConditionWritesNothing", failedConditionWritesNothing},
 		{"FailedWriteTakesNoSequence", failedWriteTakesNoSequence},
 		{"OneSequencePerWrite", oneSequencePerWrite},
@@ -636,4 +637,19 @@ func deleteAbsentLeavesTombstone(t *testing.T, st store.Store) {
 	if got := keys([]wire.Batch{b}); b.Seq != del || got != "p/never deleted" {
 		t.Fatalf("batch %d = %q, want %d: p/never deleted", b.Seq, got, del)
 	}
+}
+
+// putSettingSeqOrDeletedRefused: a put's sequence and tombstone flag are the
+// store's to set, never the caller's.
+func putSettingSeqOrDeletedRefused(t *testing.T, st store.Store) {
+	for name, it := range map[string]wire.Item{
+		"seq":     {Key: key("p", "a"), Data: data("a"), Seq: 5},
+		"deleted": {Key: key("p", "a"), Data: data("a"), Deleted: true},
+	} {
+		_, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Put: &it}}})
+		if !errors.Is(err, store.ErrBadRequest) {
+			t.Errorf("a put setting %s: err = %v, want bad_request", name, err)
+		}
+	}
+	wantAbsent(t, st, key("p", "a"))
 }

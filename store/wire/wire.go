@@ -167,7 +167,8 @@ type Condition struct {
 }
 
 // Op is one put or one delete (exactly one of the two), with an optional
-// condition. A put's Seq is ignored: the write gives it.
+// condition. A put leaves Seq and Deleted unset: the write gives the
+// sequence, and a delete is how an item becomes a tombstone.
 type Op struct {
 	Put    *Item      `json:"put,omitempty"`
 	Delete *Key       `json:"delete,omitempty"`

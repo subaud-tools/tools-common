@@ -31,10 +31,10 @@ func checkKey(i int, k Key) error {
 // on every backend, before anything is written. CodeTooLarge: over
 // MaxWriteItems ops, MaxItemData bytes in one item, MaxWriteData bytes in
 // all, or a key over MaxPartitionKeyBytes or MaxSortKeyBytes. CodeBadRequest:
-// no ops, an op that is not exactly one put or delete, data that is not JSON,
-// a key (table, index or delete) with an empty part or not valid UTF-8, a
-// condition that is not exactly one of absent or a sequence, or two ops on one
-// key. It returns nil or a *Error.
+// no ops, an op that is not exactly one put or delete, a put that sets Seq or
+// Deleted, data that is not JSON, a key (table, index or delete) with an empty
+// part or not valid UTF-8, a condition that is not exactly one of absent or a
+// sequence, or two ops on one key. It returns nil or a *Error.
 func CheckWrite(w WriteRequest) error {
 	if len(w.Ops) == 0 {
 		return &Error{Code: CodeBadRequest, Message: "a write with no ops"}
@@ -49,6 +49,9 @@ func CheckWrite(w WriteRequest) error {
 		switch {
 		case op.Put != nil && op.Delete == nil:
 			k = op.Put.Key
+			if op.Put.Seq != 0 || op.Put.Deleted {
+				return opError(CodeBadRequest, i, "a put sets neither seq nor deleted: the store does")
+			}
 			if n := len(op.Put.Data); n > MaxItemData {
 				return opError(CodeTooLarge, i, "%d bytes of data, at most %d", n, MaxItemData)
 			}
