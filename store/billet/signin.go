@@ -36,13 +36,13 @@ type Cognito interface {
 // session.json. Its zero value calls Cognito and the deployments over a
 // 30-second HTTP client.
 type Auth struct {
-	// Cognito makes the sign-in calls; nil is CognitoHTTP over HTTP.
+	// Cognito makes the sign-in calls; nil calls Cognito's JSON API over HTTP.
 	Cognito Cognito
 	// HTTP makes the calls to deployments and to Cognito; nil is a client
 	// with a 30-second timeout.
 	HTTP *http.Client
 	// RefreshBefore is how much life an access token needs to be used as
-	// it is; 0 is DefaultRefreshBefore.
+	// it is; 0 is five minutes.
 	RefreshBefore time.Duration
 }
 
@@ -59,19 +59,20 @@ func (a *Auth) cognito() Cognito {
 	if a.Cognito != nil {
 		return a.Cognito
 	}
-	return CognitoHTTP{Client: a.http()}
+	return cognitoHTTP{Client: a.http()}
 }
 
 func (a *Auth) refreshBefore() time.Duration {
 	if a.RefreshBefore > 0 {
 		return a.RefreshBefore
 	}
-	return DefaultRefreshBefore
+	return defaultRefreshBefore
 }
 
 // PendingSignIn is a sign-in waiting for the code Cognito emailed.
 type PendingSignIn struct {
-	// Address is the deployment's stored address (AddressKey).
+	// Address is the deployment's address as stored: without https:// or
+	// a trailing slash.
 	Address string
 	// Email is where the code went.
 	Email string
@@ -84,8 +85,8 @@ type PendingSignIn struct {
 // StartSignIn reads the deployment's sign-in settings and asks Cognito to
 // email a code to email.
 func (a *Auth) StartSignIn(ctx context.Context, address, email string) (*PendingSignIn, error) {
-	key, email := AddressKey(address), strings.TrimSpace(email)
-	origin, err := DeploymentURL(key)
+	key, email := addressKey(address), strings.TrimSpace(email)
+	origin, err := deploymentURL(key)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +109,7 @@ func (a *Auth) StartSignIn(ctx context.Context, address, email string) (*Pending
 }
 
 // Finish answers the challenge with the emailed code, stores the sign-in
-// for SignInLife and makes its address the default.
+// for 30 days and makes its address the default.
 func (p *PendingSignIn) Finish(ctx context.Context, code string) (Session, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
@@ -118,15 +119,15 @@ func (p *PendingSignIn) Finish(ctx context.Context, code string) (Session, error
 	if err != nil || t.Access == "" || t.Refresh == "" {
 		return Session{}, tools.Exitf(1, "the code was not accepted: %v", err)
 	}
-	all, err := LoadSessions()
+	all, err := loadSessions()
 	if err != nil {
 		return Session{}, err
 	}
 	s := Session{Email: p.Email, Region: p.region, ClientID: p.clientID,
-		Access: t.Access, Refresh: t.Refresh, Expires: expiry(t.ExpiresIn), Ends: time.Now().Add(SignInLife)}
+		Access: t.Access, Refresh: t.Refresh, Expires: expiry(t.ExpiresIn), Ends: time.Now().Add(signInLife)}
 	all.Sessions[p.Address] = s
 	all.Default = p.Address
-	if err := SaveSessions(all); err != nil {
+	if err := saveSessions(all); err != nil {
 		return Session{}, err
 	}
 	return s, nil
@@ -136,13 +137,13 @@ func (p *PendingSignIn) Finish(ctx context.Context, code string) (Session, error
 // to revoke the refresh token and removes the entry whatever Cognito says.
 // revoked says whether Cognito agreed.
 func (a *Auth) SignOut(ctx context.Context, address string) (key string, revoked bool, err error) {
-	all, err := LoadSessions()
+	all, err := loadSessions()
 	if err != nil {
 		return "", false, err
 	}
 	key = all.Default
 	if address != "" {
-		key = AddressKey(address)
+		key = addressKey(address)
 	}
 	s, ok := all.Sessions[key]
 	if !ok {
@@ -153,7 +154,7 @@ func (a *Auth) SignOut(ctx context.Context, address string) (key string, revoked
 	if all.Default == key {
 		all.Default = ""
 	}
-	if err := SaveSessions(all); err != nil {
+	if err := saveSessions(all); err != nil {
 		return key, false, err
 	}
 	return key, revokeErr == nil, nil
@@ -161,13 +162,13 @@ func (a *Auth) SignOut(ctx context.Context, address string) (key string, revoked
 
 // WhoAmI is the default sign-in and its address.
 func (a *Auth) WhoAmI() (string, Session, error) {
-	all, err := LoadSessions()
+	all, err := loadSessions()
 	if err != nil {
 		return "", Session{}, err
 	}
 	s, ok := all.Sessions[all.Default]
 	if !ok {
-		return all.Default, Session{}, SignInAgain("not signed in to "+orUnknown(all.Default), all.Default, "")
+		return all.Default, Session{}, signInAgain("not signed in to "+orUnknown(all.Default), all.Default, "")
 	}
 	return all.Default, s, nil
 }
@@ -177,34 +178,34 @@ func (a *Auth) WhoAmI() (string, Session, error) {
 // from Cognito, and the rotated refresh token is saved. A refused refresh
 // says to sign in again.
 func (a *Auth) fresh(ctx context.Context, address string) (string, Session, error) {
-	all, err := LoadSessions()
+	all, err := loadSessions()
 	if err != nil {
 		return "", Session{}, err
 	}
 	key := all.Default
 	if address != "" {
-		key = AddressKey(address)
+		key = addressKey(address)
 	}
 	s, ok := all.Sessions[key]
 	if !ok || s.Refresh == "" {
-		return key, Session{}, SignInAgain("not signed in to "+orUnknown(key), key, "")
+		return key, Session{}, signInAgain("not signed in to "+orUnknown(key), key, "")
 	}
 	if time.Until(s.Expires) >= a.refreshBefore() {
 		return key, s, nil
 	}
 	if !s.Ends.IsZero() && time.Now().After(s.Ends) {
-		return key, Session{}, SignInAgain("the sign-in to "+key+" has ended", key, s.Email)
+		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
 	}
 	t, err := a.cognito().Refresh(ctx, s.Region, s.ClientID, s.Refresh)
 	if err != nil || t.Access == "" {
-		return key, Session{}, SignInAgain("the sign-in to "+key+" has ended", key, s.Email)
+		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
 	}
 	s.Access, s.Expires = t.Access, expiry(t.ExpiresIn)
 	if t.Refresh != "" {
 		s.Refresh = t.Refresh
 	}
 	all.Sessions[key] = s
-	if err := SaveSessions(all); err != nil {
+	if err := saveSessions(all); err != nil {
 		return key, Session{}, err
 	}
 	return key, s, nil
@@ -227,10 +228,10 @@ func (a *Auth) getJSON(ctx context.Context, url string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
-// CognitoHTTP calls Cognito's JSON API directly. The four calls a public
+// cognitoHTTP calls Cognito's JSON API directly. The four calls a public
 // app client makes take no AWS signature, so it needs no AWS SDK (billet's
 // local binary links none).
-type CognitoHTTP struct {
+type cognitoHTTP struct {
 	// Client makes the calls; nil is a client with a 30-second timeout.
 	Client *http.Client
 	// Endpoint is the API's URL for a region; nil is Cognito's own.
@@ -257,7 +258,7 @@ func (r authResult) tokens() (Tokens, error) {
 }
 
 // StartEmailOTP starts a USER_AUTH sign-in with an emailed code.
-func (c CognitoHTTP) StartEmailOTP(ctx context.Context, region, clientID, email string) (string, string, error) {
+func (c cognitoHTTP) StartEmailOTP(ctx context.Context, region, clientID, email string) (string, string, error) {
 	var r authResult
 	err := c.call(ctx, region, "InitiateAuth", map[string]any{
 		"AuthFlow": "USER_AUTH", "ClientId": clientID,
@@ -277,7 +278,7 @@ func (c CognitoHTTP) StartEmailOTP(ctx context.Context, region, clientID, email 
 }
 
 // AnswerEmailOTP answers the challenge with the emailed code.
-func (c CognitoHTTP) AnswerEmailOTP(ctx context.Context, region, clientID, username, sess, code string) (Tokens, error) {
+func (c cognitoHTTP) AnswerEmailOTP(ctx context.Context, region, clientID, username, sess, code string) (Tokens, error) {
 	var r authResult
 	if err := c.call(ctx, region, "RespondToAuthChallenge", map[string]any{
 		"ChallengeName": "EMAIL_OTP", "ClientId": clientID, "Session": sess,
@@ -289,7 +290,7 @@ func (c CognitoHTTP) AnswerEmailOTP(ctx context.Context, region, clientID, usern
 }
 
 // Refresh trades the refresh token for new tokens.
-func (c CognitoHTTP) Refresh(ctx context.Context, region, clientID, refreshToken string) (Tokens, error) {
+func (c cognitoHTTP) Refresh(ctx context.Context, region, clientID, refreshToken string) (Tokens, error) {
 	var r authResult
 	if err := c.call(ctx, region, "GetTokensFromRefreshToken", map[string]any{
 		"ClientId": clientID, "RefreshToken": refreshToken,
@@ -300,12 +301,12 @@ func (c CognitoHTTP) Refresh(ctx context.Context, region, clientID, refreshToken
 }
 
 // Revoke revokes the refresh token and the access tokens it issued.
-func (c CognitoHTTP) Revoke(ctx context.Context, region, clientID, refreshToken string) error {
+func (c cognitoHTTP) Revoke(ctx context.Context, region, clientID, refreshToken string) error {
 	return c.call(ctx, region, "RevokeToken", map[string]any{"ClientId": clientID, "Token": refreshToken}, nil)
 }
 
 // call makes one Cognito API call; an error answer becomes its type and message.
-func (c CognitoHTTP) call(ctx context.Context, region, target string, in, out any) error {
+func (c cognitoHTTP) call(ctx context.Context, region, target string, in, out any) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err

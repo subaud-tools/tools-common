@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ func recordingServer(t *testing.T, answer func(w http.ResponseWriter, r *http.Re
 
 func signedInTo(t *testing.T, a *Auth, address string, expires time.Time) {
 	t.Helper()
-	if err := SaveSessions(SessionFile{Default: address, Sessions: map[string]Session{address: {
+	if err := saveSessions(sessionFile{Default: address, Sessions: map[string]Session{address: {
 		Email: "court@subaud.io", Region: "us-east-1", ClientID: "c", Access: "token-1", Refresh: "r",
 		Expires: expires, Ends: time.Now().Add(24 * time.Hour),
 	}}}); err != nil {
@@ -145,6 +146,82 @@ func TestALongLivedPersonClientRefreshesBetweenCalls(t *testing.T) {
 	}
 	if len(f.calls) != 1 || (*got)[0].cookie != "billet_at=token-2" {
 		t.Fatalf("cognito calls %q, request %+v", f.calls, (*got)[0])
+	}
+}
+
+// One client shared between goroutines refreshes once when its token runs
+// low, and every call after carries the new token.
+func TestAPersonClientIsSafeToShareAcrossARefresh(t *testing.T) {
+	a, f := withFake(t)
+	a.RefreshBefore = 50 * time.Millisecond
+	f.refreshOut = Tokens{Access: "token-2", ExpiresIn: 3600}
+	f.slow = 20 * time.Millisecond
+	var mu sync.Mutex
+	cookies := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		cookies[r.Header.Get("Cookie")]++
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	signedInTo(t, a, srv.URL, time.Now().Add(150*time.Millisecond))
+	c, err := a.Person(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(120 * time.Millisecond)
+
+	const n = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for range n {
+		wg.Go(func() {
+			if _, err := c.Call(context.Background(), http.MethodGet, "/api/workspaces", nil); err != nil {
+				errs <- err
+			}
+			_ = c.Address()
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.calls) != 1 || cookies["billet_at=token-2"] != n {
+		t.Fatalf("cognito calls %q, cookies %v", f.calls, cookies)
+	}
+}
+
+// An answer over the 8 MiB read limit is an error, not a cut-off success;
+// one of exactly 8 MiB is read whole.
+func TestAnAnswerOverTheReadLimitIsAnError(t *testing.T) {
+	srv, _ := recordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		n := 8 << 20
+		if r.URL.Path == "/big" {
+			n++
+		}
+		_, _ = w.Write([]byte(strings.Repeat("x", n)))
+	})
+	c := Machine(srv.URL, func(context.Context, *http.Request, string) error { return nil }, nil)
+	ctx := context.Background()
+	if answer, err := c.Call(ctx, http.MethodGet, "/limit", nil); err != nil || len(answer) != 8<<20 {
+		t.Fatalf("at the limit: %d bytes, %v", len(answer), err)
+	}
+	answer, err := c.Call(ctx, http.MethodGet, "/big", nil)
+	if err == nil || answer != nil || err.Error() != "GET /big: the answer is over 8 MiB" {
+		t.Fatalf("over the limit: %d bytes, %v", len(answer), err)
+	}
+}
+
+// A machine client made with no signer refuses to call rather than panic.
+func TestAMachineWithNoSignerIsAnError(t *testing.T) {
+	srv, got := recordingServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	_, err := Machine(srv.URL, nil, nil).Call(context.Background(), http.MethodGet, "/state/get", nil)
+	if err == nil || err.Error() != "sign the request to "+srv.URL+": no signer" || len(*got) != 0 {
+		t.Fatalf("err %v, requests %d", err, len(*got))
 	}
 }
 

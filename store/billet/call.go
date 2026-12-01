@@ -10,26 +10,30 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	tools "github.com/subaud-tools/tools-common"
 )
 
 // Signer signs one request a machine makes, given the hex SHA-256 of its
-// body (rolesign.New signs with the instance's IAM role).
+// body.
 type Signer func(ctx context.Context, req *http.Request, payloadHash string) error
 
 // Client makes signed calls to a billet deployment's API, as a signed-in
 // person (Auth.Person) or as a workspace machine (Machine). Every request
 // carries X-Billet; one with a body carries its SHA-256 as
 // x-amz-content-sha256 (CloudFront signs each request to the API's function
-// with it) and a JSON content type.
+// with it) and a JSON content type. A Client is safe to share between
+// goroutines.
 type Client struct {
 	http   *http.Client
 	origin string // a machine's; a person's comes from their address
 
-	// A person's: the sign-in, refreshed when near its end.
+	// A person's: the sign-in, refreshed when near its end. mu guards
+	// address and session, so calls from several goroutines refresh once.
 	auth    *Auth
+	mu      sync.Mutex
 	address string
 	session Session
 
@@ -51,7 +55,8 @@ func (a *Auth) Person(ctx context.Context, address string) (*Client, error) {
 }
 
 // Machine is a client that calls the API at origin (the function URL a
-// workspace machine is given) signed by sign. hc nil is a client with a
+// workspace machine is given) signed by sign; with sign nil every Call is
+// an error. hc nil is a client with a
 // 30-second timeout.
 func Machine(origin string, sign Signer, hc *http.Client) *Client {
 	if hc == nil {
@@ -64,22 +69,45 @@ func Machine(origin string, sign Signer, hc *http.Client) *Client {
 // machine's origin.
 func (c *Client) Address() string {
 	if c.auth != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		return c.address
 	}
 	return c.origin
 }
 
-// Call sends one request and returns the API's JSON answer; body nil sends
-// no body. A refusal is an error carrying the API's own text: a busy
-// refusal is a *BusyRefusal with its reasons, a person's 401 says to sign
-// in again, and any other is a *Refusal with its status.
-func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
-	if c.auth != nil && time.Until(c.session.Expires) < c.auth.refreshBefore() {
+// person is the sign-in to call with, refreshed first when its access
+// token has less than refreshBefore left.
+func (c *Client) person(ctx context.Context) (string, Session, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Until(c.session.Expires) < c.auth.refreshBefore() {
 		key, s, err := c.auth.fresh(ctx, c.address)
+		if err != nil {
+			return "", Session{}, err
+		}
+		c.address, c.session = key, s
+	}
+	return c.address, c.session, nil
+}
+
+// maxAnswer is the most of an answer Call reads: a longer one is an error.
+const maxAnswer = 8 << 20
+
+// Call sends one request and returns the API's JSON answer; body nil sends
+// no body. An answer over 8 MiB is an error. A refusal is an error carrying
+// the API's own text: a busy refusal is a *BusyRefusal with its reasons, a
+// person's 401 says to sign in again, and any other is a *Refusal with its
+// status.
+func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
+	var address string
+	var session Session
+	if c.auth != nil {
+		a, s, err := c.person(ctx)
 		if err != nil {
 			return nil, err
 		}
-		c.address, c.session = key, s
+		address, session = a, s
 	}
 	var payload []byte
 	if body != nil {
@@ -91,7 +119,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	}
 	origin := c.origin
 	if c.auth != nil {
-		o, err := DeploymentURL(c.address)
+		o, err := deploymentURL(address)
 		if err != nil {
 			return nil, err
 		}
@@ -110,7 +138,9 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	}
 	if c.auth != nil {
 		// A JWT is cookie-safe as it is (base64url and dots).
-		req.Header.Set("Cookie", "billet_at="+c.session.Access)
+		req.Header.Set("Cookie", "billet_at="+session.Access)
+	} else if c.sign == nil {
+		return nil, fmt.Errorf("sign the request to %s: no signer", c.origin)
 	} else if err := c.sign(ctx, req, hash); err != nil {
 		return nil, fmt.Errorf("sign the request to %s: %w", c.origin, err)
 	}
@@ -119,9 +149,12 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		return nil, tools.Exitf(1, "could not reach %s: %v", c.Address(), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	answer, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(answer) > maxAnswer {
+		return nil, fmt.Errorf("%s %s: the answer is over 8 MiB", method, path)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return answer, nil
@@ -139,7 +172,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		refused.Error = fmt.Sprintf("%s %s: HTTP %d", method, path, resp.StatusCode)
 	}
 	if resp.StatusCode == http.StatusUnauthorized && c.auth != nil {
-		return nil, SignInAgain(refused.Error, c.address, c.session.Email)
+		return nil, signInAgain(refused.Error, address, session.Email)
 	}
 	return nil, &Refusal{Status: resp.StatusCode, exit: tools.Exitf(1, "%s", refused.Error)}
 }
