@@ -451,7 +451,8 @@ machine).
   rule})` opens the tool's store where the machine's join setting
   (`join.json` beside `session.json`, written by `billet join` and `billet
   eject`) says: the local database, or billet's workspace. The first joined
-  open copies the local database into billet (absent items only) and renames
+  open copies the local database into billet, printed files with their bytes
+  and commits (absent items only), and renames
   it to `<localPath>.joined-<date>`; while the machine ejects, the next open
   copies the items `rule` says are yours into a fresh local database.
 - `store/storetest`: the conformance suite every backend passes,

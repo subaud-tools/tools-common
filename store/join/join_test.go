@@ -260,3 +260,84 @@ func TestEjectRefusesToOverwriteALocalDatabase(t *testing.T) {
 		t.Fatalf("the local database changed: %+v, %v", it, err)
 	}
 }
+
+// putFile puts a printed file into st and, when commit is set, records it
+// on the pointer as a tool does.
+func putFile(t *testing.T, st store.Store, path, data, commit string) {
+	t.Helper()
+	ctx := context.Background()
+	it, err := st.PutFile(ctx, path, []byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commit == "" {
+		return
+	}
+	var p wire.FilePointer
+	if err := json.Unmarshal(it.Data, &p); err != nil {
+		t.Fatal(err)
+	}
+	p.Commit = commit
+	b, _ := json.Marshal(p)
+	if _, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: it.Key, Data: b}, If: &wire.Condition{Seq: it.Seq}}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// wantFile checks the file at path in st has data and its pointer commit.
+func wantFile(t *testing.T, st store.Store, path, data, commit string) {
+	t.Helper()
+	got, it, err := st.GetFile(context.Background(), path)
+	if err != nil {
+		t.Errorf("GetFile %s: %v", path, err)
+		return
+	}
+	var p wire.FilePointer
+	_ = json.Unmarshal(it.Data, &p)
+	if string(got) != data || p.Commit != commit {
+		t.Errorf("%s = %q at commit %q, want %q at %q", path, got, p.Commit, data, commit)
+	}
+}
+
+// Joining copies each printed file with its bytes and its pointer's commit,
+// only where billet has no file at that path.
+func TestTheJoinImportCopiesPrintedFilesAbsentOnly(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	src, err := local.Open(context.Background(), path, wire.Diazo, local.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, src, "plans/a.md", "# a", "c1")
+	putFile(t, src, "plans/b.md", "# b, local", "")
+	if err := src.Close(); err != nil {
+		t.Fatal(err)
+	}
+	remote := onServer(t, srv, wire.Diazo)
+	putFile(t, remote, "plans/b.md", "# b, billet's", "cb")
+	joined(t, srv.URL)
+
+	open(t, wire.Diazo, path, join.Options{})
+	wantFile(t, remote, "plans/a.md", "# a", "c1")
+	wantFile(t, remote, "plans/b.md", "# b, billet's", "cb")
+}
+
+// Ejecting copies the printed files whose pointer items the tool's rule
+// says are yours, with their bytes and commits, and no others.
+func TestEjectCopiesOutOnlyOwnedPrintedFiles(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	remote := onServer(t, srv, wire.Diazo)
+	putFile(t, remote, "mine/a.md", "# mine", "c1")
+	putFile(t, remote, "theirs/b.md", "# theirs", "")
+	joined(t, srv.URL, wire.Diazo)
+	owns := func(it wire.Item) bool { return it.PK == wire.FilePartition && strings.HasPrefix(it.SK, "mine/") }
+
+	st := open(t, wire.Diazo, filepath.Join(t.TempDir(), "diazo.db"), join.Options{Owns: owns})
+	wantFile(t, st, "mine/a.md", "# mine", "c1")
+	if _, _, err := st.GetFile(context.Background(), "theirs/b.md"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("theirs/b.md: %v, want not copied", err)
+	}
+	wantFile(t, remote, "theirs/b.md", "# theirs", "")
+}

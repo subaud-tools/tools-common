@@ -11,6 +11,7 @@ package join
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -43,12 +44,13 @@ type Options struct {
 // database at localPath. Joined, it is the billet backend for the setting's
 // workspace, signed as the person signed in to its deployment or, on a
 // workspace machine, through billet-agent's socket; a local database still
-// at localPath is first copied in (each item only if billet has none at its
-// key, so an import cut off is finished by the next open) and then renamed
-// aside to <localPath>.joined-<YYYY-MM-DD>, never deleted. While the
-// machine ejects and tool is still to copy, the items opts.Owns says are
-// yours are copied into a fresh local database at localPath, refused if one
-// is there already; billet's copy stays.
+// at localPath is first copied in, printed files with their bytes and
+// commits (each item or file only if billet has none at its key, so an
+// import cut off is finished by the next open), and then renamed aside to
+// <localPath>.joined-<YYYY-MM-DD>, never deleted. While the machine ejects
+// and tool is still to copy, the items opts.Owns says are yours (a printed
+// file by its pointer item) are copied into a fresh local database at
+// localPath, refused if one is there already; billet's copy stays.
 func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (store.Store, error) {
 	j, joined, err := billet.LoadJoin()
 	if err != nil {
@@ -119,10 +121,10 @@ func importLocal(ctx context.Context, remote *billet.Store, tool wire.Tool, loca
 	if err != nil {
 		return err
 	}
-	w := &copier{ctx: ctx, dst: remote, absent: true}
+	w := &copier{ctx: ctx, src: src, dst: remote, absent: true}
 	err = src.Each(ctx, w.add)
 	if err == nil {
-		err = w.flush()
+		err = w.finish()
 	}
 	if cerr := src.Close(); err == nil {
 		err = cerr
@@ -170,7 +172,7 @@ func eject(ctx context.Context, remote *billet.Store, tool wire.Tool, localPath 
 	if err != nil {
 		return err
 	}
-	w := &copier{ctx: ctx, dst: dst}
+	w := &copier{ctx: ctx, src: remote, dst: dst}
 	err = remote.Each(ctx, func(it wire.Item) error {
 		if !opts.Owns(it) {
 			return nil
@@ -178,7 +180,7 @@ func eject(ctx context.Context, remote *billet.Store, tool wire.Tool, localPath 
 		return w.add(it)
 	})
 	if err == nil {
-		err = w.flush()
+		err = w.finish()
 	}
 	if cerr := dst.Close(); err == nil {
 		err = cerr
@@ -200,22 +202,24 @@ func moveDB(from, to string) error {
 	return nil
 }
 
-// copier writes items into dst in writes as large as wire's limits allow.
-// With absent, each item is written only if dst has none at its key: a
-// write refused for one already there is sent again an item at a time,
-// skipping those.
+// copier writes items from src into dst in writes as large as wire's
+// limits allow, and printed files with their bytes. With absent, each item
+// or file is written only if dst has none at its key: a write refused for
+// one already there is sent again an item at a time, skipping those.
 type copier struct {
-	ctx    context.Context
-	dst    store.Store
-	absent bool
-	ops    []wire.Op
-	size   int
+	ctx      context.Context
+	src, dst store.Store
+	absent   bool
+	ops      []wire.Op
+	size     int
+	files    []wire.Item // pointer items, copied by finish
 }
 
 func (c *copier) add(it wire.Item) error {
-	// A printed file's pointer comes with its bytes, which the store's
-	// file calls copy, not a plain write.
+	// A printed file's pointer comes with its bytes, through the file
+	// calls, once the plain items are written.
 	if it.PK == wire.FilePartition {
+		c.files = append(c.files, it)
 		return nil
 	}
 	put := wire.Item{Key: it.Key, Index1: it.Index1, Index2: it.Index2, Data: it.Data}
@@ -246,6 +250,55 @@ func (c *copier) flush() error {
 	for _, op := range ops {
 		if _, err := c.dst.Write(c.ctx, wire.WriteRequest{Ops: []wire.Op{op}}); err != nil && !errors.Is(err, store.ErrConditionFailed) {
 			return err
+		}
+	}
+	return nil
+}
+
+// finish writes what is left of the plain items, then copies each printed
+// file: its bytes through GetFile and PutFile, then its pointer's commit,
+// and the pointer's index keys, with a write conditional on the put's
+// sequence. A pointer whose bytes are gone is skipped.
+func (c *copier) finish() error {
+	if err := c.flush(); err != nil {
+		return err
+	}
+	for _, ptr := range c.files {
+		if c.absent {
+			_, err := c.dst.Get(c.ctx, ptr.Key)
+			if err == nil {
+				continue
+			}
+			if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+		data, from, err := c.src.GetFile(c.ctx, ptr.SK)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read the printed file %s: %w", ptr.SK, err)
+		}
+		put, err := c.dst.PutFile(c.ctx, ptr.SK, data)
+		if err != nil {
+			return fmt.Errorf("copy the printed file %s: %w", ptr.SK, err)
+		}
+		var was, now wire.FilePointer
+		if json.Unmarshal(from.Data, &was) != nil || json.Unmarshal(put.Data, &now) != nil {
+			continue
+		}
+		if was.Commit == "" && from.Index1 == nil && from.Index2 == nil {
+			continue
+		}
+		now.Commit = was.Commit
+		b, err := json.Marshal(now)
+		if err != nil {
+			return err
+		}
+		item := wire.Item{Key: put.Key, Index1: from.Index1, Index2: from.Index2, Data: b}
+		if _, err := c.dst.Write(c.ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &item, If: &wire.Condition{Seq: put.Seq}}}}); err != nil && !errors.Is(err, store.ErrConditionFailed) {
+			return fmt.Errorf("keep the printed file %s's commit: %w", ptr.SK, err)
 		}
 	}
 	return nil
