@@ -434,8 +434,8 @@ machine).
   `session.json` in billet's config folder, `Auth{}.StartSignIn(ctx, address,
   email)` then `Finish(ctx, code)`, `SignOut`, `WhoAmI`, and a `*Client` whose
   `Call(ctx, method, path, body)` signs as the person (`Auth.Person`) or as a
-  workspace machine (`Machine(url, rolesign.New(cfg), nil)`, SigV4 with the
-  instance role from `store/billet/rolesign`, the module's one AWS SDK user).
+  workspace machine (`Machine(url, sign, nil)`, through the `Signer` it is
+  given). It links no AWS SDK.
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.

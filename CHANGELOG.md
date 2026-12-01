@@ -8,7 +8,6 @@ tags and PRs.
 
 ### Added
 - `store/billet`, billet's sign-in moved out of billet's CLI so the store and billet share it: `session.json` in billet's config folder (one sign-in per deployment address plus a default, the same JSON and mode 0600, so a machine signed in before stays signed in), `Auth.StartSignIn` and `PendingSignIn.Finish` for Cognito's emailed code (`CognitoHTTP`, plain HTTP with no AWS SDK), a refresh when under five minutes are left (`Auth.RefreshBefore`), `Auth.SignOut` with revoke, `Auth.WhoAmI`, and `Client.Call`, the signed call: `Auth.Person` as the signed-in person (the access token as the `billet_at` cookie, `X-Billet: 1`, the body's SHA-256 as `x-amz-content-sha256` on a write; a 401 says to sign in again, a busy refusal is a `*BusyRefusal` with its reasons, any other a `*Refusal` with its status) or `Machine` as a workspace machine through a `Signer`.
-- `store/billet/rolesign`, a workspace machine's `Signer`: SigV4 with the instance's IAM role for the lambda service in the config's region, as billet-agent signs. It is the module's one AWS SDK user; `store/billet` links none.
 
 ## store 0.1.0
 

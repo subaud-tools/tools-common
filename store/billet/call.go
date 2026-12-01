@@ -17,7 +17,7 @@ import (
 )
 
 // Signer signs one request a machine makes, given the hex SHA-256 of its
-// body (rolesign.New signs with the instance's IAM role).
+// body.
 type Signer func(ctx context.Context, req *http.Request, payloadHash string) error
 
 // Client makes signed calls to a billet deployment's API, as a signed-in

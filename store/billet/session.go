@@ -5,7 +5,7 @@
 // the person or as a workspace machine.
 //
 // It links no AWS SDK, so billet's local binary can use it: a machine's
-// SigV4 signer is in the rolesign package, passed to Machine.
+// calls are signed by the Signer given to Machine.
 package billet
 
 import (
