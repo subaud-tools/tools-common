@@ -3,6 +3,8 @@ package local
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/subaud-tools/tools-common/store"
@@ -13,19 +15,19 @@ import (
 // wait on the reader; its pump hands the queue on to C in order.
 type feed struct {
 	s    *Store
-	out  chan wire.Change
+	out  chan wire.Batch
 	wake chan struct{}
 	done chan struct{}
 
 	mu    sync.Mutex
-	queue []wire.Change
+	queue []wire.Batch
 	err   error
 	ended bool
 }
 
 var _ store.Feed = (*feed)(nil)
 
-func (f *feed) C() <-chan wire.Change { return f.out }
+func (f *feed) C() <-chan wire.Batch { return f.out }
 
 // Err says why C closed: nil after Close, the context's error when it ended.
 func (f *feed) Err() error {
@@ -52,7 +54,7 @@ func (f *feed) end(err error) {
 	close(f.done)
 }
 
-func (f *feed) push(cs []wire.Change) {
+func (f *feed) push(cs []wire.Batch) {
 	f.mu.Lock()
 	f.queue = append(f.queue, cs...)
 	f.mu.Unlock()
@@ -66,7 +68,7 @@ func (f *feed) pump(ctx context.Context) {
 	defer close(f.out)
 	for {
 		f.mu.Lock()
-		var next []wire.Change
+		var next []wire.Batch
 		next, f.queue = f.queue, nil
 		f.mu.Unlock()
 		for _, c := range next {
@@ -101,18 +103,29 @@ func (s *Store) unsubscribe(f *feed) {
 	s.mu.Unlock()
 }
 
-// publish hands a committed write's items to every feed. The caller holds
+// byKey is the order of the changes within a batch, on both the backlog and
+// the live path: partition key, then sort key (the backlog's ORDER BY).
+func byKey(a, b wire.Item) int {
+	if c := strings.Compare(a.PK, b.PK); c != 0 {
+		return c
+	}
+	return strings.Compare(a.SK, b.SK)
+}
+
+// publish hands a committed write's items to every feed as one batch. The caller holds
 // s.mu, so feeds get writes in commit order.
 func (s *Store) publish(items []wire.Item) {
 	if len(items) == 0 {
 		return
 	}
-	cs := make([]wire.Change, len(items))
-	for i, it := range items {
-		cs[i] = wire.Change{Item: it}
+	sorted := slices.Clone(items)
+	slices.SortFunc(sorted, byKey)
+	b := wire.Batch{Seq: sorted[0].Seq, Changes: make([]wire.Change, len(sorted))}
+	for i, it := range sorted {
+		b.Changes[i] = wire.Change{Item: it}
 	}
 	for f := range s.subs {
-		f.push(cs)
+		f.push([]wire.Batch{b})
 	}
 }
 
@@ -138,13 +151,17 @@ func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	f := &feed{s: s, out: make(chan wire.Change), wake: make(chan struct{}, 1), done: make(chan struct{})}
+	f := &feed{s: s, out: make(chan wire.Batch), wake: make(chan struct{}, 1), done: make(chan struct{})}
 	for rows.Next() {
 		it, err := scanItem(rows)
 		if err != nil {
 			return nil, err
 		}
-		f.queue = append(f.queue, wire.Change{Item: it})
+		if n := len(f.queue); n > 0 && f.queue[n-1].Seq == it.Seq {
+			f.queue[n-1].Changes = append(f.queue[n-1].Changes, wire.Change{Item: it})
+		} else {
+			f.queue = append(f.queue, wire.Batch{Seq: it.Seq, Changes: []wire.Change{{Item: it}}})
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

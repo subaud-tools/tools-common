@@ -226,8 +226,11 @@ func oneSequencePerWrite(t *testing.T, st store.Store) {
 			t.Fatalf("Get %v = seq %d, %v; want %d", k, it.Seq, err, seq)
 		}
 	}
-	changes := drain(t, st, before, 3)
-	for _, c := range changes {
+	b := drain(t, st, before, 1)[0]
+	if b.Seq != seq || len(b.Changes) != 3 {
+		t.Fatalf("batch = seq %d with %d changes, want seq %d with 3", b.Seq, len(b.Changes), seq)
+	}
+	for _, c := range b.Changes {
 		if c.Item.Seq != seq {
 			t.Fatalf("change %v has seq %d, want %d", c.Item.Key, c.Item.Seq, seq)
 		}
@@ -357,14 +360,14 @@ func tombstoneHiddenFromQuery(t *testing.T, st store.Store) {
 func tombstoneInChanges(t *testing.T, st store.Store) {
 	put1 := write(t, st, put(key("p", "a")))
 	del := write(t, st, wire.Op{Delete: &wire.Key{PK: "p", SK: "a"}})
-	c := drain(t, st, put1, 1)[0]
+	c := drain(t, st, put1, 1)[0].Changes[0]
 	if c.Item.Key != key("p", "a") || !c.Item.Deleted || c.Item.Seq != del {
 		t.Fatalf("change = %+v, want p/a deleted at %d", c.Item, del)
 	}
 }
 
-// drain reads n changes after the cursor and closes the feed.
-func drain(t *testing.T, st store.Store, after int64, n int) []wire.Change {
+// drain reads n batches after the cursor and closes the feed.
+func drain(t *testing.T, st store.Store, after int64, n int) []wire.Batch {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -376,18 +379,18 @@ func drain(t *testing.T, st store.Store, after int64, n int) []wire.Change {
 	return take(t, f, n)
 }
 
-func take(t *testing.T, f store.Feed, n int) []wire.Change {
+func take(t *testing.T, f store.Feed, n int) []wire.Batch {
 	t.Helper()
-	var out []wire.Change
+	var out []wire.Batch
 	for len(out) < n {
 		select {
-		case c, ok := <-f.C():
+		case b, ok := <-f.C():
 			if !ok {
-				t.Fatalf("feed closed after %d of %d changes: %v", len(out), n, f.Err())
+				t.Fatalf("feed closed after %d of %d batches: %v", len(out), n, f.Err())
 			}
-			out = append(out, c)
+			out = append(out, b)
 		case <-time.After(10 * time.Second):
-			t.Fatalf("no change after %d of %d", len(out), n)
+			t.Fatalf("no batch after %d of %d", len(out), n)
 		}
 	}
 	return out
@@ -406,22 +409,32 @@ func changesFromCursorThenLive(t *testing.T, st store.Store) {
 	defer func() { _ = f.Close() }()
 	backlog := take(t, f, 2)
 	s4 := write(t, st, put(key("p", "d")))
-	live := take(t, f, 1)
-	got := fmt.Sprint(backlog[0].Item.SK, backlog[0].Item.Seq, backlog[1].Item.SK, backlog[1].Item.Seq, live[0].Item.SK, live[0].Item.Seq)
-	if want := fmt.Sprint("b", s2, "c", s3, "d", s4); got != want {
-		t.Fatalf("changes = %s, want %s", got, want)
+	got := append(backlog, take(t, f, 1)...)
+	var parts []string
+	for _, b := range got {
+		parts = append(parts, fmt.Sprint(b.Seq, ":", b.Changes[0].Item.SK))
+	}
+	if want := fmt.Sprint(s2, ":b ", s3, ":c ", s4, ":d"); strings.Join(parts, " ") != want {
+		t.Fatalf("batches = %s, want %s", strings.Join(parts, " "), want)
 	}
 }
 
+// changesNoGapNoDuplicateWhileWriting subscribes while writes of three items
+// each land, some before and some during the backlog read: every write comes
+// once, in order, as one whole batch, whichever side of the switch it fell on.
 func changesNoGapNoDuplicateWhileWriting(t *testing.T, st store.Store) {
-	const n = 200
+	const n, per = 200, 3
 	first := write(t, st, put(key("w", "start")))
 	done := make(chan int64, 1)
 	errs := make(chan error, 1)
 	go func() {
 		var last int64
 		for i := range n {
-			seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{put(key("w", fmt.Sprintf("k%03d", i)))}})
+			ops := make([]wire.Op, per)
+			for j := range ops {
+				ops[j] = put(key("w", fmt.Sprintf("k%03d-%d", i, j)))
+			}
+			seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: ops})
 			if err != nil {
 				errs <- err
 				return
@@ -430,7 +443,6 @@ func changesNoGapNoDuplicateWhileWriting(t *testing.T, st store.Store) {
 		}
 		done <- last
 	}()
-	// Subscribe while the writes land, some before, some during the backlog.
 	time.Sleep(2 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -444,19 +456,29 @@ func changesNoGapNoDuplicateWhileWriting(t *testing.T, st store.Store) {
 	case last = <-done:
 	case err := <-errs:
 		t.Fatal(err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("the writes did not finish in 20s")
 	}
 	if last != first+n {
 		t.Fatalf("last write's seq = %d, want %d", last, first+n)
 	}
-	got := take(t, f, n)
-	for i, c := range got {
-		if c.Item.Seq != first+1+int64(i) {
-			t.Fatalf("change %d has seq %d, want %d (a gap or a duplicate)", i, c.Item.Seq, first+1+int64(i))
+	for i, b := range take(t, f, n) {
+		want := first + 1 + int64(i)
+		if b.Seq != want {
+			t.Fatalf("batch %d has seq %d, want %d (a gap or a duplicate)", i, b.Seq, want)
+		}
+		if len(b.Changes) != per {
+			t.Fatalf("batch %d (seq %d) has %d changes, want the whole write's %d", i, b.Seq, len(b.Changes), per)
+		}
+		for _, c := range b.Changes {
+			if c.Item.Seq != b.Seq {
+				t.Fatalf("batch %d holds %v at seq %d", b.Seq, c.Item.Key, c.Item.Seq)
+			}
 		}
 	}
 	select {
-	case c := <-f.C():
-		t.Fatalf("an extra change after the last write: %+v", c.Item)
+	case b := <-f.C():
+		t.Fatalf("an extra batch after the last write: seq %d", b.Seq)
 	case <-time.After(50 * time.Millisecond):
 	}
 }

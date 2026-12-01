@@ -41,19 +41,21 @@ type Store interface {
 	// Write applies w all or nothing and returns the sequence every item it
 	// wrote was given.
 	Write(ctx context.Context, w wire.WriteRequest) (int64, error)
-	// Changes feeds every change after the cursor after, in sequence order,
-	// then each new change as it commits, until ctx ends or the feed is
-	// closed. A cursor older than the oldest change kept is ErrReload.
+	// Changes feeds every write after the cursor after as one batch each, in
+	// sequence order, then each new write as it commits, until ctx ends or the
+	// feed is closed. Cursor 0 is the complete snapshot; the cases that answer
+	// ErrReload are wire.ChangesRequest's.
 	Changes(ctx context.Context, after int64) (Feed, error)
 	// Close releases the store.
 	Close() error
 }
 
-// Feed is a Changes subscription. Range over C; once it is closed, Err says
-// why (nil after Close, ctx's error when ctx ended, ErrReload when the
-// backend can no longer catch up).
+// Feed is a Changes subscription. Range over C, which yields one batch per
+// write, whole, in sequence order; once it is closed, Err says why (nil after
+// Close, ctx's error when ctx ended, ErrReload when the backend can no longer
+// catch up).
 type Feed interface {
-	C() <-chan wire.Change
+	C() <-chan wire.Batch
 	Err() error
 	Close() error
 }

@@ -174,8 +174,20 @@ type WriteResponse struct {
 	Seq int64 `json:"seq"`
 }
 
-// ChangesRequest asks for every change after the cursor After, a sequence
-// (0 for every change kept).
+// ChangesRequest asks for every change after the cursor After, a sequence.
+//
+// The server's rules, the same on every backend:
+//   - After 0 is the complete snapshot: every live item and every tombstone
+//     still kept, as batches in sequence order. It never answers reload.
+//   - After at or past the newest purged tombstone's sequence, and not past
+//     the scope's newest sequence, is answered with the batches after it.
+//   - After greater than 0 but before the newest purged tombstone's sequence
+//     (a delete it never saw is gone) answers reload, From that sequence.
+//   - After past the scope's newest sequence (a cursor from another store, or
+//     from before a restore) answers reload, From the newest sequence.
+//
+// On reload the client reads everything again (Changes from 0 does) and
+// follows changes after From.
 type ChangesRequest struct {
 	After int64 `json:"after"`
 }
@@ -188,11 +200,48 @@ type Change struct {
 	KeyOnly bool `json:"key_only,omitempty"`
 }
 
-// ChangesResponse is the changes after the cursor in sequence order. More
-// says there are more after the last one: ask again from its sequence.
-type ChangesResponse struct {
+// Batch is everything one write wrote: every change with sequence Seq,
+// together. A cursor is a batch's Seq, so a reader that has a batch has the
+// whole write. The order of the changes within a batch is unspecified.
+type Batch struct {
+	Seq     int64    `json:"seq"`
 	Changes []Change `json:"changes"`
-	More    bool     `json:"more,omitempty"`
+}
+
+// ChangesResponse is the batches after the cursor in sequence order. A
+// server never splits a batch across pages: a page ends after a whole
+// sequence. More says there are more after the last batch: ask again from its
+// Seq.
+type ChangesResponse struct {
+	Batches []Batch `json:"batches"`
+	More    bool    `json:"more,omitempty"`
+}
+
+// PushType says what a websocket push frame carries.
+type PushType string
+
+const (
+	// PushChanges carries Batches, in sequence order, each whole.
+	PushChanges PushType = "changes"
+	// PushReload carries Error with CodeReload and its From: the socket can
+	// no longer catch the client up.
+	PushReload PushType = "reload"
+	// PushError carries Error: the server ends the feed.
+	PushError PushType = "error"
+)
+
+// Values lists the push types.
+func (PushType) Values() []string {
+	return []string{string(PushChanges), string(PushReload), string(PushError)}
+}
+
+// Push is one websocket frame from the server: an envelope whose Type says
+// which of its fields it fills, so a new kind of frame is a new Type rather
+// than a breaking change. A client skips a Type it does not know.
+type Push struct {
+	Type    PushType `json:"type"`
+	Batches []Batch  `json:"batches,omitempty"`
+	Error   *Error   `json:"error,omitempty"`
 }
 
 // TicketRequest asks for a websocket ticket for the call's scope.
