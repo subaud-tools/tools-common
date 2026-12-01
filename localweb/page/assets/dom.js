@@ -214,45 +214,48 @@ export function bar(o) {
   // holds go into its ⋯ together (kit.css), whenever they don't fit its line
   // unfolded, and always on a phone. Fit is decided from need, the bar's
   // width with every part on its line at its whole width (laid out
-  // max-content, unfolded), measured once and kept: a resize compares the
-  // kept need with the bar's width and changes nothing else, so the bar folds
-  // and unfolds at the same width and never flickers at the edge. need is
-  // measured again when something in the bar changes (the status, the
-  // also-open count, the live pill, a section, the primary: a
-  // MutationObserver, whose records from the fit's own measuring are
-  // dropped), when the window leaves a phone's width (where the phone's
-  // tighter rules made it), and never while the ⋯'s tray holds the parts:
-  // then once it closes and puts them back. The bar's own size is observed
-  // (folding never changes it, so the observer never loops), and its
-  // window's resize too, for a window that draws no frames to deliver the
-  // observer's (the kit's test browser). Unfolding closes an open tray, so
-  // the parts go back on the line. The bar watches from the window it is in,
-  // bound a microtask after it was made, when the guide's place is drawn and
-  // at each setter; one that leaves the page stops at its next check.
+  // max-content, unfolded), measured again at every check: a resize (a
+  // tool's width-keyed rules can resize the parts), and anything in the bar
+  // changing (the status, the also-open count, the live pill, a section, the
+  // primary: a MutationObserver, whose records from the fit's own measuring
+  // are dropped). The measure is always taken unfolded and put back before
+  // anything is drawn, so the bar folds and unfolds at the same width and
+  // never flickers at the edge. While the ⋯'s tray is open its parts are in
+  // the tray, not on the line, so need is not measured: the last one is
+  // kept, and once it says the parts fit (the window grew), or the window
+  // leaves a phone's width (where nothing was measured), the tray closes,
+  // which puts the parts back, and need is measured with them in place. The
+  // bar's own size is observed (folding never changes it, so the observer
+  // never loops), and its window's resize too, for a window that draws no
+  // frames to deliver the observer's (the kit's test browser). The bar
+  // watches from the window it is in, bound a microtask after it was made,
+  // when the guide's place is drawn and at each setter; one that leaves the
+  // page stops at its next check.
   let need = null;
   let ro = null;
   let mo = null;
   let win = null;
-  const fit = changed => {
+  const measure = () => {
+    const folded = el.hasAttribute('data-fold');
+    const width = el.style.width;
+    el.removeAttribute('data-fold');
+    el.style.width = 'max-content';
+    need = el.getBoundingClientRect().width;
+    el.style.width = width;
+    el.toggleAttribute('data-fold', folded);
+  };
+  const fit = () => {
     if (!el.isConnected) {
       unwatch();
       return;
     }
-    if (changed) need = null;
     const phone = win.matchMedia('(width <= 640px)').matches;
     if (phone) need = null;
-    else if (need === null) {
-      if (more.open) return;
-      const folded = el.hasAttribute('data-fold');
-      const width = el.style.width;
-      el.removeAttribute('data-fold');
-      el.style.width = 'max-content';
-      need = el.getBoundingClientRect().width;
-      el.style.width = width;
-      el.toggleAttribute('data-fold', folded);
+    else {
+      if (more.open && (need === null || need <= el.getBoundingClientRect().width + 0.5)) more.close();
+      if (!more.open) measure();
     }
     const fold = phone || need > el.getBoundingClientRect().width + 0.5;
-    if (!fold && more.open) more.close();
     el.toggleAttribute('data-fold', fold);
     mo?.takeRecords();
   };
@@ -264,7 +267,7 @@ export function bar(o) {
     win?.removeEventListener('resize', onResize);
     win = null;
   };
-  const onResize = () => fit(false);
+  const onResize = () => fit();
   const watch = () => {
     if (!el.isConnected) return;
     const w = el.ownerDocument.defaultView;
@@ -274,10 +277,10 @@ export function bar(o) {
       win = w;
       ro = new w.ResizeObserver(onResize);
       ro.observe(el);
-      mo = new w.MutationObserver(() => fit(true));
+      mo = new w.MutationObserver(() => fit());
       mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
       w.addEventListener('resize', onResize);
-      fit(true);
+      fit();
     }
   };
   queueMicrotask(watch);

@@ -24,7 +24,7 @@ const fullBar = () => {
   return b;
 };
 
-async function itemPage(w) {
+async function itemPage(w, style) {
   const win = document.createElement('iframe');
   win.style.cssText = `width:${w}px; height:800px; border:0; display:block`;
   win.src = '/_kit/layout/?page=item';
@@ -33,14 +33,18 @@ async function itemPage(w) {
   await loaded;
   await sleep(50);
   const doc = win.contentDocument;
+  if (style) doc.head.append(Object.assign(doc.createElement('style'), { textContent: style }));
   const b = fullBar();
   doc.querySelector('.kit-bar').replaceWith(b.el);
   await sleep(50);
   return { doc, b };
 }
 
-// the test browser runs on virtual time and draws no frames, so it never
-// fires the resize a real window does: fire it as the browser would
+// the test browser runs on virtual time and draws no frames, so the frame's
+// new width is laid out but no ResizeObserver callback or resize event ever
+// reaches the page (the harness drives Chrome with --dump-dom, no DevTools):
+// fire the window's resize as the browser would. The bar's ResizeObserver
+// and its window's resize call the same fit.
 async function resize(doc, w) {
   doc.defaultView.frameElement.style.width = `${w}px`;
   await sleep(50);
@@ -89,9 +93,14 @@ test('bar fold: resizing 1180 → 1655 → 1180 changes the fold once each way',
   const { doc, b } = await itemPage(1180);
   try {
     assert(laidOut(doc, b, 1180), 'folded at 1180');
+    // what the page sees once each check is done: the measure takes the fold
+    // off and puts it back within the check, where nothing is drawn
     const changes = [];
-    const mo = new doc.defaultView.MutationObserver(rs => {
-      for (const r of rs) if (r.attributeName === 'data-fold') changes.push(b.el.hasAttribute('data-fold'));
+    let was = true;
+    const mo = new doc.defaultView.MutationObserver(() => {
+      const now = b.el.hasAttribute('data-fold');
+      if (now !== was) changes.push(now);
+      was = now;
     });
     mo.observe(b.el, { attributes: true, attributeFilter: ['data-fold'] });
     await resize(doc, 1655);
@@ -101,5 +110,39 @@ test('bar fold: resizing 1180 → 1655 → 1180 changes the fold once each way',
     eq(changes.length, 2, 'one change shrinking');
     eq(laidOut(doc, b, 1180), true, 'folded again at 1180');
     mo.disconnect();
+  } finally { fixture().replaceChildren(); }
+});
+
+for (const from of [1180, 390]) {
+  test(`bar fold: the ⋯ open at ${from}px, the window widened to 1655: the tray closes and every part is back on the bar`, async () => {
+    const { doc, b } = await itemPage(from);
+    try {
+      assert(laidOut(doc, b, from), `folded at ${from}`);
+      const tray = b.el.querySelector('.kit-bar-tray');
+      b.moreControl.click();
+      await sleep(50);
+      assert(!tray.hidden, 'the tray opened');
+      for (const n of MOVED(b)) assert(tray.contains(n), `${n.className} is in the tray`);
+      await resize(doc, 1655);
+      assert(tray.hidden, 'the tray closed');
+      eq(b.moreControl.getAttribute('aria-expanded'), 'false', 'the ⋯ says closed');
+      eq(b.el.hasAttribute('data-fold'), false, 'unfolded at 1655');
+      for (const n of MOVED(b)) assert(!tray.contains(n) && b.el.contains(n), `${n.className} is back on the bar`);
+      eq(laidOut(doc, b, 1655), false, 'laid out unfolded at 1655');
+    } finally { fixture().replaceChildren(); }
+  });
+}
+
+// A tool's own width-keyed rules resize bar parts (diazo's narrow bar): the
+// fit is measured again at the new width, never kept from the old one.
+test('bar fold: a part a narrow window draws narrower is measured again when the window grows', async () => {
+  const narrow = '@media (width < 1300px) { .kit-bar .kit-status { max-width: 80px; overflow: hidden; white-space: nowrap } }';
+  const { doc, b } = await itemPage(1200, narrow);
+  try {
+    eq(laidOut(doc, b, 1200), false, 'unfolded at 1200, its status drawn narrow');
+    await resize(doc, 1310);
+    eq(laidOut(doc, b, 1310), true, 'folded at 1310, where the status is whole and the parts no longer fit');
+    await resize(doc, 1200);
+    eq(laidOut(doc, b, 1200), false, 'unfolded again at 1200');
   } finally { fixture().replaceChildren(); }
 });
