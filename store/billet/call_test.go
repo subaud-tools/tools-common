@@ -37,7 +37,7 @@ func recordingServer(t *testing.T, answer func(w http.ResponseWriter, r *http.Re
 
 func signedInTo(t *testing.T, a *Auth, address string, expires time.Time) {
 	t.Helper()
-	if err := SaveSessions(SessionFile{Default: address, Sessions: map[string]Session{address: {
+	if err := saveSessions(sessionFile{Default: address, Sessions: map[string]Session{address: {
 		Email: "court@subaud.io", Region: "us-east-1", ClientID: "c", Access: "token-1", Refresh: "r",
 		Expires: expires, Ends: time.Now().Add(24 * time.Hour),
 	}}}); err != nil {

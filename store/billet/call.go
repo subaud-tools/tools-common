@@ -119,7 +119,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	}
 	origin := c.origin
 	if c.auth != nil {
-		o, err := DeploymentURL(address)
+		o, err := deploymentURL(address)
 		if err != nil {
 			return nil, err
 		}
@@ -172,7 +172,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		refused.Error = fmt.Sprintf("%s %s: HTTP %d", method, path, resp.StatusCode)
 	}
 	if resp.StatusCode == http.StatusUnauthorized && c.auth != nil {
-		return nil, SignInAgain(refused.Error, address, session.Email)
+		return nil, signInAgain(refused.Error, address, session.Email)
 	}
 	return nil, &Refusal{Status: resp.StatusCode, exit: tools.Exitf(1, "%s", refused.Error)}
 }

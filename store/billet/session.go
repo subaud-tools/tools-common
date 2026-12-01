@@ -22,18 +22,18 @@ import (
 	tools "github.com/subaud-tools/tools-common"
 )
 
-// DefaultRefreshBefore: a sign-in whose access token has less than this
+// defaultRefreshBefore: a sign-in whose access token has less than this
 // left gets new tokens before it is used, and so does each call of a
 // long-lived client.
-const DefaultRefreshBefore = 5 * time.Minute
+const defaultRefreshBefore = 5 * time.Minute
 
-// SignInLife is the app client's refresh token validity: how long a sign-in
+// signInLife is the app client's refresh token validity: how long a sign-in
 // lasts on this machine.
-const SignInLife = 30 * 24 * time.Hour
+const signInLife = 30 * 24 * time.Hour
 
-// SessionFile is session.json in billet's config folder: one sign-in per
+// sessionFile is session.json in billet's config folder: one sign-in per
 // deployment address, and the address used when given none.
-type SessionFile struct {
+type sessionFile struct {
 	Default  string             `json:"default,omitempty"`
 	Sessions map[string]Session `json:"sessions"`
 }
@@ -49,13 +49,13 @@ type Session struct {
 	Ends     time.Time `json:"ends"`    // the sign-in's: billet signin again after
 }
 
-// SessionsPath is session.json's path.
-func SessionsPath() string { return filepath.Join(tools.ConfigDir("billet"), "session.json") }
+// sessionsPath is session.json's path.
+func sessionsPath() string { return filepath.Join(tools.ConfigDir("billet"), "session.json") }
 
-// LoadSessions reads session.json; a missing file is no sign-ins.
-func LoadSessions() (SessionFile, error) {
-	s := SessionFile{Sessions: map[string]Session{}}
-	b, err := os.ReadFile(SessionsPath())
+// loadSessions reads session.json; a missing file is no sign-ins.
+func loadSessions() (sessionFile, error) {
+	s := sessionFile{Sessions: map[string]Session{}}
+	b, err := os.ReadFile(sessionsPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
 	}
@@ -63,7 +63,7 @@ func LoadSessions() (SessionFile, error) {
 		return s, err
 	}
 	if err := json.Unmarshal(b, &s); err != nil {
-		return s, fmt.Errorf("read %s: %w", SessionsPath(), err)
+		return s, fmt.Errorf("read %s: %w", sessionsPath(), err)
 	}
 	if s.Sessions == nil {
 		s.Sessions = map[string]Session{}
@@ -71,8 +71,8 @@ func LoadSessions() (SessionFile, error) {
 	return s, nil
 }
 
-// SaveSessions writes session.json, readable by this user alone.
-func SaveSessions(s SessionFile) error {
+// saveSessions writes session.json, readable by this user alone.
+func saveSessions(s sessionFile) error {
 	if err := tools.EnsureDir(tools.ConfigDir("billet")); err != nil {
 		return err
 	}
@@ -80,20 +80,20 @@ func SaveSessions(s SessionFile) error {
 	if err != nil {
 		return err
 	}
-	return tools.WriteFileAtomic(SessionsPath(), append(b, '\n'), 0o600)
+	return tools.WriteFileAtomic(sessionsPath(), append(b, '\n'), 0o600)
 }
 
-// AddressKey is how an address is stored: without https:// or a trailing
-// slash. An http:// address keeps its scheme (DeploymentURL allows only
+// addressKey is how an address is stored: without https:// or a trailing
+// slash. An http:// address keeps its scheme (deploymentURL allows only
 // this machine's).
-func AddressKey(address string) string {
+func addressKey(address string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(address, "https://"), "/")
 }
 
-// DeploymentURL is the deployment's origin for a stored address: https, or
+// deploymentURL is the deployment's origin for a stored address: https, or
 // plain http to this machine alone (a test server). The access token goes
 // as a cookie, so any other http address is refused before a request leaves.
-func DeploymentURL(key string) (string, error) {
+func deploymentURL(key string) (string, error) {
 	rest, plain := strings.CutPrefix(key, "http://")
 	if !plain {
 		return "https://" + key, nil
@@ -108,9 +108,9 @@ func DeploymentURL(key string) (string, error) {
 	return "", tools.Exitf(1, "%s is plain http: billet sends your sign-in only over https (give the address without http://)", key)
 }
 
-// SignInAgain is the error given when there is no usable sign-in for
+// signInAgain is the error given when there is no usable sign-in for
 // address: what happened, then the command that fixes it.
-func SignInAgain(what, address, email string) error {
+func signInAgain(what, address, email string) error {
 	if email == "" {
 		email = "<email>"
 	}
