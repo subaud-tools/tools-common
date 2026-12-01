@@ -1,0 +1,291 @@
+package billet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tools "github.com/subaud-tools/tools-common"
+)
+
+// fakeCognito stands in for the user pool's sign-in calls.
+type fakeCognito struct {
+	calls      []string
+	refreshOut Tokens
+	refuse     bool
+}
+
+func (f *fakeCognito) StartEmailOTP(_ context.Context, region, clientID, email string) (string, string, error) {
+	f.calls = append(f.calls, "start "+region+" "+clientID+" "+email)
+	return "session-1", "user-1", nil
+}
+
+func (f *fakeCognito) AnswerEmailOTP(_ context.Context, region, clientID, username, session, code string) (Tokens, error) {
+	f.calls = append(f.calls, "answer "+region+" "+clientID+" "+username+" "+session+" "+code)
+	return Tokens{Access: "access-1", Refresh: "refresh-1", ExpiresIn: 3600}, nil
+}
+
+func (f *fakeCognito) Refresh(_ context.Context, region, clientID, refresh string) (Tokens, error) {
+	f.calls = append(f.calls, "refresh "+region+" "+clientID+" "+refresh)
+	if f.refuse {
+		return Tokens{}, errors.New("NotAuthorizedException: Refresh Token has expired")
+	}
+	return f.refreshOut, nil
+}
+
+func (f *fakeCognito) Revoke(_ context.Context, region, clientID, refresh string) error {
+	f.calls = append(f.calls, "revoke "+region+" "+clientID+" "+refresh)
+	return nil
+}
+
+// withFake points billet's config dir at a temp dir and Cognito at a fake,
+// for one test.
+func withFake(t *testing.T) (*Auth, *fakeCognito) {
+	t.Helper()
+	t.Setenv("BILLET_HOME", t.TempDir())
+	f := &fakeCognito{}
+	return &Auth{Cognito: f}, f
+}
+
+func readSessions(t *testing.T) SessionFile {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(tools.ConfigDir("billet"), "session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s SessionFile
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSigninStoresTheTokensPrivately(t *testing.T) {
+	a, f := withFake(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/auth/config" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"region":"eu-west-1","clientId":"client-9"}`))
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	p, err := a.StartSignIn(ctx, srv.URL, " court@subaud.io ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Address != srv.URL || p.Email != "court@subaud.io" {
+		t.Fatalf("pending %+v", p)
+	}
+	if _, err := p.Finish(ctx, "123456"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"start eu-west-1 client-9 court@subaud.io", "answer eu-west-1 client-9 user-1 session-1 123456"}
+	if strings.Join(f.calls, "|") != strings.Join(want, "|") {
+		t.Fatalf("calls %q, want %q", f.calls, want)
+	}
+	info, err := os.Stat(SessionsPath())
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("session.json mode %v, err %v; want 0600", info.Mode().Perm(), err)
+	}
+	s := readSessions(t)
+	got := s.Sessions[srv.URL]
+	if s.Default != srv.URL || got.Access != "access-1" || got.Refresh != "refresh-1" || got.Email != "court@subaud.io" ||
+		got.Region != "eu-west-1" || got.ClientID != "client-9" || time.Until(got.Ends) < 29*24*time.Hour {
+		t.Fatalf("stored %+v", s)
+	}
+}
+
+// session.json keeps the shape billet wrote before the move, so a machine
+// signed in then stays signed in.
+func TestAnExistingSessionFileStillReads(t *testing.T) {
+	withFake(t)
+	old := `{
+  "default": "billet.subaud.io",
+  "sessions": {
+    "billet.subaud.io": {
+      "email": "court@subaud.io",
+      "region": "us-east-1",
+      "clientId": "c",
+      "accessToken": "a",
+      "refreshToken": "r",
+      "expires": "2026-12-01T10:00:00Z",
+      "ends": "2026-12-31T10:00:00Z"
+    }
+  }
+}
+`
+	if err := tools.EnsureDir(tools.ConfigDir("billet")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(SessionsPath(), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := LoadSessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := all.Sessions["billet.subaud.io"]
+	if all.Default != "billet.subaud.io" || s.Email != "court@subaud.io" || s.Access != "a" || s.Refresh != "r" ||
+		s.ClientID != "c" || s.Region != "us-east-1" || s.Ends.Format(time.RFC3339) != "2026-12-31T10:00:00Z" {
+		t.Fatalf("read %+v", all)
+	}
+	if err := SaveSessions(all); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(SessionsPath()); string(b) != old {
+		t.Fatalf("rewritten as\n%s\nwant\n%s", b, old)
+	}
+}
+
+func TestATokenNearExpiryRefreshesAndKeepsTheNewRefreshToken(t *testing.T) {
+	a, f := withFake(t)
+	f.refreshOut = Tokens{Access: "access-2", Refresh: "refresh-2", ExpiresIn: 3600}
+	if err := SaveSessions(SessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+		Access: "access-1", Refresh: "refresh-1", Expires: time.Now().Add(2 * time.Minute), Ends: time.Now().Add(24 * time.Hour),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, s, err := a.fresh(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Access != "access-2" || len(f.calls) != 1 || f.calls[0] != "refresh eu-west-1 client-9 refresh-1" {
+		t.Fatalf("access %q, calls %q", s.Access, f.calls)
+	}
+	if stored := readSessions(t).Sessions["b.example"]; stored.Refresh != "refresh-2" || stored.Access != "access-2" {
+		t.Fatalf("stored %+v", stored)
+	}
+}
+
+func TestARefusedRefreshSaysToSignInAgain(t *testing.T) {
+	a, f := withFake(t)
+	f.refuse = true
+	if err := SaveSessions(SessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+		Access: "access-1", Refresh: "refresh-1", Expires: time.Now().Add(-time.Minute), Ends: time.Now().Add(24 * time.Hour),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := a.fresh(context.Background(), "b.example")
+	if err == nil || !strings.Contains(err.Error(), "billet signin b.example court@subaud.io") {
+		t.Fatalf("err %v, want it to say billet signin b.example court@subaud.io", err)
+	}
+}
+
+func TestSignoutRevokesAndRemovesTheEntry(t *testing.T) {
+	a, f := withFake(t)
+	if err := SaveSessions(SessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9", Refresh: "refresh-1",
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	key, revoked, err := a.SignOut(context.Background(), "")
+	if err != nil || key != "b.example" || !revoked {
+		t.Fatalf("signout %q %v %v", key, revoked, err)
+	}
+	if len(f.calls) != 1 || f.calls[0] != "revoke eu-west-1 client-9 refresh-1" {
+		t.Fatalf("calls %q", f.calls)
+	}
+	if s := readSessions(t); len(s.Sessions) != 0 || s.Default != "" {
+		t.Fatalf("left %+v", s)
+	}
+	if _, _, err := a.SignOut(context.Background(), ""); err == nil || err.Error() != "not signed in to any billet deployment" {
+		t.Fatalf("second signout err %v", err)
+	}
+}
+
+func TestWhoAmIIsTheDefaultSignIn(t *testing.T) {
+	a, _ := withFake(t)
+	if _, _, err := a.WhoAmI(); err == nil || !strings.Contains(err.Error(), "not signed in to any billet deployment: run billet signin") {
+		t.Fatalf("err %v", err)
+	}
+	if err := SaveSessions(SessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {Email: "court@subaud.io"}}}); err != nil {
+		t.Fatal(err)
+	}
+	key, s, err := a.WhoAmI()
+	if err != nil || key != "b.example" || s.Email != "court@subaud.io" {
+		t.Fatalf("whoami %q %+v %v", key, s, err)
+	}
+}
+
+// The real client sends Cognito's JSON API calls with no AWS signature, and
+// turns an error answer into its type and message.
+func TestCognitoHTTPSendsTheEmailCodeSignIn(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.Header.Get("X-Amz-Target")+" "+r.Header.Get("Content-Type")+" "+r.Header.Get("Authorization")+" "+string(b))
+		switch r.Header.Get("X-Amz-Target") {
+		case "AWSCognitoIdentityProviderService.InitiateAuth":
+			_, _ = w.Write([]byte(`{"ChallengeName":"EMAIL_OTP","Session":"s1","ChallengeParameters":{"USERNAME":"u1"}}`))
+		case "AWSCognitoIdentityProviderService.RespondToAuthChallenge":
+			_, _ = w.Write([]byte(`{"AuthenticationResult":{"AccessToken":"a","RefreshToken":"r","ExpiresIn":3600}}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"__type":"com.amazonaws#NotAuthorizedException","message":"Invalid Refresh Token"}`))
+		}
+	}))
+	defer srv.Close()
+	c := CognitoHTTP{Client: srv.Client(), Endpoint: func(region string) string { return srv.URL + "/" + region }}
+	ctx := context.Background()
+	sess, user, err := c.StartEmailOTP(ctx, "eu-west-1", "client-9", "court@subaud.io")
+	if err != nil || sess != "s1" || user != "u1" {
+		t.Fatalf("start: %q %q %v", sess, user, err)
+	}
+	tok, err := c.AnswerEmailOTP(ctx, "eu-west-1", "client-9", user, sess, "123456")
+	if err != nil || tok != (Tokens{Access: "a", Refresh: "r", ExpiresIn: 3600}) {
+		t.Fatalf("answer: %+v %v", tok, err)
+	}
+	if _, err := c.Refresh(ctx, "eu-west-1", "client-9", "r"); err == nil || err.Error() != "NotAuthorizedException: Invalid Refresh Token" {
+		t.Fatalf("refresh err %v", err)
+	}
+	want := []string{
+		`AWSCognitoIdentityProviderService.InitiateAuth application/x-amz-json-1.1  {"AuthFlow":"USER_AUTH","AuthParameters":{"PREFERRED_CHALLENGE":"EMAIL_OTP","USERNAME":"court@subaud.io"},"ClientId":"client-9"}`,
+		`AWSCognitoIdentityProviderService.RespondToAuthChallenge application/x-amz-json-1.1  {"ChallengeName":"EMAIL_OTP","ChallengeResponses":{"EMAIL_OTP_CODE":"123456","USERNAME":"u1"},"ClientId":"client-9","Session":"s1"}`,
+		`AWSCognitoIdentityProviderService.GetTokensFromRefreshToken application/x-amz-json-1.1  {"ClientId":"client-9","RefreshToken":"r"}`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("requests\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The access token goes as a cookie, so billet speaks plain http only to
+// this machine (a test server); any other http address is refused before a
+// request leaves.
+func TestAPlainHTTPAddressIsRefusedUnlessItIsThisMachine(t *testing.T) {
+	a, f := withFake(t)
+	if _, err := a.StartSignIn(context.Background(), "http://billet.example.com", "court@subaud.io"); err == nil ||
+		!strings.Contains(err.Error(), "https") || len(f.calls) != 0 {
+		t.Fatalf("err %v, cognito calls %q", err, f.calls)
+	}
+	if err := SaveSessions(SessionFile{Default: "http://192.0.2.1", Sessions: map[string]Session{"http://192.0.2.1": {
+		Email: "court@subaud.io", Access: "token-1", Refresh: "r", Expires: time.Now().Add(time.Hour),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := a.Person(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Call(context.Background(), http.MethodGet, "/api/workspaces", nil); err == nil ||
+		!strings.Contains(err.Error(), "https") || strings.Contains(err.Error(), "could not reach") {
+		t.Fatalf("err %v; want a refusal before any request", err)
+	}
+	for _, ok := range []string{"http://127.0.0.1:8080", "http://localhost:9", "http://[::1]:9", "billet.subaud.io", "https://billet.subaud.io/"} {
+		if _, err := DeploymentURL(AddressKey(ok)); err != nil {
+			t.Errorf("%s refused: %v", ok, err)
+		}
+	}
+}
