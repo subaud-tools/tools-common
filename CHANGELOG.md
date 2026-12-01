@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.4.0
+
+### Added
+- `store/billet`: `billet.ViaAgent(socket)`, a workspace machine's client: every call goes over billet-agent's state socket, which signs it with the machine's role and sends it to its deployment (only root can reach the role there); a feed's websocket still opens at its ticket's address directly. `billet.Open(billet.ViaAgent(sock), workspace, tool, opts)` is the billet backend on a workspace machine, unchanged.
+
 ## 0.139.0
 
 ### Changed

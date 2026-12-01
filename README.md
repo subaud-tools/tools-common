@@ -435,7 +435,9 @@ machine).
   email)` then `Finish(ctx, code)`, `SignOut`, `WhoAmI`, and a `*Client` whose
   `Call(ctx, method, path, body)` signs as the person (`Auth.Person`) or as a
   workspace machine (`Machine(url, sign, nil)`, through the `Signer` it is
-  given). It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
+  given), or on a workspace machine `ViaAgent(socket)`, whose calls go over
+  billet-agent's state socket for the agent to sign with the machine's role.
+  It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
   billet.StoreOptions{})` is the billet backend: a `store.Store` over billet's
   state API, whose routes and refusal statuses are `wire.StatePath`,
   `wire.StatusOf` and `wire.CodeOf`; `wire.CheckFilePath` is the file path

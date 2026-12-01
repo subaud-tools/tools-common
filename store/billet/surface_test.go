@@ -22,7 +22,7 @@ func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
 		"Session", "Signer",
 		"Store", "Store.Changes", "Store.Close", "Store.Get", "Store.GetFile", "Store.PutFile", "Store.Query", "Store.Write", "StoreOptions",
-		"Tokens",
+		"Tokens", "ViaAgent",
 	}
 	fset := token.NewFileSet()
 	entries, err := os.ReadDir(".")
