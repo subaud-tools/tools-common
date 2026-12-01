@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,23 +19,32 @@ import (
 
 // fakeCognito stands in for the user pool's sign-in calls.
 type fakeCognito struct {
+	mu         sync.Mutex
 	calls      []string
 	refreshOut Tokens
 	refuse     bool
+	slow       time.Duration // how long a refresh takes
+}
+
+func (f *fakeCognito) record(call string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, call)
 }
 
 func (f *fakeCognito) StartEmailOTP(_ context.Context, region, clientID, email string) (string, string, error) {
-	f.calls = append(f.calls, "start "+region+" "+clientID+" "+email)
+	f.record("start " + region + " " + clientID + " " + email)
 	return "session-1", "user-1", nil
 }
 
 func (f *fakeCognito) AnswerEmailOTP(_ context.Context, region, clientID, username, session, code string) (Tokens, error) {
-	f.calls = append(f.calls, "answer "+region+" "+clientID+" "+username+" "+session+" "+code)
+	f.record("answer " + region + " " + clientID + " " + username + " " + session + " " + code)
 	return Tokens{Access: "access-1", Refresh: "refresh-1", ExpiresIn: 3600}, nil
 }
 
 func (f *fakeCognito) Refresh(_ context.Context, region, clientID, refresh string) (Tokens, error) {
-	f.calls = append(f.calls, "refresh "+region+" "+clientID+" "+refresh)
+	f.record("refresh " + region + " " + clientID + " " + refresh)
+	time.Sleep(f.slow)
 	if f.refuse {
 		return Tokens{}, errors.New("NotAuthorizedException: Refresh Token has expired")
 	}
@@ -42,7 +52,7 @@ func (f *fakeCognito) Refresh(_ context.Context, region, clientID, refresh strin
 }
 
 func (f *fakeCognito) Revoke(_ context.Context, region, clientID, refresh string) error {
-	f.calls = append(f.calls, "revoke "+region+" "+clientID+" "+refresh)
+	f.record("revoke " + region + " " + clientID + " " + refresh)
 	return nil
 }
 

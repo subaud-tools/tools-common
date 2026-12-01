@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,6 +146,52 @@ func TestALongLivedPersonClientRefreshesBetweenCalls(t *testing.T) {
 	}
 	if len(f.calls) != 1 || (*got)[0].cookie != "billet_at=token-2" {
 		t.Fatalf("cognito calls %q, request %+v", f.calls, (*got)[0])
+	}
+}
+
+// One client shared between goroutines refreshes once when its token runs
+// low, and every call after carries the new token.
+func TestAPersonClientIsSafeToShareAcrossARefresh(t *testing.T) {
+	a, f := withFake(t)
+	a.RefreshBefore = 50 * time.Millisecond
+	f.refreshOut = Tokens{Access: "token-2", ExpiresIn: 3600}
+	f.slow = 20 * time.Millisecond
+	var mu sync.Mutex
+	cookies := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		cookies[r.Header.Get("Cookie")]++
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	signedInTo(t, a, srv.URL, time.Now().Add(150*time.Millisecond))
+	c, err := a.Person(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(120 * time.Millisecond)
+
+	const n = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for range n {
+		wg.Go(func() {
+			if _, err := c.Call(context.Background(), http.MethodGet, "/api/workspaces", nil); err != nil {
+				errs <- err
+			}
+			_ = c.Address()
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.calls) != 1 || cookies["billet_at=token-2"] != n {
+		t.Fatalf("cognito calls %q, cookies %v", f.calls, cookies)
 	}
 }
 

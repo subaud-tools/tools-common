@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	tools "github.com/subaud-tools/tools-common"
@@ -23,13 +24,16 @@ type Signer func(ctx context.Context, req *http.Request, payloadHash string) err
 // person (Auth.Person) or as a workspace machine (Machine). Every request
 // carries X-Billet; one with a body carries its SHA-256 as
 // x-amz-content-sha256 (CloudFront signs each request to the API's function
-// with it) and a JSON content type.
+// with it) and a JSON content type. A Client is safe to share between
+// goroutines.
 type Client struct {
 	http   *http.Client
 	origin string // a machine's; a person's comes from their address
 
-	// A person's: the sign-in, refreshed when near its end.
+	// A person's: the sign-in, refreshed when near its end. mu guards
+	// address and session, so calls from several goroutines refresh once.
 	auth    *Auth
+	mu      sync.Mutex
 	address string
 	session Session
 
@@ -64,9 +68,26 @@ func Machine(origin string, sign Signer, hc *http.Client) *Client {
 // machine's origin.
 func (c *Client) Address() string {
 	if c.auth != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		return c.address
 	}
 	return c.origin
+}
+
+// person is the sign-in to call with, refreshed first when its access
+// token has less than refreshBefore left.
+func (c *Client) person(ctx context.Context) (string, Session, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Until(c.session.Expires) < c.auth.refreshBefore() {
+		key, s, err := c.auth.fresh(ctx, c.address)
+		if err != nil {
+			return "", Session{}, err
+		}
+		c.address, c.session = key, s
+	}
+	return c.address, c.session, nil
 }
 
 // Call sends one request and returns the API's JSON answer; body nil sends
@@ -74,12 +95,14 @@ func (c *Client) Address() string {
 // refusal is a *BusyRefusal with its reasons, a person's 401 says to sign
 // in again, and any other is a *Refusal with its status.
 func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
-	if c.auth != nil && time.Until(c.session.Expires) < c.auth.refreshBefore() {
-		key, s, err := c.auth.fresh(ctx, c.address)
+	var address string
+	var session Session
+	if c.auth != nil {
+		a, s, err := c.person(ctx)
 		if err != nil {
 			return nil, err
 		}
-		c.address, c.session = key, s
+		address, session = a, s
 	}
 	var payload []byte
 	if body != nil {
@@ -91,7 +114,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	}
 	origin := c.origin
 	if c.auth != nil {
-		o, err := DeploymentURL(c.address)
+		o, err := DeploymentURL(address)
 		if err != nil {
 			return nil, err
 		}
@@ -110,7 +133,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	}
 	if c.auth != nil {
 		// A JWT is cookie-safe as it is (base64url and dots).
-		req.Header.Set("Cookie", "billet_at="+c.session.Access)
+		req.Header.Set("Cookie", "billet_at="+session.Access)
 	} else if err := c.sign(ctx, req, hash); err != nil {
 		return nil, fmt.Errorf("sign the request to %s: %w", c.origin, err)
 	}
@@ -139,7 +162,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		refused.Error = fmt.Sprintf("%s %s: HTTP %d", method, path, resp.StatusCode)
 	}
 	if resp.StatusCode == http.StatusUnauthorized && c.auth != nil {
-		return nil, SignInAgain(refused.Error, c.address, c.session.Email)
+		return nil, SignInAgain(refused.Error, address, session.Email)
 	}
 	return nil, &Refusal{Status: resp.StatusCode, exit: tools.Exitf(1, "%s", refused.Error)}
 }
