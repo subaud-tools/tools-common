@@ -14,7 +14,10 @@
 package storetest
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,6 +98,13 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"CursorAtNewestPurgedNotReload", cursorAtNewestPurgedNotReload},
 		{"YoungTombstoneSurvivesPurge", youngTombstoneSurvivesPurge},
 		{"CursorAheadOfHeadReload", cursorAheadOfHeadReload},
+		{"FilePutThenGet", filePutThenGet},
+		{"FileGetMissingNotFound", fileGetMissingNotFound},
+		{"FilePointerInChanges", filePointerInChanges},
+		{"FilePathRefused", filePathRefused},
+		{"FileOverLimitRefused", fileOverLimitRefused},
+		{"FileReplacedChangesHashClearsCommit", fileReplacedChangesHashClearsCommit},
+		{"FileCommitSetByConditionalWrite", fileCommitSetByConditionalWrite},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -652,4 +662,139 @@ func putSettingSeqOrDeletedRefused(t *testing.T, st store.Store) {
 		}
 	}
 	wantAbsent(t, st, key("p", "a"))
+}
+
+// pointer is the file pointer an item's data holds.
+func pointer(t *testing.T, it wire.Item) wire.FilePointer {
+	t.Helper()
+	var p wire.FilePointer
+	if err := json.Unmarshal(it.Data, &p); err != nil {
+		t.Fatalf("pointer %v data %s: %v", it.Key, it.Data, err)
+	}
+	return p
+}
+
+func sha(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func putFile(t *testing.T, st store.Store, path string, b []byte) wire.Item {
+	t.Helper()
+	it, err := st.PutFile(context.Background(), path, b)
+	if err != nil {
+		t.Fatalf("PutFile %s: %v", path, err)
+	}
+	return it
+}
+
+func filePutThenGet(t *testing.T, st store.Store) {
+	body := []byte("# Plan\n\nprinted\n")
+	put := putFile(t, st, "plans/1-store.md", body)
+	got, it, err := st.GetFile(context.Background(), "plans/1-store.md")
+	if err != nil {
+		t.Fatalf("GetFile: %v", err)
+	}
+	if !bytes.Equal(got, body) {
+		t.Fatalf("GetFile = %q, want %q", got, body)
+	}
+	want := wire.FilePointer{Path: "plans/1-store.md", Hash: sha(body), Size: int64(len(body))}
+	for name, i := range map[string]wire.Item{"PutFile": put, "GetFile": it} {
+		if i.Key != wire.FileKey("plans/1-store.md") || i.Seq == 0 {
+			t.Fatalf("%s pointer = %v at seq %d, want %v", name, i.Key, i.Seq, wire.FileKey("plans/1-store.md"))
+		}
+		if p := pointer(t, i); p != want {
+			t.Fatalf("%s pointer = %+v, want %+v", name, p, want)
+		}
+	}
+}
+
+func fileGetMissingNotFound(t *testing.T, st store.Store) {
+	_, _, err := st.GetFile(context.Background(), "plans/none.md")
+	wantErr(t, err, store.ErrNotFound)
+}
+
+func filePointerInChanges(t *testing.T, st store.Store) {
+	before := write(t, st, put(key("p", "a")))
+	it := putFile(t, st, "spec.md", []byte("spec"))
+	b := drain(t, st, before, 1)[0]
+	if b.Seq != it.Seq || len(b.Changes) != 1 || b.Changes[0].Item.Key != wire.FileKey("spec.md") {
+		t.Fatalf("batch = %+v, want the pointer at %d", b, it.Seq)
+	}
+	if p := pointer(t, b.Changes[0].Item); p.Hash != sha([]byte("spec")) || p.Size != 4 {
+		t.Fatalf("pointer in changes = %+v", p)
+	}
+}
+
+// fileRefusedWritesNothing checks that a refused put left no pointer and
+// took no sequence.
+func fileRefusedWritesNothing(t *testing.T, st store.Store, before int64, path string) {
+	t.Helper()
+	if path != "" {
+		wantAbsent(t, st, wire.FileKey(path))
+	}
+	if next := write(t, st, put(key("p", "after"))); next != before+1 {
+		t.Fatalf("next write's seq = %d, want %d: the refused put took one", next, before+1)
+	}
+}
+
+func filePathRefused(t *testing.T, st store.Store) {
+	before := write(t, st, put(key("p", "a")))
+	for _, path := range []string{"", "/etc/passwd", "plans/../x.md", "a//b", `a\b`} {
+		_, err := st.PutFile(context.Background(), path, []byte("x"))
+		if !errors.Is(err, store.ErrBadRequest) {
+			t.Errorf("PutFile %q: err = %v, want bad_request", path, err)
+		}
+	}
+	if _, err := st.PutFile(context.Background(), strings.Repeat("a", wire.MaxFilePathBytes), []byte("x")); !errors.Is(err, store.ErrTooLarge) {
+		t.Errorf("PutFile of a long path: err = %v, want too_large", err)
+	}
+	fileRefusedWritesNothing(t, st, before, "/etc/passwd")
+}
+
+func fileOverLimitRefused(t *testing.T, st store.Store) {
+	before := write(t, st, put(key("p", "a")))
+	_, err := st.PutFile(context.Background(), "big.bin", make([]byte, wire.MaxFileBytes+1))
+	wantErr(t, err, store.ErrTooLarge)
+	fileRefusedWritesNothing(t, st, before, "big.bin")
+}
+
+// recordCommit sets the pointer's commit the way a tool does: a
+// conditional write of the pointer item at the sequence it read.
+func recordCommit(st store.Store, it wire.Item, p wire.FilePointer, commit string) (int64, error) {
+	p.Commit = commit
+	b, _ := json.Marshal(p)
+	return st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{
+		Put: &wire.Item{Key: it.Key, Data: b},
+		If:  &wire.Condition{Seq: it.Seq},
+	}}})
+}
+
+func fileCommitSetByConditionalWrite(t *testing.T, st store.Store) {
+	it := putFile(t, st, "spec.md", []byte("spec"))
+	if _, err := recordCommit(st, it, pointer(t, it), "abc123"); err != nil {
+		t.Fatalf("recording the commit: %v", err)
+	}
+	_, got, err := st.GetFile(context.Background(), "spec.md")
+	if err != nil || pointer(t, got).Commit != "abc123" {
+		t.Fatalf("GetFile pointer = %s, %v; want commit abc123", got.Data, err)
+	}
+	// A second write from the old read is refused: the pointer moved on.
+	_, err = recordCommit(st, it, pointer(t, it), "def456")
+	wantErr(t, err, store.ErrConditionFailed)
+}
+
+func fileReplacedChangesHashClearsCommit(t *testing.T, st store.Store) {
+	it := putFile(t, st, "spec.md", []byte("v1"))
+	if _, err := recordCommit(st, it, pointer(t, it), "abc123"); err != nil {
+		t.Fatalf("recording the commit: %v", err)
+	}
+	putFile(t, st, "spec.md", []byte("v2"))
+	got, ptr, err := st.GetFile(context.Background(), "spec.md")
+	if err != nil || string(got) != "v2" {
+		t.Fatalf("GetFile = %q, %v; want v2", got, err)
+	}
+	if p := pointer(t, ptr); p.Hash != sha([]byte("v2")) || p.Size != 2 || p.Commit != "" {
+		t.Fatalf("pointer after replacing = %+v, want v2's hash, size 2 and no commit", p)
+	}
 }
