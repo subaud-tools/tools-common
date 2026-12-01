@@ -16,7 +16,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/subaud-tools/tools-common/store"
@@ -51,7 +54,27 @@ type Options struct {
 // and tool is still to copy, the items opts.Owns says are yours (a printed
 // file by its pointer item) are copied into a fresh local database at
 // localPath, refused if one is there already; billet's copy stays.
+//
+// The store holds the tool's lock, <localPath>.lock, until it is closed: a
+// second open of the tool on this machine, in this process or another, is
+// refused with "<tool> is already running on this machine", so no two
+// processes import or eject at once and none keeps writing to a database
+// being imported.
 func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (store.Store, error) {
+	unlock, err := lockTool(tool, localPath)
+	if err != nil {
+		return nil, err
+	}
+	st, err := open(ctx, tool, localPath, opts)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	return &held{Store: st, unlock: unlock}, nil
+}
+
+// open is Open under the tool's lock, the setting read under it.
+func open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (store.Store, error) {
 	j, joined, err := billet.LoadJoin()
 	if err != nil {
 		return nil, err
@@ -79,6 +102,42 @@ func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 		return nil, err
 	}
 	return remote, nil
+}
+
+// held is a store that holds its tool's lock until Close.
+type held struct {
+	store.Store
+	once   sync.Once
+	unlock func()
+}
+
+func (h *held) Close() error {
+	err := h.Store.Close()
+	h.once.Do(h.unlock)
+	return err
+}
+
+// lockTool takes the tool's lock, <localPath>.lock, without waiting.
+func lockTool(tool wire.Tool, localPath string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(localPath), 0o700); err != nil {
+		return nil, err
+	}
+	path := localPath + ".lock"
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // G304: the tool's own lock beside its database
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("%s is already running on this machine (%s is held): stop it first", tool, path)
+		}
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
 }
 
 func openBillet(ctx context.Context, j billet.JoinSetting, tool wire.Tool, opts Options) (*billet.Store, error) {
@@ -154,19 +213,19 @@ func importLocal(ctx context.Context, remote *billet.Store, tool wire.Tool, loca
 // local database at localPath: written beside it first, then moved into
 // place, so a copy cut off leaves nothing at localPath.
 func eject(ctx context.Context, remote *billet.Store, tool wire.Tool, localPath string, opts Options) error {
-	if ok, err := exists(localPath); err != nil {
-		return err
-	} else if ok {
-		return fmt.Errorf("a local database is already at %s: billet won't overwrite it; move it away and start %s again to copy your items out of billet", localPath, tool)
+	for _, suffix := range sqliteFiles {
+		if ok, err := exists(localPath + suffix); err != nil {
+			return err
+		} else if ok {
+			return fmt.Errorf("%s is already on this machine and was never imported into billet: %s won't write billet's copy over it, so it keeps its state in billet for now", localPath+suffix, tool)
+		}
 	}
 	if opts.Owns == nil {
 		return fmt.Errorf("%s gave no rule for which of its items are yours, so it can't leave billet", tool)
 	}
 	tmp := localPath + ".ejecting"
-	for _, suffix := range sqliteFiles {
-		if err := os.Remove(tmp + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
+	if err := removeDB(tmp); err != nil {
+		return err
 	}
 	dst, err := local.Open(ctx, tmp, tool, opts.Local)
 	if err != nil {
@@ -185,17 +244,50 @@ func eject(ctx context.Context, remote *billet.Store, tool wire.Tool, localPath 
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil {
+		err = moveDB(tmp, localPath)
+	}
 	if err != nil {
+		_ = removeDB(tmp)
 		return fmt.Errorf("copy your %s items out of billet: %w", tool, err)
 	}
-	return moveDB(tmp, localPath)
+	return nil
 }
 
-// moveDB renames the database at from, and the files SQLite keeps beside
-// it, to to.
-func moveDB(from, to string) error {
+// removeDB removes the database at path and the files SQLite keeps beside
+// it.
+func removeDB(path string) error {
 	for _, suffix := range sqliteFiles {
-		if err := os.Rename(from+suffix, to+suffix); err != nil && (suffix == "" || !errors.Is(err, fs.ErrNotExist)) {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveDB moves the database at from, and the files SQLite keeps beside it,
+// to to, never replacing a file: each is linked at its new name, which
+// fails when one is there, and only once all are linked are the old names
+// removed. A failed link undoes the links made before it.
+func moveDB(from, to string) error {
+	var linked []string
+	for _, suffix := range sqliteFiles {
+		err := os.Link(from+suffix, to+suffix)
+		if errors.Is(err, fs.ErrNotExist) && suffix != "" {
+			if _, serr := os.Lstat(from + suffix); errors.Is(serr, fs.ErrNotExist) {
+				continue
+			}
+		}
+		if err != nil {
+			for _, l := range linked {
+				_ = os.Remove(l)
+			}
+			return err
+		}
+		linked = append(linked, to+suffix)
+	}
+	for _, suffix := range sqliteFiles {
+		if err := os.Remove(from + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

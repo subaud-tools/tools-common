@@ -71,6 +71,26 @@ func SaveJoinAt(path string, j JoinSetting) error {
 	return tools.WriteFileAtomic(path, append(b, '\n'), 0o600)
 }
 
+// ChangeJoin changes the machine's join setting under the lock
+// DoneEjecting takes, so the two never lose each other's change: fn gets
+// the setting (zero with joined false when there is none) and changes it in
+// place; an error from fn writes nothing and is returned.
+func ChangeJoin(fn func(j *JoinSetting, joined bool) error) error {
+	unlock, err := lockJoin()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	j, ok, err := LoadJoin()
+	if err != nil {
+		return err
+	}
+	if err := fn(&j, ok); err != nil {
+		return err
+	}
+	return SaveJoinAt(joinPath(), j)
+}
+
 // DoneEjecting takes tool off the setting's list of tools still to copy,
 // and removes the setting once the list is empty. Tools starting together
 // take their turns, so none loses another's change.
