@@ -55,7 +55,8 @@ func (a *Auth) Person(ctx context.Context, address string) (*Client, error) {
 }
 
 // Machine is a client that calls the API at origin (the function URL a
-// workspace machine is given) signed by sign. hc nil is a client with a
+// workspace machine is given) signed by sign; with sign nil every Call is
+// an error. hc nil is a client with a
 // 30-second timeout.
 func Machine(origin string, sign Signer, hc *http.Client) *Client {
 	if hc == nil {
@@ -134,6 +135,8 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	if c.auth != nil {
 		// A JWT is cookie-safe as it is (base64url and dots).
 		req.Header.Set("Cookie", "billet_at="+session.Access)
+	} else if c.sign == nil {
+		return nil, fmt.Errorf("sign the request to %s: no signer", c.origin)
 	} else if err := c.sign(ctx, req, hash); err != nil {
 		return nil, fmt.Errorf("sign the request to %s: %w", c.origin, err)
 	}

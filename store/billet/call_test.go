@@ -195,6 +195,15 @@ func TestAPersonClientIsSafeToShareAcrossARefresh(t *testing.T) {
 	}
 }
 
+// A machine client made with no signer refuses to call rather than panic.
+func TestAMachineWithNoSignerIsAnError(t *testing.T) {
+	srv, got := recordingServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	_, err := Machine(srv.URL, nil, nil).Call(context.Background(), http.MethodGet, "/state/get", nil)
+	if err == nil || err.Error() != "sign the request to "+srv.URL+": no signer" || len(*got) != 0 {
+		t.Fatalf("err %v, requests %d", err, len(*got))
+	}
+}
+
 // A machine's call goes through its signer with the body's SHA-256 and
 // carries no person's cookie.
 func TestAMachinesCallGoesThroughItsSigner(t *testing.T) {
