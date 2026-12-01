@@ -382,11 +382,12 @@ func queryIndexPages(t *testing.T, st store.Store, idx wire.Index) {
 		}
 		q.Page = r.Next
 	}
-	if s := strings.TrimSpace(strings.Join(got, " ")); s != "p2 p3 p4 p1" {
-		t.Fatalf("%s owner/ann in pages of one = %q, want p2 p3 p4 p1", idx, s)
+	// p3 and p4 share a sort key: their order between them is unspecified.
+	if s := strings.TrimSpace(strings.Join(got, " ")); s != "p2 p3 p4 p1" && s != "p2 p4 p3 p1" {
+		t.Fatalf("%s owner/ann in pages of one = %q, want p2, then p3 and p4 in either order, then p1", idx, s)
 	}
-	if s := sks(query(t, st, wire.QueryRequest{Index: idx, PK: "owner/ann", From: "2026-02", To: "2026-02"}).Items); s != "p3 p4" {
-		t.Fatalf("%s owner/ann between 2026-02 and 2026-02 = %q, want p3 p4", idx, s)
+	if s := sks(query(t, st, wire.QueryRequest{Index: idx, PK: "owner/ann", From: "2026-02", To: "2026-02"}).Items); s != "p3 p4" && s != "p4 p3" {
+		t.Fatalf("%s owner/ann between 2026-02 and 2026-02 = %q, want p3 and p4", idx, s)
 	}
 }
 

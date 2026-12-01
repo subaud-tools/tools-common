@@ -136,6 +136,10 @@ type GetResponse struct {
 // range: Prefix, or From and To (each inclusive, either left empty for no
 // bound), never both. Desc reads from the highest sort key down. Limit is the
 // page size (0 is DefaultQueryLimit); Page is the Next of the page before.
+//
+// On an index, several items may share one index sort key: their order among
+// themselves is unspecified (a backend keeps it stable across pages, so
+// paging neither skips nor repeats one).
 type QueryRequest struct {
 	Index  Index  `json:"index,omitempty"`
 	PK     string `json:"pk"`
