@@ -68,9 +68,11 @@ const (
 	// ops together, under DynamoDB's 4 MB transaction cap.
 	MaxWriteData = 3_000_000
 	// MaxPartitionKeyBytes is the longest partition key, in the table or
-	// either index, in bytes: DynamoDB allows 2048, and billet prefixes every
-	// stored partition key with "<workspace>#", up to 21 bytes.
-	MaxPartitionKeyBytes = 2000
+	// either index, in bytes. billet stores every partition key as
+	// "<scope>#<pk>" (the scope up to 41 bytes with the #) and also uses that
+	// stored key as the sort key of its snapshot index, where DynamoDB allows
+	// 1024 bytes: 1024 - 41, rounded down. One number for all three keys.
+	MaxPartitionKeyBytes = 960
 	// MaxSortKeyBytes is the longest sort key, in the table or either index,
 	// in bytes: DynamoDB's own limit. Every key is valid UTF-8.
 	MaxSortKeyBytes = 1024

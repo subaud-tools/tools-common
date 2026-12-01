@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.4.1
+
+### Changed
+- `wire.MaxPartitionKeyBytes` is 960 (was 2,000), for the table and both indexes. billet's snapshot index uses the stored partition key, `<scope>#<pk>` with the scope up to 41 bytes, as its sort key, which DynamoDB caps at 1,024 bytes. Found by the conformance suite on real DynamoDB, where `KeysOverLimitRefused`'s write at the old limit was refused.
+
 ## store 0.4.0
 
 ### Changed

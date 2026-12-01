@@ -406,7 +406,7 @@ state API. A store is one tool's, in one scope (a billet workspace, or the
 machine).
 
 - `store/wire`: the state API's JSON bodies, the limits (98 ops and 3,000,000
-  bytes of data per write, 350,000 bytes per item, partition keys 2,000 bytes
+  bytes of data per write, 350,000 bytes per item, partition keys 960 bytes
   and sort keys 1,024 bytes of UTF-8, files 4,000,000 bytes), the 30-day
   tombstone lifetime, the server's rules for changes and reload
   (`wire.ChangesRequest`) and the list of shared-state tools. billet's state service imports
