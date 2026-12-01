@@ -195,6 +195,27 @@ func TestAPersonClientIsSafeToShareAcrossARefresh(t *testing.T) {
 	}
 }
 
+// An answer over the 8 MiB read limit is an error, not a cut-off success;
+// one of exactly 8 MiB is read whole.
+func TestAnAnswerOverTheReadLimitIsAnError(t *testing.T) {
+	srv, _ := recordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		n := 8 << 20
+		if r.URL.Path == "/big" {
+			n++
+		}
+		_, _ = w.Write([]byte(strings.Repeat("x", n)))
+	})
+	c := Machine(srv.URL, func(context.Context, *http.Request, string) error { return nil }, nil)
+	ctx := context.Background()
+	if answer, err := c.Call(ctx, http.MethodGet, "/limit", nil); err != nil || len(answer) != 8<<20 {
+		t.Fatalf("at the limit: %d bytes, %v", len(answer), err)
+	}
+	answer, err := c.Call(ctx, http.MethodGet, "/big", nil)
+	if err == nil || answer != nil || err.Error() != "GET /big: the answer is over 8 MiB" {
+		t.Fatalf("over the limit: %d bytes, %v", len(answer), err)
+	}
+}
+
 // A machine client made with no signer refuses to call rather than panic.
 func TestAMachineWithNoSignerIsAnError(t *testing.T) {
 	srv, got := recordingServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })

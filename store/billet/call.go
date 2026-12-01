@@ -91,10 +91,14 @@ func (c *Client) person(ctx context.Context) (string, Session, error) {
 	return c.address, c.session, nil
 }
 
+// maxAnswer is the most of an answer Call reads: a longer one is an error.
+const maxAnswer = 8 << 20
+
 // Call sends one request and returns the API's JSON answer; body nil sends
-// no body. A refusal is an error carrying the API's own text: a busy
-// refusal is a *BusyRefusal with its reasons, a person's 401 says to sign
-// in again, and any other is a *Refusal with its status.
+// no body. An answer over 8 MiB is an error. A refusal is an error carrying
+// the API's own text: a busy refusal is a *BusyRefusal with its reasons, a
+// person's 401 says to sign in again, and any other is a *Refusal with its
+// status.
 func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
 	var address string
 	var session Session
@@ -145,9 +149,12 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		return nil, tools.Exitf(1, "could not reach %s: %v", c.Address(), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	answer, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(answer) > maxAnswer {
+		return nil, fmt.Errorf("%s %s: the answer is over 8 MiB", method, path)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return answer, nil
