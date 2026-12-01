@@ -1,0 +1,245 @@
+// Package local is the store's backend over a local SQLite database, opened
+// with sqlitedb. It mirrors billet's model so a tool can't pass locally and
+// break on billet: one sequence per write in commit order, the same two
+// indexes, wire's limits, and deletes kept as tombstones for
+// wire.TombstoneTTL, with the reload answers wire.ChangesRequest gives.
+//
+// One process owns a tool's store (diazo serve, muster's daemon), so a
+// committed write is handed to that process's Changes subscribers after it
+// commits. Nothing polls and nothing watches the file: a second process
+// writing the same database is not seen by the first one's feeds.
+package local
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/subaud-tools/tools-common/sqlitedb"
+	"github.com/subaud-tools/tools-common/store"
+	"github.com/subaud-tools/tools-common/store/wire"
+)
+
+// Migrations are the store's schema steps, append-only.
+var Migrations = []sqlitedb.Step{
+	sqlitedb.SQL(`
+CREATE TABLE store_items (
+  tool       TEXT NOT NULL,
+  pk         TEXT NOT NULL,
+  sk         TEXT NOT NULL,
+  i1pk       TEXT,
+  i1sk       TEXT,
+  i2pk       TEXT,
+  i2sk       TEXT,
+  data       BLOB,
+  seq        INTEGER NOT NULL,
+  deleted    INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tool, pk, sk)
+);
+CREATE INDEX store_items_index1 ON store_items(tool, i1pk, i1sk, pk, sk) WHERE i1pk IS NOT NULL;
+CREATE INDEX store_items_index2 ON store_items(tool, i2pk, i2sk, pk, sk) WHERE i2pk IS NOT NULL;
+CREATE INDEX store_items_seq ON store_items(tool, seq);
+CREATE INDEX store_items_tombstones ON store_items(tool, deleted_at) WHERE deleted = 1;
+CREATE TABLE store_counter (
+  tool   TEXT PRIMARY KEY,
+  seq    INTEGER NOT NULL DEFAULT 0,
+  purged INTEGER NOT NULL DEFAULT 0
+);
+`),
+}
+
+// Options configures Open.
+type Options struct {
+	// Now is the clock tombstones expire by; nil is time.Now.
+	Now func() time.Time
+}
+
+// Store is one tool's store in a local database.
+type Store struct {
+	db   *sqlitedb.DB
+	tool string
+	now  func() time.Time
+
+	// mu orders writes with their hand-off to subscribers, and a new
+	// subscriber's backlog read with both, so a feed sees every change once.
+	mu   sync.Mutex
+	subs map[*feed]struct{}
+}
+
+var _ store.Store = (*Store)(nil)
+
+// Open opens the tool's store in the database at path, creating and
+// migrating it as needed, and purges expired tombstones.
+func Open(ctx context.Context, path string, tool wire.Tool, opts Options) (*Store, error) {
+	db, err := sqlitedb.Open(ctx, path, sqlitedb.Options{Migrations: Migrations})
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db: db, tool: string(tool), now: opts.Now, subs: map[*feed]struct{}{}}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	// The transaction starts with a write, as every one here does: one that
+	// reads first fails at once if another process wrote in between.
+	if err := db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO store_counter(tool) VALUES (?) ON CONFLICT(tool) DO NOTHING", s.tool); err != nil {
+			return err
+		}
+		return s.purge(ctx, tx)
+	}); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close ends every feed and closes the database.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	for f := range s.subs {
+		f.end(nil)
+	}
+	s.subs = map[*feed]struct{}{}
+	s.mu.Unlock()
+	return s.db.Close()
+}
+
+const itemCols = "pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, deleted"
+
+func scanItem(sc interface{ Scan(...any) error }) (wire.Item, error) {
+	var it wire.Item
+	var i1pk, i1sk, i2pk, i2sk sql.NullString
+	var data []byte
+	err := sc.Scan(&it.PK, &it.SK, &i1pk, &i1sk, &i2pk, &i2sk, &data, &it.Seq, &it.Deleted)
+	if i1pk.Valid {
+		it.Index1 = &wire.Key{PK: i1pk.String, SK: i1sk.String}
+	}
+	if i2pk.Valid {
+		it.Index2 = &wire.Key{PK: i2pk.String, SK: i2sk.String}
+	}
+	if len(data) > 0 {
+		it.Data = data
+	}
+	return it, err
+}
+
+// Get reads one item; store.ErrNotFound for none or a tombstone.
+func (s *Store) Get(ctx context.Context, k wire.Key) (wire.Item, error) {
+	it, err := scanItem(s.db.QueryRowContext(ctx, "SELECT "+itemCols+" FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0", s.tool, k.PK, k.SK))
+	if errors.Is(err, sql.ErrNoRows) {
+		return wire.Item{}, store.ErrNotFound
+	}
+	return it, err
+}
+
+func indexCols(k *wire.Key) (any, any) {
+	if k == nil {
+		return nil, nil
+	}
+	return k.PK, k.SK
+}
+
+// Write applies w in one SQLite transaction that starts by taking the
+// write's sequence, so a failed write takes none.
+func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
+	if err := wire.CheckWrite(w); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var seq int64
+	var changed []wire.Item
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "UPDATE store_counter SET seq = seq + 1 WHERE tool = ? RETURNING seq", s.tool).Scan(&seq); err != nil {
+			return err
+		}
+		now := s.now().UnixMilli()
+		for i, op := range w.Ops {
+			k := opKey(op)
+			if err := s.check(ctx, tx, i, k, op.If); err != nil {
+				return err
+			}
+			if op.Put != nil {
+				i1pk, i1sk := indexCols(op.Put.Index1)
+				i2pk, i2sk := indexCols(op.Put.Index2)
+				if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, deleted, deleted_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+					ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk,
+					  i2sk = excluded.i2sk, data = excluded.data, seq = excluded.seq, deleted = 0, deleted_at = 0`,
+					s.tool, k.PK, k.SK, i1pk, i1sk, i2pk, i2sk, []byte(op.Put.Data), seq); err != nil {
+					return err
+				}
+				it := *op.Put
+				it.Seq, it.Deleted = seq, false
+				changed = append(changed, it)
+				continue
+			}
+			// A delete always leaves a tombstone with the write's sequence,
+			// whether or not the item was there, as billet's does.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, deleted, deleted_at) VALUES (?, ?, ?, ?, 1, ?)
+				ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
+				  seq = excluded.seq, deleted = 1, deleted_at = excluded.deleted_at`, s.tool, k.PK, k.SK, seq, now); err != nil {
+				return err
+			}
+			changed = append(changed, wire.Item{Key: k, Seq: seq, Deleted: true})
+		}
+		return s.purge(ctx, tx)
+	})
+	if err != nil {
+		return 0, err
+	}
+	s.publish(changed)
+	return seq, nil
+}
+
+// check refuses op i when its condition does not hold, inside the write's
+// transaction. A tombstone counts as absent.
+func (s *Store) check(ctx context.Context, tx *sql.Tx, i int, k wire.Key, c *wire.Condition) error {
+	if c == nil {
+		return nil
+	}
+	var seq int64
+	err := tx.QueryRowContext(ctx, "SELECT seq FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0", s.tool, k.PK, k.SK).Scan(&seq)
+	present := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	switch {
+	case c.Absent && present:
+		return &wire.Error{Code: wire.CodeConditionFailed, Op: &i, Message: fmt.Sprintf("%s is present", k)}
+	case !c.Absent && !present:
+		return &wire.Error{Code: wire.CodeConditionFailed, Op: &i, Message: fmt.Sprintf("%s is absent, not at seq %d", k, c.Seq)}
+	case !c.Absent && seq != c.Seq:
+		return &wire.Error{Code: wire.CodeConditionFailed, Op: &i, Message: fmt.Sprintf("%s is at seq %d, not %d", k, seq, c.Seq)}
+	}
+	return nil
+}
+
+func opKey(op wire.Op) wire.Key {
+	if op.Put != nil {
+		return op.Put.Key
+	}
+	return *op.Delete
+}
+
+// purge removes tombstones older than wire.TombstoneTTL and remembers the
+// newest sequence it removed: a cursor before it has missed a delete.
+func (s *Store) purge(ctx context.Context, tx *sql.Tx) error {
+	cutoff := s.now().Add(-wire.TombstoneTTL).UnixMilli()
+	var newest sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT MAX(seq) FROM store_items WHERE tool = ? AND deleted = 1 AND deleted_at < ?", s.tool, cutoff).Scan(&newest); err != nil {
+		return err
+	}
+	if !newest.Valid {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM store_items WHERE tool = ? AND deleted = 1 AND deleted_at < ?", s.tool, cutoff); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE store_counter SET purged = MAX(purged, ?) WHERE tool = ?", newest.Int64, s.tool)
+	return err
+}

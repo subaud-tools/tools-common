@@ -1,0 +1,352 @@
+// Package wire holds the shared store's wire types: the JSON bodies of the
+// state API's requests and responses (get, query, write, changes, ticket and
+// files), the limits every backend checks the same way, and the fixed list of
+// shared-state tools. billet's state service imports this package rather than
+// a copy, so a field means one thing on both sides.
+//
+// The model: every item belongs to one workspace and one tool (its scope),
+// and a store is opened for one scope. An item has a partition key and a sort
+// key, two optional generic index key pairs the item fills itself, data (JSON
+// the tool owns), a sequence and a tombstone flag. A write is one request of
+// puts and deletes applied all or nothing; every item it writes gets the same
+// sequence, the next one for the scope, so sequence order is commit order and
+// a reader sees a write whole or not at all.
+//
+// The scope (workspace and tool) is not in these bodies: it travels in the
+// call's address, which the backend names.
+package wire
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// Tool is a shared-state tool's name: one table on billet, one scope.
+type Tool string
+
+// The shared-state tools. billet picks a tool's table from this list and
+// tests its template against it.
+const (
+	Diazo  Tool = "diazo"
+	Muster Tool = "muster"
+)
+
+// Tools is every shared-state tool, in a fixed order.
+var Tools = []Tool{Diazo, Muster}
+
+// Values lists the tools' names (wiregen declares Tool as their union).
+func (Tool) Values() []string {
+	out := make([]string, len(Tools))
+	for i, t := range Tools {
+		out[i] = string(t)
+	}
+	return out
+}
+
+// Known reports whether t is on the list of shared-state tools.
+func (t Tool) Known() bool {
+	for _, k := range Tools {
+		if k == t {
+			return true
+		}
+	}
+	return false
+}
+
+// The limits, checked the same way by every backend.
+const (
+	// MaxWriteItems is the most ops one write may carry: DynamoDB's 100
+	// items per transaction, less the scope's counter item.
+	MaxWriteItems = 99
+	// MaxItemData is the most bytes one item's data may hold, under
+	// DynamoDB's 400 KB item cap with room for the keys and attributes.
+	MaxItemData = 350_000
+	// MaxWriteData is the most bytes of data one write may carry in all its
+	// ops together, under DynamoDB's 4 MB transaction cap.
+	MaxWriteData = 3_000_000
+	// MaxPartitionKeyBytes is the longest partition key, in the table or
+	// either index, in bytes: DynamoDB allows 2048, and billet prefixes every
+	// stored partition key with "<workspace>#", up to 21 bytes.
+	MaxPartitionKeyBytes = 2000
+	// MaxSortKeyBytes is the longest sort key, in the table or either index,
+	// in bytes: DynamoDB's own limit. Every key is valid UTF-8.
+	MaxSortKeyBytes = 1024
+	// TombstoneTTL is how long a delete's tombstone is kept; a purge removes
+	// only tombstones older than this. ChangesRequest says which cursors then
+	// get the reload answer.
+	TombstoneTTL = 30 * 24 * time.Hour
+	// PushInlineMax is the largest item a pushed change carries whole; a
+	// change for a bigger item carries only its key and sequence (KeyOnly),
+	// and the client reads the item.
+	PushInlineMax = 100_000
+	// TicketTTL is how long a websocket ticket stays usable (once).
+	TicketTTL = 60 * time.Second
+	// DefaultQueryLimit is a query's page size when its Limit is 0, and
+	// MaxQueryLimit the largest Limit a query may ask for.
+	DefaultQueryLimit = 100
+	MaxQueryLimit     = 1000
+)
+
+// Key names an item: its partition key and its sort key, both non-empty.
+type Key struct {
+	PK string `json:"pk"`
+	SK string `json:"sk"`
+}
+
+func (k Key) String() string { return k.PK + "/" + k.SK }
+
+// Item is one stored item. Index1 and Index2 are the item's own keys in the
+// two generic indexes, nil when it is not in that index. Seq is the sequence
+// of the write that last wrote it; Deleted marks a tombstone, which reads
+// skip and changes carry.
+type Item struct {
+	Key
+	Index1  *Key            `json:"index1,omitempty"`
+	Index2  *Key            `json:"index2,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
+	Seq     int64           `json:"seq"`
+	Deleted bool            `json:"deleted,omitempty"`
+}
+
+// Index names what a query reads: the table, or one of the two indexes.
+type Index string
+
+const (
+	Table  Index = ""
+	Index1 Index = "index1"
+	Index2 Index = "index2"
+)
+
+// Values lists the indexes' names.
+func (Index) Values() []string { return []string{string(Table), string(Index1), string(Index2)} }
+
+// GetRequest reads one item by its key.
+type GetRequest struct {
+	Key
+}
+
+// GetResponse holds the item, or nil when there is none (or only a
+// tombstone).
+type GetResponse struct {
+	Item *Item `json:"item,omitempty"`
+}
+
+// QueryRequest reads one partition of the table or of an index, by sort-key
+// range: Prefix, or From and To (each inclusive, either left empty for no
+// bound), never both. Desc reads from the highest sort key down. Limit is the
+// page size (0 is DefaultQueryLimit); Page is the Next of the page before.
+//
+// On an index, several items may share one index sort key: their order among
+// themselves is unspecified (a backend keeps it stable across pages, so
+// paging neither skips nor repeats one).
+type QueryRequest struct {
+	Index  Index  `json:"index,omitempty"`
+	PK     string `json:"pk"`
+	Prefix string `json:"prefix,omitempty"`
+	From   string `json:"from,omitempty"`
+	To     string `json:"to,omitempty"`
+	Desc   bool   `json:"desc,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+	Page   string `json:"page,omitempty"`
+}
+
+// QueryResponse is one page of items, never tombstones. Next is the token
+// for the page after, "" on the last page.
+type QueryResponse struct {
+	Items []Item `json:"items"`
+	Next  string `json:"next,omitempty"`
+}
+
+// Condition is what an op needs to find to go ahead: the item absent (no
+// item, or a tombstone), or the item present with sequence Seq. Exactly one
+// is set.
+type Condition struct {
+	Absent bool  `json:"absent,omitempty"`
+	Seq    int64 `json:"seq,omitempty"`
+}
+
+// Op is one put or one delete (exactly one of the two), with an optional
+// condition. A put leaves Seq and Deleted unset: the write gives the
+// sequence, and a delete is how an item becomes a tombstone.
+type Op struct {
+	Put    *Item      `json:"put,omitempty"`
+	Delete *Key       `json:"delete,omitempty"`
+	If     *Condition `json:"if,omitempty"`
+}
+
+// WriteRequest is one write: at most MaxWriteItems ops on distinct keys,
+// applied all or nothing.
+type WriteRequest struct {
+	Ops []Op `json:"ops"`
+}
+
+// WriteResponse holds the sequence every item of the write was given.
+type WriteResponse struct {
+	Seq int64 `json:"seq"`
+}
+
+// ChangesRequest asks for every change after the cursor After, a sequence.
+//
+// The server's rules, the same on every backend:
+//   - After 0 is the complete snapshot: every live item and every tombstone
+//     still kept, as batches in sequence order. It never answers reload.
+//   - After at or past the newest purged tombstone's sequence, and not past
+//     the scope's newest sequence, is answered with the batches after it.
+//   - After greater than 0 but before the newest purged tombstone's sequence
+//     (a delete it never saw is gone) answers reload, From that sequence.
+//   - After past the scope's newest sequence (a cursor from another store, or
+//     from before a restore) answers reload, From the newest sequence.
+//
+// On reload the client reads everything again (Changes from 0 does) and
+// follows changes after From.
+type ChangesRequest struct {
+	After int64 `json:"after"`
+}
+
+// Change is one item a write wrote, or its tombstone. KeyOnly marks a pushed
+// change for an item over PushInlineMax: it carries only the item's key and
+// sequence, and the client reads the item.
+type Change struct {
+	Item    Item `json:"item"`
+	KeyOnly bool `json:"key_only,omitempty"`
+}
+
+// Batch is everything one write wrote: every change with sequence Seq,
+// together. A cursor is a batch's Seq, so a reader that has a batch has the
+// whole write. The order of the changes within a batch is unspecified.
+type Batch struct {
+	Seq     int64    `json:"seq"`
+	Changes []Change `json:"changes"`
+}
+
+// ChangesResponse is the batches after the cursor in sequence order. A
+// server never splits a batch across pages: a page ends after a whole
+// sequence. More says there are more after the last batch: ask again from its
+// Seq.
+type ChangesResponse struct {
+	Batches []Batch `json:"batches"`
+	More    bool    `json:"more,omitempty"`
+}
+
+// PushType says what a websocket push frame carries.
+type PushType string
+
+const (
+	// PushChanges carries Batches, in sequence order, each whole.
+	PushChanges PushType = "changes"
+	// PushReload carries Error with CodeReload and its From: the socket can
+	// no longer catch the client up.
+	PushReload PushType = "reload"
+	// PushError carries Error: the server ends the feed.
+	PushError PushType = "error"
+)
+
+// Values lists the push types.
+func (PushType) Values() []string {
+	return []string{string(PushChanges), string(PushReload), string(PushError)}
+}
+
+// Push is one websocket frame from the server: an envelope whose Type says
+// which of its fields it fills, so a new kind of frame is a new Type rather
+// than a breaking change. A client skips a Type it does not know.
+type Push struct {
+	Type    PushType `json:"type"`
+	Batches []Batch  `json:"batches,omitempty"`
+	Error   *Error   `json:"error,omitempty"`
+}
+
+// TicketRequest asks for a websocket ticket for the call's scope.
+type TicketRequest struct{}
+
+// TicketResponse is a one-use ticket, good for TicketTTL, and the websocket's
+// address to open with it.
+type TicketResponse struct {
+	Ticket  string    `json:"ticket"`
+	URL     string    `json:"url"`
+	Expires time.Time `json:"expires"`
+}
+
+// MaxFileBytes is the largest file a FilePutRequest may carry: its bytes
+// travel base64 in JSON (4 MB becomes about 5.3 MB), which must stay under a
+// Lambda's 6 MB request and response payload.
+const MaxFileBytes = 4_000_000
+
+// FilePartition is the partition every file's pointer item lives in.
+const FilePartition = "file"
+
+// FileKey is the key of the pointer item for the file at path (within the
+// tool's scope): partition FilePartition, sort key the path. billet writes
+// the pointer under it and clients read it there.
+func FileKey(path string) Key { return Key{PK: FilePartition, SK: path} }
+
+// FilePointer is a file's pointer item's data. Hash is the lower-case hex
+// SHA-256 of the bytes, Size their length, and Commit the git commit the tool
+// recorded the file at ("" until it does).
+type FilePointer struct {
+	Path   string `json:"path"`
+	Hash   string `json:"hash"`
+	Size   int64  `json:"size"`
+	Commit string `json:"commit"`
+}
+
+// FilePutRequest stores a file's bytes at path within the tool's scope.
+type FilePutRequest struct {
+	Path string `json:"path"`
+	Data []byte `json:"data"`
+}
+
+// FilePutResponse is the pointer item billet wrote for the file.
+type FilePutResponse struct {
+	Item Item `json:"item"`
+}
+
+// FileGetRequest reads a file by its path.
+type FileGetRequest struct {
+	Path string `json:"path"`
+}
+
+// FileGetResponse is the file's bytes and its pointer item.
+type FileGetResponse struct {
+	Data []byte `json:"data"`
+	Item Item   `json:"item"`
+}
+
+// The error codes a call answers with.
+const (
+	CodeBadRequest      = "bad_request"
+	CodeTooLarge        = "too_large"
+	CodeConditionFailed = "condition_failed"
+	CodeNotFound        = "not_found"
+	CodeReload          = "reload"
+)
+
+// Error is a call's error answer. Op is the index of the op it is about (a
+// failed condition, an op over a limit), when there is one. From is set on
+// the reload answer: read everything, then ask for changes after From.
+//
+// errors.Is matches an Error against another by Code alone, so a bare
+// &Error{Code: ...} serves as a sentinel.
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message,omitempty"`
+	Op      *int   `json:"op,omitempty"`
+	From    int64  `json:"from,omitempty"`
+}
+
+func (e *Error) Error() string {
+	s := e.Code
+	if e.Op != nil {
+		s += fmt.Sprintf(" (op %d)", *e.Op)
+	}
+	if e.Message != "" {
+		s += ": " + e.Message
+	}
+	return s
+}
+
+// Is matches any Error with the same Code.
+func (e *Error) Is(target error) bool {
+	t, ok := target.(*Error)
+	return ok && t.Code == e.Code
+}
