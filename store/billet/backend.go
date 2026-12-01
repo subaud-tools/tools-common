@@ -127,6 +127,33 @@ func (s *Store) Query(ctx context.Context, q wire.QueryRequest) (wire.QueryRespo
 	return resp, err
 }
 
+// Each calls fn with every live item, in the order of the writes that last
+// wrote them, read through the changes route from the start: what joining
+// and ejecting copy. It stops at fn's first error.
+func (s *Store) Each(ctx context.Context, fn func(wire.Item) error) error {
+	var after int64
+	for {
+		var page wire.ChangesResponse
+		if err := s.call(ctx, wire.OpChanges, wire.ChangesRequest{After: after}, &page); err != nil {
+			return err
+		}
+		for _, b := range page.Batches {
+			for _, c := range b.Changes {
+				if c.Item.Deleted {
+					continue
+				}
+				if err := fn(c.Item); err != nil {
+					return err
+				}
+			}
+			after = b.Seq
+		}
+		if !page.More || len(page.Batches) == 0 {
+			return nil
+		}
+	}
+}
+
 // Write checks w against wire's limits, then sends it; billet applies it all
 // or nothing.
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {

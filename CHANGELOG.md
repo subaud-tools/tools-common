@@ -4,6 +4,17 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.4.0
+
+### Changed
+- `wire.Batch`: a pushed batch follows the same rule as a catch-up batch. It holds the write's items not written again since, so it can carry fewer than were written, or none. `wire.Push`: a write whose keys alone overflow one frame isn't pushed; the server closes the scope's sockets, and each client reconnects and catches it up. Documentation only, agreed with billet's state service.
+
+### Added
+- `store/billet`: `billet.ViaAgent(socket)`, a workspace machine's client: every call goes over billet-agent's state socket, which signs it with the machine's role and sends it to its deployment (only root can reach the role there); a feed's websocket still opens at its ticket's address directly. `billet.Open(billet.ViaAgent(sock), workspace, tool, opts)` is the billet backend on a workspace machine, unchanged.
+- `store/join`: `join.Open(ctx, wire.Diazo, localPath, join.Options{Owns: rule})`, the one way a shared-state tool opens its store: the local database at `localPath` when the machine hasn't joined billet, or the billet backend for the joined workspace, signed as the person signed in to its deployment or, on a workspace machine, through billet-agent's socket. On a tool's first joined open its local database is copied into billet, each item written only if billet has none at its key (so an import cut off is finished by the next open), and renamed aside to `<localPath>.joined-<YYYY-MM-DD>` with its `-wal` and `-shm`; nothing deletes it. While the machine ejects, the tool's next open copies the items `Owns` says are yours into a fresh local database at `localPath` (refused when one is there already), takes the tool off the list and opens it; billet's copy stays. Printed files go both ways too: each with its bytes through `GetFile` and `PutFile` (absent-only on import), its pointer's commit and index keys kept; on eject a file is yours when `Owns` says so of its pointer item. The store `join.Open` returns holds the tool's lock, `<localPath>.lock`, until it is closed: a second open of the tool on the machine is refused with "<tool> is already running on this machine", so no two processes import or eject at once. Eject refuses while a database, `-wal` or `-shm` is at `localPath` (it was never imported into billet), copies into `<localPath>.ejecting` and removes it on failure, keeping the tool on the list; the final move links each file into place and never replaces one. It is its own package because both backends import `store`.
+- `store/billet`: the machine's join setting, `join.json` beside `session.json` (mode 0600, written at once): `billet.JoinSetting` (address, workspace, the agent's socket on a workspace machine, and while ejecting the tools still to copy), `LoadJoin`, `SaveJoin`, `SaveJoinAt` (billet-agent writes the service user's), `DoneEjecting`, which takes a tool off the list under a lock and removes the setting with the last, and `ChangeJoin`, which changes the setting under the same lock (`billet join` and `billet eject`). `Store.Each` reads every live item through the changes route.
+- `store/local`: `Store.Each`, every live item in write order.
+
 ## 0.139.0
 
 ### Changed

@@ -243,11 +243,15 @@ type Change struct {
 // means nothing; the store.Feed hands a snapshot on as one batch whose Seq
 // is the snapshot's From.
 //
-// A pushed batch holds the whole write. A batch read through changes (the
-// catch-up, on billet and on the local backend alike) holds only the write's
-// items that weren't written again since: a batch from an older write can
-// carry fewer items than it wrote (or be gone, all of them rewritten), and
-// each later write's batch carries its items whole.
+// A batch, pushed or read through changes (the catch-up, on billet and on
+// the local backend alike), holds the write's items that weren't written
+// again since: a server reads items when it sends them, and an item's
+// version at an older sequence no longer exists once it is rewritten. So a
+// batch from an older write can carry fewer items than it wrote, or none
+// (sent empty, or left out: a client that then sees a gap reads past it),
+// and the rewritten items arrive in their own, newer batches. A client that
+// applies a change only when its sequence is newer than the one it holds
+// ends in the store's state either way.
 type Batch struct {
 	Seq      int64    `json:"seq"`
 	Changes  []Change `json:"changes"`
@@ -304,7 +308,10 @@ func (PushType) Values() []string {
 //   - A server MUST push batches in sequence order per workspace and tool,
 //     across frames.
 //   - A server MUST NOT split a batch across frames; it sends changes
-//     key-only (Change.KeyOnly) to fit a batch in one frame.
+//     key-only (Change.KeyOnly) to fit a batch in one frame. A write whose
+//     keys alone don't fit one frame is not pushed: the server closes the
+//     scope's sockets instead, and each client reconnects and reads it
+//     through changes.
 //
 // Sequences have no gaps (a failed write takes none), so a client that gets
 // a batch past its cursor plus one reads the changes after its cursor before

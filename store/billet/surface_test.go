@@ -15,14 +15,14 @@ import (
 func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 	want := []string{
 		"Auth", "Auth.Person", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
-		"BusyRefusal", "BusyRefusal.Error",
+		"BusyRefusal", "BusyRefusal.Error", "ChangeJoin",
 		"Client", "Client.Address", "Client.Call",
-		"Cognito", "ErrSignIn", "Machine", "Open",
+		"Cognito", "DoneEjecting", "ErrSignIn", "JoinSetting", "LoadJoin", "Machine", "Open",
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
-		"Session", "Signer",
-		"Store", "Store.Changes", "Store.Close", "Store.Get", "Store.GetFile", "Store.PutFile", "Store.Query", "Store.Write", "StoreOptions",
-		"Tokens",
+		"SaveJoin", "SaveJoinAt", "Session", "Signer",
+		"Store", "Store.Changes", "Store.Close", "Store.Each", "Store.Get", "Store.GetFile", "Store.PutFile", "Store.Query", "Store.Write", "StoreOptions",
+		"Tokens", "ViaAgent",
 	}
 	fset := token.NewFileSet()
 	entries, err := os.ReadDir(".")

@@ -435,7 +435,9 @@ machine).
   email)` then `Finish(ctx, code)`, `SignOut`, `WhoAmI`, and a `*Client` whose
   `Call(ctx, method, path, body)` signs as the person (`Auth.Person`) or as a
   workspace machine (`Machine(url, sign, nil)`, through the `Signer` it is
-  given). It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
+  given), or on a workspace machine `ViaAgent(socket)`, whose calls go over
+  billet-agent's state socket for the agent to sign with the machine's role.
+  It links no AWS SDK. `billet.Open(client, workspace, wire.Diazo,
   billet.StoreOptions{})` is the billet backend: a `store.Store` over billet's
   state API, whose routes and refusal statuses are `wire.StatePath`,
   `wire.StatusOf` and `wire.CodeOf`; `wire.CheckFilePath` is the file path
@@ -445,6 +447,16 @@ machine).
   repeated, a late push caught up, a silent socket replaced) and ends with
   `store.ErrReload` when billet says to reload, or with `billet.ErrSignIn`
   when the person must sign in again.
+- `store/join`: `join.Open(ctx, wire.Diazo, localPath, join.Options{Owns:
+  rule})` opens the tool's store where the machine's join setting
+  (`join.json` beside `session.json`, written by `billet join` and `billet
+  eject`) says: the local database, or billet's workspace. The first joined
+  open copies the local database into billet, printed files with their bytes
+  and commits (absent items only), and renames
+  it to `<localPath>.joined-<date>`; while the machine ejects, the next open
+  copies the items `rule` says are yours into a fresh local database.
+  The store holds the tool's lock until it is closed: a second open of the
+  tool on the machine is refused ("diazo is already running on this machine").
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.
