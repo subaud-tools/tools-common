@@ -69,10 +69,10 @@ func TestRefusalsMapOntoStoresErrors(t *testing.T) {
 		status int
 		body   string
 	}{
-		"/api/state/ws/diazo/write":   {409, `{"code":"condition_failed","message":"changed","op":2}`},
-		"/api/state/ws/diazo/get":     {503, ``},
-		"/api/state/ws/diazo/query":   {404, `{"code":"not_found","message":"no grant to ws"}`},
-		"/api/state/guard/diazo/get":  {403, `{"error":"missing X-Billet header"}`},
+		"/api/state/ws/diazo/write":  {409, `{"code":"condition_failed","message":"changed","op":2}`},
+		"/api/state/ws/diazo/get":    {503, ``},
+		"/api/state/ws/diazo/query":  {404, `{"code":"not_found","message":"no grant to ws"}`},
+		"/api/state/guard/diazo/get": {403, `{"error":"missing X-Billet header"}`},
 	}
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
