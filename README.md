@@ -430,6 +430,12 @@ machine).
   it, and its `Changes` feeds get each write as it commits: a feed reads its
   backlog and then live writes with nothing missed and nothing twice, each
   write's changes in key order.
+- `store/billet`: billet's sign-in and signed call, shared with billet's CLI:
+  `session.json` in billet's config folder, `Auth{}.StartSignIn(ctx, address,
+  email)` then `Finish(ctx, code)`, `SignOut`, `WhoAmI`, and a `*Client` whose
+  `Call(ctx, method, path, body)` signs as the person (`Auth.Person`) or as a
+  workspace machine (`Machine(url, rolesign.New(cfg), nil)`, SigV4 with the
+  instance role from `store/billet/rolesign`, the module's one AWS SDK user).
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.
