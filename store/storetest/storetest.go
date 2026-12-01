@@ -91,6 +91,8 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"TombstoneInChanges", tombstoneInChanges},
 		{"DeleteAbsentLeavesTombstone", deleteAbsentLeavesTombstone},
 		{"ChangesFromCursorThenLive", changesFromCursorThenLive},
+		{"ChangesStraightAfterWriteIncludeIt", changesStraightAfterWriteIncludeIt},
+		{"WriteAtItemCountAccepted", writeAtItemCountAccepted},
 		{"ChangesNoGapNoDuplicateWhileWriting", changesNoGapNoDuplicateWhileWriting},
 		{"ChangesEndWithContext", changesEndWithContext},
 		{"ReloadForCursorOlderThanOldestKept", reloadForCursorOlderThanOldestKept},
@@ -426,6 +428,29 @@ func tombstoneInChanges(t *testing.T, st store.Store) {
 }
 
 // drain reads n batches after the cursor and closes the feed.
+// changesStraightAfterWriteIncludeIt: a catch-up read straight after a write
+// returns always includes it. billet's catch-up reads its change log
+// consistently, so a server reading an eventually consistent index fails here.
+func changesStraightAfterWriteIncludeIt(t *testing.T, st store.Store) {
+	for i := 0; i < 20; i++ {
+		k := key("p", fmt.Sprintf("k%02d", i))
+		seq := write(t, st, put(k))
+		bs := drain(t, st, seq-1, 1)
+		if len(bs) != 1 || bs[0].Seq != seq || len(bs[0].Changes) != 1 || bs[0].Changes[0].Item.Key != k {
+			t.Fatalf("write %d (seq %d): changes after %d gave %+v", i, seq, seq-1, bs)
+		}
+	}
+}
+
+// writeAtItemCountAccepted: a write of exactly MaxWriteItems ops lands.
+func writeAtItemCountAccepted(t *testing.T, st store.Store) {
+	ops := make([]wire.Op, wire.MaxWriteItems)
+	for i := range ops {
+		ops[i] = put(key("n", fmt.Sprintf("%03d", i)))
+	}
+	write(t, st, ops...)
+}
+
 func drain(t *testing.T, st store.Store, after int64, n int) []wire.Batch {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

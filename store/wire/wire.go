@@ -57,8 +57,10 @@ func (t Tool) Known() bool {
 // The limits, checked the same way by every backend.
 const (
 	// MaxWriteItems is the most ops one write may carry: DynamoDB's 100
-	// items per transaction, less the scope's counter item.
-	MaxWriteItems = 99
+	// items per transaction, less the scope's counter item and billet's
+	// change-log item (the sequence and the keys a write changed, which its
+	// catch-up and pushes read).
+	MaxWriteItems = 98
 	// MaxItemData is the most bytes one item's data may hold, under
 	// DynamoDB's 400 KB item cap with room for the keys and attributes.
 	MaxItemData = 350_000
