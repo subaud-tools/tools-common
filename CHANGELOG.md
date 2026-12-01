@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.139.0
+
+### Changed
+- page kit: the bar folds whenever its parts don't fit its line, at any width, not only on a phone. `bar` measures the line with every part at its whole width and sets `data-fold` on `header.kit-bar` when they don't fit, clearing it once they do; then the workspace's name, the status, the also-open switcher, the live pill, Guide and theme go together into the bar's ⋯, as on a phone, while the brand (or the switch), the sections and the primary stay. The fit is measured unfolded and kept until something in the bar changes, so the bar folds and unfolds at the same width and never flickers; unfolding closes an open tray. On a phone the bar is always folded, with its tighter padding and scrolling sections as before. Before, between 641px and the width where everything fit, those parts squeezed the status onto a second line or ran past the window's right edge (on a two-column page, where they couldn't be reached). A tool's own give-way rules for the bar can go.
+- `PAGE-STANDARD.md` and the laying-out-a-page skill's Phone row say the bar folds whenever it doesn't fit, and always on a phone.
+
 ## store 0.3.0
 
 ### Changed

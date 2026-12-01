@@ -242,7 +242,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 /* the section buttons' span: no box of its own above 640px */
 .kit-bar-sections { display: contents; }
-/* the bar's ⋯ (dom.js barMore): shown only on a phone, where it holds the
+/* the bar's ⋯ (dom.js barMore): shown only while the bar is folded (on a
+   phone, and wherever its parts don't fit its line), where it holds the
    status, the also-open switcher, the live pill, Guide and theme in its tray,
    a top-layer pop placed under it */
 .kit-bar-more { display: none; flex: none; }
@@ -256,10 +257,17 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-bar-tray[popover] { position: fixed; inset: auto; margin: 0; overflow: hidden auto; overscroll-behavior: contain; }
 .kit-bar-tray > .kit-status { margin-left: 0; overflow-wrap: anywhere; }
-/* the bar on a phone: one 52px line in every tool. The switch, the brand,
-   the section buttons, the ⋯ and the primary stay; the workspace, the
-   status, the also-open switcher, the live pill, Guide and theme go into
-   the ⋯. The section buttons keep
+/* the bar folded: wherever its parts don't fit its line unfolded, dom.js
+   bar sets data-fold, and the same parts go into the ⋯ together as on a
+   phone, at any width; it clears once they fit again. Only the fold is
+   keyed on it: the phone's tighter padding, gaps and scrolling sections
+   below stay a phone's. */
+.kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
+.kit-bar[data-fold] > .kit-bar-more { display: block; }
+/* the bar on a phone: one 52px line in every tool, always folded. The
+   switch, the brand, the section buttons, the ⋯ and the primary stay; the
+   workspace, the status, the also-open switcher, the live pill, Guide and
+   theme go into the ⋯. The section buttons keep
    their whole labels (tighter padding first); when they still don't fit,
    their line scrolls sideways, so nothing ends past the window's right edge. */
 @media (width <= 640px) {
