@@ -207,12 +207,88 @@ export function bar(o) {
     toolSwitch.hidden = false;
   });
   const more = barMore([ws, status, also.el, pill, guideControl, themeControl]);
+  const el = h('header', { class: 'kit-bar' },
+    ws, toolSwitch, brand,
+    sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
+  // Folding by measurement: the bar is data-fold, and the parts barMore
+  // holds go into its ⋯ together (kit.css), whenever they don't fit its line
+  // unfolded, and always on a phone. Fit is decided from need, the bar's
+  // width with every part on its line at its whole width (laid out
+  // max-content, unfolded), measured again at every check: a resize (a
+  // tool's width-keyed rules can resize the parts), and anything in the bar
+  // changing (the status, the also-open count, the live pill, a section, the
+  // primary: a MutationObserver, whose records from the fit's own measuring
+  // are dropped). The measure is always taken unfolded and put back before
+  // anything is drawn, so the bar folds and unfolds at the same width and
+  // never flickers at the edge. While the ⋯'s tray is open its parts are in
+  // the tray, not on the line, so need is not measured: the last one is
+  // kept, and once it says the parts fit (the window grew), or the window
+  // leaves a phone's width (where nothing was measured), the tray closes,
+  // which puts the parts back, and need is measured with them in place. The
+  // bar's own size is observed (folding never changes it, so the observer
+  // never loops), and its window's resize too, for a window that draws no
+  // frames to deliver the observer's (the kit's test browser). The bar
+  // watches from the window it is in, bound a microtask after it was made,
+  // when the guide's place is drawn and at each setter; one that leaves the
+  // page stops at its next check.
+  let need = null;
+  let ro = null;
+  let mo = null;
+  let win = null;
+  const measure = () => {
+    const folded = el.hasAttribute('data-fold');
+    const width = el.style.width;
+    el.removeAttribute('data-fold');
+    el.style.width = 'max-content';
+    need = el.getBoundingClientRect().width;
+    el.style.width = width;
+    el.toggleAttribute('data-fold', folded);
+  };
+  const fit = () => {
+    if (!el.isConnected) {
+      unwatch();
+      return;
+    }
+    const phone = win.matchMedia('(width <= 640px)').matches;
+    if (phone) need = null;
+    else {
+      if (more.open && (need === null || need <= el.getBoundingClientRect().width + 0.5)) more.close();
+      if (!more.open) measure();
+    }
+    const fold = phone || need > el.getBoundingClientRect().width + 0.5;
+    el.toggleAttribute('data-fold', fold);
+    mo?.takeRecords();
+  };
+  const unwatch = () => {
+    ro?.disconnect();
+    ro = null;
+    mo?.disconnect();
+    mo = null;
+    win?.removeEventListener('resize', onResize);
+    win = null;
+  };
+  const onResize = () => fit();
+  const watch = () => {
+    if (!el.isConnected) return;
+    const w = el.ownerDocument.defaultView;
+    if (!w?.ResizeObserver || !w.MutationObserver) return;
+    if (win !== w) {
+      unwatch();
+      win = w;
+      ro = new w.ResizeObserver(onResize);
+      ro.observe(el);
+      mo = new w.MutationObserver(() => fit());
+      mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+      w.addEventListener('resize', onResize);
+      fit();
+    }
+  };
+  queueMicrotask(watch);
+  place.then(watch, () => {});
   const handle = {
     beta,
     place,
-    el: h('header', { class: 'kit-bar' },
-      ws, toolSwitch, brand,
-      sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary),
+    el,
     themeControl,
     guideControl,
     moreControl: more.button,
@@ -271,21 +347,30 @@ export function bar(o) {
       also.set(items || []);
     },
   };
+  // a bar put on the page after its first microtask watches from its next setter
+  for (const k of ['setSectionsShown', 'setSections', 'setCount', 'setStatus', 'setLive', 'setPrimary', 'setElsewhere']) {
+    const set = handle[k];
+    handle[k] = (...a) => {
+      set(...a);
+      watch();
+    };
+  }
   handle.setSection(o.active);
   handle.setPrimary(o.primary || null);
   return handle;
 }
 
-// barMore is the bar's ⋯ on a phone (640px wide or less), where the bar
+// barMore is the bar's ⋯ while the bar is folded (data-fold: its parts don't
+// fit its line, and always on a phone, 640px wide or less), where the bar
 // keeps one 52px line: the switch, the brand, the sections and the primary
 // stay, and the parts given (the workspace, the status, the also-open
-// switcher, the live pill, Guide and theme) are hidden on the bar (kit.css) and shown in the ⋯'s tray, a
-// top-layer pop. They are the same elements, moved into the tray while it is
-// open and back to their places (a marker each) when it closes, so each keeps
-// working and a page that reaches them by reference changes nothing. Above
-// 640px the ⋯ is hidden and never opens. A press on the also-open button or
-// Guide closes the tray, since each opens something of its own; theme and
-// Sign in again leave it open.
+// switcher, the live pill, Guide and theme) are hidden on the bar (kit.css)
+// and shown in the ⋯'s tray, a top-layer pop. They are the same elements,
+// moved into the tray while it is open and back to their places (a marker
+// each) when it closes, so each keeps working and a page that reaches them by
+// reference changes nothing. On an unfolded bar the ⋯ is hidden and never
+// opens. A press on the also-open button or Guide closes the tray, since each
+// opens something of its own; theme and Sign in again leave it open.
 function barMore(parts) {
   const button = h('button', { class: 'kit-ctl kit-bar-more-btn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, '⋯');
   const tray = h('div', { class: 'kit-bar-tray', popover: 'manual' });
@@ -302,7 +387,7 @@ function barMore(parts) {
     // page while open, another pop opened)
     onClose: putBack,
     place: () => {
-      // the window grew past a phone's width: the parts go back on the bar
+      // the bar unfolded (the window grew): the parts go back on the bar
       if (!button.getClientRects().length) { pop.close(); return; }
       placePop(button, tray, { right: true });
     },
@@ -321,7 +406,7 @@ function barMore(parts) {
   tray.addEventListener('click', e => {
     if (e.target.closest?.('.kit-also-btn, .kit-guide-btn')) pop.close();
   });
-  return { el, button };
+  return { el, button, close: () => pop.close(), get open() { return pop.open; } };
 }
 
 // band is the strip under the bar with the page's title, one height (104px)
