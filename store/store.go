@@ -1,0 +1,59 @@
+// Package store is the store a shared-state tool writes its logic against,
+// once, and runs over local SQLite (store/local) or billet's state API. A
+// Store is opened for one tool and one scope: a billet workspace, or the
+// machine when local. The types it reads and writes are store/wire's.
+//
+// It is a separate module (its own go.mod and store/vX.Y.Z tags) so the root
+// tools-common module stays stdlib-only.
+package store
+
+import (
+	"context"
+
+	"github.com/subaud-tools/tools-common/store/wire"
+)
+
+// The errors a Store returns, each matched with errors.Is. A backend returns
+// a *wire.Error with the same code, which may name the op (Op) and, for
+// ErrReload, the cursor to go on from (From).
+var (
+	// ErrNotFound: Get found no item (or only a tombstone).
+	ErrNotFound error = &wire.Error{Code: wire.CodeNotFound}
+	// ErrConditionFailed: an op's condition did not hold; nothing was
+	// written.
+	ErrConditionFailed error = &wire.Error{Code: wire.CodeConditionFailed}
+	// ErrTooLarge: a write is over one of wire's limits; nothing was
+	// written.
+	ErrTooLarge error = &wire.Error{Code: wire.CodeTooLarge}
+	// ErrBadRequest: a request that can't be served as asked.
+	ErrBadRequest error = &wire.Error{Code: wire.CodeBadRequest}
+	// ErrReload: the cursor is older than the oldest change still kept.
+	// Read everything again, then ask for changes after the error's From.
+	ErrReload error = &wire.Error{Code: wire.CodeReload}
+)
+
+// Store is one tool's store in one scope.
+type Store interface {
+	// Get reads one item; ErrNotFound when there is none.
+	Get(ctx context.Context, key wire.Key) (wire.Item, error)
+	// Query reads one page of a partition of the table or an index.
+	Query(ctx context.Context, q wire.QueryRequest) (wire.QueryResponse, error)
+	// Write applies w all or nothing and returns the sequence every item it
+	// wrote was given.
+	Write(ctx context.Context, w wire.WriteRequest) (int64, error)
+	// Changes feeds every change after the cursor after, in sequence order,
+	// then each new change as it commits, until ctx ends or the feed is
+	// closed. A cursor older than the oldest change kept is ErrReload.
+	Changes(ctx context.Context, after int64) (Feed, error)
+	// Close releases the store.
+	Close() error
+}
+
+// Feed is a Changes subscription. Range over C; once it is closed, Err says
+// why (nil after Close, ctx's error when ctx ended, ErrReload when the
+// backend can no longer catch up).
+type Feed interface {
+	C() <-chan wire.Change
+	Err() error
+	Close() error
+}

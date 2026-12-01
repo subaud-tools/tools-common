@@ -1,8 +1,13 @@
 # Changelog
 
-Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb` and
-`mermaidkit` modules are tagged `sqlitedb/vX.Y.Z` and `mermaidkit/vX.Y.Z`. Releases before this file are described by their
+Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
+`mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
+
+## store 0.1.0
+
+### Added
+- `store`, a separate module: the store every shared-state tool writes its logic against once, over local SQLite or billet. `store/wire` holds the state API's JSON bodies (get, query, write, changes, the websocket ticket, and file put and get with their pointer item at `wire.FileKey(path)`), the limits every backend checks the same way (`MaxWriteItems` 99 ops, `MaxItemData` 350,000 bytes, `MaxWriteData` 3,000,000 bytes per write, 30-day tombstones) and the fixed list of shared-state tools (diazo, muster). `store.Store` is `Get`, `Query` (a sort-key range, prefix or between, on the table or either generic index, with paging), `Write` (puts and deletes all or nothing, each with an optional absent-or-unchanged condition, every item given the write's one sequence), `Changes` from a cursor, and `Close`; its errors (`ErrConditionFailed`, `ErrTooLarge`, `ErrReload`, ...) are `*wire.Error` codes.
 
 ## 0.138.0
 

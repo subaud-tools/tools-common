@@ -31,7 +31,7 @@ A tool's server and page follow [`PAGE-STANDARD.md`](PAGE-STANDARD.md): each rul
 | `tools-common/wiregen` | the Go↔TypeScript wire contract: `Generate` writes a `.d.ts` from a tool's Go view types (a named string type with `Values()` becomes a union; two types with one TypeScript name are refused), and `CheckCommitted` is the drift test that fails when the committed file is stale |
 | `localweb/page/build` | files a page tool's build copies from the pinned module, with a check that fails on drift: `eslint.base.mjs` (the family's lint rules), `probe.mjs` (a browser probe's scaffolding: `check`, `until`, `launchOrSkip`, cleanup, geometry helpers), `mermaid-entry.ts` (the mermaid bundle's entry), `test-kit.mjs` (a node loader, `node --import ./build/test-kit.mjs`, that resolves each `/_kit/<file>` import to the kit in the pinned module, for a tool's node tests and probes) and `record-bundle.mjs` (`recordBundle`: a tool's Record entry bundled with the kit inlined, and its stylesheet after the kit's, for a record file that opens from disk) |
 
-**Separate modules:** two packages have their own `go.mod` and tags, because
+**Separate modules:** these packages have their own `go.mod` and tags, because
 they need dependencies the root module doesn't take. Importing the root or any
 package above never pulls them in.
 
@@ -47,6 +47,9 @@ package above never pulls them in.
   `mermaidkit/check` (goja), where `NewParser(Bundle).Check` checks a mermaid
   diagram's syntax on the server (diazo). `mermaidkit.Bundle` and
   `check.Bundle` are one type.
+- `github.com/subaud-tools/tools-common/store` (`store/vX.Y.Z`) is the store
+  every shared-state tool writes against, over local SQLite or billet; see
+  [The shared store](#the-shared-store-store).
 
 ## Usage
 
@@ -390,6 +393,39 @@ err = db.Tx(ctx, func(tx *sql.Tx) error { ... }) // commit on nil; roll back on 
 **One driver version for the family:** sqlitedb pins `modernc.org/sqlite`
 v1.59.0. muster and galley are on v1.53.0 today; adopting the module moves
 them to v1.59.0.
+
+## The shared store (`store`)
+
+```
+go get github.com/subaud-tools/tools-common/store@store/vX.Y.Z
+```
+
+One store for every tool whose state is shared across machines or people
+(diazo, muster), written against once and run over local SQLite or billet's
+state API. A store is one tool's, in one scope (a billet workspace, or the
+machine).
+
+- `store/wire`: the state API's JSON bodies, the limits (99 ops and 3,000,000
+  bytes of data per write, 350,000 bytes per item), the 30-day tombstone
+  lifetime and the list of shared-state tools. billet's state service imports
+  it, so both sides agree field for field.
+- `store.Store`: `Get` by key; `Query` a partition by sort-key prefix or range,
+  ascending or descending, on the table or either generic index (`Index1`,
+  `Index2`, which an item fills with its own keys), a page at a time; `Write`
+  puts and deletes all or nothing, each with an optional condition (absent, or
+  still at the sequence the tool read), every item given the write's one
+  sequence; `Changes` from a cursor, ranged over until closed.
+- Errors are matched with `errors.Is`: `ErrNotFound`, `ErrConditionFailed`
+  (the `*wire.Error`'s `Op` names the op), `ErrTooLarge`, `ErrBadRequest`, and
+  `ErrReload` when a cursor is older than the oldest change kept: read
+  everything, then follow changes after the error's `From`.
+
+```go
+seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{
+	{Put: &wire.Item{Key: wire.Key{PK: "plan", SK: id}, Data: data}, If: &wire.Condition{Seq: read.Seq}},
+}})
+if errors.Is(err, store.ErrConditionFailed) { /* someone changed it: read again */ }
+```
 
 ## License
 
