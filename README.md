@@ -457,6 +457,8 @@ machine).
   and commits (absent items only), and renames
   it to `<localPath>.joined-<date>`; while the machine ejects, the next open
   copies the items `rule` says are yours into a fresh local database.
+  Each joined open adds the tool, once, to the setting's `joined` list, the
+  tools an eject waits on.
   The store holds the tool's lock until it is closed: a second open of the
   tool on the machine is refused ("diazo is already running on this machine").
 - `store/storetest`: the conformance suite every backend passes,
