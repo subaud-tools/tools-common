@@ -50,6 +50,11 @@ type Commands struct {
 	// SkillName names the skill when it isn't named after the tool (galley's is
 	// reviewing-a-document). "": the tool's name.
 	SkillName string
+	// MoreSkills are further skills the tool ships beside its main one
+	// (diazo's writing-a-diazo-kind). `skills install` installs each beside the
+	// main skill and the channel refreshes each installed copy, by the same
+	// rules. nil: the main skill alone.
+	MoreSkills []MoreSkill
 	// Open opens the page for `<tool> serve` instead of the system browser
 	// opener, so a tool's own switch (casebook's CASEBOOK_NO_BROWSER) covers
 	// it, and Run's Sign in again tab too. nil: the system opener.
@@ -57,6 +62,14 @@ type Commands struct {
 	// Around, when set, runs the channel: it calls run, which is ch.Run, and
 	// its answer is the command's, so a tool can announce presence around it.
 	Around func(ctx context.Context, ch *Channel, run func() error) error
+}
+
+// MoreSkill is one further skill a tool ships: its name, which is its
+// directory and its front matter's name:, and its files, read as SkillFiles
+// reads them (SKILL.md among them).
+type MoreSkill struct {
+	Name  string
+	Files func() (map[string][]byte, error)
 }
 
 // Help is a command's help: the argument shape after its name, its one-line
@@ -212,16 +225,22 @@ func (c Commands) ChannelCommand(stdin io.Reader, h Help) tools.Command {
 	return tools.Command{Name: "channel", Group: c.Group, Synopsis: h.Synopsis, Summary: h.Summary, NewFlags: nf, Run: run}
 }
 
-// refreshSkill rewrites each installed copy of the tool's skill that differs
-// from the one this binary was built with, so the skill an agent reads
-// matches the binary it calls. It logs each path it rewrote; an error is
-// logged and the channel starts anyway.
+// refreshSkill rewrites each installed copy of the tool's skill, and of each
+// of its MoreSkills, that differs from the one this binary was built with, so
+// the skills an agent reads match the binary it calls. It logs each path it
+// rewrote; an error is logged and the channel starts anyway.
 func (c Commands) refreshSkill(errw io.Writer) {
-	read := c.skillFiles()
-	if read == nil {
-		return
+	if read := c.skillFiles(); read != nil {
+		c.refreshOne(errw, c.skillName(), read)
 	}
-	tool, name := c.tool(), c.skillName()
+	for _, m := range c.MoreSkills {
+		c.refreshOne(errw, m.Name, m.Files)
+	}
+}
+
+// refreshOne refreshes the skill name as read reads it, logging to errw.
+func (c Commands) refreshOne(errw io.Writer, name string, read func() (map[string][]byte, error)) {
+	tool := c.tool()
 	files, err := read()
 	if err == nil {
 		var paths []string
@@ -320,23 +339,32 @@ func oneFile(skill func() ([]byte, error)) func() (map[string][]byte, error) {
 // SkillsCommand is `<tool> skills install [--agent NAME]…`: it installs the
 // tool's skill as skill reads it, for each agent harness found or named.
 func SkillsCommand(tool string, skill func() ([]byte, error)) tools.Command {
-	return skillsCommand(tool, tool, oneFile(skill))
+	return skillsCommand(tool, tool, oneFile(skill), nil)
 }
 
 // SkillsCommand is the skills command for c's SkillFiles, else its Skill,
-// installed under SkillName.
+// installed under SkillName, and each of its MoreSkills beside it.
 func (c Commands) SkillsCommand() tools.Command {
-	return skillsCommand(c.tool(), c.skillName(), c.skillFiles())
+	return skillsCommand(c.tool(), c.skillName(), c.skillFiles(), c.MoreSkills)
 }
 
-func skillsCommand(tool, name string, skill func() (map[string][]byte, error)) tools.Command {
+func skillsCommand(tool, name string, skill func() (map[string][]byte, error), more []MoreSkill) tools.Command {
 	usage := tool + " skills install [--agent NAME]…"
+	var moreHelp string
+	if len(more) > 0 {
+		names := make([]string, len(more))
+		for i, m := range more {
+			names[i] = m.Name
+		}
+		moreHelp = "Its further skills (" + strings.Join(names, ", ") + ") are installed beside it\n" +
+			"by the same rules. "
+	}
 	nf := newFlags("skills", usage,
 		"Installs the "+name+" skill this binary was built with, as <skills dir>/"+name+"/SKILL.md, for\n"+
 			"each agent harness found (Claude Code, Codex, pi: by their home directories), or for each\n"+
 			"--agent named (claude-code, codex, pi). The skills directory may be a symlink; nothing\n"+
 			"beneath it may be. An existing SKILL.md there is replaced only when it is "+tool+"'s own\n"+
-			"(name: "+name+"). The family skills (using-the-tools, getting-started-with-subaud) are\n"+
+			"(name: "+name+"). "+moreHelp+"The family skills (using-the-tools, getting-started-with-subaud) are\n"+
 			"installed beside it, replacing only family-owned copies. Run it again after each update\n"+
 			"to keep the skills in step with the binary.",
 		func(fs *flag.FlagSet) {
@@ -355,12 +383,23 @@ func skillsCommand(tool, name string, skill func() (map[string][]byte, error)) t
 		if err != nil {
 			return tools.Exitf(2, "%v", err)
 		}
+		moreFiles := make([]map[string][]byte, len(more))
+		for i, m := range more {
+			if moreFiles[i], err = m.Files(); err != nil {
+				return tools.Exitf(2, "%s: %v", m.Name, err)
+			}
+		}
 		family, err := guide.Skills()
 		if err != nil {
 			return tools.Exitf(2, "%v", err)
 		}
 		as := *fs.Lookup("agent").Value.(*agents)
 		first := skills.InstallFiles(name, files, as, out, errw)
+		for i, m := range more {
+			if err := skills.InstallFiles(m.Name, moreFiles[i], as, out, errw); err != nil && first == nil {
+				first = err
+			}
+		}
 		for _, f := range family {
 			if err := skills.Install(f.Name, f.Body, as, out, errw); err != nil && first == nil {
 				first = err

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -369,5 +370,105 @@ func TestChannelRefreshesEverySkillFile(t *testing.T) {
 	}
 	if !strings.Contains(errw.String(), filepath.Join(dir, "feature.md")) {
 		t.Errorf("log %q", errw.String())
+	}
+}
+
+const kindSkill = "---\nname: writing-a-cull-kind\ndescription: test\n---\nkind body\n"
+
+func moreCommands() Commands {
+	return Commands{Spec: Spec{Tool: "cull"}, SkillFiles: skillFiles, MoreSkills: []MoreSkill{{
+		Name:  "writing-a-cull-kind",
+		Files: func() (map[string][]byte, error) { return map[string][]byte{"SKILL.md": []byte(kindSkill)}, nil },
+	}}}
+}
+
+// With MoreSkills set, `skills install` writes each further skill beside the
+// main one, for each harness found.
+func TestSkillsInstallWritesEachMoreSkill(t *testing.T) {
+	pi, claude := t.TempDir(), t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", pi)
+	t.Setenv("CLAUDE_CONFIG_DIR", claude)
+	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "absent"))
+	t.Setenv("HOME", t.TempDir())
+	var out, errw bytes.Buffer
+	if err := moreCommands().SkillsCommand().Run([]string{"install"}, &out, &errw); err != nil {
+		t.Fatalf("%v: %s", err, errw.String())
+	}
+	for _, home := range []string{pi, claude} {
+		for path, want := range map[string]string{
+			filepath.Join("cull", "SKILL.md"):                testSkill,
+			filepath.Join("cull", "feature.md"):              testFeature,
+			filepath.Join("writing-a-cull-kind", "SKILL.md"): kindSkill,
+		} {
+			if b, err := os.ReadFile(filepath.Join(home, "skills", path)); err != nil || string(b) != want {
+				t.Errorf("%s: %q %v", filepath.Join(home, "skills", path), b, err)
+			}
+		}
+	}
+}
+
+// The channel refreshes a stale copy of a further skill, logging it, and
+// leaves a foreign skill of the same name alone.
+func TestChannelRefreshesEachMoreSkill(t *testing.T) {
+	pi, claude := t.TempDir(), t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", pi)
+	t.Setenv("CLAUDE_CONFIG_DIR", claude)
+	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "absent"))
+	t.Setenv("HOME", t.TempDir())
+	stale := filepath.Join(pi, "skills", "writing-a-cull-kind", "SKILL.md")
+	foreign := filepath.Join(claude, "skills", "writing-a-cull-kind", "SKILL.md")
+	const foreignBody = "---\nname: someone-elses\n---\nmine\n"
+	for path, body := range map[string]string{stale: "---\nname: writing-a-cull-kind\n---\nold\n", foreign: foreignBody} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var errw bytes.Buffer
+	moreCommands().refreshSkill(&errw)
+	if b, _ := os.ReadFile(stale); string(b) != kindSkill {
+		t.Errorf("stale copy not refreshed: %q", b)
+	}
+	if b, _ := os.ReadFile(foreign); string(b) != foreignBody {
+		t.Errorf("foreign copy replaced: %q", b)
+	}
+	if !strings.Contains(errw.String(), "cull channel: refreshed the writing-a-cull-kind skill at "+stale) {
+		t.Errorf("log %q", errw.String())
+	}
+}
+
+// A tool with no MoreSkills installs exactly what it did: its own skill and
+// the family skills, nothing else.
+func TestSkillsInstallWithNoMoreSkillsIsUnchanged(t *testing.T) {
+	pi := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", pi)
+	var out, errw bytes.Buffer
+	if err := (Commands{Spec: Spec{Tool: "cull"}, SkillFiles: skillFiles}).SkillsCommand().Run([]string{"install", "--agent", "pi"}, &out, &errw); err != nil {
+		t.Fatalf("%v: %s", err, errw.String())
+	}
+	family, err := guide.Skills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cull"}
+	for _, s := range family {
+		want = append(want, s.Name)
+	}
+	entries, err := os.ReadDir(filepath.Join(pi, "skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("installed %v, want %v", got, want)
+	}
+	if lines := strings.Count(out.String(), "\n"); lines != len(want) {
+		t.Errorf("printed %d lines for %d skills: %q", lines, len(want), out.String())
 	}
 }
