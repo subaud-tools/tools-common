@@ -59,6 +59,16 @@ CREATE TABLE store_files (
   PRIMARY KEY (tool, path)
 );
 `),
+	// The billet workspace a copy follows (Follow): one row, or none for a
+	// plain local database.
+	sqlitedb.SQL(`
+CREATE TABLE store_follow (
+  tool      TEXT PRIMARY KEY,
+  address   TEXT NOT NULL,
+  workspace TEXT NOT NULL,
+  filled    INTEGER NOT NULL DEFAULT 0
+);
+`),
 }
 
 // Options configures Open.
