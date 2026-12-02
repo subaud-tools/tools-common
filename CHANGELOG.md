@@ -4,6 +4,19 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.5.0
+
+### Changed
+- `store/join`: a joined `join.Open` returns a local copy of the workspace's state (`store/localcopy`) at the tool's own `localPath`, instead of billet's backend, so a joined tool reads as fast as a local one. The first joined open imports and sets aside a local database as before, then fills the copy from billet's snapshot and returns only once it holds it; `Options.Progress` reports the items applied. Later opens answer from the copy with no call to billet while it catches up behind. A copy that follows another address or workspace is set aside as `<localPath>.joined-<date>` and a fresh one filled. Eject keeps the copy as the tool's local database (filling one first when there is none) and clears its follow record, so local writes number on from billet's last sequence; a local database never imported is still refused.
+
+### Removed
+- `join.Options.Owns` and eject's copy-out of your items: eject keeps the whole copy, and billet's copy stays for the team.
+
+### Added
+- `store/localcopy`: `localcopy.Open(ctx, path, tool, remote, follow, opts)`, a `store.Store` over a local database and a billet backend. `Get`, `Query`, `Each`, `GetFile` and `Changes` read the copy and never call billet; `Write` and `PutFile` go to billet and wait until the copy's cursor reaches the sequence billet answered, returning `ErrUnavailable` when billet can't be reached or the context ends first (the write may have been applied). One follower runs billet's `Changes` from the copy's cursor and applies each batch, fetching a changed printed file's bytes once (retried, the cursor held, until they land), so file reads work offline. On `ErrReload` it fills a fresh copy at `<path>.refill` from cursor 0 and swaps it in; reads answer from the old copy until then, and a tool's feed from before the swap ends with `ErrReload`. `Fill` waits until the copy holds billet's snapshot, reporting items applied, or returns the follower's error when billet can't be reached. `Close` ends the follower and every feed.
+- `store/local`: `Store.Apply(ctx, batch, files)` writes billet's changes at billet's sequences, newer-sequence-only so a replay changes nothing, with a printed file's bytes beside its pointer and removed by its tombstone, moving the store's sequence to the batch's in the same transaction and handing what landed to the feeds; `Store.Head`. A follow record (a new migration step, `store_follow`): `Follow`, `SetFollow` and `ClearFollow`, the billet address and workspace a copy follows and whether it holds billet's snapshot.
+- `store/storetest`: `NewServer(t, storetest.Delay(d))` holds each state call's answer and each push for `d` (50 ms in the copy's tests, as billet over the internet), `Calls` and `ResetCalls` count state calls by kind as they arrive, `Offline` cuts every call and socket, and `Sockets` counts the open websockets. The conformance suite runs over the copy store on the slow server.
+
 ## 0.142.0
 
 ### Added
