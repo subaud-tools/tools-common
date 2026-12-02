@@ -31,8 +31,10 @@ import (
 // (as cast does), Tabs with a place (the switch's diazo up, galley down and
 // started on a press, cast down and failing to start), a stand-in terminal,
 // testdata/run.html frames the page and runs testdata/suite.js against it,
-// and the suite posts its result back. Without Chrome the tests skip, unless
-// KIT_BROWSER=required (CI), where a missing browser is a failure.
+// and the suite posts its result back. They run only when KIT_BROWSER is set
+// (just verify-slow, and CI's browser job, set KIT_BROWSER=required, where a
+// missing browser is a failure); the gate's go test leaves it unset, so they
+// skip there and a slow or racing browser never fails the gate.
 
 func chromePath() string {
 	if p := os.Getenv("KIT_CHROME"); p != "" {
@@ -52,6 +54,9 @@ func chromePath() string {
 
 func needChrome(t *testing.T) string {
 	t.Helper()
+	if os.Getenv("KIT_BROWSER") == "" {
+		t.Skip("KIT_BROWSER unset; just verify-slow runs the split page's browser tests")
+	}
 	p := chromePath()
 	if p == "" {
 		if os.Getenv("KIT_BROWSER") == "required" {

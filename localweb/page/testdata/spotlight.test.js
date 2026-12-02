@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { spotlight, clearSpotlight } from '/_kit/spotlight.js';
+import { spotlight, clearSpotlight, resumeSpotlight } from '/_kit/spotlight.js';
 import { live } from '/_kit/live.js';
 import { rowMenu } from '/_kit/frontpage.js';
 import { pickField } from '/_kit/dom.js';
@@ -328,6 +328,51 @@ test('spotlight: a newer step replaces the one shown', async () => {
   eq(document.querySelectorAll('.kit-spot-card').length, 1);
   eq(document.querySelector('.kit-spot-title').textContent, 'B');
   clearSpotlight();
+});
+
+// heldFetch answers the spotlight GET only when release is called, so a test
+// can do something while the resume waits for it.
+function heldFetch(body) {
+  const real = window.fetch;
+  let release;
+  const held = new Promise(r => { release = r; });
+  window.fetch = async () => { await held; return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }); };
+  return { release: () => release(), restore: () => { window.fetch = real; } };
+}
+
+test('spotlight: a resume whose answer comes after a clear draws nothing', async () => {
+  const fx = fixture();
+  fx.innerHTML = '<button data-walk="reply">Reply</button>';
+  const f = heldFetch(step());
+  try {
+    const resumed = resumeSpotlight('/api/kit/spotlight');
+    clearSpotlight();
+    f.release();
+    await resumed;
+    const ring = document.querySelector('.kit-spot-ring');
+    assert(!ring || ring.hidden, 'no ring for the step cleared while the resume waited');
+    assert(!document.querySelector('.kit-spot-card'), 'no note either');
+  } finally {
+    f.restore();
+    clearSpotlight();
+  }
+});
+
+test('spotlight: a resume with nothing in between draws the step the serve holds', async () => {
+  const fx = fixture();
+  fx.innerHTML = '<button data-walk="reply">Reply</button>';
+  const f = heldFetch(step());
+  try {
+    const resumed = resumeSpotlight('/api/kit/spotlight');
+    f.release();
+    await resumed;
+    const ring = document.querySelector('.kit-spot-ring');
+    assert(ring && !ring.hidden, 'the resumed step is ringed');
+    eq(document.querySelector('.kit-spot-title').textContent, 'Press Send.');
+  } finally {
+    f.restore();
+    clearSpotlight();
+  }
 });
 
 test('live: a spotlight event draws on any kit page, and an empty one clears, without reaching onEvent', async () => {

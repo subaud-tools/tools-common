@@ -16,8 +16,10 @@ import (
 
 // The kit's JS is tested in headless Chrome: each testdata/<name>.test.js
 // suite runs under testdata/run.html, served with the kit at /_kit/ exactly as
-// a tool's page is. Without Chrome the tests skip, unless KIT_BROWSER=required
-// (CI), where a missing browser is a failure.
+// a tool's page is. They run only when KIT_BROWSER is set (just verify-slow,
+// and CI's browser job, set KIT_BROWSER=required, where a missing browser is a
+// failure); the gate's go test leaves it unset, so they skip there and a slow
+// or racing browser never fails the gate.
 
 func chromePath() string {
 	if p := os.Getenv("KIT_CHROME"); p != "" {
@@ -37,6 +39,9 @@ func chromePath() string {
 
 func needChrome(t *testing.T) string {
 	t.Helper()
+	if os.Getenv("KIT_BROWSER") == "" {
+		t.Skip("KIT_BROWSER unset; just verify-slow runs the kit's JS tests")
+	}
 	p := chromePath()
 	if p == "" {
 		if os.Getenv("KIT_BROWSER") == "required" {

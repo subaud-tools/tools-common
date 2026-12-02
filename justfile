@@ -50,9 +50,10 @@ prepare:
 # Slow checks CI runs as their own job: the localweb/page kit's JS suites, run
 # in headless Chrome (KIT_BROWSER=required fails if no browser is found), and
 # localweb/page/build's files in a scratch tool (npm ci, eslint, its probe).
-# The root gate's `go test` skips them. Then splitpage's page: its TypeScript
-# checks and tests, its committed assets equal to a fresh build of
-# splitpage/web (nothing at runtime needs node), and its browser suite.
+# The root gate's `go test` skips them, and splitpage's browser suite, because
+# KIT_BROWSER is unset there. Then splitpage's page: its TypeScript checks and
+# tests, its committed assets equal to a fresh build of splitpage/web (nothing
+# at runtime needs node), and its browser suite.
 verify-slow:
     #!/usr/bin/env bash
     set -euo pipefail
