@@ -7,7 +7,7 @@ tags and PRs.
 ## 0.142.0
 
 ### Added
-- pageserve: `Commands.MoreSkills`, further skills a tool ships beside its main one, each a `MoreSkill` with its name and its files (read as `SkillFiles` reads them). `<tool> skills install` installs each beside the main skill, for each harness found or named, replacing only a copy whose `name:` is that skill's; the channel's refresh rewrites each installed copy that differs and logs it as it does the main skill. A tool that sets none installs and refreshes exactly what it did. diazo is the first user, with `writing-a-diazo-kind`.
+- pageserve: `Commands.MoreSkills`, further skills a tool ships beside its main one, each a `MoreSkill` with its name and its files (read as `SkillFiles` reads them). `<tool> skills install` installs each beside the main skill, for each harness found or named, replacing only a copy whose `name:` is that skill's; the channel's refresh rewrites each installed copy that differs and logs it as it does the main skill. A tool that sets none installs and refreshes exactly what it did. Added for diazo's `writing-a-diazo-kind` skill.
 
 ## store 0.4.2
 
