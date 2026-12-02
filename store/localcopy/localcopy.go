@@ -57,6 +57,7 @@ type Store struct {
 	cursor  int64
 	filled  bool
 	applied int
+	failed  error // why the follower's last try ended, while the copy is not filled
 	moved   chan struct{}
 	feeds   map[*feed]struct{}
 	closed  bool
@@ -147,12 +148,14 @@ func (s *Store) signal() {
 // Fill waits until the copy holds billet's snapshot, calling progress (when
 // not nil) with how many items the first fill has applied as it goes. A
 // copy that held it already returns at once. It returns ctx's error when
-// ctx ends first.
+// ctx ends first, and the error that ended the follower's try (billet
+// unreachable or refusing) when one ends before the copy is filled; the
+// follower keeps trying.
 func (s *Store) Fill(ctx context.Context, progress func(items int)) error {
 	reported := -1
 	for {
 		s.state.Lock()
-		filled, applied, moved, closed := s.filled, s.applied, s.moved, s.closed
+		filled, applied, moved, closed, failed := s.filled, s.applied, s.moved, s.closed, s.failed
 		s.state.Unlock()
 		if progress != nil && applied != reported && (applied > 0 || filled) {
 			progress(applied)
@@ -163,6 +166,9 @@ func (s *Store) Fill(ctx context.Context, progress func(items int)) error {
 		}
 		if closed {
 			return errClosed
+		}
+		if failed != nil {
+			return failed
 		}
 		select {
 		case <-moved:

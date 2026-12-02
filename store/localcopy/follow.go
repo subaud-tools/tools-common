@@ -60,6 +60,12 @@ func (s *Store) run(refill bool) {
 		if s.ctx.Err() != nil {
 			return
 		}
+		s.state.Lock()
+		if !s.filled && err != nil && !errors.Is(err, store.ErrReload) {
+			s.failed = err
+			s.signal()
+		}
+		s.state.Unlock()
 		if errors.Is(err, store.ErrReload) && !refill {
 			refill = true
 			continue
@@ -92,6 +98,9 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			return applied, swapped, err
 		}
 		applied = true
+		s.state.Lock()
+		s.failed = nil
+		s.state.Unlock()
 		if refilling && !swapped {
 			if !b.Snapshot {
 				continue
