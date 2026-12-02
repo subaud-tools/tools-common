@@ -65,6 +65,7 @@ type Server struct {
 	holding     bool
 	silent      bool // pings go unanswered
 	delay       time.Duration
+	offline     bool // every call and socket is cut
 	calls       map[wire.StateOp]int
 	issued      int
 	pings       int
@@ -255,6 +256,44 @@ func (s *Server) DropSockets() int {
 		_ = c.CloseNow()
 	}
 	return n
+}
+
+// Sockets is how many websockets are open.
+func (s *Server) Sockets() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.sockets)
+}
+
+// Offline cuts the network while on: the open websockets are dropped, and
+// every call and socket's connection is closed with no answer, as a client
+// with no network sees it. Off, the server answers again.
+func (s *Server) Offline(on bool) {
+	s.mu.Lock()
+	s.offline = on
+	s.mu.Unlock()
+	if on {
+		s.DropSockets()
+	}
+}
+
+// cutOff closes the request's connection with no answer when the server
+// is offline, and says whether it did.
+func (s *Server) cutOff(w http.ResponseWriter) bool {
+	s.mu.Lock()
+	off := s.offline
+	s.mu.Unlock()
+	if !off {
+		return false
+	}
+	if hj, ok := w.(http.Hijacker); ok {
+		if conn, _, err := hj.Hijack(); err == nil {
+			_ = conn.Close()
+			return true
+		}
+	}
+	answer(w, http.StatusBadGateway, map[string]string{"error": "offline"})
+	return true
 }
 
 // Push sends p to every open websocket.
@@ -467,6 +506,9 @@ func route(r *http.Request) (scope, wire.StateOp, bool) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if s.cutOff(w) {
+		return
+	}
 	sc, op, ok := route(r)
 	if r.Header.Get("X-Billet") != "1" {
 		// billet's guard, in front of the state API, answers in its own shape.
@@ -772,6 +814,9 @@ func takeSnapshot(ctx context.Context, st *local.Store) (*snapshot, error) {
 // fan-out before the handshake answers, so a write the client's catch-up
 // read can't see is pushed to it.
 func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
+	if s.cutOff(w) {
+		return
+	}
 	tk := r.URL.Query().Get(wire.TicketParam)
 	s.mu.Lock()
 	t, ok := s.tickets[tk]
