@@ -627,3 +627,40 @@ func TestChangeJoinWaitsForTheSettingsLock(t *testing.T) {
 		t.Fatalf("setting %+v, want the new one", j)
 	}
 }
+
+// joinedList is the setting's list of tools that have opened billet.
+func joinedList(t *testing.T) []wire.Tool {
+	t.Helper()
+	j, ok, err := billet.LoadJoin()
+	if err != nil || !ok {
+		t.Fatalf("no join setting: %v", err)
+	}
+	return j.Joined
+}
+
+// Each tool that opens billet's backend while joined goes on the setting's
+// list, so an eject waits only on those.
+func TestTwoToolsOpenedJoinedBothGoOnTheList(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	joined(t, srv.URL)
+	dir := t.TempDir()
+	open(t, wire.Diazo, filepath.Join(dir, "diazo.db"), join.Options{})
+	open(t, wire.Muster, filepath.Join(dir, "muster.db"), join.Options{})
+	if got := joinedList(t); !slices.Equal(got, []wire.Tool{wire.Diazo, wire.Muster}) {
+		t.Fatalf("joined %v, want diazo and muster", got)
+	}
+}
+
+// A tool opened again is on the list once.
+func TestAToolOpenedTwiceIsOnTheListOnce(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	joined(t, srv.URL)
+	path := filepath.Join(t.TempDir(), "muster.db")
+	_ = open(t, wire.Muster, path, join.Options{}).Close()
+	open(t, wire.Muster, path, join.Options{})
+	if got := joinedList(t); !slices.Equal(got, []wire.Tool{wire.Muster}) {
+		t.Fatalf("joined %v, want muster once", got)
+	}
+}

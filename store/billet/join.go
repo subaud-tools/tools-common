@@ -32,6 +32,10 @@ type JoinSetting struct {
 	// takes itself off the list, and the setting goes with the last one.
 	Ejecting bool        `json:"ejecting,omitempty"`
 	ToCopy   []wire.Tool `json:"toCopy,omitempty"`
+	// Joined is each tool that has opened its store in the workspace since
+	// the machine joined, in the order they first did: the tools an eject
+	// has to wait on. join.Open adds a tool the first time it opens.
+	Joined []wire.Tool `json:"joined,omitempty"`
 }
 
 // joinPath is join.json's path.

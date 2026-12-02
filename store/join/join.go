@@ -97,11 +97,43 @@ func open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 		}
 		return local.Open(ctx, localPath, tool, opts.Local)
 	}
+	if err := recordJoined(j, tool); err != nil {
+		_ = remote.Close()
+		return nil, err
+	}
 	if err := importLocal(ctx, remote, tool, localPath, opts); err != nil {
 		_ = remote.Close()
 		return nil, err
 	}
 	return remote, nil
+}
+
+// errUnchanged tells ChangeJoin to write nothing.
+var errUnchanged = errors.New("join setting unchanged")
+
+// recordJoined adds tool to the setting's Joined list, under the setting's
+// lock, before anything of the tool's lands in billet, so an eject waits
+// on it. A tool already on the list writes nothing; so does a setting that
+// changed since j was read (left, joined elsewhere, or now ejecting), which
+// is billet's to settle.
+func recordJoined(j billet.JoinSetting, tool wire.Tool) error {
+	if slices.Contains(j.Joined, tool) {
+		return nil
+	}
+	err := billet.ChangeJoin(func(cur *billet.JoinSetting, joined bool) error {
+		if !joined || cur.Ejecting || cur.Address != j.Address || cur.Workspace != j.Workspace || slices.Contains(cur.Joined, tool) {
+			return errUnchanged
+		}
+		cur.Joined = append(cur.Joined, tool)
+		return nil
+	})
+	if errors.Is(err, errUnchanged) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("record %s in billet's join setting: %w", tool, err)
+	}
+	return nil
 }
 
 // held is a store that holds its tool's lock until Close.

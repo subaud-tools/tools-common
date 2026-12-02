@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.4.2
+
+### Added
+- `billet.JoinSetting.Joined` (`joined` in `join.json`): each tool that has opened its store in the workspace since the machine joined. `join.Open` adds the tool, under the setting's lock, the first time it opens billet's backend, before importing; a tool already on the list writes nothing. `billet eject` can wait on these tools alone instead of every tool in `wire.Tools`, so an eject never waits on a tool that is not on the store yet.
+
 ## 0.141.0
 
 ### Fixed
