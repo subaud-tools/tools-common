@@ -60,6 +60,9 @@ const CONTEXT_WORDS = 160;
 let lits = 0;
 
 let current = null;
+// moves counts every spotlight and clear, so a resume can tell that a newer
+// step, or a clear, came while its GET was in flight.
+let moves = 0;
 
 // onTop puts the ring and the note in the top layer (the popover attribute),
 // above a sheet and above a row's menu or a dropdown, which are there too;
@@ -68,6 +71,7 @@ const onTop = (...els) => els.forEach(e => e.showPopover?.());
 
 // clearSpotlight takes the step shown away, if any.
 export function clearSpotlight() {
+  moves++;
   if (!current) return;
   current.stop();
   current = null;
@@ -380,12 +384,16 @@ function spot(places, r, cs, view, t, card) {
 }
 
 // resumeSpotlight draws the step the tool's serve holds now, for a page that
-// opened after it was sent (GET url: the step, or 204 for none).
+// opened after it was sent (GET url: the step, or 204 for none). A step or a
+// clear that came while the GET was in flight is newer than its answer, which
+// is then dropped.
 export async function resumeSpotlight(url = '/api/kit/spotlight') {
+  const at = moves;
   try {
     const res = await fetch(url, { credentials: 'same-origin' });
     if (res.status !== 200) return;
     const step = await res.json();
+    if (moves !== at) return;
     if (step && (step.walk || step.end || step.intro)) await spotlight(step);
   } catch {
     // no spotlight route here: nothing to resume

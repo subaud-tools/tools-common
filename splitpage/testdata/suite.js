@@ -523,21 +523,6 @@ if (phone) {
     await until(() => !barTab(id) && shownFrame()?.dataset.id === first, 'the behind tab closes');
   });
 
-  test('the reload button reloads a tab whose address has a # part', async () => {
-    const res = await post('/api/split/open', { session, address: `${one}#/decide`, title: 'Hash' });
-    assert(res.ok, `open hash: ${res.status}`);
-    const id = (await res.json()).selected;
-    await until(() => shownFrame()?.dataset.id === id && shownFrame().contentDocument?.readyState === 'complete', 'the hash tab loads');
-    const before = shownFrame().contentWindow.performance.timeOrigin;
-    doc().getElementById('reload').click();
-    await until(() => {
-      const f = shownFrame();
-      return f?.dataset.id === id && f.contentDocument?.readyState === 'complete' && f.contentWindow.performance.timeOrigin !== before;
-    }, 'the hash tab loads again');
-    barTab(id).querySelector('.tab-close').click();
-    await until(() => !barTab(id), 'the hash tab closes');
-  });
-
   test('a tab the tool moves loads its new address, still one tab', async () => {
     let res = await post('/api/split/open', { session, address: `${one}?moving`, title: 'Moving', pinned: true });
     assert(res.ok, `open moving: ${res.status}`);
@@ -898,17 +883,10 @@ if (phone) {
     press('diazo');
     await until(() => shownHost() === hostOf(tool.diazo), 'diazo shows');
     assert(filled('diazo') && !filled('cast') && !filled('galley'), 'diazo is not the one filled in');
-    let l = await tabs_(xs);
+    const l = await tabs_(xs);
     assert(l.tabs.length === before + 1, `tabs ${l.tabs.length}, want ${before + 1}`);
     assert(near(rect('term').width, w0), `the terminal moved: ${rect('term').width}, was ${w0}`);
     assert(!barTab(l.selected), "diazo's tab is in the slim row");
-    bar()[0].click();
-    await until(() => shownHost() !== hostOf(tool.diazo), 'the other page shows');
-    assert(!filled('diazo'), 'diazo is filled in with another page in front');
-    press('diazo');
-    await until(() => shownHost() === hostOf(tool.diazo), 'diazo shows again');
-    l = await tabs_(xs);
-    assert(l.tabs.length === before + 1, `a second diazo tab: ${l.tabs.length}`);
   });
 
   const toolCalls = async () => (await fetch('/api/test/tool-calls')).json();

@@ -4,6 +4,15 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.141.0
+
+### Fixed
+- The kit's spotlight resume no longer redraws a step cleared while it waited. `resumeSpotlight` (run once when a page's event stream first opens) GETs the step the serve holds; a spotlight or clear event handled while that GET was in flight is newer than its answer, which is now dropped instead of drawing a stale ring.
+
+### Changed
+- The kit's and splitpage's browser tests run only when `KIT_BROWSER` is set: `just verify-slow` and CI's browser job set `KIT_BROWSER=required` (a missing Chrome still fails there); the gate's `go test` leaves it unset and skips them, so a slow or racing browser never fails the gate.
+- splitpage's browser suite drops two checks that raced the page: the second diazo press after showing another page (in "pressing diazo shows its page on the right, once…") and "the reload button reloads a tab whose address has a # part".
+
 ## 0.140.0
 
 ### Changed

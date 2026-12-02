@@ -300,8 +300,10 @@ esbuild app.ts --bundle --format=esm --external:/_kit/*
     "paths": { "/_kit/kit.js": ["<dir>/localweb/page/assets/kit.d.ts"] } } }
 ```
 
-The kit's JS tests run in headless Chrome from `go test`. They skip without
-Chrome unless `KIT_BROWSER=required` (as in CI). `KIT_CHROME` names a binary.
+The kit's JS tests run in headless Chrome from `go test`, only when
+`KIT_BROWSER` is set (`just verify-slow` and CI's browser job set
+`KIT_BROWSER=required`, where a missing Chrome fails); the gate's `go test`
+skips them. `KIT_CHROME` names a binary.
 `localweb/page/demo/` rebuilds the approved casebook mock and a cull-shaped page
 for visual review.
 
