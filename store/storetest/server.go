@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -8,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -34,6 +37,8 @@ import (
 // changes after it replay what the snapshot holds). A test can drop the
 // sockets, push a frame, fail a changes page or a ticket, cut the
 // connection at a snapshot page, and count tickets, pings and snapshots.
+// With Delay it is as slow as billet over the internet, and it counts its
+// state calls by kind (Calls).
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
@@ -59,6 +64,9 @@ type Server struct {
 	held        []held // pushes held by HoldPushes
 	holding     bool
 	silent      bool // pings go unanswered
+	delay       time.Duration
+	offline     bool // every call and socket is cut
+	calls       map[wire.StateOp]int
 	issued      int
 	pings       int
 	keyOnly     int
@@ -95,11 +103,23 @@ type scope struct {
 	tool      wire.Tool
 }
 
+// Option configures NewServer.
+type Option func(*Server)
+
+// Delay makes the server answer each state call and send each push no
+// sooner than d after the call arrived or the write committed, as a client
+// sees billet over the internet (50 ms is typical). Zero, the default, is
+// no delay.
+func Delay(d time.Duration) Option { return func(s *Server) { s.delay = d } }
+
 // NewServer starts a state API server for t, closed when t ends.
-func NewServer(t *testing.T) *Server {
+func NewServer(t *testing.T, opts ...Option) *Server {
 	s := &Server{t: t, stores: map[scope]*local.Store{}, heads: map[scope]int64{},
 		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100,
-		snapItems: 1000, snaps: map[string]*snapshot{}}
+		snapItems: 1000, snaps: map[string]*snapshot{}, calls: map[wire.StateOp]int{}}
+	for _, o := range opts {
+		o(s)
+	}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/socket", s.serveSocket)
@@ -238,6 +258,44 @@ func (s *Server) DropSockets() int {
 	return n
 }
 
+// Sockets is how many websockets are open.
+func (s *Server) Sockets() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.sockets)
+}
+
+// Offline cuts the network while on: the open websockets are dropped, and
+// every call and socket's connection is closed with no answer, as a client
+// with no network sees it. Off, the server answers again.
+func (s *Server) Offline(on bool) {
+	s.mu.Lock()
+	s.offline = on
+	s.mu.Unlock()
+	if on {
+		s.DropSockets()
+	}
+}
+
+// cutOff closes the request's connection with no answer when the server
+// is offline, and says whether it did.
+func (s *Server) cutOff(w http.ResponseWriter) bool {
+	s.mu.Lock()
+	off := s.offline
+	s.mu.Unlock()
+	if !off {
+		return false
+	}
+	if hj, ok := w.(http.Hijacker); ok {
+		if conn, _, err := hj.Hijack(); err == nil {
+			_ = conn.Close()
+			return true
+		}
+	}
+	answer(w, http.StatusBadGateway, map[string]string{"error": "offline"})
+	return true
+}
+
 // Push sends p to every open websocket.
 func (s *Server) Push(p wire.Push) {
 	s.mu.Lock()
@@ -261,6 +319,23 @@ func (s *Server) Pings() int {
 	return s.pings
 }
 
+// Calls is how many state calls of each kind (get, query, write, changes,
+// files/put, files/get, ticket) have arrived since the start or the last
+// ResetCalls; a kind with none is absent. Each is counted as it arrives,
+// before any delay.
+func (s *Server) Calls() map[wire.StateOp]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.calls)
+}
+
+// ResetCalls sets every count Calls gives back to zero.
+func (s *Server) ResetCalls() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = map[wire.StateOp]int{}
+}
+
 // KeyOnlyPushed is how many changes the server has pushed key-only.
 func (s *Server) KeyOnlyPushed() int {
 	s.mu.Lock()
@@ -280,28 +355,64 @@ func (s *Server) queue(so *socket, p wire.Push) {
 }
 
 // fanOut follows the scope's store from its start and pushes each write, as
-// it commits, to the scope's open sockets.
+// it commits, to the scope's open sockets. With a delay, each push is due
+// that long after its write committed: a second stage sends it then, so
+// pushes of writes close together wait out their delays side by side.
 func (s *Server) fanOut(sc scope, f store.Feed) {
+	if s.delay == 0 {
+		for b := range f.C() {
+			if !b.Snapshot { // a snapshot is the store's start, not a write
+				s.pushWrite(sc, b)
+			}
+		}
+		return
+	}
+	type due struct {
+		at time.Time
+		b  wire.Batch
+	}
+	q := make(chan due, 4096)
+	defer close(q)
+	go func() {
+		for d := range q {
+			select {
+			case <-time.After(time.Until(d.at)):
+			case <-s.ctx.Done():
+				return
+			}
+			s.pushWrite(sc, d.b)
+		}
+	}()
 	for b := range f.C() {
 		if b.Snapshot {
-			continue // the store's start, not a write
+			continue
 		}
-		pushed := wire.Batch{Seq: b.Seq, Changes: make([]wire.Change, len(b.Changes))}
-		s.mu.Lock()
-		for i, c := range b.Changes {
-			if len(c.Item.Data) > wire.PushInlineMax {
-				c = wire.Change{Item: wire.Item{Key: c.Item.Key, Seq: c.Item.Seq}, KeyOnly: true}
-				s.keyOnly++
-			}
-			pushed.Changes[i] = c
+		select {
+		case q <- due{at: time.Now().Add(s.delay), b: b}:
+		case <-s.ctx.Done():
+			return
 		}
-		p := wire.Push{Type: wire.PushChanges, Batches: []wire.Batch{pushed}}
-		if s.holding {
-			s.held = append(s.held, held{scope: sc, push: p})
-		} else {
-			s.send(sc, p)
+	}
+}
+
+// pushWrite pushes one write's batch to the scope's open sockets, or holds
+// it while HoldPushes holds them.
+func (s *Server) pushWrite(sc scope, b wire.Batch) {
+	pushed := wire.Batch{Seq: b.Seq, Changes: make([]wire.Change, len(b.Changes))}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, c := range b.Changes {
+		if len(c.Item.Data) > wire.PushInlineMax {
+			c = wire.Change{Item: wire.Item{Key: c.Item.Key, Seq: c.Item.Seq}, KeyOnly: true}
+			s.keyOnly++
 		}
-		s.mu.Unlock()
+		pushed.Changes[i] = c
+	}
+	p := wire.Push{Type: wire.PushChanges, Batches: []wire.Batch{pushed}}
+	if s.holding {
+		s.held = append(s.held, held{scope: sc, push: p})
+	} else {
+		s.send(sc, p)
 	}
 }
 
@@ -325,6 +436,39 @@ func (s *Server) store(ctx context.Context, sc scope) (*local.Store, error) {
 	go s.fanOut(sc, f)
 	s.stores[sc] = st
 	return st, nil
+}
+
+// slowWriter holds a call's answer back until due.
+type slowWriter struct {
+	http.ResponseWriter
+	due   time.Time
+	slept bool
+}
+
+func (w *slowWriter) wait() {
+	if !w.slept {
+		w.slept = true
+		time.Sleep(time.Until(w.due))
+	}
+}
+
+func (w *slowWriter) WriteHeader(status int) {
+	w.wait()
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *slowWriter) Write(b []byte) (int, error) {
+	w.wait()
+	return w.ResponseWriter.Write(b)
+}
+
+// Hijack lets a cut connection close at once, as it would with no delay.
+func (w *slowWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hj, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("the connection can't be hijacked")
+	}
+	return hj.Hijack()
 }
 
 // answerError answers err as a state refusal: a *wire.Error with the status
@@ -362,6 +506,9 @@ func route(r *http.Request) (scope, wire.StateOp, bool) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if s.cutOff(w) {
+		return
+	}
 	sc, op, ok := route(r)
 	if r.Header.Get("X-Billet") != "1" {
 		// billet's guard, in front of the state API, answers in its own shape.
@@ -375,6 +522,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
 		return
+	}
+	s.mu.Lock()
+	s.calls[op]++
+	delay := s.delay
+	s.mu.Unlock()
+	if delay > 0 {
+		w = &slowWriter{ResponseWriter: w, due: time.Now().Add(delay)}
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -660,6 +814,9 @@ func takeSnapshot(ctx context.Context, st *local.Store) (*snapshot, error) {
 // fan-out before the handshake answers, so a write the client's catch-up
 // read can't see is pushed to it.
 func (s *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
+	if s.cutOff(w) {
+		return
+	}
 	tk := r.URL.Query().Get(wire.TicketParam)
 	s.mu.Lock()
 	t, ok := s.tickets[tk]

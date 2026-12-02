@@ -137,8 +137,10 @@ func TestJoinedOpenPicksBillet(t *testing.T) {
 	}
 }
 
-// The first joined open copies the local database into billet and renames
-// it aside with its date; the second finds no database and imports nothing.
+// The first joined open copies the local database into billet, renames it
+// aside with its date, and puts billet's copy at the tool's path, returning
+// only once that copy holds billet's state, with its progress reported; the
+// second finds a copy and imports nothing.
 func TestTheFirstJoinedOpenImportsAndRenamesAndTheSecondImportsNothing(t *testing.T) {
 	srv := storetest.NewServer(t)
 	signedIn(t, srv.URL)
@@ -147,15 +149,25 @@ func TestTheFirstJoinedOpenImportsAndRenamesAndTheSecondImportsNothing(t *testin
 	localDB(t, path, wire.Diazo, map[string]string{"p1": `1`, "p2": `2`, "p3": `3`})
 	joined(t, srv.URL)
 
-	_ = open(t, wire.Diazo, path, join.Options{}).Close() // the tool stops before it starts again
+	var progress []int
+	st := open(t, wire.Diazo, path, join.Options{Progress: func(n int) { progress = append(progress, n) }})
+	for sk, want := range map[string]string{"p1": "1", "p2": "2", "p3": "3"} {
+		if it, err := get(t, st, sk); err != nil || string(it.Data) != want {
+			t.Errorf("the copy's %s = %+v, %v; want %s as it returns", sk, it, err, want)
+		}
+	}
+	if len(progress) == 0 || progress[len(progress)-1] != 3 {
+		t.Errorf("progress %v, want it to end at the 3 items applied", progress)
+	}
+	_ = st.Close() // the tool stops before it starts again
 	remote := onServer(t, srv, wire.Diazo)
 	for sk, want := range map[string]string{"p1": "1", "p2": "2", "p3": "3"} {
 		if it, err := get(t, remote, sk); err != nil || string(it.Data) != want {
 			t.Errorf("billet's %s = %+v, %v; want %s", sk, it, err, want)
 		}
 	}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the local database is still at %s: %v", path, err)
+	if f := following(t, path); f.Workspace != "ws" || f.Address != srv.URL || !f.Filled {
+		t.Errorf("the database at %s follows %+v, want billet's ws, filled", path, f)
 	}
 	if _, err := os.Stat(path + ".joined-2026-12-01"); err != nil {
 		t.Errorf("no database kept aside: %v", err)
@@ -165,6 +177,80 @@ func TestTheFirstJoinedOpenImportsAndRenamesAndTheSecondImportsNothing(t *testin
 	open(t, wire.Diazo, path, join.Options{})
 	if next := put(t, remote, "probe", `0`); next != head+1 {
 		t.Fatalf("the second open wrote to billet: sequence %d after %d", next, head)
+	}
+}
+
+// following is the follow record of the database at path.
+func following(t *testing.T, path string) local.Follow {
+	t.Helper()
+	st, err := local.Open(context.Background(), path, wire.Diazo, local.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	f, _, err := st.Follow(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// A joined tool opened again answers from its copy at once: no call to
+// billet before it returns.
+func TestASecondJoinedOpenMakesNoCallBeforeItAnswers(t *testing.T) {
+	const delay = 50 * time.Millisecond
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	signedIn(t, srv.URL)
+	joined(t, srv.URL)
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	st := open(t, wire.Diazo, path, join.Options{})
+	put(t, st, "p1", `1`)
+	_ = st.Close()
+
+	srv.ResetCalls()
+	start := time.Now()
+	st = open(t, wire.Diazo, path, join.Options{})
+	it, err := get(t, st, "p1")
+	if took := time.Since(start); took >= delay {
+		t.Errorf("open and a read took %s, a call's worth", took)
+	}
+	if err != nil || string(it.Data) != "1" {
+		t.Fatalf("p1 = %+v, %v", it, err)
+	}
+	if c := srv.Calls(); c[wire.OpGet]+c[wire.OpQuery]+c[wire.OpChanges]+c[wire.OpWrite] != 0 {
+		t.Fatalf("the open and its first read made calls %v", c)
+	}
+}
+
+// A copy that follows another workspace is set aside like a joined
+// database, and a fresh copy of this workspace is filled.
+func TestACopyOfAnotherWorkspaceIsSetAsideAndFilledAfresh(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	joined(t, srv.URL)
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	first := open(t, wire.Diazo, path, join.Options{})
+	put(t, first, "old", `"ws's"`)
+	_ = first.Close()
+	if err := billet.SaveJoin(billet.JoinSetting{Address: srv.URL, Workspace: "ws2"}); err != nil {
+		t.Fatal(err)
+	}
+	ws2, err := billet.Open(billet.Machine(srv.URL, func(context.Context, *http.Request, string) error { return nil }, nil), "ws2", wire.Diazo, billet.StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ws2.Close() })
+	put(t, ws2, "new", `"ws2's"`)
+
+	st := open(t, wire.Diazo, path, join.Options{})
+	if it, err := get(t, st, "new"); err != nil || string(it.Data) != `"ws2's"` {
+		t.Errorf("new = %+v, %v; want ws2's item", it, err)
+	}
+	if _, err := get(t, st, "old"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("old: %v; want ws's item gone with its copy", err)
+	}
+	if f := following(t, path+".joined-2026-12-01"); f.Workspace != "ws" {
+		t.Errorf("set aside: a copy following %+v, want ws's", f)
 	}
 }
 
@@ -194,36 +280,39 @@ func TestAnInterruptedImportResumesWithoutDuplicates(t *testing.T) {
 	}
 }
 
-func mine(it wire.Item) bool { return strings.HasPrefix(string(it.Data), `"mine`) }
-
-// Eject copies only the items the tool's rule says are yours into a fresh
-// local database, leaves billet's copy, takes the tool off the list, and
-// removes the setting once the last tool is done.
-func TestEjectCopiesOutOnlyOwnedItemsAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
+// Eject keeps the tool's copy, every item and printed file of it, as its
+// local database, which local.Open opens with no follow record; a tool with
+// no copy yet fills one and keeps it; billet's copy stays, and the setting
+// goes once every tool is done.
+func TestEjectKeepsTheCopyAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
 	srv := storetest.NewServer(t)
 	signedIn(t, srv.URL)
 	dir := t.TempDir()
-	diazo := onServer(t, srv, wire.Diazo)
-	put(t, diazo, "p1", `"mine 1"`)
-	put(t, diazo, "p2", `"theirs"`)
-	put(t, diazo, "p3", `"mine 3"`)
-	if _, err := diazo.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "plan", SK: "p3"}}}}); err != nil {
+	joined(t, srv.URL)
+	path := filepath.Join(dir, "diazo.db")
+	st := open(t, wire.Diazo, path, join.Options{})
+	put(t, st, "p1", `"mine"`)
+	put(t, st, "p2", `"theirs"`)
+	put(t, st, "p3", `"gone"`)
+	if _, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "plan", SK: "p3"}}}}); err != nil {
 		t.Fatal(err)
 	}
-	put(t, onServer(t, srv, wire.Muster), "t1", `"mine t"`)
+	putFile(t, st, "plans/a.md", "# a", "c1")
+	_ = st.Close()
+	put(t, onServer(t, srv, wire.Muster), "t1", `"muster's"`)
 	joined(t, srv.URL, wire.Diazo, wire.Muster)
 
-	path := filepath.Join(dir, "diazo.db")
-	st := open(t, wire.Diazo, path, join.Options{Owns: mine})
-	if it, err := get(t, st, "p1"); err != nil || string(it.Data) != `"mine 1"` {
-		t.Errorf("local p1 = %+v, %v; want it copied", it, err)
-	}
-	for _, sk := range []string{"p2", "p3"} {
-		if _, err := get(t, st, sk); !errors.Is(err, store.ErrNotFound) {
-			t.Errorf("local %s: %v; want not copied", sk, err)
+	st = open(t, wire.Diazo, path, join.Options{})
+	for sk, want := range map[string]string{"p1": `"mine"`, "p2": `"theirs"`} {
+		if it, err := get(t, st, sk); err != nil || string(it.Data) != want {
+			t.Errorf("local %s = %+v, %v; want %s kept", sk, it, err, want)
 		}
 	}
-	if _, err := get(t, diazo, "p2"); err != nil {
+	if _, err := get(t, st, "p3"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("p3: %v; want still deleted", err)
+	}
+	wantFile(t, st, "plans/a.md", "# a", "c1")
+	if _, err := get(t, onServer(t, srv, wire.Diazo), "p2"); err != nil {
 		t.Errorf("billet lost p2: %v", err)
 	}
 	j, ok, err := billet.LoadJoin()
@@ -231,12 +320,37 @@ func TestEjectCopiesOutOnlyOwnedItemsAndTheSettingGoesWhenEveryToolIsDone(t *tes
 		t.Fatalf("setting = %+v, %v, %v; want ejecting with muster left", j, ok, err)
 	}
 	_ = st.Close()
+	if _, ok, err := followRecord(t, path); ok || err != nil {
+		t.Fatalf("the kept database still follows billet (%v)", err)
+	}
+	plain, err := local.Open(context.Background(), path, wire.Diazo, local.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seq := put(t, plain, "p4", `4`); seq != 7 {
+		t.Errorf("a local write after eject took sequence %d, want 7, after billet's 6", seq)
+	}
+	_ = plain.Close()
 
-	open(t, wire.Diazo, path, join.Options{Owns: mine}) // done already: opens its local database
-	open(t, wire.Muster, filepath.Join(dir, "muster.db"), join.Options{Owns: mine})
+	open(t, wire.Diazo, path, join.Options{}) // done already: opens its local database
+	muster := open(t, wire.Muster, filepath.Join(dir, "muster.db"), join.Options{})
+	if it, err := get(t, muster, "t1"); err != nil || string(it.Data) != `"muster's"` {
+		t.Errorf("muster, with no copy before, kept %+v, %v", it, err)
+	}
 	if _, ok, err := billet.LoadJoin(); ok || err != nil {
 		t.Fatalf("the setting is still there (%v) once every tool is done", err)
 	}
+}
+
+// followRecord reads the follow record of the database at path.
+func followRecord(t *testing.T, path string) (local.Follow, bool, error) {
+	t.Helper()
+	st, err := local.Open(context.Background(), path, wire.Diazo, local.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	return st.Follow(context.Background())
 }
 
 // Eject never overwrites a local database that is already there.
@@ -246,7 +360,7 @@ func TestEjectRefusesToOverwriteALocalDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "diazo.db")
 	localDB(t, path, wire.Diazo, map[string]string{"old": `"kept"`})
 	joined(t, srv.URL, wire.Diazo)
-	_, err := join.Open(context.Background(), wire.Diazo, path, join.Options{Owns: mine, Now: now})
+	_, err := join.Open(context.Background(), wire.Diazo, path, join.Options{Now: now})
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("Open = %v, want a refusal naming %s", err, path)
 	}
@@ -320,25 +434,6 @@ func TestTheJoinImportCopiesPrintedFilesAbsentOnly(t *testing.T) {
 	open(t, wire.Diazo, path, join.Options{})
 	wantFile(t, remote, "plans/a.md", "# a", "c1")
 	wantFile(t, remote, "plans/b.md", "# b, billet's", "cb")
-}
-
-// Ejecting copies the printed files whose pointer items the tool's rule
-// says are yours, with their bytes and commits, and no others.
-func TestEjectCopiesOutOnlyOwnedPrintedFiles(t *testing.T) {
-	srv := storetest.NewServer(t)
-	signedIn(t, srv.URL)
-	remote := onServer(t, srv, wire.Diazo)
-	putFile(t, remote, "mine/a.md", "# mine", "c1")
-	putFile(t, remote, "theirs/b.md", "# theirs", "")
-	joined(t, srv.URL, wire.Diazo)
-	owns := func(it wire.Item) bool { return it.PK == wire.FilePartition && strings.HasPrefix(it.SK, "mine/") }
-
-	st := open(t, wire.Diazo, filepath.Join(t.TempDir(), "diazo.db"), join.Options{Owns: owns})
-	wantFile(t, st, "mine/a.md", "# mine", "c1")
-	if _, _, err := st.GetFile(context.Background(), "theirs/b.md"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("theirs/b.md: %v, want not copied", err)
-	}
-	wantFile(t, remote, "theirs/b.md", "# theirs", "")
 }
 
 // openErr opens tool's store and returns its error, closing a store that
@@ -440,8 +535,8 @@ func TestAFailedImportLeavesTheDatabase(t *testing.T) {
 }
 
 // A database left with a live -wal (its process died before a checkpoint)
-// imports every item, the WAL's too, and nothing of it is left at the
-// tool's path: its -wal and -shm go with it.
+// imports every item, the WAL's too, and its -wal and -shm go aside with
+// it: the tool's path holds billet's copy.
 func TestAnImportWithALiveWALMovesItsFilesAside(t *testing.T) {
 	srv := storetest.NewServer(t)
 	signedIn(t, srv.URL)
@@ -476,10 +571,8 @@ func TestAnImportWithALiveWALMovesItsFilesAside(t *testing.T) {
 	if err := openErr(wire.Diazo, path, join.Options{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"", "-wal", "-shm"} {
-		if _, err := os.Stat(path + s); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s is still there: %v", path+s, err)
-		}
+	if f := following(t, path); f.Workspace != "ws" {
+		t.Errorf("the database at %s follows %+v: want billet's copy, not the old database", path, f)
 	}
 	remote := onServer(t, srv, wire.Diazo)
 	for _, sk := range []string{"p1", "p2"} {
@@ -533,7 +626,7 @@ func TestAFailedEjectLeavesNothingAndKeepsTheToolListed(t *testing.T) {
 	joined(t, srv.URL, wire.Diazo)
 	srv.OnChanges(func(int64) error { return errors.New("cut off") })
 	path := filepath.Join(t.TempDir(), "diazo.db")
-	if err := openErr(wire.Diazo, path, join.Options{Owns: mine}); err == nil {
+	if err := openErr(wire.Diazo, path, join.Options{}); err == nil {
 		t.Fatal("an eject cut off succeeded")
 	}
 	m, _ := filepath.Glob(path + "*")
@@ -557,7 +650,7 @@ func TestEjectRefusesALeftoverWALOrSHM(t *testing.T) {
 				t.Fatal(err)
 			}
 			joined(t, srv.URL, wire.Diazo)
-			err := openErr(wire.Diazo, path, join.Options{Owns: mine})
+			err := openErr(wire.Diazo, path, join.Options{})
 			if err == nil || !strings.Contains(err.Error(), path+s) || !strings.Contains(err.Error(), "never imported") ||
 				strings.Contains(err.Error(), "move it") {
 				t.Fatalf("Open = %v; want a refusal naming %s, saying it was never imported", err, path+s)

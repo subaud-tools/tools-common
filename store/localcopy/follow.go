@@ -1,0 +1,276 @@
+package localcopy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"time"
+
+	"github.com/subaud-tools/tools-common/store"
+	"github.com/subaud-tools/tools-common/store/local"
+	"github.com/subaud-tools/tools-common/store/wire"
+)
+
+// snapshotChunk is how many of a snapshot's items go in one transaction,
+// so the first fill reports its progress as it goes.
+const snapshotChunk = 500
+
+// run is the copy's follower: billet's Changes from the copy's cursor,
+// each batch applied into the copy, until the store closes. billet's feed
+// reconnects and catches up by itself; run opens it again when it ends,
+// after a wait, and on ErrReload fills a fresh copy beside the old one and
+// swaps it in. refill says to start with that.
+func (s *Store) run(refill bool) {
+	defer close(s.done)
+	backoff := s.opts.MinRetry
+	for s.ctx.Err() == nil {
+		var target *local.Store
+		var cursor int64
+		if refill {
+			fresh, err := s.fresh()
+			if err != nil {
+				s.pause(&backoff)
+				continue
+			}
+			target = fresh
+		} else {
+			s.mu.RLock()
+			target = s.cur
+			head, err := target.Head(s.ctx)
+			s.mu.RUnlock()
+			if err != nil {
+				s.pause(&backoff)
+				continue
+			}
+			cursor = head
+		}
+		applied, swapped, err := s.session(target, cursor, refill)
+		if refill && !swapped {
+			_ = target.Close()
+			_ = removeDB(s.path + ".refill")
+		}
+		if swapped {
+			refill = false
+		}
+		if applied {
+			backoff = s.opts.MinRetry
+		}
+		if s.ctx.Err() != nil {
+			return
+		}
+		s.state.Lock()
+		if !s.filled && err != nil && !errors.Is(err, store.ErrReload) {
+			s.failed = err
+			s.signal()
+		}
+		s.state.Unlock()
+		if errors.Is(err, store.ErrReload) && !refill {
+			refill = true
+			continue
+		}
+		s.pause(&backoff)
+	}
+}
+
+// pause waits out the backoff, or until the store closes, and doubles it.
+func (s *Store) pause(backoff *time.Duration) {
+	select {
+	case <-time.After(*backoff):
+	case <-s.ctx.Done():
+	}
+	*backoff = min(2**backoff, s.opts.MaxRetry)
+}
+
+// session follows billet from the cursor into target until the feed ends.
+// Refilling, target is the fresh copy, swapped in once it holds the
+// snapshot; until then the copy the tool reads doesn't move. applied says a
+// batch landed; swapped that the fresh copy was swapped in.
+func (s *Store) session(target *local.Store, cursor int64, refilling bool) (applied, swapped bool, err error) {
+	f, err := s.remote.Changes(s.ctx, cursor)
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = f.Close() }()
+	for b := range f.C() {
+		if err := s.apply(target, b); err != nil {
+			return applied, swapped, err
+		}
+		applied = true
+		s.state.Lock()
+		s.failed = nil
+		s.state.Unlock()
+		if refilling && !swapped {
+			if !b.Snapshot {
+				continue
+			}
+			if target, err = s.swap(target); err != nil {
+				return applied, true, err
+			}
+			swapped = true
+		}
+		s.advance(b)
+	}
+	return applied, swapped, f.Err()
+}
+
+// advance moves the copy's cursor to b and wakes the writes waiting on it.
+func (s *Store) advance(b wire.Batch) {
+	s.state.Lock()
+	defer s.state.Unlock()
+	s.cursor = b.Seq
+	if b.Snapshot {
+		s.filled = true
+	}
+	s.signal()
+}
+
+// apply applies b into target, each changed printed file's bytes fetched
+// first. A snapshot goes in chunks, counted for Fill until the copy is
+// filled; only its last chunk is marked Snapshot, so a copy whose fill was
+// cut off is never taken for filled.
+func (s *Store) apply(target *local.Store, b wire.Batch) error {
+	if !b.Snapshot {
+		files, err := s.fetch(target, b.Changes)
+		if err != nil {
+			return err
+		}
+		return target.Apply(s.ctx, b, files)
+	}
+	for i := 0; ; i += snapshotChunk {
+		end := min(i+snapshotChunk, len(b.Changes))
+		part := wire.Batch{Seq: b.Seq, Changes: b.Changes[i:end], Snapshot: end == len(b.Changes)}
+		files, err := s.fetch(target, part.Changes)
+		if err != nil {
+			return err
+		}
+		if err := target.Apply(s.ctx, part, files); err != nil {
+			return err
+		}
+		s.state.Lock()
+		if !s.filled {
+			s.applied += end - i
+			s.signal()
+		}
+		s.state.Unlock()
+		if part.Snapshot {
+			return nil
+		}
+	}
+}
+
+// fetch reads from billet the bytes of each printed file whose pointer
+// changes and whose bytes target doesn't hold already (the same hash): a
+// failed read is tried again, holding the cursor, until it lands or the
+// store closes. A file billet no longer has is left out; its tombstone
+// follows.
+func (s *Store) fetch(target *local.Store, changes []wire.Change) (map[string][]byte, error) {
+	var files map[string][]byte
+	for _, c := range changes {
+		if c.Item.PK != wire.FilePartition || c.Item.Deleted {
+			continue
+		}
+		path := c.Item.SK
+		var want, have wire.FilePointer
+		_ = json.Unmarshal(c.Item.Data, &want)
+		if _, held, err := target.GetFile(s.ctx, path); err == nil && json.Unmarshal(held.Data, &have) == nil && want.Hash != "" && have.Hash == want.Hash {
+			continue
+		}
+		backoff := s.opts.MinRetry
+		for {
+			data, _, err := s.remote.GetFile(s.ctx, path)
+			if err == nil {
+				if files == nil {
+					files = map[string][]byte{}
+				}
+				files[path] = data
+				break
+			}
+			if errors.Is(err, store.ErrNotFound) {
+				break
+			}
+			if s.ctx.Err() != nil {
+				return nil, s.ctx.Err()
+			}
+			s.pause(&backoff)
+		}
+	}
+	return files, nil
+}
+
+// fresh opens an empty copy beside the copy, at <path>.refill, following
+// the same workspace.
+func (s *Store) fresh() (*local.Store, error) {
+	path := s.path + ".refill"
+	if err := removeDB(path); err != nil {
+		return nil, err
+	}
+	st, err := local.Open(s.ctx, path, s.tool, s.opts.Local)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.SetFollow(s.ctx, s.follow); err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	return st, nil
+}
+
+// swap puts the fresh copy, which holds billet's snapshot, in the old
+// one's place, under the store's lock so no read sees neither: the old is
+// closed, the fresh one moved to the copy's path and opened there. Every
+// feed the tool opened on the old copy ends with ErrReload. It returns the
+// copy now at the path.
+func (s *Store) swap(fresh *local.Store) (*local.Store, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.Lock()
+	for f := range s.feeds {
+		f.mu.Lock()
+		f.reload = true
+		f.mu.Unlock()
+	}
+	s.feeds = map[*feed]struct{}{}
+	s.state.Unlock()
+	_ = s.cur.Close()
+	moved := fresh.Close()
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if moved != nil {
+			break
+		}
+		if err := os.Remove(s.path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			moved = err
+		}
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if moved != nil {
+			break
+		}
+		if err := os.Rename(s.path+".refill"+suffix, s.path+suffix); err != nil && (suffix == "" || !errors.Is(err, fs.ErrNotExist)) {
+			moved = err
+		}
+	}
+	// Whichever copy is at the path now, the tool reads it: the fresh one,
+	// or the old one when the move failed (the follower fills again).
+	cur, err := local.Open(context.Background(), s.path, s.tool, s.opts.Local)
+	if err != nil {
+		return nil, err
+	}
+	s.cur = cur
+	if moved != nil {
+		return nil, moved
+	}
+	return cur, nil
+}
+
+// removeDB removes the database at path and the files SQLite keeps beside
+// it.
+func removeDB(path string) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}

@@ -449,24 +449,14 @@ machine).
   repeated, a late push caught up, a silent socket replaced) and ends with
   `store.ErrReload` when billet says to reload, or with `billet.ErrSignIn`
   when the person must sign in again.
-- `store/join`: `join.Open(ctx, wire.Diazo, localPath, join.Options{Owns:
-  rule})` opens the tool's store where the machine's join setting
-  (`join.json` beside `session.json`, written by `billet join` and `billet
-  eject`) says: the local database, or billet's workspace. The first joined
-  open copies the local database into billet, printed files with their bytes
-  and commits (absent items only), and renames
-  it to `<localPath>.joined-<date>`; while the machine ejects, the next open
-  copies the items `rule` says are yours into a fresh local database.
-  Each joined open adds the tool, once, to the setting's `joined` list, the
-  tools an eject waits on.
-  The store holds the tool's lock until it is closed: a second open of the
-  tool on the machine is refused ("diazo is already running on this machine").
+- `store/localcopy`: a joined tool's store, a local copy of the workspace's state in the database at the tool's own path (`local.Store.Follow` names the billet address and workspace it follows). Reads and `Changes` come from the copy and never call billet; `Write` and `PutFile` go to billet and return once billet's feed has brought the change into the copy, or `store.ErrUnavailable` when billet can't be reached or the context ends first. One follower applies billet's batches (`local.Store.Apply`, at billet's sequences, a printed file's bytes with its pointer), catches up from its saved cursor after a restart or a dropped connection, and fills a fresh copy beside the old one when billet says to reload.
+- `store/join`: `join.Open(ctx, wire.Diazo, localPath, join.Options{})` opens the tool's store where the machine's join setting (`join.json` beside `session.json`, written by `billet join` and `billet eject`) says: the local database, or, joined, the copy of billet's workspace at `localPath`. The first joined open copies the local database into billet, printed files with their bytes and commits (absent items only), renames it to `<localPath>.joined-<date>`, and returns once the copy is filled (`Options.Progress` reports the items applied); later opens answer from the copy at once. A copy of another workspace is set aside the same way and filled afresh. While the machine ejects, the next open keeps the copy as the tool's local database, filling one first if there is none; nothing is copied out of billet. Each joined open adds the tool, once, to the setting's `joined` list, the tools an eject waits on. The store holds the tool's lock until it is closed: a second open of the tool on the machine is refused ("diazo is already running on this machine").
 - `store/storetest`: the conformance suite every backend passes,
   `storetest.Run(t, func(t *testing.T) store.Store { ... })`; give the store
   `storetest.Clock(t).Now` as its clock so the suite can expire tombstones.
   `storetest.NewServer(t)` serves the state API and its websocket over the
   local backend, for a billet backend to run the suite against; a test can
-  drop its sockets, push a frame, or fail a changes page or a ticket.
+  drop its sockets, push a frame, or fail a changes page or a ticket. `storetest.NewServer(t, storetest.Delay(50*time.Millisecond))` answers each call and sends each push as slowly as billet over the internet, `Calls` counts state calls by kind, and `Offline` cuts the network.
 
 ```go
 seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{
