@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.147.1
+
+### Changed
+- guide: lesson 3's Reverse a call step says the calls now come to you as one check at the end of the decisions (diazo's calls check).
+
 ## 0.147.0
 
 ### Added

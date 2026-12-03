@@ -88,7 +88,7 @@
 
 8. **Reverse a call**
 
-   The agent settles small choices itself and lists them as calls, each with what you'd get instead, so it only asks you about real choices.
+   The agent settles small choices itself and lists them as calls, each with what you'd get instead, so it only asks you about real choices. Once nothing is left to decide, the calls come to you as one check at the end of the decisions: reverse any you'd rather go the other way, or press Looks right.
 
    ```
    Show me your calls on diazo's page. I'll press Reverse on one I'd rather go the other way.
