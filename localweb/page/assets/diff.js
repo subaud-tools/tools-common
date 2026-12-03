@@ -77,12 +77,101 @@ function diffOps(a, b) {
   return out;
 }
 
+// PIECES is how many changed pieces a pair of lines may have and still be
+// drawn as one edited line (galley's rule, measured on 174 real revisions:
+// past three, the line reads better struck and added whole).
+const PIECES = 3;
+
+// TOKEN splits a line into words, runs of spaces and single marks, so the
+// tokens joined give the line back.
+const TOKEN = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+
+// wordPieces is b against a word by word: how many pieces changed (a piece
+// is one run of changed tokens, a space left as it was ending it) and the
+// runs of same, del and add text to draw, in order, each changed piece as
+// its del then its add. Pieces with only spaces between them are drawn as
+// one, the spaces in both.
+function wordPieces(a, b) {
+  const ops = [];
+  middle(a.match(TOKEN) ?? [], b.match(TOKEN) ?? [], ops);
+  const out = [];
+  let count = 0;
+  let del = '';
+  let add = '';
+  const flush = () => {
+    if (del) out.push({ op: 'del', text: del });
+    if (add) out.push({ op: 'add', text: add });
+    del = '';
+    add = '';
+  };
+  for (let i = 0; i < ops.length;) {
+    if (ops[i].op !== 'same') {
+      if (i === 0 || ops[i - 1].op === 'same') count++;
+      if (ops[i].op === 'del') del += ops[i].text;
+      else add += ops[i].text;
+      i++;
+      continue;
+    }
+    let j = i;
+    let same = '';
+    while (j < ops.length && ops[j].op === 'same') same += ops[j++].text;
+    if ((del || add) && j < ops.length && !same.trim()) {
+      del += same;
+      add += same;
+    } else {
+      flush();
+      out.push({ op: 'same', text: same });
+    }
+    i = j;
+  }
+  flush();
+  return { pieces: out, count };
+}
+
+// pairEdits pairs, in each run of removed lines followed by added lines,
+// the removed lines with the added ones in order: a pair of PIECES changed
+// pieces or fewer becomes one edit op; the rest keep today's order, the
+// removed lines before the added ones.
+function pairEdits(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    if (lines[i].op !== 'del') {
+      out.push(lines[i++]);
+      continue;
+    }
+    const dels = [];
+    while (i < lines.length && lines[i].op === 'del') dels.push(lines[i++]);
+    const adds = [];
+    while (i < lines.length && lines[i].op === 'add') adds.push(lines[i++]);
+    let held = [[], []];
+    const flush = () => {
+      out.push(...held[0], ...held[1]);
+      held = [[], []];
+    };
+    for (let k = 0; k < Math.min(dels.length, adds.length); k++) {
+      const w = wordPieces(dels[k].text, adds[k].text);
+      if (w.count > 0 && w.count <= PIECES) {
+        flush();
+        out.push({ op: 'edit', text: adds[k].text, was: dels[k].text, pieces: w.pieces, old: dels[k].old, new: adds[k].new });
+      } else {
+        held[0].push(dels[k]);
+        held[1].push(adds[k]);
+      }
+    }
+    held[0].push(...dels.slice(adds.length));
+    held[1].push(...adds.slice(dels.length));
+    flush();
+  }
+  return out;
+}
+
 // lineDiff is the line diff of b against a: each run of changes with context
 // unchanged lines either side, and the unchanged lines folded before each
 // run and after the last. A run's section is the nearest heading above it
 // (markdown's by default; sections false names none, a function names one
-// from a line, or returns null).
-export function lineDiff(a, b, { context = 3, sections } = {}) {
+// from a line, or returns null). With words, a removed line and the added
+// line it pairs with are one edit op when few words changed.
+export function lineDiff(a, b, { context = 3, sections, words = false } = {}) {
   const head = sections === false ? () => null : typeof sections === 'function' ? sections : headingOf;
   const ops = diffOps(lines(a), lines(b));
   const d = { added: 0, removed: 0, hunks: [], after: 0 };
@@ -113,6 +202,7 @@ export function lineDiff(a, b, { context = 3, sections } = {}) {
       if (o.op !== 'del') heading = head(o.text) ?? heading;
       hunk.lines.push(o);
     }
+    if (words) hunk.lines = pairEdits(hunk.lines);
     d.hunks.push(hunk);
     last = stop;
     i = stop + 1;

@@ -209,3 +209,52 @@ test('diffBox: removed and added text reach a screen reader as del and ins, and 
   eq(getComputedStyle(box.querySelector('.kit-dl.add .kit-t')).textDecorationLine, 'none');
   eq(box.getAttribute('aria-label'), 'Changed since you approved it: 2 lines');
 });
+
+// words: a removed line paired with its added line, word by word.
+const pieces = l => l.pieces.map(p => p.op[0] + p.text).join('|');
+
+test('lineDiff words: a two-word change in a long line is one edit, with its pieces', () => {
+  const a = 'intro\nAccuracy is checked once a day on its own schedule, daily by default and settable.\noutro\n';
+  const b = 'intro\nAccuracy is checked twice a week on its own schedule, daily by default and settable.\noutro\n';
+  const d = lineDiff(a, b, { words: true });
+  eq(ops(d.hunks[0]), 'sintro|eAccuracy is checked twice a week on its own schedule, daily by default and settable.|soutro');
+  const e = d.hunks[0].lines[1];
+  eq([e.old, e.new], [2, 2]);
+  eq(e.was, 'Accuracy is checked once a day on its own schedule, daily by default and settable.');
+  eq(pieces(e), 'sAccuracy is checked |donce|atwice|s a |dday|aweek|s on its own schedule, daily by default and settable.');
+  // Changed words with only a space between them are drawn as one piece.
+  const two = lineDiff('run it once daily, then stop\n', 'run it twice weekly, then stop\n', { words: true });
+  eq(pieces(two.hunks[0].lines[0]), 'srun it |donce daily|atwice weekly|s, then stop');
+});
+
+test('lineDiff words: a rewrite past three pieces stays removed then added', () => {
+  const d = lineDiff('the quick brown fox jumps over the lazy dog\n', 'a quick red fox leaps over one lazy cat\n', { words: true });
+  eq(ops(d.hunks[0]), 'dthe quick brown fox jumps over the lazy dog|aa quick red fox leaps over one lazy cat');
+  // Three pieces is still an edit.
+  const three = lineDiff('the quick brown fox jumps over the lazy dog\n', 'a quick red fox leaps over the lazy dog\n', { words: true });
+  eq(three.hunks[0].lines.map(l => l.op), ['edit']);
+});
+
+test('lineDiff words: removed lines pair with added lines in order, the rest stay removed', () => {
+  const a = 'x\none line here\ntwo line here\nthree line here\ny\n';
+  const b = 'x\none line there\ntwo line there\ny\n';
+  const d = lineDiff(a, b, { words: true });
+  eq(d.hunks[0].lines.map(l => [l.op, l.old ?? null, l.new ?? null]), [
+    ['same', 1, 1], ['edit', 2, 2], ['edit', 3, 3], ['del', 4, null], ['same', 5, 4],
+  ]);
+  eq(d.hunks[0].lines[2].was, 'two line here');
+  eq([d.added, d.removed], [2, 3], 'an edit counts as one added and one removed');
+});
+
+test('lineDiff words: a pair that fails keeps today\'s order, removals then additions', () => {
+  const a = 'x\nthe quick brown fox jumps over the lazy dog\nalpha beta gamma delta epsilon zeta eta\ny\n';
+  const b = 'x\na quick red fox leaps over one lazy cat\none two three four five six seven\ny\n';
+  eq(ops(lineDiff(a, b, { words: true }).hunks[0]), ops(lineDiff(a, b).hunks[0]));
+});
+
+test('lineDiff: without words a changed line is never an edit', () => {
+  const a = 'Accuracy is checked once a day.\n';
+  const b = 'Accuracy is checked twice a day.\n';
+  eq(ops(lineDiff(a, b).hunks[0]), 'dAccuracy is checked once a day.|aAccuracy is checked twice a day.');
+  eq(JSON.stringify(lineDiff(a, b, { words: false })), JSON.stringify(lineDiff(a, b)));
+});
