@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/subaud-tools/tools-common/guide"
@@ -36,8 +39,9 @@ func TestServeAnswersTheGuide(t *testing.T) {
 }
 
 // On a hosted machine (PAGE_PUBLIC_DOMAIN set) the guide answer names the
-// machine's place, which the kit's bar draws as the workspace link and the
-// diazo | cast | galley switch; on a device it has no place at all. It asks
+// machine's place, which the kit's bar draws as the workspace link, the ⌂ to
+// the launcher at https://<ws>.<domain>/ and the diazo | cast | galley switch;
+// on a device it has no place at all. It asks
 // the handler a serve mounts at /api/kit/guide, for a serve of diazo.
 func TestTheGuideNamesTheMachinesPlaceOnlyWhenHosted(t *testing.T) {
 	was := guideInstalled
@@ -55,13 +59,69 @@ func TestTheGuideNamesTheMachinesPlaceOnlyWhenHosted(t *testing.T) {
 	}
 
 	t.Setenv(localweb.PublicDomainEnv, "")
+	t.Setenv(localweb.PublicToolsEnv, "")
 	if p, ok := ask()["place"]; ok {
 		t.Fatalf("a device's guide has a place: %s", p)
 	}
 
 	t.Setenv(localweb.PublicDomainEnv, "luminarymeridian.billet.subaud.io")
-	want := `{"workspace":"luminarymeridian","home":"https://billet.subaud.io/?w=luminarymeridian","tools":[{"name":"diazo","href":"https://diazo.luminarymeridian.billet.subaud.io/","current":true},{"name":"cast","href":"https://cast.luminarymeridian.billet.subaud.io/"},{"name":"galley","href":"https://galley.luminarymeridian.billet.subaud.io/"}]}`
+	want := `{"workspace":"luminarymeridian","home":"https://billet.subaud.io/?w=luminarymeridian","tools":[{"name":"diazo","href":"https://diazo.luminarymeridian.billet.subaud.io/","current":true},{"name":"cast","href":"https://cast.luminarymeridian.billet.subaud.io/"},{"name":"galley","href":"https://galley.luminarymeridian.billet.subaud.io/"}],"launcher":{"href":"https://luminarymeridian.billet.subaud.io/"}}`
 	if got := string(ask()["place"]); got != want {
 		t.Fatalf("place\n got %s\nwant %s", got, want)
+	}
+}
+
+// switchOf is place(tool)'s switch on a hosted machine as name, name*, name
+// (* on the current tool), with PAGE_PUBLIC_TOOLS set to tools.
+func switchOf(t *testing.T, tool, tools string) string {
+	t.Helper()
+	t.Setenv(localweb.PublicDomainEnv, "ws.billet.subaud.io")
+	t.Setenv(localweb.PublicToolsEnv, tools)
+	p := place(tool)
+	if p == nil {
+		t.Fatal("no place on a hosted machine")
+	}
+	var names []string
+	for _, x := range p.Tools {
+		if x.Href != localweb.PublicOrigin(x.Name)+"/" {
+			t.Errorf("%s: href %q", x.Name, x.Href)
+		}
+		if x.Current {
+			x.Name += "*"
+		}
+		names = append(names, x.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// listFile writes body to a list file and returns its path.
+func listFile(t *testing.T, body string) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "tools.json")
+	if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// The file PAGE_PUBLIC_TOOLS names is the switch, in its order, with the
+// page's own tool marked.
+func TestTheSwitchIsTheListFile(t *testing.T) {
+	if got := switchOf(t, "muda", listFile(t, `["diazo","muda","cast"]`)); got != "diazo, muda*, cast" {
+		t.Fatalf("switch %s", got)
+	}
+}
+
+// An unset setting, a missing file and a file that isn't a JSON array of
+// names each give the switch diazo, cast, galley.
+func TestTheSwitchFallsBackWithoutAList(t *testing.T) {
+	for name, tools := range map[string]string{
+		"unset":     "",
+		"missing":   filepath.Join(t.TempDir(), "none.json"),
+		"not array": listFile(t, `{"tools":["muda"]}`),
+	} {
+		if got := switchOf(t, "galley", tools); got != "diazo, cast, galley*" {
+			t.Errorf("%s: switch %s", name, got)
+		}
 	}
 }

@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Added
+- `localweb.PublicToolsEnv` (`PAGE_PUBLIC_TOOLS`) and `localweb.PublicTools()`: the path of the workspace's list of shown tools, a JSON array of tool names in order, read on each call; a name that is not one DNS label is skipped; nil when the setting is unset or the file is missing, unreadable or not an array.
+- A hosted page's place draws its switch from `PublicTools()` when it gives any names, else diazo, cast, galley, and carries `launcher`: `{href: "https://<ws>.<domain>/", current}` (`pageserve.Launcher`; `current` is set only by the launcher's own page).
+
 ## 0.145.0
 
 ### Added
