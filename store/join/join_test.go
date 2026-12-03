@@ -327,11 +327,11 @@ func TestAnInterruptedImportResumesWithoutDuplicates(t *testing.T) {
 	}
 }
 
-// Eject keeps the tool's copy, every item and printed file of it, as its
-// local database, which local.Open opens with no follow record; a tool with
-// no copy yet fills one and keeps it; billet's copy stays, and the setting
-// goes once every tool is done.
-func TestEjectKeepsTheCopyAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
+// Eject brings the tool's copy, every item and printed file of it, into
+// the plain local database at the tool's path, and sets the copy aside; a
+// tool with no copy yet fills one and brings it in; billet's copy stays,
+// and the setting goes once every tool is done.
+func TestEjectBringsTheCopyIntoThePlainDatabaseAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
 	srv := storetest.NewServer(t)
 	signedIn(t, srv.URL)
 	dir := t.TempDir()
@@ -367,20 +367,24 @@ func TestEjectKeepsTheCopyAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
 		t.Fatalf("setting = %+v, %v, %v; want ejecting with muster left", j, ok, err)
 	}
 	_ = st.Close()
+	if _, ok, err := followRecord(t, path); ok || err != nil {
+		t.Fatalf("the database at %s follows billet (%v); want the plain one", path, err)
+	}
 	kept := copyAt(dir, srv.URL, "ws")
-	if _, ok, err := followRecord(t, kept); ok || err != nil {
-		t.Fatalf("the kept database still follows billet (%v)", err)
+	if _, err := os.Stat(kept); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the copy is still at %s: %v", kept, err)
 	}
-	plain, err := local.Open(context.Background(), kept, wire.Diazo, local.Options{})
-	if err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(kept + ".joined-2026-12-01"); err != nil {
+		t.Errorf("the copy wasn't set aside: %v", err)
 	}
-	if seq := put(t, plain, "p4", `4`); seq != 7 {
-		t.Errorf("a local write after eject took sequence %d, want 7, after billet's 6", seq)
-	}
-	_ = plain.Close()
 
-	open(t, wire.Diazo, path, join.Options{}) // done already: opens its local database
+	again := open(t, wire.Diazo, path, join.Options{}) // done already: the plain database
+	if _, err := get(t, again, "p1"); err != nil {
+		t.Errorf("opened again, p1: %v", err)
+	}
+	if _, err := os.Stat(kept); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("opening again made a database at %s: %v", kept, err)
+	}
 	muster := open(t, wire.Muster, filepath.Join(t.TempDir(), "muster.db"), join.Options{})
 	if it, err := get(t, muster, "t1"); err != nil || string(it.Data) != `"muster's"` {
 		t.Errorf("muster, with no copy before, kept %+v, %v", it, err)
@@ -1014,12 +1018,17 @@ func TestEjectingOneJoinLeavesTheOther(t *testing.T) {
 
 	st := open(t, wire.Diazo, path, acmeAt)
 	if _, err := get(t, st, "a"); err != nil {
-		t.Errorf("acme's kept database lacks a: %v", err)
+		t.Errorf("ejected, acme's folder lacks a: %v", err)
 	}
 	_ = st.Close()
-	if _, ok, _ := followRecord(t, copyAt(dir, srv.URL, "acme")); ok {
-		t.Error("acme's kept database still follows billet")
+	if _, ok, _ := followRecord(t, path); ok {
+		t.Error("the plain database follows billet")
 	}
+	reopened := open(t, wire.Diazo, path, acmeAt)
+	if _, err := get(t, reopened, "a"); err != nil {
+		t.Errorf("acme's folder, opened again after the eject, lacks a: %v", err)
+	}
+	_ = reopened.Close()
 	js, err := billet.LoadJoins()
 	if err != nil || len(js) != 1 || js[0].Workspace != "tools" || js[0].Ejecting {
 		t.Fatalf("joins %+v, %v; want tools alone, as it was", js, err)
@@ -1030,5 +1039,93 @@ func TestEjectingOneJoinLeavesTheOther(t *testing.T) {
 	tools := open(t, wire.Diazo, path, toolsAt)
 	if _, err := get(t, tools, "t"); err != nil {
 		t.Fatalf("tools lost t: %v", err)
+	}
+}
+
+// While a join ejects, a tool not on its list (it never joined) opens the
+// plain local database for the join's folder, and makes nothing at the
+// join's path.
+func TestAToolNotEjectingOpensThePlainDatabase(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "muster.db")
+	localDB(t, path, wire.Muster, map[string]string{"m1": `"mine"`})
+	joined(t, srv.URL, wire.Diazo)
+	st := open(t, wire.Muster, path, join.Options{Folder: "/anywhere"})
+	if it, err := get(t, st, "m1"); err != nil || string(it.Data) != `"mine"` {
+		t.Fatalf("m1 = %+v, %v; want the plain database's", it, err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "*", "*")); len(m) != 0 {
+		t.Fatalf("made %v", m)
+	}
+}
+
+// A join whose folder changed brings in, on its next open, the plain
+// database's items that belong to the new folder.
+func TestAJoinsNewFolderBringsInItsItems(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	home := t.TempDir()
+	joinedTo(t, billet.Join{Address: srv.URL, Workspace: "acme", Folder: filepath.Join(home, "acme")})
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	other := filepath.Join(home, "other")
+	localDB(t, path, wire.Diazo, map[string]string{"o1": `{"folder":"` + other + `/x"}`})
+	belongs := func(it wire.Item, folder string) bool {
+		var p struct{ Folder string }
+		_ = json.Unmarshal(it.Data, &p)
+		return strings.HasPrefix(p.Folder+"/", folder+"/")
+	}
+	_ = open(t, wire.Diazo, path, join.Options{Belongs: belongs}).Close()
+	if n := count(t, path); n != 1 {
+		t.Fatalf("o1 left before its folder joined (%d items)", n)
+	}
+	if err := billet.ChangeJoins(func(js *billet.Joins) error { (*js)[0].Folder = other; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	st := open(t, wire.Diazo, path, join.Options{Belongs: belongs})
+	acme, err := billet.Open(billet.Machine(srv.URL, func(context.Context, *http.Request, string) error { return nil }, nil), "acme", wire.Diazo, billet.StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = acme.Close() }()
+	if _, err := get(t, acme, "o1"); err != nil {
+		t.Errorf("o1 didn't go to billet under the new folder: %v", err)
+	}
+	// The copy was filled before, so it opens at once and catches up behind.
+	deadline := time.Now().Add(5 * time.Second)
+	for _, err := get(t, st, "o1"); err != nil; _, err = get(t, st, "o1") {
+		if time.Now().After(deadline) {
+			t.Fatalf("o1 never reached the copy: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := count(t, path); n != 0 {
+		t.Errorf("the plain database still holds %d items", n)
+	}
+}
+
+// With the plain database held already, opening an ejecting join's folder
+// still brings the copy into it, and fails with ErrEjected, so the process
+// uses the plain store it has, which now holds the items.
+func TestAnEjectWhileThePlainDatabaseIsHeldSaysErrEjected(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	joined(t, srv.URL)
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	st := open(t, wire.Diazo, path, join.Options{})
+	put(t, st, "p1", `1`)
+	_ = st.Close()
+	joined(t, srv.URL, wire.Diazo)
+	plain := open(t, wire.Diazo, path, join.Options{Plain: true})
+	err := openErr(wire.Diazo, path, join.Options{Folder: "/x"})
+	if !errors.Is(err, join.ErrEjected) {
+		t.Fatalf("Open = %v, want ErrEjected", err)
+	}
+	if _, err := get(t, plain, "p1"); err != nil {
+		t.Fatalf("the plain store lacks p1: %v", err)
+	}
+	if _, ok, _ := loadJoin(); ok {
+		t.Fatal("the join is still there")
 	}
 }

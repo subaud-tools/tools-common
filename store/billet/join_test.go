@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	tools "github.com/subaud-tools/tools-common"
@@ -178,5 +179,39 @@ func TestDoneEjectingRemovesOnlyThatJoin(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(tools.ConfigDir("billet"), "join.json")); !os.IsNotExist(err) {
 		t.Fatalf("join.json is still there with no join: %v", err)
+	}
+}
+
+// For and Overlaps see through a symlink on either side: a folder reached
+// through a linked parent is in the join of its real path, and back.
+func TestForAndOverlapsResolveSymlinks(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real", "work")
+	if err := os.MkdirAll(filepath.Join(real, "acme", "web"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	byReal := billet.Joins{{Workspace: "acme", Folder: filepath.Join(real, "acme")}}
+	if j, ok := byReal.For(filepath.Join(link, "acme", "web")); !ok || j.Workspace != "acme" {
+		t.Errorf("For through the link = %+v, %v; want acme", j, ok)
+	}
+	if j, ok := byReal.Overlaps(link); !ok || j.Workspace != "acme" {
+		t.Errorf("Overlaps of the link = %+v, %v; want acme, which it holds", j, ok)
+	}
+	byLink := billet.Joins{{Workspace: "acme", Folder: filepath.Join(link, "acme")}}
+	if j, ok := byLink.For(filepath.Join(real, "acme", "web")); !ok || j.Workspace != "acme" {
+		t.Errorf("For of the real path, joined through the link = %+v, %v; want acme", j, ok)
+	}
+}
+
+// A join with no folder is refused when read, naming its workspace.
+func TestAJoinWithNoFolderIsRefused(t *testing.T) {
+	configured(t)
+	writeJoinJSON(t, `{"joins":[{"address":"a","workspace":"acme","folder":"/w/acme"},{"address":"a","workspace":"tools"}]}`)
+	if js, err := billet.LoadJoins(); err == nil || !strings.Contains(err.Error(), "tools") {
+		t.Fatalf("LoadJoins = %+v, %v; want a refusal naming tools", js, err)
 	}
 }

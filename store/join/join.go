@@ -6,7 +6,7 @@
 // and ejecting: on a tool's first open in a join, the local database's
 // items that belong to the join's folder are copied into billet and taken
 // out of it, the whole database kept aside first; while a join ejects, the
-// tool's copy of it is kept as a local database.
+// tool's copy of it is brought into the plain local database and set aside.
 //
 // It is its own package, not store's, because both backends import store.
 package join
@@ -47,7 +47,7 @@ type Options struct {
 	Plain bool
 	// Belongs says whether item of the plain local database belongs to a
 	// join's folder (the join's Folder, as join.json has it): on the
-	// join's first open, the items it picks, printed files' pointers too,
+	// join's first open, and the first after its folder changed, the items it picks, printed files' pointers too,
 	// are copied into billet and taken out of the local database. nil
 	// brings none.
 	Belongs func(item wire.Item, folder string) bool
@@ -77,9 +77,10 @@ type Options struct {
 // join's path the first time either opens; one whose join's path is taken
 // already is set aside.
 //
-// On a join's first open (no filled copy at its path), the items of the
-// plain local database at localPath that opts.Belongs picks for the
-// join's folder are copied into billet, printed files with their bytes and
+// On a join's first open with opts.Belongs, and again on the first open
+// after its folder changed (the folder last brought in is kept beside the
+// copy, <copy>.folder), the items of the plain local database at localPath
+// that opts.Belongs picks for the join's folder are copied into billet, printed files with their bytes and
 // commits (each only if billet has none at its key, so an import cut off
 // is finished by the next open); then the whole database is kept aside as
 // <localPath>.joined-<YYYY-MM-DD>, never deleted, and those items are
@@ -91,30 +92,41 @@ type Options struct {
 // billet's state (opts.Progress reports how far it has got). A copy that
 // follows this workspace opens at once and catches up behind.
 //
-// While a join ejects and tool is still to copy, the tool's copy is kept
-// as a local database at the join's path: filled first when there is none,
-// then its follow record cleared, so local writes number on from billet's
-// last sequence. Billet's copy stays, and every other join is untouched. A
-// tool off the list opens that kept database until the join is gone. A
-// local database at the join's path that was never imported is refused.
+// While a join ejects and tool is still to copy, the tool's copy (filled
+// first when there is none) is brought into the plain local database at
+// localPath, every item and printed file only where it has none at that
+// key, the copy is set aside, and the tool comes off the list; Open then
+// returns the plain database. A merge cut off is done again on the next
+// open, since the tool stays on the list until it finishes. A tool off the
+// list (done, or never joined) opens the plain database for the join's
+// folder. Billet's copy stays, and every other join is untouched. A local
+// database at the join's path that was never imported is refused. When the
+// plain database is held already (by this process, say, for folders in no
+// join), opening an ejecting join's folder fails with an error matching
+// ErrEjected: the process should use the plain store it has.
 //
 // The store holds the lock of the path it opened, <path>.lock, until it is
 // closed: a second open of the same store on this machine, in this process
 // or another, is refused with "<tool> is already running on this machine",
 // so no two processes import or eject at once. A copy per join and the
 // plain database each have their own lock, so one process can hold them
-// all.
+// all. A process should open its stores one after another, not at once: a
+// join's first open takes localPath's lock for a moment to move a copy from
+// the old single path, and an open of the plain database at that moment is
+// refused as already running.
 func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (store.Store, error) {
 	var path string
 	var unlock func()
 	var js billet.Joins
 	var j billet.Join
-	var joined bool
+	var joined, ejecting, ejected bool
 	// The joins are read again under the lock: they name the path to lock,
-	// and a change between the two reads opens the path they name now.
+	// and a change between the two reads opens the path they name now. An
+	// eject done under the copy's lock reads them again, to open the plain
+	// database.
 	for tries := 0; ; tries++ {
 		var err error
-		if js, j, joined, err = pick(opts); err != nil {
+		if js, j, joined, ejecting, err = pick(tool, opts); err != nil {
 			if unlock != nil {
 				unlock()
 			}
@@ -123,6 +135,16 @@ func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 		at := localPath
 		if joined {
 			at = copyPath(localPath, j)
+		}
+		if unlock != nil && at == path && joined && j.Ejecting {
+			err := eject(ctx, j, tool, localPath, at, opts)
+			unlock()
+			unlock, path = nil, ""
+			if err != nil {
+				return nil, err
+			}
+			ejected = true
+			continue
 		}
 		if unlock != nil && at == path {
 			break
@@ -135,6 +157,9 @@ func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 		}
 		path = at
 		if unlock, err = lockTool(tool, path); err != nil {
+			if ejecting || ejected {
+				return nil, fmt.Errorf("%w: %w", ErrEjected, err)
+			}
 			return nil, err
 		}
 	}
@@ -146,31 +171,42 @@ func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 	return &held{Store: st, unlock: unlock}, nil
 }
 
-// pick reads the machine's joins and picks the one opts open: false for
-// the plain local database.
-func pick(opts Options) (billet.Joins, billet.Join, bool, error) {
-	js, err := billet.LoadJoins()
-	if err != nil {
-		return nil, billet.Join{}, false, err
+// ErrEjected matches Open's error for an ejecting join's folder whose
+// plain local database is held already: its state is in that database.
+var ErrEjected = errors.New("the folder's billet workspace is ejecting, and its state is in the plain local database")
+
+// pick reads the machine's joins and picks the one opts open for tool:
+// false for the plain local database, with ejecting when that is because
+// the folder's join is ejecting and tool is off its list.
+func pick(tool wire.Tool, opts Options) (js billet.Joins, j billet.Join, joined, ejecting bool, err error) {
+	if js, err = billet.LoadJoins(); err != nil {
+		return nil, billet.Join{}, false, false, err
 	}
-	if opts.Plain {
-		return js, billet.Join{}, false, nil
+	switch {
+	case opts.Plain:
+		return js, billet.Join{}, false, false, nil
+	case opts.Folder != "":
+		j, joined = js.For(opts.Folder)
+	case len(js) == 0:
+		return js, billet.Join{}, false, false, nil
+	case len(js) == 1:
+		j, joined = js[0], true
+	default:
+		return js, billet.Join{}, false, false, several(js)
 	}
-	if opts.Folder != "" {
-		j, ok := js.For(opts.Folder)
-		return js, j, ok, nil
+	if joined && j.Ejecting && !slices.Contains(j.ToCopy, tool) {
+		return js, billet.Join{}, false, true, nil
 	}
-	switch len(js) {
-	case 0:
-		return js, billet.Join{}, false, nil
-	case 1:
-		return js, js[0], true, nil
-	}
+	return js, j, joined, false, nil
+}
+
+// several refuses an open with no folder on a machine with several joins.
+func several(js billet.Joins) error {
 	names := make([]string, len(js))
 	for i, j := range js {
 		names[i] = j.Workspace
 	}
-	return js, billet.Join{}, false, fmt.Errorf("this machine follows several billet workspaces (%s): name the folder to open the store of", strings.Join(names, ", "))
+	return fmt.Errorf("this machine follows several billet workspaces (%s): name the folder to open the store of", strings.Join(names, ", "))
 }
 
 // copyPath is where a tool whose local database is localPath keeps its
@@ -216,12 +252,6 @@ func open(ctx context.Context, tool wire.Tool, localPath string, js billet.Joins
 	cp := copyPath(localPath, j)
 	follow := local.Follow{Address: j.Address, Workspace: j.Workspace}
 	moveOldCopy(ctx, tool, localPath, cp, follow, opts)
-	if j.Ejecting && !slices.Contains(j.ToCopy, tool) {
-		return local.Open(ctx, cp, tool, opts.Local)
-	}
-	if j.Ejecting {
-		return eject(ctx, j, tool, cp, follow, opts)
-	}
 	if err := recordJoined(j, tool); err != nil {
 		return nil, err
 	}
@@ -239,14 +269,30 @@ func open(ctx context.Context, tool wire.Tool, localPath string, js billet.Joins
 	case at.copy && !at.follows(follow):
 		err = setAside(cp, opts)
 	}
-	if filled := at.follows(follow) && at.record.Filled; err == nil && !filled {
-		err = bringIn(ctx, remote, tool, localPath, j.Folder, opts)
+	if err == nil && opts.Belongs != nil && broughtFor(cp) != j.Folder {
+		if err = bringIn(ctx, remote, tool, localPath, j.Folder, opts); err == nil {
+			err = os.WriteFile(cp+folderSuffix, []byte(j.Folder), 0o600)
+		}
 	}
 	if err != nil {
 		_ = remote.Close()
 		return nil, err
 	}
 	return fill(ctx, tool, cp, remote, follow, opts)
+}
+
+// folderSuffix names the file beside a join's copy that holds the folder
+// whose items were last brought in from the plain database.
+const folderSuffix = ".folder"
+
+// broughtFor is the folder the plain database's items were last brought
+// in for, beside the copy at cp; "" when none.
+func broughtFor(cp string) string {
+	b, err := os.ReadFile(cp + folderSuffix) //nolint:gosec // G304: beside the tool's own copy
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // moveOldCopy moves a copy at localPath that follows f to the join's path
@@ -611,61 +657,93 @@ func asideName(localPath string, opts Options) (string, error) {
 	}
 }
 
-// eject keeps the tool's copy of j's workspace at localPath (the join's
-// path) as a local database: a copy that follows this workspace and holds its state is kept
-// as it is, with no call to billet; otherwise (none, one never filled, or
-// one of another workspace, set aside) a copy is filled first. A local
-// database that was never imported is refused. Once the tool is off the
-// eject's list, the copy's follow record is cleared.
-func eject(ctx context.Context, j billet.Join, tool wire.Tool, localPath string, follow local.Follow, opts Options) (store.Store, error) {
-	if ok, err := exists(localPath); err != nil {
-		return nil, err
+// eject brings the tool's copy of j's workspace at cp into the plain local
+// database at localPath, under cp's lock: a copy that follows this
+// workspace and holds its state is used as it is, with no call to billet;
+// otherwise (none, one never filled, or one of another workspace, set
+// aside) a copy is filled first. A local database at cp that was never
+// imported is refused. Each item and printed file goes only where the
+// plain database has none at its key; then the copy is set aside and the
+// tool comes off the eject's list.
+func eject(ctx context.Context, j billet.Join, tool wire.Tool, localPath, cp string, opts Options) error {
+	follow := local.Follow{Address: j.Address, Workspace: j.Workspace}
+	moveOldCopy(ctx, tool, localPath, cp, follow, opts)
+	if ok, err := exists(cp); err != nil {
+		return err
 	} else if !ok {
 		for _, suffix := range sqliteFiles[1:] {
-			if ok, err := exists(localPath + suffix); err != nil {
-				return nil, err
+			if ok, err := exists(cp + suffix); err != nil {
+				return err
 			} else if ok {
-				return nil, neverImported(localPath+suffix, tool)
+				return neverImported(cp+suffix, tool)
 			}
 		}
 	}
-	at, err := inspect(ctx, tool, localPath, opts)
+	at, err := inspect(ctx, tool, cp, opts)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if at.plain {
-		return nil, neverImported(localPath, tool)
+		return neverImported(cp, tool)
 	}
 	if !at.follows(follow) || !at.record.Filled {
 		if at.copy && !at.follows(follow) {
-			if err := setAside(localPath, opts); err != nil {
-				return nil, err
+			if err := setAside(cp, opts); err != nil {
+				return err
 			}
 		}
 		remote, err := openBillet(ctx, j, tool, opts)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		c, err := fill(ctx, tool, localPath, remote, follow, opts)
+		c, err := fill(ctx, tool, cp, remote, follow, opts)
 		if err != nil {
-			return nil, fmt.Errorf("keep your %s state on this machine: %w", tool, err)
+			return fmt.Errorf("keep your %s state on this machine: %w", tool, err)
 		}
 		if err := c.Close(); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if err := billet.DoneEjecting(j.Workspace, tool); err != nil {
-		return nil, err
+	if err := mergeInto(ctx, tool, cp, localPath, opts); err != nil {
+		return fmt.Errorf("bring your %s state in %s into %s: %w", tool, j.Workspace, localPath, err)
 	}
-	st, err := local.Open(ctx, localPath, tool, opts.Local)
+	if err := setAside(cp, opts); err != nil {
+		return err
+	}
+	if err := os.Remove(cp + folderSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return billet.DoneEjecting(j.Workspace, tool)
+}
+
+// mergeInto copies every item and printed file of the copy at cp into the
+// plain local database at localPath, each only where it has none at that
+// key. A copy at localPath (one the move from the old path left there) is
+// refused: the state never goes into another workspace's copy.
+func mergeInto(ctx context.Context, tool wire.Tool, cp, localPath string, opts Options) error {
+	if at, err := inspect(ctx, tool, localPath, opts); err != nil {
+		return err
+	} else if at.copy {
+		return fmt.Errorf("%s is a copy of billet's %s, not a local database", localPath, at.record.Workspace)
+	}
+	src, err := local.Open(ctx, cp, tool, opts.Local)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := st.ClearFollow(ctx); err != nil {
-		_ = st.Close()
-		return nil, err
+	defer func() { _ = src.Close() }()
+	dst, err := local.Open(ctx, localPath, tool, opts.Local)
+	if err != nil {
+		return err
 	}
-	return st, nil
+	w := &copier{ctx: ctx, src: src, dst: dst, absent: true}
+	err = src.Each(ctx, w.add)
+	if err == nil {
+		err = w.finish()
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func neverImported(path string, tool wire.Tool) error {

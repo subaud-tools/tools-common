@@ -65,7 +65,8 @@ type oldJoin struct {
 
 // For is the join whose folder holds folder (the folder itself or one
 // inside it), the one with the longest folder when several do; false when
-// none does. A relative folder is taken from the working directory.
+// none does. A relative folder is taken from the working directory, and
+// symlinks are resolved on both sides.
 func (js Joins) For(folder string) (Join, bool) {
 	at := cleanFolder(folder)
 	best, found := Join{}, false
@@ -92,17 +93,23 @@ func (js Joins) Overlaps(folder string) (Join, bool) {
 	return Join{}, false
 }
 
-// cleanFolder is folder absolute and cleaned, with a leading ~ for home.
+// cleanFolder is folder absolute and cleaned, with a leading ~ for home,
+// and its symlinks resolved; a folder that doesn't exist is left as it is
+// cleaned.
 func cleanFolder(folder string) string {
 	if folder == "~" || strings.HasPrefix(folder, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
 			folder = filepath.Join(home, folder[1:])
 		}
 	}
-	if abs, err := filepath.Abs(folder); err == nil {
-		return abs
+	abs, err := filepath.Abs(folder)
+	if err != nil {
+		abs = filepath.Clean(folder)
 	}
-	return filepath.Clean(folder)
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
 }
 
 // within says the cleaned folder at is parent or inside it.
@@ -136,6 +143,11 @@ func LoadJoins() (Joins, error) {
 		var f joinFile
 		if err := json.Unmarshal(b, &f); err != nil {
 			return nil, fmt.Errorf("read %s: %w", joinPath(), err)
+		}
+		for _, j := range f.Joins {
+			if j.Folder == "" {
+				return nil, fmt.Errorf("read %s: the join of workspace %q has no folder: join it again with billet join %s --folder <dir>", joinPath(), j.Workspace, j.Workspace)
+			}
 		}
 		return f.Joins, nil
 	}
