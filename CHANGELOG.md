@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.143.0
+
+### Added
+- A page rule in `PAGE-STANDARD.md`: every box whose text reaches an agent takes any file, pasted or dropped on it, an image as a screenshot and any other file as a document under its own name, each at most 10 MB. The page table gets an Attachments column: diazo adopts it through its PLAN2; galley, casebook, sift, cull and muda need adopting.
+- The page kit's `attach.js`, lifted from diazo's screenshots: `attachBox(box, store, key, {zoom})` holds a textarea that takes any file pasted or dropped on it, drawing an image as a thumbnail (through the tool's `zoom` hook) and any other file as a chip with its name, each with a ×, and outlining the box while a file is dragged over it; `drawAttachments` redraws a strip, `attachWhy(key, text)` says under every box of a draft why an upload was refused, and `uploadAttachments(fetch, url, files, asShots)` posts each in order with `?name=` and `?shot=1` for an image, returning the paths or throwing with the server's reason. `createDrafts({files: {store(key), zoom}})` wraps every draft box with it; a `wrap` given as well still wins. Its styles are the `kit-attach*` classes in `kit.css`, its types (`AttachedFile`, `AttachStore`, `AttachZoom`) in `kit.d.ts`.
+- pageserve: `ReadUpload(w, r)` reads one upload, at most `MaxUpload` (10 MB; over it a 413 "a file is at most 10 MB"), and `SaveUpload(dir, name, b, shot)` saves it in the folder through an `os.Root`: with `shot` and an image's bytes (PNG, JPEG, GIF or WebP, sniffed) as `screenshots/shot-<12 hex of sha256>.<ext>`, otherwise as `documents/<name>` with its folders taken off, a different file of the same name getting `-2`, `-3` and the same bytes returning the path already there. `StageUpload(dir, name, b, shot)` holds a file for a folder that doesn't exist yet in a flat staging folder (a screenshot by its hash, a document under its own name in a subfolder named by its hash), and `Unstage(dir, path, folder)` saves a staged file into its folder as `SaveUpload` does, refusing a path it didn't stage. Errors that are the upload's fault are an `*UploadError` with the HTTP status to answer.
+
 ## store 0.5.0
 
 ### Changed
