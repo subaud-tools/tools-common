@@ -96,7 +96,7 @@ Page rules:
 
 | Page | Frame and thread | Top bar | Card header | Stage track | Drafts | Message states | Layout | Attachments |
 |---|---|---|---|---|---|---|---|---|
-| diazo | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | needs adopting: its plan PLAN2 |
+| diazo | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | conforms (0.176.0) |
 | sift | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | needs adopting |
 | cull | needs adopting from 0.41.0 | uses `bar` | uses `card` | needs adopting from 0.41.0 | needs adopting from 0.41.0 | uses `msgstate` | needs adopting from 0.117.0 | needs adopting |
 | casebook | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | needs adopting |

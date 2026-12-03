@@ -207,13 +207,11 @@ func TestASecondJoinedOpenMakesNoCallBeforeItAnswers(t *testing.T) {
 	put(t, st, "p1", `1`)
 	_ = st.Close()
 
+	// The server counts a call as it arrives, before its delay, so a call
+	// made before the read returned is counted below.
 	srv.ResetCalls()
-	start := time.Now()
 	st = open(t, wire.Diazo, path, join.Options{})
 	it, err := get(t, st, "p1")
-	if took := time.Since(start); took >= delay {
-		t.Errorf("open and a read took %s, a call's worth", took)
-	}
 	if err != nil || string(it.Data) != "1" {
 		t.Fatalf("p1 = %+v, %v", it, err)
 	}
