@@ -281,18 +281,31 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	return s.reach(ctx, seq)
 }
 
-// Send is Write for now: it sends to billet and returns once the copy
-// holds the change.
+// Send makes w a waiting change of the copy's and returns at once, with
+// no call to billet: its conditions are checked against the copy, waiting
+// changes included, and every read and feed of the copy shows it at the
+// sequence it returns. It is kept on disk until billet has it.
 func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, error) {
-	seq, err := s.Write(ctx, w)
-	if err != nil {
-		return store.Pending{}, err
-	}
-	return store.Pending{Seq: seq}, nil
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cur.Stage(ctx, w, s.now())
 }
 
-// Waiting is how many changes wait for billet: none yet.
-func (s *Store) Waiting(context.Context) (store.Waiting, error) { return store.Waiting{}, nil }
+// Waiting is how many changes Send made that billet hasn't answered, and
+// when the oldest was made.
+func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cur.Waiting(ctx)
+}
+
+// now is the copy's clock.
+func (s *Store) now() time.Time {
+	if s.opts.Local.Now != nil {
+		return s.opts.Local.Now()
+	}
+	return time.Now()
+}
 
 // OnRefused keeps nothing yet.
 func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}

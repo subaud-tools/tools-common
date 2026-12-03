@@ -106,9 +106,15 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			if !b.Snapshot {
 				continue
 			}
-			if target, err = s.swap(target); err != nil {
+			next, err := s.swap(target)
+			var notCarried *carryError
+			if errors.As(err, &notCarried) {
+				return applied, false, err
+			}
+			if err != nil {
 				return applied, true, err
 			}
+			target = next
 			swapped = true
 		}
 		s.advance(b, seq)
@@ -240,13 +246,18 @@ func (s *Store) fresh() (*local.Store, error) {
 }
 
 // swap puts the fresh copy, which holds billet's snapshot, in the old
-// one's place, under the store's lock so no read sees neither: the old is
+// one's place, under the store's lock so no read sees neither: the
+// waiting changes are carried into it, the old is
 // closed, the fresh one moved to the copy's path and opened there. Every
 // feed the tool opened on the old copy ends with ErrReload. It returns the
 // copy now at the path.
 func (s *Store) swap(fresh *local.Store) (*local.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// The changes waiting for billet go with the copy.
+	if err := fresh.Carry(s.ctx, s.cur); err != nil {
+		return nil, &carryError{err}
+	}
 	s.state.Lock()
 	for f := range s.feeds {
 		f.mu.Lock()
@@ -296,3 +307,12 @@ func removeDB(path string) error {
 	}
 	return nil
 }
+
+// carryError is a swap that didn't happen: the waiting changes could not
+// be carried into the fresh copy, and the old one stays.
+type carryError struct{ err error }
+
+func (e *carryError) Error() string {
+	return "carry the waiting changes into the fresh copy: " + e.err.Error()
+}
+func (e *carryError) Unwrap() error { return e.err }

@@ -1,0 +1,366 @@
+package local
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/subaud-tools/tools-common/store"
+	"github.com/subaud-tools/tools-common/store/wire"
+)
+
+// A copy's waiting changes: what Send made that billet hasn't answered.
+// Each is a row of store_waiting, in order, and the items it wrote are in
+// store_items (marked with its id in waiting), where every read sees them.
+// billet's version of a key a waiting change overlays waits in
+// store_shadow until the change is done or refused.
+
+// rest is what one op's condition named when the change was made: the
+// waiting change that wrote the item (Wait), billet's sequence of the
+// version held (Bseq), or no item (Absent). An op with no condition rests
+// on nothing.
+type rest struct {
+	Wait   int64 `json:"wait,omitempty"`
+	Bseq   int64 `json:"bseq,omitempty"`
+	Absent bool  `json:"absent,omitempty"`
+}
+
+// Stage makes w a waiting change of the copy's: it checks w's conditions
+// against the copy (waiting changes included), then in one transaction
+// writes its items over the copy at one new sequence, keeps billet's
+// version of each key it overlays, and records the change, made at made.
+// A change with no put is store.ErrBadRequest (deletes alone go to billet
+// with Write), as is a put of a printed file's pointer whose hash isn't
+// the one held (a file's bytes go with PutFile).
+func (s *Store) Stage(ctx context.Context, w wire.WriteRequest, made time.Time) (store.Pending, error) {
+	if err := wire.CheckWrite(w); err != nil {
+		return store.Pending{}, err
+	}
+	puts := 0
+	for _, op := range w.Ops {
+		if op.Put != nil {
+			puts++
+		}
+	}
+	if puts == 0 {
+		return store.Pending{}, &wire.Error{Code: wire.CodeBadRequest, Message: "a change of deletes alone goes to billet with Write"}
+	}
+	write, err := json.Marshal(w)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var id, seq int64
+	var changed []wire.Item
+	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		changed = nil
+		if seq, err = s.next(ctx, tx); err != nil {
+			return err
+		}
+		rests := make([]rest, len(w.Ops))
+		for i, op := range w.Ops {
+			k := opKey(op)
+			if err := s.check(ctx, tx, i, k, op.If); err != nil {
+				return err
+			}
+			if op.Put != nil && k.PK == wire.FilePartition {
+				if err := s.sameFile(ctx, tx, i, *op.Put); err != nil {
+					return err
+				}
+			}
+			switch {
+			case op.If == nil:
+			case op.If.Absent:
+				rests[i].Absent = true
+			default:
+				var waiting, bseq sql.NullInt64
+				if err := tx.QueryRowContext(ctx, "SELECT waiting, bseq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK).Scan(&waiting, &bseq); err != nil {
+					return err
+				}
+				if waiting.Valid {
+					rests[i].Wait = waiting.Int64
+				} else {
+					rests[i].Bseq = bseq.Int64
+				}
+			}
+		}
+		rb, err := json.Marshal(rests)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "INSERT INTO store_waiting(tool, seq, made, write, rests) VALUES (?, ?, ?, ?, ?) RETURNING id",
+			s.tool, seq, made.UnixMilli(), write, rb).Scan(&id); err != nil {
+			return err
+		}
+		now := s.now().UnixMilli()
+		for _, op := range w.Ops {
+			k := opKey(op)
+			if err := s.keepShadow(ctx, tx, k); err != nil {
+				return err
+			}
+			it := wire.Item{Key: k, Deleted: op.Put == nil}
+			if op.Put != nil {
+				it = *op.Put
+				it.Deleted = false
+			}
+			it.Seq = seq
+			if err := s.setItem(ctx, tx, it, sql.NullInt64{}, sql.NullInt64{Int64: id, Valid: true}, now); err != nil {
+				return err
+			}
+			changed = append(changed, it)
+		}
+		return s.purge(ctx, tx)
+	})
+	if err != nil {
+		return store.Pending{}, err
+	}
+	s.publish(changed)
+	return store.Pending{Ref: strconv.FormatInt(id, 10), Seq: seq}, nil
+}
+
+// sameFile refuses op i, a put of a printed file's pointer, unless the
+// copy holds that file with the same hash.
+func (s *Store) sameFile(ctx context.Context, tx *sql.Tx, i int, it wire.Item) error {
+	var want, have wire.FilePointer
+	_ = json.Unmarshal(it.Data, &want)
+	var held []byte
+	err := tx.QueryRowContext(ctx, "SELECT data FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0", s.tool, it.PK, it.SK).Scan(&held)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil && json.Unmarshal(held, &have) == nil && want.Hash != "" && have.Hash == want.Hash {
+		return nil
+	}
+	return &wire.Error{Code: wire.CodeBadRequest, Op: &i, Message: fmt.Sprintf("%s: a file's bytes go to billet with PutFile", it.Key)}
+}
+
+// keepShadow keeps billet's version of k in store_shadow before a waiting
+// change first overlays it: the item the copy holds, or for none, a
+// tombstone at billet's sequence 0.
+func (s *Store) keepShadow(ctx context.Context, tx *sql.Tx, k wire.Key) error {
+	var waiting sql.NullInt64
+	err := tx.QueryRowContext(ctx, "SELECT waiting FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK).Scan(&waiting)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		_, err = tx.ExecContext(ctx, `INSERT INTO store_shadow(tool, pk, sk, seq, bseq, deleted) VALUES (?, ?, ?, 0, 0, 1)
+			ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL, seq = 0, bseq = 0, deleted = 1`,
+			s.tool, k.PK, k.SK)
+		return err
+	case err != nil:
+		return err
+	case waiting.Valid:
+		return nil // overlaid already: the shadow holds billet's version
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO store_shadow(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, bseq, deleted)
+		SELECT tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, COALESCE(bseq, 0), deleted FROM store_items WHERE tool = ? AND pk = ? AND sk = ?
+		ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk, i2sk = excluded.i2sk,
+		  data = excluded.data, seq = excluded.seq, bseq = excluded.bseq, deleted = excluded.deleted`, s.tool, k.PK, k.SK)
+	return err
+}
+
+// setItem writes it into store_items at it.Seq, with billet's sequence
+// bseq and the waiting change that wrote it (both NULL when not known or
+// none). A tombstone is stamped now, for the purge.
+func (s *Store) setItem(ctx context.Context, tx *sql.Tx, it wire.Item, bseq, waiting sql.NullInt64, now int64) error {
+	if it.Deleted {
+		_, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, bseq, waiting, deleted, deleted_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+			ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
+			  seq = excluded.seq, bseq = excluded.bseq, waiting = excluded.waiting, deleted = 1, deleted_at = excluded.deleted_at`,
+			s.tool, it.PK, it.SK, it.Seq, bseq, waiting, now)
+		return err
+	}
+	i1pk, i1sk := indexCols(it.Index1)
+	i2pk, i2sk := indexCols(it.Index2)
+	_, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, bseq, waiting, deleted, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+		ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk,
+		  i2sk = excluded.i2sk, data = excluded.data, seq = excluded.seq, bseq = excluded.bseq, waiting = excluded.waiting, deleted = 0, deleted_at = 0`,
+		s.tool, it.PK, it.SK, i1pk, i1sk, i2pk, i2sk, []byte(it.Data), it.Seq, bseq, waiting)
+	return err
+}
+
+// setShadow writes it as billet's version of its key at billet's bseq.
+func (s *Store) setShadow(ctx context.Context, tx *sql.Tx, it wire.Item, bseq int64) error {
+	var i1pk, i1sk, i2pk, i2sk any
+	var data []byte
+	if !it.Deleted {
+		i1pk, i1sk = indexCols(it.Index1)
+		i2pk, i2sk = indexCols(it.Index2)
+		data = it.Data
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO store_shadow(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, bseq, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk, i2sk = excluded.i2sk,
+		  data = excluded.data, seq = excluded.seq, bseq = excluded.bseq, deleted = excluded.deleted`,
+		s.tool, it.PK, it.SK, i1pk, i1sk, i2pk, i2sk, data, it.Seq, bseq, it.Deleted)
+	return err
+}
+
+// shadow reads billet's version of k kept beside a waiting change's: the
+// item at its copy sequence, and billet's sequence (0 for none).
+func (s *Store) shadow(ctx context.Context, tx *sql.Tx, k wire.Key) (wire.Item, int64, bool, error) {
+	var bseq int64
+	it, err := scanItem(scanPlus{tx.QueryRowContext(ctx, "SELECT "+itemCols+", bseq FROM store_shadow WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK), &bseq})
+	if errors.Is(err, sql.ErrNoRows) {
+		return wire.Item{}, 0, false, nil
+	}
+	return it, bseq, err == nil, err
+}
+
+// Waiting is how many changes wait for billet's answer, and when the
+// oldest was made.
+func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {
+	var n int
+	var oldest sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*), MIN(made) FROM store_waiting WHERE tool = ?", s.tool).Scan(&n, &oldest); err != nil {
+		return store.Waiting{}, err
+	}
+	w := store.Waiting{Changes: n}
+	if oldest.Valid {
+		w.Oldest = time.UnixMilli(oldest.Int64)
+	}
+	return w, nil
+}
+
+// Carry moves the waiting state of from, the copy this fresh one replaces,
+// into s, which holds billet's snapshot: the waiting changes, the refused
+// ones not yet handed on, and the items waiting changes wrote, each over
+// the snapshot's version of its key, which becomes billet's version beside
+// it when it is newer than the one from kept. A key from kept that the
+// snapshot no longer holds was deleted on billet since: its version is a
+// tombstone at the snapshot's cursor.
+func (s *Store) Carry(ctx context.Context, from *Store) error {
+	from.mu.Lock()
+	defer from.mu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type waitingRow struct {
+		id, seq, made, tries int64
+		write, rests         []byte
+		bseq                 sql.NullInt64
+	}
+	var waits []waitingRow
+	if err := eachRow(ctx, from.db, "SELECT id, seq, made, write, rests, tries, bseq FROM store_waiting WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
+		var w waitingRow
+		if err := r.Scan(&w.id, &w.seq, &w.made, &w.write, &w.rests, &w.tries, &w.bseq); err != nil {
+			return err
+		}
+		waits = append(waits, w)
+		return nil
+	}); err != nil {
+		return err
+	}
+	type refusedRow struct {
+		vals []any
+	}
+	var refused []refusedRow
+	if err := eachRow(ctx, from.db, "SELECT id, made, write, code, message, rested_on, pk, sk, past, live, ready FROM store_refused WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
+		vals := make([]any, 11)
+		ptrs := make([]any, 11)
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := r.Scan(ptrs...); err != nil {
+			return err
+		}
+		refused = append(refused, refusedRow{vals: vals})
+		return nil
+	}); err != nil {
+		return err
+	}
+	type overlaid struct {
+		it      wire.Item
+		waiting int64
+	}
+	var over []overlaid
+	if err := eachRow(ctx, from.db, "SELECT "+itemCols+", waiting FROM store_items WHERE tool = ? AND waiting IS NOT NULL", []any{from.tool}, func(r *sql.Rows) error {
+		var o overlaid
+		it, err := scanItem(scanPlus{r, &o.waiting})
+		o.it = it
+		over = append(over, o)
+		return err
+	}); err != nil {
+		return err
+	}
+	type kept struct {
+		it   wire.Item
+		bseq int64
+	}
+	shadows := map[wire.Key]kept{}
+	if err := eachRow(ctx, from.db, "SELECT "+itemCols+", bseq FROM store_shadow WHERE tool = ?", []any{from.tool}, func(r *sql.Rows) error {
+		var k kept
+		it, err := scanItem(scanPlus{r, &k.bseq})
+		k.it = it
+		shadows[it.Key] = k
+		return err
+	}); err != nil {
+		return err
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = seq WHERE tool = ?", s.tool); err != nil {
+			return err // the transaction starts with a write
+		}
+		var cursor int64
+		if err := tx.QueryRowContext(ctx, "SELECT cursor FROM store_follow WHERE tool = ?", s.tool).Scan(&cursor); err != nil {
+			return err
+		}
+		for _, w := range waits {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_waiting(id, tool, seq, made, write, rests, tries, bseq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				w.id, s.tool, w.seq, w.made, w.write, w.rests, w.tries, w.bseq); err != nil {
+				return err
+			}
+		}
+		for _, r := range refused {
+			args := append([]any{r.vals[0], s.tool}, r.vals[1:]...)
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", args...); err != nil {
+				return err
+			}
+		}
+		now := s.now().UnixMilli()
+		for _, o := range over {
+			k := o.it.Key
+			old, had := shadows[k]
+			theirs := old
+			var bseq sql.NullInt64
+			snap, err := scanItem(scanPlus{tx.QueryRowContext(ctx, "SELECT "+itemCols+", bseq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK), &bseq})
+			switch {
+			case err == nil:
+				if !had || bseq.Int64 > old.bseq {
+					theirs = kept{it: snap, bseq: bseq.Int64}
+				}
+			case !errors.Is(err, sql.ErrNoRows):
+				return err
+			case !had || (!old.it.Deleted && cursor > old.bseq):
+				theirs = kept{it: wire.Item{Key: k, Deleted: true}, bseq: cursor}
+			}
+			if err := s.setShadow(ctx, tx, theirs.it, theirs.bseq); err != nil {
+				return err
+			}
+			if err := s.setItem(ctx, tx, o.it, sql.NullInt64{}, sql.NullInt64{Int64: o.waiting, Valid: true}, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// eachRow runs q on db and calls fn with each row.
+func eachRow(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, q string, args []any, fn func(*sql.Rows) error) error {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		if err := fn(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}

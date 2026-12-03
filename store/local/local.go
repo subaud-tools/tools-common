@@ -263,11 +263,6 @@ func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, e
 	return store.Pending{Seq: seq}, nil
 }
 
-// Waiting is how many changes wait for billet: none, in a local store.
-func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {
-	return store.Waiting{}, nil
-}
-
 // OnRefused keeps nothing: billet refuses nothing a local store wrote.
 func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}
 
@@ -346,18 +341,19 @@ func opKey(op wire.Op) wire.Key {
 	return *op.Delete
 }
 
-// purge removes tombstones older than wire.TombstoneTTL and remembers the
+// purge removes tombstones older than wire.TombstoneTTL, but for a waiting
+// change's, and remembers the
 // newest sequence it removed: a cursor before it has missed a delete.
 func (s *Store) purge(ctx context.Context, tx *sql.Tx) error {
 	cutoff := s.now().Add(-wire.TombstoneTTL).UnixMilli()
 	var newest sql.NullInt64
-	if err := tx.QueryRowContext(ctx, "SELECT MAX(seq) FROM store_items WHERE tool = ? AND deleted = 1 AND deleted_at < ?", s.tool, cutoff).Scan(&newest); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT MAX(seq) FROM store_items WHERE tool = ? AND deleted = 1 AND deleted_at < ? AND waiting IS NULL", s.tool, cutoff).Scan(&newest); err != nil {
 		return err
 	}
 	if !newest.Valid {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM store_items WHERE tool = ? AND deleted = 1 AND deleted_at < ?", s.tool, cutoff); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM store_items WHERE tool = ? AND deleted = 1 AND deleted_at < ? AND waiting IS NULL", s.tool, cutoff); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE store_counter SET purged = MAX(purged, ?) WHERE tool = ?", newest.Int64, s.tool)

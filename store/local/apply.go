@@ -39,16 +39,26 @@ func (s *Store) SetFollow(ctx context.Context, f Follow) error {
 
 // ClearFollow removes the follow record, making the database a plain local
 // one, and moves its sequence up to the newest item's, so a write numbers
-// on from billet's last sequence.
+// on from the copy's last sequence. The changes waiting for billet are
+// forgotten as changes and stay as items: the view, unsent changes
+// included, is the local database.
 func (s *Store) ClearFollow(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE store_counter SET seq = MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM store_items WHERE tool = ?)) WHERE tool = ?`, s.tool, s.tool); err != nil {
-			return err
+		for _, q := range []string{
+			`UPDATE store_counter SET seq = MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM store_items WHERE tool = ?1)) WHERE tool = ?1`,
+			"DELETE FROM store_follow WHERE tool = ?1",
+			"DELETE FROM store_waiting WHERE tool = ?1",
+			"DELETE FROM store_shadow WHERE tool = ?1",
+			"DELETE FROM store_refused WHERE tool = ?1",
+			"UPDATE store_items SET waiting = NULL WHERE tool = ?1 AND waiting IS NOT NULL",
+		} {
+			if _, err := tx.ExecContext(ctx, q, s.tool); err != nil {
+				return err
+			}
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM store_follow WHERE tool = ?", s.tool)
-		return err
+		return nil
 	})
 }
 
@@ -151,12 +161,19 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 		now := s.now().UnixMilli()
 		for _, c := range b.Changes {
 			it := c.Item
-			var held sql.NullInt64
-			err := tx.QueryRowContext(ctx, "SELECT bseq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, it.PK, it.SK).Scan(&held)
+			var held, waiting sql.NullInt64
+			err := tx.QueryRowContext(ctx, "SELECT bseq, waiting FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, it.PK, it.SK).Scan(&held, &waiting)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
 			case err != nil:
 				return err
+			case waiting.Valid:
+				// A waiting change shows over the key: billet's version
+				// waits beside it, and nothing is published.
+				if err := s.shadowApply(ctx, tx, it, files); err != nil {
+					return err
+				}
+				continue
 			case held.Valid && held.Int64 >= it.Seq:
 				continue
 			}
@@ -165,39 +182,18 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 					return err
 				}
 			}
+			bseq := it.Seq
+			it.Seq = seq
+			if err := s.setItem(ctx, tx, it, sql.NullInt64{Int64: bseq, Valid: true}, sql.NullInt64{}, now); err != nil {
+				return err
+			}
+			if err := s.setFile(ctx, tx, it, files); err != nil {
+				return err
+			}
 			if it.Deleted {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, bseq, deleted, deleted_at) VALUES (?, ?, ?, ?, ?, 1, ?)
-					ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
-					  seq = excluded.seq, bseq = excluded.bseq, waiting = NULL, deleted = 1, deleted_at = excluded.deleted_at`, s.tool, it.PK, it.SK, seq, it.Seq, now); err != nil {
-					return err
-				}
-				if it.PK == wire.FilePartition {
-					if _, err := tx.ExecContext(ctx, "DELETE FROM store_files WHERE tool = ? AND path = ?", s.tool, it.SK); err != nil {
-						return err
-					}
-				}
 				landed = append(landed, wire.Item{Key: it.Key, Seq: seq, Deleted: true})
 				continue
 			}
-			i1pk, i1sk := indexCols(it.Index1)
-			i2pk, i2sk := indexCols(it.Index2)
-			if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, bseq, deleted, deleted_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
-				ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk,
-				  i2sk = excluded.i2sk, data = excluded.data, seq = excluded.seq, bseq = excluded.bseq, waiting = NULL, deleted = 0, deleted_at = 0`,
-				s.tool, it.PK, it.SK, i1pk, i1sk, i2pk, i2sk, []byte(it.Data), seq, it.Seq); err != nil {
-				return err
-			}
-			if data, ok := files[it.SK]; ok && it.PK == wire.FilePartition {
-				if data == nil {
-					data = []byte{}
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
-					ON CONFLICT(tool, path) DO UPDATE SET data = excluded.data`, s.tool, it.SK, data); err != nil {
-					return err
-				}
-			}
-			it.Seq, it.Deleted = seq, false
 			landed = append(landed, it)
 		}
 		if b.Snapshot {
@@ -212,4 +208,45 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 	}
 	s.publish(landed)
 	return seq, nil
+}
+
+// shadowApply keeps billet's change to a key a waiting change overlays as
+// billet's version beside it, when it is newer than the one kept, with a
+// printed file's bytes.
+func (s *Store) shadowApply(ctx context.Context, tx *sql.Tx, it wire.Item, files map[string][]byte) error {
+	_, bseq, ok, err := s.shadow(ctx, tx, it.Key)
+	if err != nil || (ok && bseq >= it.Seq) {
+		return err
+	}
+	bseq = it.Seq
+	it.Seq = 0
+	if err := s.setShadow(ctx, tx, it, bseq); err != nil {
+		return err
+	}
+	if it.Deleted {
+		return nil // the waiting change's item may still need the bytes
+	}
+	return s.setFile(ctx, tx, it, files)
+}
+
+// setFile keeps a printed file's bytes with its pointer it: from files,
+// by path, when it brings them; a tombstone removes them.
+func (s *Store) setFile(ctx context.Context, tx *sql.Tx, it wire.Item, files map[string][]byte) error {
+	if it.PK != wire.FilePartition {
+		return nil
+	}
+	if it.Deleted {
+		_, err := tx.ExecContext(ctx, "DELETE FROM store_files WHERE tool = ? AND path = ?", s.tool, it.SK)
+		return err
+	}
+	data, ok := files[it.SK]
+	if !ok {
+		return nil
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
+		ON CONFLICT(tool, path) DO UPDATE SET data = excluded.data`, s.tool, it.SK, data)
+	return err
 }

@@ -241,14 +241,26 @@ func TestAWriteAfterTheFollowRecordIsClearedNumbersOnFromTheCopy(t *testing.T) {
 	if _, err := st.Apply(ctx, batch(11, item("c", 11, `3`)), nil); err != nil {
 		t.Fatal(err)
 	}
+	staged, err := st.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: wire.Key{PK: "p", SK: "w"}, Data: json.RawMessage(`5`)}}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := st.ClearFollow(ctx); err != nil {
 		t.Fatal(err)
+	}
+	// A change still waiting for billet stays as an item of the local
+	// database.
+	if w, err := st.Waiting(ctx); err != nil || w.Changes != 0 {
+		t.Fatalf("Waiting after the clear = %+v, %v; want none", w, err)
+	}
+	if it, err := st.Get(ctx, wire.Key{PK: "p", SK: "w"}); err != nil || it.Seq != staged.Seq {
+		t.Fatalf("the waiting change's item after the clear = %+v, %v", it, err)
 	}
 	if _, ok, err := st.Follow(ctx); ok || err != nil {
 		t.Fatalf("still following after the clear (%v)", err)
 	}
 	seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: wire.Key{PK: "p", SK: "d"}, Data: json.RawMessage(`4`)}}}})
-	if err != nil || seq != 3 {
-		t.Fatalf("Write = %d, %v; want 3, after the copy's 2", seq, err)
+	if err != nil || seq != 4 {
+		t.Fatalf("Write = %d, %v; want 4, after the copy's 3", seq, err)
 	}
 }
