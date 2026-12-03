@@ -53,13 +53,30 @@ func signedIn(t *testing.T, origin string) {
 	}
 }
 
+// loadJoin is the machine's one join; false with none.
+func loadJoin() (billet.Join, bool, error) {
+	js, err := billet.LoadJoins()
+	if err != nil || len(js) == 0 {
+		return billet.Join{}, false, err
+	}
+	return js[0], true, nil
+}
+
+// saveJoin makes j, with folder / when it has none, the machine's one join.
+func saveJoin(j billet.Join) error {
+	if j.Folder == "" {
+		j.Folder = "/"
+	}
+	return billet.SaveJoins(billet.Joins{j})
+}
+
 func joined(t *testing.T, origin string, ejecting ...wire.Tool) {
 	t.Helper()
-	j := billet.JoinSetting{Address: origin, Workspace: "ws"}
+	j := billet.Join{Address: origin, Workspace: "ws"}
 	if len(ejecting) > 0 {
 		j.Ejecting, j.ToCopy = true, ejecting
 	}
-	if err := billet.SaveJoin(j); err != nil {
+	if err := saveJoin(j); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -230,7 +247,7 @@ func TestACopyOfAnotherWorkspaceIsSetAsideAndFilledAfresh(t *testing.T) {
 	first := open(t, wire.Diazo, path, join.Options{})
 	put(t, first, "old", `"ws's"`)
 	_ = first.Close()
-	if err := billet.SaveJoin(billet.JoinSetting{Address: srv.URL, Workspace: "ws2"}); err != nil {
+	if err := saveJoin(billet.Join{Address: srv.URL, Workspace: "ws2"}); err != nil {
 		t.Fatal(err)
 	}
 	ws2, err := billet.Open(billet.Machine(srv.URL, func(context.Context, *http.Request, string) error { return nil }, nil), "ws2", wire.Diazo, billet.StoreOptions{})
@@ -313,7 +330,7 @@ func TestEjectKeepsTheCopyAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
 	if _, err := get(t, onServer(t, srv, wire.Diazo), "p2"); err != nil {
 		t.Errorf("billet lost p2: %v", err)
 	}
-	j, ok, err := billet.LoadJoin()
+	j, ok, err := loadJoin()
 	if err != nil || !ok || !j.Ejecting || !slices.Equal(j.ToCopy, []wire.Tool{wire.Muster}) {
 		t.Fatalf("setting = %+v, %v, %v; want ejecting with muster left", j, ok, err)
 	}
@@ -335,7 +352,7 @@ func TestEjectKeepsTheCopyAndTheSettingGoesWhenEveryToolIsDone(t *testing.T) {
 	if it, err := get(t, muster, "t1"); err != nil || string(it.Data) != `"muster's"` {
 		t.Errorf("muster, with no copy before, kept %+v, %v", it, err)
 	}
-	if _, ok, err := billet.LoadJoin(); ok || err != nil {
+	if _, ok, err := loadJoin(); ok || err != nil {
 		t.Fatalf("the setting is still there (%v) once every tool is done", err)
 	}
 }
@@ -631,7 +648,7 @@ func TestAFailedEjectLeavesNothingAndKeepsTheToolListed(t *testing.T) {
 	if m = slices.DeleteFunc(m, func(p string) bool { return p == path+".lock" }); len(m) != 0 {
 		t.Fatalf("left behind: %v", m)
 	}
-	if j, ok, err := billet.LoadJoin(); err != nil || !ok || !slices.Equal(j.ToCopy, []wire.Tool{wire.Diazo}) {
+	if j, ok, err := loadJoin(); err != nil || !ok || !slices.Equal(j.ToCopy, []wire.Tool{wire.Diazo}) {
 		t.Fatalf("setting %+v, %v, %v; want diazo still to copy", j, ok, err)
 	}
 }
@@ -665,19 +682,19 @@ func TestEjectRefusesALeftoverWALOrSHM(t *testing.T) {
 func TestConcurrentDoneEjectingBothLand(t *testing.T) {
 	t.Setenv("BILLET_HOME", t.TempDir())
 	for i := range 30 {
-		if err := billet.SaveJoin(billet.JoinSetting{Address: "a", Workspace: "ws", Ejecting: true, ToCopy: []wire.Tool{wire.Diazo, wire.Muster}}); err != nil {
+		if err := saveJoin(billet.Join{Address: "a", Workspace: "ws", Ejecting: true, ToCopy: []wire.Tool{wire.Diazo, wire.Muster}}); err != nil {
 			t.Fatal(err)
 		}
 		errs := make(chan error, 2)
 		for _, tool := range wire.Tools {
-			go func() { errs <- billet.DoneEjecting(tool) }()
+			go func() { errs <- billet.DoneEjecting("ws", tool) }()
 		}
 		for range 2 {
 			if err := <-errs; err != nil {
 				t.Fatal(err)
 			}
 		}
-		if j, ok, err := billet.LoadJoin(); ok || err != nil {
+		if j, ok, err := loadJoin(); ok || err != nil {
 			t.Fatalf("round %d: the setting is still there: %+v, %v", i, j, err)
 		}
 	}
@@ -700,21 +717,21 @@ func TestChangeJoinWaitsForTheSettingsLock(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- billet.ChangeJoin(func(j *billet.JoinSetting, _ bool) error {
-			*j = billet.JoinSetting{Address: "a", Workspace: "new"}
+		done <- billet.ChangeJoins(func(js *billet.Joins) error {
+			*js = billet.Joins{{Address: "a", Workspace: "new", Folder: "/"}}
 			return nil
 		})
 	}()
 	select {
 	case err := <-done:
-		t.Fatalf("ChangeJoin went ahead while the lock was held: %v", err)
+		t.Fatalf("ChangeJoins went ahead while the lock was held: %v", err)
 	case <-time.After(200 * time.Millisecond):
 	}
 	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if j, ok, _ := billet.LoadJoin(); !ok || j.Workspace != "new" {
+	if j, ok, _ := loadJoin(); !ok || j.Workspace != "new" {
 		t.Fatalf("setting %+v, want the new one", j)
 	}
 }
@@ -722,7 +739,7 @@ func TestChangeJoinWaitsForTheSettingsLock(t *testing.T) {
 // joinedList is the setting's list of tools that have opened billet.
 func joinedList(t *testing.T) []wire.Tool {
 	t.Helper()
-	j, ok, err := billet.LoadJoin()
+	j, ok, err := loadJoin()
 	if err != nil || !ok {
 		t.Fatalf("no join setting: %v", err)
 	}

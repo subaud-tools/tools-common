@@ -1,5 +1,5 @@
 // Package join opens a shared-state tool's store where the machine's join
-// setting says (billet.JoinSetting): the local database when the machine
+// setting says (billet.Join): the local database when the machine
 // hasn't joined billet, or, when it has, a local copy of billet's workspace
 // (store/localcopy) at the same path, which reads from the copy and writes
 // to billet. It also carries joining and ejecting: on a tool's first joined
@@ -86,9 +86,17 @@ func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 
 // open is Open under the tool's lock, the setting read under it.
 func open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (store.Store, error) {
-	j, joined, err := billet.LoadJoin()
+	js, err := billet.LoadJoins()
 	if err != nil {
 		return nil, err
+	}
+	if len(js) > 1 {
+		return nil, fmt.Errorf("this machine follows %d billet workspaces", len(js))
+	}
+	joined := len(js) == 1
+	var j billet.Join
+	if joined {
+		j = js[0]
 	}
 	if !joined || (j.Ejecting && !slices.Contains(j.ToCopy, tool)) {
 		return local.Open(ctx, localPath, tool, opts.Local)
@@ -169,7 +177,7 @@ func fill(ctx context.Context, tool wire.Tool, localPath string, remote *billet.
 	return c, nil
 }
 
-// errUnchanged tells ChangeJoin to write nothing.
+// errUnchanged tells ChangeJoins to write nothing.
 var errUnchanged = errors.New("join setting unchanged")
 
 // recordJoined adds tool to the setting's Joined list, under the setting's
@@ -177,12 +185,17 @@ var errUnchanged = errors.New("join setting unchanged")
 // on it. A tool already on the list writes nothing; so does a setting that
 // changed since j was read (left, joined elsewhere, or now ejecting), which
 // is billet's to settle.
-func recordJoined(j billet.JoinSetting, tool wire.Tool) error {
+func recordJoined(j billet.Join, tool wire.Tool) error {
 	if slices.Contains(j.Joined, tool) {
 		return nil
 	}
-	err := billet.ChangeJoin(func(cur *billet.JoinSetting, joined bool) error {
-		if !joined || cur.Ejecting || cur.Address != j.Address || cur.Workspace != j.Workspace || slices.Contains(cur.Joined, tool) {
+	err := billet.ChangeJoins(func(js *billet.Joins) error {
+		i := slices.IndexFunc(*js, func(c billet.Join) bool { return c.Workspace == j.Workspace })
+		if i < 0 {
+			return errUnchanged
+		}
+		cur := &(*js)[i]
+		if cur.Ejecting || cur.Address != j.Address || cur.Workspace != j.Workspace || slices.Contains(cur.Joined, tool) {
 			return errUnchanged
 		}
 		cur.Joined = append(cur.Joined, tool)
@@ -233,7 +246,7 @@ func lockTool(tool wire.Tool, localPath string) (func(), error) {
 	}, nil
 }
 
-func openBillet(ctx context.Context, j billet.JoinSetting, tool wire.Tool, opts Options) (*billet.Store, error) {
+func openBillet(ctx context.Context, j billet.Join, tool wire.Tool, opts Options) (*billet.Store, error) {
 	var c *billet.Client
 	if j.Agent != "" {
 		c = billet.ViaAgent(j.Agent)
@@ -311,7 +324,7 @@ func setAside(localPath string, opts Options) error {
 // one of another workspace, set aside) a copy is filled first. A local
 // database that was never imported is refused. Once the tool is off the
 // eject's list, the copy's follow record is cleared.
-func eject(ctx context.Context, j billet.JoinSetting, tool wire.Tool, localPath string, follow local.Follow, opts Options) (store.Store, error) {
+func eject(ctx context.Context, j billet.Join, tool wire.Tool, localPath string, follow local.Follow, opts Options) (store.Store, error) {
 	if ok, err := exists(localPath); err != nil {
 		return nil, err
 	} else if !ok {
@@ -348,7 +361,7 @@ func eject(ctx context.Context, j billet.JoinSetting, tool wire.Tool, localPath 
 			return nil, err
 		}
 	}
-	if err := billet.DoneEjecting(tool); err != nil {
+	if err := billet.DoneEjecting(j.Workspace, tool); err != nil {
 		return nil, err
 	}
 	st, err := local.Open(ctx, localPath, tool, opts.Local)
