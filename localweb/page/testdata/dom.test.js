@@ -1264,7 +1264,7 @@ test('dom: the hosted bar starts with the workspace and the switch', async () =>
   fixture().append(b.el);
   try {
     await b.place;
-    const [ws, sw] = b.el.children;
+    const [ws, , sw] = b.el.children; // the ⌂ between them: a place with no launcher draws none
     assert(ws.matches('a.kit-bar-ws') && !ws.hidden, 'the workspace comes first, shown');
     eq([ws.getAttribute('href'), ws.textContent, ws.target], ['https://billet.subaud.io/?w=luminarymeridian', 'luminarymeridian', '_top']);
     assert(sw.matches('span.kit-bar-switch') && !sw.hidden, 'then the switch, shown');
@@ -1385,6 +1385,71 @@ test('dom: a tool outside the switch on a phone: nothing past the edge, the prim
     const prim = b.el.querySelector('.kit-primary');
     assert(shown(prim) && prim.scrollWidth <= prim.clientWidth, 'the primary is whole');
     assert(shown(b.el.querySelector('.kit-brand')), 'the brand shows');
+    assert(shown(b.el.querySelector('.kit-bar-switch')), 'the switch shows');
+  } finally { fixture().replaceChildren(); }
+});
+
+// A hosted place listing five tools and the workspace's launcher (pageserve's
+// place with PAGE_PUBLIC_TOOLS set).
+const LAUNCHER = 'https://luminarymeridian.billet.subaud.io/';
+const PLACE5 = (current, launcher = { href: LAUNCHER }) => ({
+  ...PLACE(current),
+  tools: ['diazo', 'cast', 'galley', 'muda', 'casebook'].map(name => ({ name, href: `https://${name}.luminarymeridian.billet.subaud.io/`, ...(name === current ? { current: true } : {}) })),
+  launcher,
+});
+
+test('dom: the launcher is a ⌂ before the switch, filled in on the launcher itself', async () => {
+  const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }) });
+  fixture().append(b.el);
+  try {
+    await b.place;
+    const home = b.el.querySelector('.kit-bar-home');
+    const sw = b.el.querySelector('.kit-bar-switch');
+    assert(home && shown(home), 'the ⌂ shows');
+    assert(home.nextElementSibling === sw, 'just before the switch');
+    eq([home.tagName, home.getAttribute('href'), home.target, home.getAttribute('aria-label'), home.textContent], ['A', LAUNCHER, '_top', 'Workspace tools', '⌂']);
+    assert(!home.classList.contains('on') && !home.hasAttribute('aria-current'), 'not filled in on a tool\'s page');
+  } finally { fixture().replaceChildren(); }
+  const on = bar({ brand: { name: 'billet' }, guideUrl: guideAt({ tool: 'billet', tools: [], place: PLACE5(null, { href: LAUNCHER, current: true }) }) });
+  fixture().append(on.el);
+  try {
+    await on.place;
+    const home = on.el.querySelector('.kit-bar-home');
+    assert(home.classList.contains('on') && home.getAttribute('aria-current') === 'page', 'filled in on the launcher');
+  } finally { fixture().replaceChildren(); }
+});
+
+test('dom: on a phone the ⌂ and the primary stay inside the window and the switch scrolls', async () => {
+  const doc = await bandWindow(390);
+  const b = bar({
+    brand: { name: 'diazo', href: '/' },
+    sections: [{ id: 'plans', label: 'Plans', count: 7 }],
+    active: 'plans', primary: { label: 'New plan', run() {} },
+    guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }),
+  });
+  doc.body.append(b.el);
+  try {
+    await b.place;
+    eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
+    const edge = doc.documentElement.clientWidth;
+    const home = b.el.querySelector('.kit-bar-home'), prim = b.el.querySelector('.kit-primary'), sw = b.el.querySelector('.kit-bar-switch');
+    for (const [n, what] of [[home, 'the ⌂'], [prim, 'the primary'], [sw, 'the switch']]) {
+      assert(shown(n) && n.parentNode === b.el, `${what} is on the bar`);
+      assert(n.getBoundingClientRect().left >= 0 && n.getBoundingClientRect().right <= edge + 0.5, `${what} ends at ${n.getBoundingClientRect().right}, past ${edge}`);
+    }
+    assert(prim.scrollWidth <= prim.clientWidth, 'the primary is whole');
+    assert(sw.scrollWidth > sw.clientWidth, `the switch overflows (${sw.scrollWidth} in ${sw.clientWidth})`);
+    eq(doc.defaultView.getComputedStyle(sw).overflowX, 'auto', 'and scrolls sideways');
+  } finally { fixture().replaceChildren(); }
+});
+
+test('dom: a place with no launcher draws no ⌂', async () => {
+  const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE('diazo') }) });
+  fixture().append(b.el);
+  try {
+    await b.place;
+    const home = b.el.querySelector('.kit-bar-home');
+    assert(!home || !shown(home), 'no ⌂');
     assert(shown(b.el.querySelector('.kit-bar-switch')), 'the switch shows');
   } finally { fixture().replaceChildren(); }
 });

@@ -211,6 +211,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-switch { display: inline-flex; flex: none; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
 .kit-bar-switch a { padding: 3px 12px; font-weight: 700; font-size: 14px; color: var(--kit-muted); text-decoration: none; }
 .kit-bar-switch a.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
+/* the ⌂ just before the switch: the workspace's launcher, filled in on the
+   launcher itself (dom.js bar, from the place's launcher) */
+.kit-bar-home { flex: none; text-decoration: none; font-size: 16px; line-height: 1; padding: 4px 9px; }
+.kit-bar-home.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
 .kit-ctl {
   font: 13px var(--kit-mono); color: var(--kit-fg); background: transparent;
   border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 14px; cursor: pointer;
@@ -265,7 +269,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
 .kit-bar[data-fold] > .kit-bar-more { display: block; }
 /* the bar on a phone: one 52px line in every tool, always folded. The
-   switch, the brand, the section buttons, the ⋯ and the primary stay; the
+   ⌂, the switch, the brand, the section buttons, the ⋯ and the primary stay; the
    workspace, the status, the also-open switcher, the live pill, Guide and
    theme go into the ⋯. The section buttons keep
    their whole labels (tighter padding first); when they still don't fit,
@@ -285,11 +289,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-bar-sections > .kit-ctl { flex: none; padding: 4px 6px; white-space: nowrap; }
   .kit-bar-sections > .kit-ctl .kit-n { margin-left: 4px; }
   .kit-bar > .kit-brand { flex: none; }
-  /* a tool outside the switch (cull, casebook) keeps its brand beside it:
-     there the switch gives way too, scrolling sideways like the sections,
-     so the primary stays whole; diazo, cast and galley hide the brand and
-     their switch fits whole */
-  .kit-bar:has(> .kit-brand:not([hidden])) > .kit-bar-switch {
+  /* the switch gives way when it doesn't fit (the workspace's shown tools,
+     and a tool outside the switch keeps its brand beside it), scrolling
+     sideways like the sections, so the ⌂ and the primary stay whole */
+  .kit-bar > .kit-bar-switch {
     flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   }
   .kit-bar-switch > a { flex: none; white-space: nowrap; }
