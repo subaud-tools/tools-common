@@ -220,12 +220,12 @@ export interface BarHandle {
   el: HTMLElement;
   /** Settles once the bar has asked the guide whether the page's tool is beta (and, if so, put " · beta" after the brand). */
   beta: Promise<void>;
-  /** Settles once the bar has drawn the hosted machine's place from the same guide answer (a.kit-bar-ws, the workspace linking to billet's start page, then span.kit-bar-switch, diazo | cast | galley with the page's tool filled in and the brand hidden), or knows there is none, as on a device, where both stay hidden. On a phone the workspace goes into the ⋯ and the switch stays. */
+  /** Settles once the bar has drawn the hosted machine's place from the same guide answer (a.kit-bar-ws, the workspace linking to billet's start page; a.kit-bar-home, the ⌂ labelled "Workspace tools" linking to place.launcher.href, drawn only when the place has a launcher and filled in (.on, aria-current) when launcher.current; then span.kit-bar-switch, the place's tools in order (the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley) with the page's tool filled in and the brand hidden), or knows there is none, as on a device, where all three stay hidden. On a phone the workspace goes into the ⋯, the ⌂ and the switch stay, and the switch scrolls sideways when it doesn't fit. */
   place: Promise<void>;
   themeControl: HTMLElement;
   /** The Guide button every page's bar has, left of the theme control: it opens openGuide(). */
   guideControl: HTMLElement;
-  /** The bar's ⋯, shown only while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, and always at 640px wide or less), where the bar stays one 52px line: the switch, the brand, the section buttons and the primary stay, and the workspace, the status, the also-open switcher, the live pill, Guide and themeControl go into its tray. They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working. themeControl carries the class kit-bar-theme for it. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
+  /** The bar's ⋯, shown only while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, and always at 640px wide or less), where the bar stays one 52px line: the ⌂, the switch, the brand, the section buttons and the primary stay, and the workspace, the status, the also-open switcher, the live pill, Guide and themeControl go into its tray. They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working. themeControl carries the class kit-bar-theme for it. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -609,6 +609,29 @@ export function tagField(o: TagAddOptions & {
  * A row's tags (span.kit-tags, role group, aria-label "Tags"): one button.kit-tag per tag reading its label, title `Show <label>`, whose press calls onPick with its value and stops the press reaching a link around it (no navigation, no click handler). No tags: an empty span with hidden set.
  */
 export function tags(o: { tags: TagValue[]; onPick?(value: string): void }): HTMLElement;
+
+/** One box of a boxGrid group. */
+export interface GridBox {
+  /** Names the box in onMove (and its li's data-key). */
+  key: string;
+  /** Its name, beside the grip (.kit-title). */
+  title: string;
+  /** A muted line under the title (.kit-sub); none, no line. */
+  sub?: string | Node;
+  /** Along its foot (div.kit-tile-foot), before the ⋯: a .kit-meta here takes the room left. */
+  foot?: Array<Node | string>;
+  /** Given (even empty), the box has a ⋯ (rowMenu, aria-label `More for <title>`) holding Move earlier and Move later (data-action earlier, later; disabled on the first and last box), then a line and these items. Left out, no ⋯. */
+  menu?: RowMenuItem[];
+}
+
+/** One group of a boxGrid: its key in onMove, its label and its boxes in order. */
+export interface GridGroup { key: string; label: string; boxes: GridBox[] }
+
+/**
+ * Groups of boxes (div.kit-box-grid), as billet's workspace launcher draws its tools: each group a card (section.kit-card.kit-group.kit-box-group, data-group its key) headed `label · n`, then ul.kit-boxes, a grid as many to a line as fit with columns 240px at the least (one to a line on a phone). Each box (li.kit-tile, data-key) has a draggable ⠿ grip (span.kit-group-grip) and its title, its sub, and its foot with the optional ⋯.
+ * Dragging a box by its grip onto another box puts it before it (the box's left half, marked .kit-drop-before) or after it (its right half, .kit-drop-after), within its group or in another; onto anywhere else on a group's card, at that group's end (its list marked .kit-drop-zone while over it). The dragged box is .kit-dragging until the drag ends. Each drop, and Move earlier or Move later, calls onMove with the box's key, its group and index, the place it takes among that group's boxes once moved; a drop that leaves it where it was calls nothing. The caller saves and redraws. No touch drag: the ⋯'s Move items cover a phone.
+ */
+export function boxGrid(o: { groups: GridGroup[]; onMove(key: string, group: string, index: number): void }): HTMLElement;
 
 /**
  * The open and close of a button's pop-out, as rowMenu and pickField use it: show opens pop (closing whichever pop-out was open on the page), and a press outside wrap or Esc closes it. onToggle hears it open and close unless the call was quiet. It listens on the document wrap lives in. A pop with the popover attribute shows in the top layer, adding nothing to the page's size; place puts it where it belongs (placePop): called once it shows, and again when the window is resized or anything but the pop scrolls. A pop opened before it is in the page shows once it is.

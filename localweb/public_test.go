@@ -1,6 +1,11 @@
 package localweb
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
 
 func TestPublicDomainIsUnsetByDefault(t *testing.T) {
 	t.Setenv(PublicDomainEnv, "")
@@ -119,5 +124,18 @@ func TestTheHomeNeedsBothSettings(t *testing.T) {
 		if tool, ok := PublicTool("https://tools.subaud.dev/"); ok {
 			t.Errorf("%+v: PublicTool(bare) = %q, want refused", tc, tool)
 		}
+	}
+}
+
+// PAGE_PUBLIC_TOOLS names a file holding the shown tools as a JSON array, in
+// order; a name that is not one DNS label (a capital, a slash) is skipped.
+func TestPublicToolsSkipsNamesThatAreNotOneLabel(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "tools.json")
+	if err := os.WriteFile(f, []byte(`["diazo","Muda","a/b","cast"]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(PublicToolsEnv, f)
+	if got := PublicTools(); !slices.Equal(got, []string{"diazo", "cast"}) {
+		t.Fatalf("PublicTools() = %q, want [diazo cast]", got)
 	}
 }

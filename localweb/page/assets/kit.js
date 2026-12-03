@@ -34,3 +34,4 @@ export * from './viewer.js';
 export * from './diff.js';
 export * from './repopick.js';
 export * from './tags.js';
+export * from './boxes.js';

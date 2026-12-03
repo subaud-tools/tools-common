@@ -2,6 +2,7 @@ package pageserve
 
 import (
 	"net/url"
+	"os"
 	"strings"
 
 	tools "github.com/subaud-tools/tools-common"
@@ -10,12 +11,22 @@ import (
 
 // Place is where a hosted machine's page sits, as GET /api/kit/guide answers
 // it beside the guide: the workspace, billet's start page for it, and the
-// tools of the bar's switch. The kit's bar draws it as the workspace link and
-// the diazo | cast | galley switch. A device has none.
+// tools of the bar's switch and the workspace's launcher. The kit's bar draws
+// it as the workspace link, the ⌂ to the launcher and the switch. A device has
+// none.
 type Place struct {
 	Workspace string      `json:"workspace"`
 	Home      string      `json:"home"`
 	Tools     []PlaceTool `json:"tools"`
+	Launcher  *Launcher   `json:"launcher,omitempty"`
+}
+
+// Launcher is the workspace's own page, https://<ws>.<domain>/, which lists
+// its tools. Current is set only by the launcher's own page (billet), never by
+// a tool's guide.
+type Launcher struct {
+	Href    string `json:"href"`
+	Current bool   `json:"current,omitempty"`
 }
 
 // PlaceTool is one tool of the switch: its name, its page on the machine, and
@@ -26,21 +37,36 @@ type PlaceTool struct {
 	Current bool   `json:"current,omitempty"`
 }
 
-// switchTools is the one list of the tools in a hosted page's switch, in the
-// order the bar draws them. Their addresses come from localweb.PublicOrigin,
-// as every tool's own public address does.
+// switchTools is the switch of a hosted page whose PAGE_PUBLIC_TOOLS list
+// gives no names, in the order the bar draws them. Their addresses come from
+// localweb.PublicOrigin, as every tool's own public address does.
 var switchTools = []string{"diazo", tools.CastName, "galley"}
 
 // place is the machine's place for a page of tool (the serve's Live.Tool),
 // from PAGE_PUBLIC_DOMAIN (<ws>.<domain>): nil when it is unset or holds no
-// workspace before a domain.
+// workspace before a domain. Its switch is the PAGE_PUBLIC_TOOLS list when it
+// gives any names, else switchTools. It has the launcher only when
+// PAGE_PUBLIC_TOOLS is set, even to a file not written yet: billet sets it
+// once the workspace's own address is the launcher, and before that the
+// address forwards to cast.
 func place(tool string) *Place {
-	ws, domain, ok := strings.Cut(localweb.PublicDomain(), ".")
+	full := localweb.PublicDomain()
+	ws, domain, ok := strings.Cut(full, ".")
 	if !ok {
 		return nil
 	}
-	p := &Place{Workspace: ws, Home: "https://" + domain + "/?w=" + url.QueryEscape(ws)}
-	for _, name := range switchTools {
+	p := &Place{
+		Workspace: ws,
+		Home:      "https://" + domain + "/?w=" + url.QueryEscape(ws),
+	}
+	if strings.TrimSpace(os.Getenv(localweb.PublicToolsEnv)) != "" {
+		p.Launcher = &Launcher{Href: "https://" + full + "/"}
+	}
+	names := localweb.PublicTools()
+	if len(names) == 0 {
+		names = switchTools
+	}
+	for _, name := range names {
 		p.Tools = append(p.Tools, PlaceTool{Name: name, Href: localweb.PublicOrigin(name) + "/", Current: name == tool})
 	}
 	return p

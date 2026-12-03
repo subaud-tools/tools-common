@@ -1,6 +1,7 @@
 package localweb
 
 import (
+	"encoding/json"
 	"net/url"
 	"os"
 	"regexp"
@@ -20,6 +21,11 @@ const PublicDomainEnv = "PAGE_PUBLIC_DOMAIN"
 // keeps https://<tool>.<PAGE_PUBLIC_DOMAIN>. It counts only beside
 // PAGE_PUBLIC_DOMAIN, and only when it is one DNS label.
 const PublicHomeEnv = "PAGE_PUBLIC_HOME"
+
+// PublicToolsEnv names the setting that holds the path of the workspace's
+// list of shown tools: a JSON array of tool names, in the order every tool's
+// bar draws them in its switch. Unset, the switch is diazo, cast, galley.
+const PublicToolsEnv = "PAGE_PUBLIC_TOOLS"
 
 // label is one DNS label as a tool's host is named: lower-case letters,
 // digits and inner hyphens.
@@ -88,4 +94,32 @@ func PublicTool(address string) (tool string, ok bool) {
 		return "", false
 	}
 	return name, true
+}
+
+// PublicTools is the list in the file PAGE_PUBLIC_TOOLS names, read on each
+// call so a change shows on the next page load: its tool names in order, each
+// once, skipping any that is not one DNS label. It is nil when the setting is
+// unset or the file is missing, unreadable or not a JSON array of strings.
+func PublicTools() []string {
+	path := strings.TrimSpace(os.Getenv(PublicToolsEnv))
+	if path == "" {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	if json.Unmarshal(b, &names) != nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range names {
+		if label.MatchString(n) && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }

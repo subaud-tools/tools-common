@@ -179,11 +179,15 @@ export function bar(o) {
   primary.addEventListener('click', () => run && run());
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
-  // The workspace and the switch, hidden until the guide says the page is on
-  // a hosted machine, and always inside a frame: inside cast's split page the
-  // split's own bar carries the workspace and the switch. Their links open in
+  // The workspace, the ⌂ and the switch, hidden until the guide says the page
+  // is on a hosted machine, and always inside a frame: inside cast's split
+  // page the split's own bar carries the workspace and the switch. Their links open in
   // the top window.
   const ws = h('a', { class: 'kit-bar-ws', target: '_top', hidden: true });
+  // The ⌂ before the switch: the workspace's launcher, drawn when the place
+  // names one, filled in on the launcher's own page. It stays on the bar on a
+  // phone.
+  const home = h('a', { class: 'kit-ctl kit-bar-home', target: '_top', 'aria-label': 'Workspace tools', title: 'Workspace tools', hidden: true }, '⌂');
   const toolSwitch = h('span', { class: 'kit-bar-switch', hidden: true });
   // One guide fetch for both: a beta tool (its guide entry says so) carries
   // " · beta" after its name, and a hosted machine's place draws the
@@ -205,10 +209,18 @@ export function bar(o) {
       href: t.href, target: '_top', class: t.current ? 'on' : null, 'aria-current': t.current ? 'page' : null,
     }, t.name)));
     toolSwitch.hidden = false;
+    const l = p.launcher;
+    if (l && l.href) {
+      home.href = l.href;
+      home.classList.toggle('on', !!l.current);
+      if (l.current) home.setAttribute('aria-current', 'page');
+      else home.removeAttribute('aria-current');
+      home.hidden = false;
+    }
   });
   const more = barMore([ws, status, also.el, pill, guideControl, themeControl]);
   const el = h('header', { class: 'kit-bar' },
-    ws, toolSwitch, brand,
+    ws, home, toolSwitch, brand,
     sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
   // Folding by measurement: the bar is data-fold, and the parts barMore
   // holds go into its ⋯ together (kit.css), whenever they don't fit its line
