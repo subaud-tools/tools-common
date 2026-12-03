@@ -4,6 +4,23 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.148.0
+
+### Added
+- `pickField()`'s choices take `{ heading: '…' }` and `{ separator: true }`, drawn as `rowMenu`'s heading (`kit-row-head`) and line (`hr`): never focused, skipped by the arrow keys, never picked. With no `value`, the first real choice is current. `more.choices` holds choices only.
+
+## store 0.7.0
+
+A machine follows several billet workspaces at once, each in its own folder.
+
+### Changed
+- `store/billet`: `join.json` holds a list of joins, `{"joins":[…]}`, each with its `folder` and its own eject state. `JoinSetting` → `Join` (with `Folder`) and `Joins`; `LoadJoin` → `LoadJoins() (Joins, error)` (none joined is an empty list); `SaveJoin`/`SaveJoinAt` → `SaveJoins`/`SaveJoinsAt`; `ChangeJoin` → `ChangeJoins(func(*Joins) error)`, which removes the file when the list is left empty; `DoneEjecting(tool)` → `DoneEjecting(workspace, tool)`. A file in the old single form reads as one join with folder `~/<workspace>`, or `/` when it names billet-agent's socket, and the next change writes the new form. A join with no folder is refused.
+- `store/join`: each join's copy lives at `<dir of localPath>/<address>/<workspace>.db` with its own lock, so one process can hold several workspaces and the plain database at once; a copy found at the old path moves there. `Open` with no folder opens the only join and refuses several. Eject brings the join's copy into the plain database, sets the copy aside and leaves every other join alone; `ErrEjected` says an eject merged while the plain database was already open in this process, whose store the caller keeps using.
+
+### Added
+- `Joins.For(folder)` (longest prefix, symlinks resolved) and `Joins.Overlaps(folder)`.
+- `join.Options.Folder` (open that folder's workspace, or the plain database for a folder in none), `Plain` (the plain database, whatever is joined) and `Belongs(item, folder)`: on a join's first open, or when its folder changes, the plain database is copied aside whole (`<localPath>.joined-<date>`), then the items that belong to the join's folder are copied into billet and removed from it. With no `Belongs`, nothing is brought in.
+
 ## 0.147.1
 
 ### Changed

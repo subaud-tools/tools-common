@@ -15,12 +15,12 @@ import (
 func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 	want := []string{
 		"Auth", "Auth.Person", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
-		"BusyRefusal", "BusyRefusal.Error", "ChangeJoin",
+		"BusyRefusal", "BusyRefusal.Error", "ChangeJoins",
 		"Client", "Client.Address", "Client.Call",
-		"Cognito", "DoneEjecting", "ErrSignIn", "JoinSetting", "LoadJoin", "Machine", "Open",
+		"Cognito", "DoneEjecting", "ErrSignIn", "Join", "Joins", "Joins.For", "Joins.Overlaps", "LoadJoins", "Machine", "Open",
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
-		"SaveJoin", "SaveJoinAt", "Session", "Signer",
+		"SaveJoins", "SaveJoinsAt", "Session", "Signer",
 		"Store", "Store.Changes", "Store.Close", "Store.Each", "Store.Get", "Store.GetFile", "Store.OnRefused", "Store.PutFile", "Store.Query", "Store.Send", "Store.Waiting", "Store.Write", "StoreOptions",
 		"Tokens", "ViaAgent",
 	}

@@ -509,6 +509,12 @@ export interface PickChoice {
   blank?: boolean;
 }
 
+/** A muted label over the pickField choices after it (div.kit-row-head, role presentation, as rowMenu draws one): not an option, never focused, skipped by the arrows; a press on it leaves the menu open. */
+export interface PickHeading { heading: string }
+
+/** A line between pickField choices (hr, role presentation): not an option, never focused, skipped by the arrows. */
+export interface PickSeparator { separator: true }
+
 export interface PickField {
   /** The .kit-field: the label over the dropdown. */
   el: HTMLElement;
@@ -538,8 +544,9 @@ export interface PickMore {
  * size 'compact' is the dropdown for a bar or a band: the field (el) carries kit-pick-compact and its button is 28px high with 12px words and no padding above or below; the menu's rows are an ordinary dropdown's. The button is as wide as the field, so the page gives el its width. Left out, the dropdown is as before.
  * reads is what the button shows instead of the current choice's label: a string (the same words whatever is chosen), or a function given the current choice (undefined when the value is none of the choices) that returns the words. It is asked at the start and again on every pick and every set(value), so set(field.value) reads again when what it depends on changed; arrows in the menu move the focus only and change no words. With reads the button's title is always those words in full (for when its width cuts them), kept by the kit on every pick and set, and the button is named for a screen reader by its label then those words (aria-labelledby the label and span.kit-pick-label). The menu still reads each choice's own label, and a blank choice still reads muted. Left out, the button reads the choice's label and has no title or aria-labelledby, as before.
  * onCurrent hears a press, Enter or Space on the choice that is already the current one, with its value, once, after the menu has closed and the button has the focus back; onPick does not hear that press. Left out, that press only closes the menu, as before.
+ * choices may hold headings ({ heading }) and lines ({ separator: true }) among the choices, drawn where they stand as rowMenu draws them (div.kit-row-head and hr, both role presentation): neither is an option, takes the focus, is reached by the arrows or is ever picked, and value left out is the first choice that is neither. more.choices are choices only.
  */
-export function pickField(o: { label: string; choices: PickChoice[]; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
+export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
 
 /** One chip of a chipPick. */
 export interface PickChip {

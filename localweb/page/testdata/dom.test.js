@@ -2291,6 +2291,54 @@ test('dom: pickField by pointer: a press opens, a choice picks, outside closes; 
   eq(opts.map(o => o.getAttribute('aria-selected')), ['false', 'true', 'false', 'false']);
 });
 
+test('dom: pickField headings and lines are drawn as rowMenu\'s, never options, skipped by the arrows and never picked', () => {
+  const got = [];
+  const p = pickField({
+    label: 'Workspace',
+    choices: [
+      { heading: 'Billet' },
+      { value: 'acme', label: 'acme', detail: '~/work/acme' },
+      { value: 'tools', label: 'tools', detail: '~/tools' },
+      { heading: 'This laptop only' },
+      { value: '/home/c/notes', label: 'notes' },
+      { separator: true },
+      { value: 'add', label: 'Add workspace…' },
+    ],
+    onPick: v => got.push(v),
+  });
+  fixture().append(p.el);
+  const { btn, pop, opts } = pickParts(p);
+  eq(p.value, 'acme', 'the first choice, not the heading, is the value left out');
+  eq(btn.querySelector('.kit-pick-label').textContent, 'acme');
+  eq([...pop.children].map(e => [e.tagName, e.className, e.getAttribute('role'), e.textContent.slice(0, 7)]), [
+    ['DIV', 'kit-row-head', 'presentation', 'Billet'],
+    ['BUTTON', 'kit-pick-opt on', 'option', 'acme~/w'],
+    ['BUTTON', 'kit-pick-opt', 'option', 'tools~/'],
+    ['DIV', 'kit-row-head', 'presentation', 'This la'],
+    ['BUTTON', 'kit-pick-opt', 'option', 'notes'],
+    ['HR', '', 'presentation', ''],
+    ['BUTTON', 'kit-pick-opt', 'option', 'Add wor'],
+  ]);
+  eq(opts.length, 4, 'four options');
+  btn.focus();
+  key(btn, 'ArrowDown');
+  assert(document.activeElement === opts[0], 'opens on acme');
+  key(document.activeElement, 'ArrowUp');
+  assert(document.activeElement === opts[3], 'up from the first wraps to the last option, past the heading');
+  key(document.activeElement, 'ArrowUp');
+  assert(document.activeElement === opts[2], 'up past the line to notes');
+  key(document.activeElement, 'ArrowUp');
+  assert(document.activeElement === opts[1], 'up past This laptop only to tools');
+  pop.querySelector('.kit-row-head').click();
+  pop.querySelector('hr').click();
+  assert(!pop.hidden, 'a press on a heading or the line leaves the menu open');
+  eq([got, p.value], [[], 'acme'], 'and picks nothing');
+  opts[2].click();
+  eq([got, p.value, pop.hidden], [['/home/c/notes'], '/home/c/notes', true]);
+  const head = pop.querySelector('.kit-row-head');
+  eq([getComputedStyle(head).textTransform, head.tabIndex], ['uppercase', -1], 'the kit\'s row-menu heading, never focused');
+});
+
 // A New plan-like card of three fields across, in a window w wide.
 async function pickWindow(w) {
   const win = document.createElement('iframe');
