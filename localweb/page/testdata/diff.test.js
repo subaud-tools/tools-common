@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { lineDiff, diffBox } from '/_kit/diff.js';
+import { lineDiff, diffBox, sentences } from '/_kit/diff.js';
+import * as kit from '/_kit/kit.js';
 import { h } from '/_kit/dom.js';
 
 const text = el => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -297,4 +298,37 @@ test('diffBox words: with numbers, a diff computed with words draws as today', (
   const today = rows(diffBox({ a, b, numbers: true, marks: new Set([3]) }));
   eq(rows(diffBox({ diff: lineDiff(a, b, { words: true }), numbers: true, marks: new Set([3]) })), today);
   eq(rows(diffBox({ a, b, words: true, numbers: true, marks: new Set([3]) })), today);
+});
+
+// A settled line like TOPIC4's in the spec's mockup: five sentences.
+const TOPIC4 = 'Monitoring is for Fundamental, in MLflow, in two checks on the shared coordinator. '
+  + 'Inputs are checked at the end of every prediction run, e.g. this one, against a training profile (hashed, only the model\'s columns). '
+  + 'Accuracy is checked on its own schedule, with the follow-ups recorded for later (LATER17) as they come. '
+  + 'Is it daily? "Daily by default," and settable!';
+
+test('sentences: prose splits into one sentence per line', () => {
+  eq(sentences(TOPIC4).split('\n'), [
+    'Monitoring is for Fundamental, in MLflow, in two checks on the shared coordinator.',
+    'Inputs are checked at the end of every prediction run, e.g. this one, against a training profile (hashed, only the model\'s columns).',
+    'Accuracy is checked on its own schedule, with the follow-ups recorded for later (LATER17) as they come.',
+    'Is it daily?',
+    '"Daily by default," and settable!',
+  ]);
+  assert(kit.sentences === sentences, 'kit.js exports sentences');
+});
+
+test('sentences: e.g. and a bracket inside a sentence do not split it; a bracket opening one does', () => {
+  eq(sentences('Use a short name, e.g. this one. Then stop.').split('\n'), ['Use a short name, e.g. this one.', 'Then stop.']);
+  eq(sentences('Kept for later (LATER17) as noted.'), 'Kept for later (LATER17) as noted.');
+  eq(sentences('Done. (LATER17) follows it.').split('\n'), ['Done.', '(LATER17) follows it.']);
+  eq(sentences('Version 1.2 ships. 3 of them.'), 'Version 1.2 ships. 3 of them.');
+});
+
+test('sentences: a paragraph break is kept as its own boundary', () => {
+  eq(sentences('One here. Two here.\n\nThree here.\n'), 'One here.\nTwo here.\n\nThree here.');
+  eq(sentences('One here.\n\n\nTwo here.'), 'One here.\n\nTwo here.', 'blank lines are one break');
+  eq(sentences(''), '');
+  // The break keeps a sentence from one paragraph off another in the diff.
+  const d = lineDiff(sentences('A one. A two.\n\nB one.'), sentences('A one. A two, changed.\n\nB one.'), { words: true, unit: 'sentence' });
+  eq(d.hunks[0].lines.map(l => l.op), ['same', 'edit', 'same', 'same']);
 });

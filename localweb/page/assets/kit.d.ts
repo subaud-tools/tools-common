@@ -1815,6 +1815,9 @@ export interface DiffBoxOptions {
 /** The diff drawn (section.kit-diff): head, why, then each hunk under its section (.kit-diff-section) as .kit-dl rows (same, del struck on red, add on green), unchanged lines counted in .kit-fold ("11 lines unchanged"). With no change: the box with the none words, or null without them. */
 export function diffBox(o: DiffBoxOptions): HTMLElement | null;
 
+/** Prose with one sentence per line, to diff a paragraph sentence by sentence (lineDiff with unit 'sentence'). A sentence ends at . ? or ! followed by spaces and a capital letter or an opening quote or bracket, so "e.g. this" and "later (LATER17) as" stay whole. A line break starts a new line; a paragraph break (blank lines) stays as one empty line. */
+export function sentences(text: string): string;
+
 // ---- repopick.js
 
 /** A repo the picker lists: its owner/name, whether it is private, and when it was last updated (RFC 3339). */

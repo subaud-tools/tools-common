@@ -280,3 +280,23 @@ export function diffBox({ head, why, diff, a, b, numbers = false, marks, none, w
       : h('div', { class: 'kit-diff-none' }, none),
   );
 }
+
+// END is where a sentence ends: a full stop, question or exclamation mark,
+// then spaces, then a capital letter or an opening quote or bracket.
+const END = /(?<=[.?!])[ \t]+(?=[\p{Lu}"'“‘([{])/u;
+
+// sentences is prose with one sentence per line, so a paragraph diffs
+// sentence by sentence (with unit 'sentence'). A line break starts a new
+// line and a paragraph break stays as one empty line between paragraphs.
+export function sentences(text) {
+  const out = [];
+  for (const line of (text ?? '').split('\n')) {
+    if (!line.trim()) {
+      if (out.length && out.at(-1) !== '') out.push('');
+      continue;
+    }
+    for (const s of line.trim().split(END)) out.push(s);
+  }
+  while (out.at(-1) === '') out.pop();
+  return out.join('\n');
+}
