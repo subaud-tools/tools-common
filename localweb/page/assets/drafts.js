@@ -1,6 +1,7 @@
 // drafts.js: what the reader says before it goes. Choices and notes stay drafts
 // through every redraw until Send takes them together; the question buttons go
 // at once, and say so. The action names and what a batch holds are the caller's.
+import { attachBox } from './attach.js';
 import { buttons, h } from './dom.js';
 
 // The three questions a card can always be asked.
@@ -23,7 +24,10 @@ function boxesOf(key) {
 // createDrafts keeps text by key and choices in picks, apart from the page, so
 // a box drawn again for a key holds what was typed. wrap(box, key), when given,
 // is what holds the box (a tool's thumbnails under it); it returns the element.
+// files ({store(key), zoom}) makes every box take files (attachBox), each
+// draft's kept in store(key); a tool's own wrap wins over it.
 export function createDrafts(o = {}) {
+  const wrap = o.wrap ?? (o.files ? (t, key) => attachBox(t, o.files.store(key), key, { zoom: o.files.zoom }) : null);
   const texts = new Map();
   const picks = new Map();
   const take = key => {
@@ -38,7 +42,7 @@ export function createDrafts(o = {}) {
       const t = h('textarea', { class: 'kit-note kit-draft', rows, placeholder, 'data-draft': key, 'aria-label': placeholder });
       t.value = texts.get(key) ?? '';
       t.addEventListener('input', () => texts.set(key, t.value));
-      return { el: o.wrap ? o.wrap(t, key) : h('div', { class: 'kit-draft-box' }, t), box: t };
+      return { el: wrap ? wrap(t, key) : h('div', { class: 'kit-draft-box' }, t), box: t };
     },
     get: key => texts.get(key) ?? '',
     keys: () => texts.keys(),
