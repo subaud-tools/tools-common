@@ -37,15 +37,16 @@ type PlaceTool struct {
 	Current bool   `json:"current,omitempty"`
 }
 
-// switchTools is the switch of a hosted page whose PAGE_PUBLIC_TOOLS list
-// gives no names, in the order the bar draws them. Their addresses come from
+// DefaultSwitch is the switch of a hosted page with no list (a
+// PAGE_PUBLIC_TOOLS list that gives no names), in the order the bar draws
+// them; cast's split page uses it too. Their addresses come from
 // localweb.PublicOrigin, as every tool's own public address does.
-var switchTools = []string{"diazo", tools.CastName, "galley"}
+var DefaultSwitch = []string{"diazo", tools.CastName, "galley"}
 
 // place is the machine's place for a page of tool (the serve's Live.Tool),
 // from PAGE_PUBLIC_DOMAIN (<ws>.<domain>): nil when it is unset or holds no
 // workspace before a domain. Its switch is the PAGE_PUBLIC_TOOLS list when it
-// gives any names, else switchTools. It has the launcher only when
+// gives any names, else DefaultSwitch. It has the launcher only when
 // PAGE_PUBLIC_TOOLS is set, even to a file not written yet: billet sets it
 // once the workspace's own address is the launcher, and before that the
 // address forwards to cast.
@@ -64,7 +65,7 @@ func place(tool string) *Place {
 	}
 	names := localweb.PublicTools()
 	if len(names) == 0 {
-		names = switchTools
+		names = DefaultSwitch
 	}
 	for _, name := range names {
 		p.Tools = append(p.Tools, PlaceTool{Name: name, Href: localweb.PublicOrigin(name) + "/", Current: name == tool})

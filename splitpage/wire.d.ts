@@ -30,6 +30,7 @@ export interface Place {
   workspace: string;
   home: string;
   tools: PlaceTool[] | null;
+  launcher?: PlaceLauncher;
 }
 
 export interface ToolRequest {
@@ -61,6 +62,10 @@ export interface PlaceTool {
   name: string;
   href: string;
   up: boolean;
+}
+
+export interface PlaceLauncher {
+  href: string;
 }
 
 export type ResizeType = 'resize';

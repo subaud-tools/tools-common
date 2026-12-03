@@ -875,6 +875,17 @@ if (phone) {
     assert(rect('term-head').height === 28 && rect('term-head').top === rect('bar').bottom, `header ${rect('term-head').height}px at ${rect('term-head').top}`);
   });
 
+  test('the ⌂ before the switch links the launcher in the top window, never filled', async () => {
+    const home = await until(() => doc().getElementById('bar-home'), 'the ⌂ draws');
+    await until(() => !home.hidden, 'the ⌂ shows');
+    assert(home.textContent === '⌂', `the ⌂ reads ${home.textContent}`);
+    assert(home.href === 'https://ws.example.test/', `the ⌂ links ${home.href}`);
+    assert(home.target === '_top', `the ⌂ opens in ${home.target}`);
+    assert(home.nextElementSibling === doc().getElementById('bar-switch'), 'the ⌂ is not just before the switch');
+    assert(!home.classList.contains('on') && !home.hasAttribute('aria-current'), 'the ⌂ is filled');
+    assert(rect('bar-home').width > 0 && rect('bar-home').right <= rect('bar-switch').left, 'the ⌂ is not drawn before the switch');
+  });
+
   test('pressing diazo shows its page on the right, once, and leaves the terminal as it was', async () => {
     if (bar().length === 0) await post('/api/split/open', { session: xs, address: `${one}?other`, title: 'Other' });
     await until(() => bar().length > 0, 'a page that is not a tool\'s');
@@ -1026,6 +1037,13 @@ if (phone) {
     assert(win().scriptSaw === undefined, 'a script ran');
     const scripts = win().performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.js'));
     assert(scripts.every((e) => e.name.endsWith('/split.js')), `loaded ${scripts.map((e) => e.name)}`);
+  });
+
+  test('a place with no launcher draws no ⌂', async () => {
+    await pageReady();
+    await until(() => switchLink('galley'), 'the switch draws');
+    const home = doc().getElementById('bar-home');
+    assert(!home || (home.hidden && rect('bar-home').width === 0), 'a ⌂ with no launcher');
   });
 
   test('without Take, 4409 says reload and offers no button', async () => {
