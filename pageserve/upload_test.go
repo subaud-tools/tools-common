@@ -155,7 +155,8 @@ func TestStageUploadKeepsADocumentsNameAndUnstageMovesEachIntoItsFolder(t *testi
 	}
 
 	folder := t.TempDir()
-	for p, want := range map[string]string{shot: "screenshots/" + filepath.Base(shot), doc: "documents/Notes.pdf", other: "documents/Notes-2.pdf"} {
+	for _, c := range []struct{ p, want string }{{shot, "screenshots/" + filepath.Base(shot)}, {doc, "documents/Notes.pdf"}, {other, "documents/Notes-2.pdf"}} {
+		p, want := c.p, c.want
 		got, err := Unstage(stage, p, folder)
 		if err != nil || got != want {
 			t.Errorf("Unstage(%s): %q, %v, want %q", p, got, err, want)
