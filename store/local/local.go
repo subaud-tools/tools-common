@@ -69,6 +69,42 @@ CREATE TABLE store_follow (
   filled    INTEGER NOT NULL DEFAULT 0
 );
 `),
+	// A copy's own sequence, with billet's beside it (bseq), the follow
+	// cursor in billet's numbers, and the changes Send made that wait for
+	// billet: the waiting list, billet's version of each key a waiting
+	// change overlays (store_shadow), and the changes billet refused, kept
+	// until the tool takes them. An existing copy keeps every number it has.
+	sqlitedb.SQL(`
+ALTER TABLE store_items ADD COLUMN bseq INTEGER;
+ALTER TABLE store_items ADD COLUMN waiting INTEGER;
+UPDATE store_items SET bseq = seq WHERE tool IN (SELECT tool FROM store_follow);
+ALTER TABLE store_follow ADD COLUMN cursor INTEGER NOT NULL DEFAULT 0;
+UPDATE store_follow SET cursor = COALESCE((SELECT seq FROM store_counter c WHERE c.tool = store_follow.tool), 0);
+CREATE TABLE store_waiting (
+  id    INTEGER PRIMARY KEY AUTOINCREMENT,
+  tool  TEXT NOT NULL,
+  seq   INTEGER NOT NULL,
+  made  INTEGER NOT NULL,
+  write BLOB NOT NULL,
+  rests BLOB NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  bseq  INTEGER
+);
+CREATE TABLE store_shadow (
+  tool TEXT NOT NULL, pk TEXT NOT NULL, sk TEXT NOT NULL,
+  i1pk TEXT, i1sk TEXT, i2pk TEXT, i2sk TEXT, data BLOB,
+  seq INTEGER NOT NULL, bseq INTEGER NOT NULL, deleted INTEGER NOT NULL,
+  PRIMARY KEY (tool, pk, sk)
+);
+CREATE TABLE store_refused (
+  id INTEGER PRIMARY KEY,
+  tool TEXT NOT NULL, made INTEGER NOT NULL, write BLOB NOT NULL,
+  code TEXT NOT NULL, message TEXT NOT NULL,
+  rested_on INTEGER,
+  pk TEXT, sk TEXT, past INTEGER, live INTEGER,
+  ready INTEGER NOT NULL DEFAULT 0
+);
+`),
 }
 
 // Options configures Open.

@@ -50,11 +50,15 @@ type Store struct {
 	mu  sync.RWMutex
 	cur *local.Store
 
-	// state guards what the follower reports: the copy's cursor, whether it
-	// holds billet's snapshot, how many items the first fill applied, and
-	// the feeds the tool opened. moved is closed and replaced at each change.
+	// state guards what the follower reports: the copy's cursor (billet's
+	// sequence it has applied), whether it holds billet's snapshot, how many
+	// items the first fill applied, and the feeds the tool opened. moved is
+	// closed and replaced at each change. While a Write or PutFile waits for
+	// its echo (waiters), log keeps each batch's billet and copy sequence.
 	state   sync.Mutex
 	cursor  int64
+	waiters int
+	log     []landing
 	filled  bool
 	applied int
 	failed  error // why the follower's last try ended, while the copy is not filled
@@ -91,9 +95,12 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 		return nil, err
 	}
 	held, ok, err := cur.Follow(ctx)
-	var head int64
+	var head, cursor int64
 	if err == nil {
 		head, err = cur.Head(ctx)
+	}
+	if err == nil {
+		cursor, err = cur.Cursor(ctx)
 	}
 	switch {
 	case err != nil:
@@ -110,7 +117,7 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 		return nil, err
 	}
 	s := &Store{path: path, tool: tool, follow: local.Follow{Address: f.Address, Workspace: f.Workspace}, remote: remote, opts: opts,
-		cur: cur, cursor: head, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{})}
+		cur: cur, cursor: cursor, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A copy whose first fill was cut off holds part of a snapshot: it is
 	// filled again beside, so nothing billet deleted meanwhile stays.
@@ -181,21 +188,58 @@ func (s *Store) Fill(ctx context.Context, progress func(items int)) error {
 
 var errClosed = errors.New("the store is closed")
 
-// reach waits until the copy's cursor is at seq or past it.
-func (s *Store) reach(ctx context.Context, seq int64) error {
+// landing is one batch of billet's the follower applied: billet's sequence
+// and the copy's it landed at.
+type landing struct{ bseq, seq int64 }
+
+// expect starts keeping the follower's landings, before a write goes to
+// billet, so its echo is seen however soon it lands; the func it returns
+// stops.
+func (s *Store) expect() func() {
+	s.state.Lock()
+	s.waiters++
+	s.state.Unlock()
+	return func() {
+		s.state.Lock()
+		defer s.state.Unlock()
+		if s.waiters--; s.waiters == 0 {
+			s.log = nil
+		}
+	}
+}
+
+// reach waits until the copy's cursor is at billet's seq or past it, and
+// returns the copy sequence of the first batch that landed at or past it.
+// The caller has called expect before the write went to billet.
+func (s *Store) reach(ctx context.Context, seq int64) (int64, error) {
 	for {
 		s.state.Lock()
 		cursor, moved := s.cursor, s.moved
+		var at int64
+		if cursor >= seq {
+			for _, l := range s.log {
+				if l.bseq >= seq {
+					at = l.seq
+					break
+				}
+			}
+		}
 		s.state.Unlock()
 		if cursor >= seq {
-			return nil
+			if at == 0 {
+				s.mu.RLock()
+				head, err := s.cur.Head(ctx)
+				s.mu.RUnlock()
+				return head, err
+			}
+			return at, nil
 		}
 		select {
 		case <-moved:
 		case <-ctx.Done():
-			return &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("billet wrote it at %d, but it hasn't reached this machine's copy yet (%v): read before sending it again", seq, ctx.Err())}
+			return 0, &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("billet wrote it at %d, but it hasn't reached this machine's copy yet (%v): read before sending it again", seq, ctx.Err())}
 		case <-s.done:
-			return &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("billet wrote it at %d, but the store closed before it reached this machine's copy", seq)}
+			return 0, &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("billet wrote it at %d, but the store closed before it reached this machine's copy", seq)}
 		}
 	}
 }
@@ -215,14 +259,26 @@ func unreachable(err error) error {
 }
 
 // Write sends w to billet and returns once the copy holds it, with the
-// sequence billet gave it. When ctx ends before the copy has it, it
-// returns that sequence with ErrUnavailable: the write was applied.
+// copy sequence its echo landed at. Its conditions name the copy's
+// sequences: each is translated to billet's, and one the copy already
+// fails is store.ErrConditionFailed with no call. When ctx ends before the
+// copy has it, it returns ErrUnavailable: the write was applied.
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
-	seq, err := s.remote.Write(ctx, w)
+	if err := wire.CheckWrite(w); err != nil {
+		return 0, err
+	}
+	s.mu.RLock()
+	sent, err := s.cur.Translate(ctx, w)
+	s.mu.RUnlock()
+	if err != nil {
+		return 0, err
+	}
+	defer s.expect()()
+	seq, err := s.remote.Write(ctx, sent)
 	if err != nil {
 		return 0, unreachable(err)
 	}
-	return seq, s.reach(ctx, seq)
+	return s.reach(ctx, seq)
 }
 
 // Send is Write for now: it sends to billet and returns once the copy
@@ -241,14 +297,20 @@ func (s *Store) Waiting(context.Context) (store.Waiting, error) { return store.W
 // OnRefused keeps nothing yet.
 func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}
 
-// PutFile sends the file to billet and returns its pointer item once the
-// copy holds it with its bytes.
+// PutFile sends the file to billet and returns its pointer item, at the
+// copy's sequence, once the copy holds it with its bytes.
 func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Item, error) {
+	defer s.expect()()
 	it, err := s.remote.PutFile(ctx, path, data)
 	if err != nil {
 		return wire.Item{}, unreachable(err)
 	}
-	return it, s.reach(ctx, it.Seq)
+	seq, err := s.reach(ctx, it.Seq)
+	if err != nil {
+		return wire.Item{}, err
+	}
+	it.Seq = seq
+	return it, nil
 }
 
 // Get reads one item from the copy.

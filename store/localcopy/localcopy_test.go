@@ -202,13 +202,13 @@ func TestARestartCatchesUpFromTheCursor(t *testing.T) {
 	_ = st.Close()
 	other := remote(t, srv)
 	put(t, other, "a", `2`)
-	last := put(t, other, "b", `3`)
+	put(t, other, "b", `3`)
 	before := srv.Snapshots()
 
 	st = reopen(t, srv, path)
 	wait(t, "the copy to catch up", func() bool {
 		it, err := st.Get(context.Background(), key("b"))
-		return err == nil && it.Seq == last
+		return err == nil && string(it.Data) == "3"
 	})
 	if it, err := st.Get(context.Background(), key("a")); err != nil || string(it.Data) != "2" {
 		t.Fatalf("a = %+v, %v; want billet's 2", it, err)
@@ -256,9 +256,14 @@ func TestAReloadRefillsTheCopy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "diazo.db")
 	st := filled(t, srv, path)
 	put(t, st, "a", `1`)
-	cursor := put(t, st, "b", `2`)
+	put(t, st, "b", `2`)
 	_ = st.Close()
 	other := remote(t, srv)
+	b, err := other.Get(context.Background(), key("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := b.Seq // billet's, where the copy follows from
 	if _, err := other.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "p", SK: "b"}}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -275,6 +280,10 @@ func TestAReloadRefillsTheCopy(t *testing.T) {
 	if _, err := st.Get(ctx, key("b")); err != nil {
 		t.Fatalf("before the swap b = %v; want the old copy's", err)
 	}
+	a, err := st.Get(ctx, key("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	f, err := st.Changes(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +297,9 @@ func TestAReloadRefillsTheCopy(t *testing.T) {
 	})
 	if it, err := st.Get(ctx, key("c")); err != nil || string(it.Data) != "3" {
 		t.Fatalf("c after the refill = %+v, %v", it, err)
+	}
+	if it, err := st.Get(ctx, key("a")); err != nil || it.Seq <= a.Seq {
+		t.Fatalf("a after the refill = %+v, %v; want it past the old copy's %d: the fresh copy numbers on", it, err, a.Seq)
 	}
 	for range f.C() {
 	}
