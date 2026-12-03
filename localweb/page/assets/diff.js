@@ -89,8 +89,8 @@ const TOKEN = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
 // wordPieces is b against a word by word: how many pieces changed (a piece
 // is one run of changed tokens, a space left as it was ending it) and the
 // runs of same, del and add text to draw, in order, each changed piece as
-// its del then its add. Pieces with only spaces between them are drawn as
-// one, the spaces in both.
+// its del then its add. A replaced piece and the piece after it, with only
+// spaces between them, are drawn as one, the spaces in both.
 function wordPieces(a, b) {
   const ops = [];
   middle(a.match(TOKEN) ?? [], b.match(TOKEN) ?? [], ops);
@@ -115,7 +115,7 @@ function wordPieces(a, b) {
     let j = i;
     let same = '';
     while (j < ops.length && ops[j].op === 'same') same += ops[j++].text;
-    if ((del || add) && j < ops.length && !same.trim()) {
+    if (del && add && j < ops.length && !same.trim()) {
       del += same;
       add += same;
     } else {
@@ -170,8 +170,9 @@ function pairEdits(lines) {
 // run and after the last. A run's section is the nearest heading above it
 // (markdown's by default; sections false names none, a function names one
 // from a line, or returns null). With words, a removed line and the added
-// line it pairs with are one edit op when few words changed.
-export function lineDiff(a, b, { context = 3, sections, words = false } = {}) {
+// line it pairs with are one edit op when few words changed. A unit (line
+// by default) is kept on the diff for the box's folds to count in.
+export function lineDiff(a, b, { context = 3, sections, words = false, unit } = {}) {
   const head = sections === false ? () => null : typeof sections === 'function' ? sections : headingOf;
   const ops = diffOps(lines(a), lines(b));
   const d = { added: 0, removed: 0, hunks: [], after: 0 };
@@ -208,12 +209,23 @@ export function lineDiff(a, b, { context = 3, sections, words = false } = {}) {
     i = stop + 1;
   }
   d.after = ops.length - (last + 1);
+  if (unit) d.unit = unit;
   return d;
 }
 
-const SIGN = { same: '', del: '−', add: '+' };
+const SIGN = { same: '', del: '−', add: '+', edit: '~' };
 
-const fold = n => (n ? h('div', { class: 'kit-fold' }, `${n} line${n === 1 ? '' : 's'} unchanged`) : null);
+const fold = (n, unit) => (n ? h('div', { class: 'kit-fold' }, `${n} ${unit}${n === 1 ? '' : 's'} unchanged`) : null);
+
+// unpaired is a hunk's lines with each edit back as its removed line and its
+// added line, as a diff without words draws them.
+const unpaired = lines => lines.flatMap(l => (l.op === 'edit'
+  ? [{ op: 'del', text: l.was, old: l.old }, { op: 'add', text: l.text, new: l.new }]
+  : [l]));
+
+// wordsOf is an edit's text: unchanged words plain, removed ones in del and
+// added ones in ins.
+const wordsOf = l => l.pieces.map(p => (p.op === 'same' ? p.text : h(TAG[p.op], null, p.text)));
 
 // sectionLine is a hunk's heading: with numbers, the lines it spans (the old
 // file's, or the new one's for a hunk of only added lines) and its section.
@@ -233,11 +245,14 @@ function sectionLine(hk, numbers) {
 const TAG = { del: 'del', add: 'ins' };
 
 // diffBox is the diff drawn: the tool's head and why, then each hunk under
-// its section with the folds counted. With no change it is the tool's none
+// its section with the folds counted (in lines, or the unit given). An edit
+// is one ~ row with its changed words marked; with numbers it is drawn as
+// its removed line and its added line. With no change it is the tool's none
 // words, or null without them.
-export function diffBox({ head, why, diff, a, b, numbers = false, marks, none } = {}) {
-  const d = diff ?? lineDiff(a ?? '', b ?? '');
-  const hunks = d.hunks ?? [];
+export function diffBox({ head, why, diff, a, b, numbers = false, marks, none, words = false, unit } = {}) {
+  const d = diff ?? lineDiff(a ?? '', b ?? '', words && !numbers ? { words } : {});
+  const hunks = numbers ? (d.hunks ?? []).map(hk => ({ ...hk, lines: unpaired(hk.lines ?? []) })) : d.hunks ?? [];
+  const noun = unit ?? d.unit ?? 'line';
   if (!hunks.length && !none) return null;
   const row = l => {
     const mark = l.op === 'del' && !!marks?.has(l.old);
@@ -247,7 +262,7 @@ export function diffBox({ head, why, diff, a, b, numbers = false, marks, none } 
       numbers ? h('span', { class: 'kit-n', 'aria-hidden': 'true' }, l.old ? String(l.old) : '') : null,
       numbers ? h('span', { class: 'kit-n', 'aria-hidden': 'true' }, l.new ? String(l.new) : '') : null,
       h('span', { class: 'kit-sign', 'aria-hidden': 'true' }, mark ? '!' : SIGN[l.op]),
-      h(TAG[l.op] ?? 'span', { class: 'kit-t' }, l.text),
+      l.op === 'edit' ? h('span', { class: 'kit-t' }, wordsOf(l)) : h(TAG[l.op] ?? 'span', { class: 'kit-t' }, l.text),
     );
   };
   return h(
@@ -259,8 +274,8 @@ export function diffBox({ head, why, diff, a, b, numbers = false, marks, none } 
       ? h(
         'div',
         { class: 'kit-diff-lines' },
-        hunks.flatMap(hk => [fold(hk.before), sectionLine(hk, numbers), ...(hk.lines ?? []).map(row)]),
-        fold(d.after),
+        hunks.flatMap(hk => [fold(hk.before, noun), sectionLine(hk, numbers), ...(hk.lines ?? []).map(row)]),
+        fold(d.after, noun),
       )
       : h('div', { class: 'kit-diff-none' }, none),
   );

@@ -258,3 +258,43 @@ test('lineDiff: without words a changed line is never an edit', () => {
   eq(ops(lineDiff(a, b).hunks[0]), 'dAccuracy is checked once a day.|aAccuracy is checked twice a day.');
   eq(JSON.stringify(lineDiff(a, b, { words: false })), JSON.stringify(lineDiff(a, b)));
 });
+
+test('diffBox words: an edit is one ~ row, its text plain, then struck, then added', () => {
+  const a = 'intro\nRun aws sso login --profile fde now\noutro\n';
+  const b = 'intro\nRun aws sso login --profile fde-admin today\noutro\n';
+  const box = diffBox({ a, b, words: true });
+  fixture().append(box);
+  eq(rows(box), [
+    'kit-dl same:/intro',
+    'kit-dl edit:~/Run aws sso login --profile fde-admin nowtoday',
+    'kit-dl same:/outro',
+  ]);
+  const t = box.querySelector('.kit-dl.edit .kit-t');
+  eq([...t.childNodes].map(n => `${n.nodeName}:${n.textContent}`), [
+    '#text:Run aws sso login --profile fde', 'INS:-admin', '#text: ', 'DEL:now', 'INS:today',
+  ]);
+  eq(getComputedStyle(t.querySelector('del')).textDecorationLine, 'line-through');
+  eq(getComputedStyle(t.querySelector('ins')).textDecorationLine, 'none');
+  eq(getComputedStyle(t).textDecorationLine, 'none', 'the unchanged words are not struck');
+  const tint = el => getComputedStyle(el).backgroundColor;
+  assert(tint(t.querySelector('del')) !== tint(t.querySelector('ins')), 'removed and added words have their own tints');
+  const sign = box.querySelector('.kit-dl.edit .kit-sign');
+  assert(getComputedStyle(sign).color !== getComputedStyle(box.querySelector('.kit-dl.same .kit-sign')).color, 'the ~ is in the signal colour');
+});
+
+test('diffBox: unit names what the folds count', () => {
+  const a = Array.from({ length: 12 }, (_, i) => `s${i + 1}`).join('\n');
+  const box = diffBox({ a, b: a.replace('s6', 'S6'), unit: 'sentence' });
+  eq(rows(box).filter(r => r.startsWith('kit-fold')), ['kit-fold:2 sentences unchanged', 'kit-fold:3 sentences unchanged']);
+  const one = diffBox({ diff: lineDiff('a\nb\nc\n', 'a\nB\nc\n', { context: 0, unit: 'sentence' }) });
+  eq(rows(one).filter(r => r.startsWith('kit-fold')), ['kit-fold:1 sentence unchanged', 'kit-fold:1 sentence unchanged']);
+  eq(rows(diffBox({ diff: lineDiff('a\nb\nc\n', 'a\nB\nc\n', { context: 0 }) }))[0], 'kit-fold:1 line unchanged');
+});
+
+test('diffBox words: with numbers, a diff computed with words draws as today', () => {
+  const a = '# Rules\n\n- Always run the suite.\n- Use worktrees.\n';
+  const b = '# Rules\n\n- Run the suite for code.\n- Use worktrees.\n';
+  const today = rows(diffBox({ a, b, numbers: true, marks: new Set([3]) }));
+  eq(rows(diffBox({ diff: lineDiff(a, b, { words: true }), numbers: true, marks: new Set([3]) })), today);
+  eq(rows(diffBox({ a, b, words: true, numbers: true, marks: new Set([3]) })), today);
+});
