@@ -1803,7 +1803,7 @@ export interface LineDiffOptions {
   context?: number;
   /** How a line names a section: markdown headings by default (the text after its #s); false names none; a function returns a line's section, or null when the line names none. A hunk's section is the nearest one above its change; a removed line names none. */
   sections?: false | ((line: string) => string | null | undefined);
-  /** Pair, within each run of removed lines followed by added lines, each removed line with an added line in order, and diff the pair word by word: three changed pieces or fewer (a piece is one run of changed words, a removal next to an addition one piece) make one edit op; any other pair, and any line left over, stays removed then added. Default false: no edit ops. */
+  /** Pair, within each run of removed lines followed by added lines, the removed lines with the added ones in order by similarity, as galley does (difflib's ratio over their words, at least 0.35, looking one line ahead on each side), and diff each pair word by word: three changed pieces or fewer (a piece is one run of changed words, a removal next to an addition one piece) make one edit op; any other pair, and any line left over, stays removed then added. Default false: no edit ops. */
   words?: boolean;
   /** The noun diffBox's folds count in ('sentence': "2 sentences unchanged"), kept on the diff. Default: none, so the box counts lines. */
   unit?: string;

@@ -253,6 +253,22 @@ test('lineDiff words: a pair that fails keeps today\'s order, removals then addi
   eq(ops(lineDiff(a, b, { words: true }).hunks[0]), ops(lineDiff(a, b).hunks[0]));
 });
 
+test('lineDiff words: a removed line above a changed one stays removed, and the changed line is one edit', () => {
+  const d = lineDiff('x\nfoo bar\nthe quick brown fox\ny\n', 'x\nthe quick brown cat\ny\n', { words: true });
+  eq(ops(d.hunks[0]), 'sx|dfoo bar|ethe quick brown cat|sy');
+  eq(d.hunks[0].lines[2].was, 'the quick brown fox');
+});
+
+test('lineDiff words: a blank line against new text stays removed then added', () => {
+  eq(ops(lineDiff('x\n\ny\n', 'x\nnew text here\ny\n', { words: true }).hunks[0]), 'sx|d|anew text here|sy');
+});
+
+test('lineDiff words: a line inserted in a run does not drag the lines after it into wrong pairs', () => {
+  const a = 'x\nAlpha one is here.\nBeta two is here.\ny\n';
+  const b = 'x\nAlpha one is there.\nGamma totally new line.\nBeta two is there.\ny\n';
+  eq(ops(lineDiff(a, b, { words: true }).hunks[0]), 'sx|eAlpha one is there.|aGamma totally new line.|eBeta two is there.|sy');
+});
+
 test('lineDiff: without words a changed line is never an edit', () => {
   const a = 'Accuracy is checked once a day.\n';
   const b = 'Accuracy is checked twice a day.\n';

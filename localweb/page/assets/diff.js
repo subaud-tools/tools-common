@@ -128,14 +128,91 @@ function wordPieces(a, b) {
   return { pieces: out, count };
 }
 
+// PAIR_MIN is how alike two lines must be to pair (galley's pairMin):
+// below it they are unrelated text that happens to sit in the same place.
+const PAIR_MIN = 0.35;
+
+// WORD is galley's Words: runs of word characters, and every other
+// non-space character on its own.
+const WORD = /[\p{L}\p{Nd}_]+|[^\s\p{L}\p{Nd}_]/gu;
+
+// matchingSize is how many items a and b share in difflib's
+// SequenceMatcher (no junk, no autojunk): the longest matching block,
+// earliest in a then in b, and the same either side of it, as galley's
+// seqmatch.go ports it.
+function matchingSize(a, b) {
+  const b2j = new Map();
+  b.forEach((e, j) => {
+    if (!b2j.has(e)) b2j.set(e, []);
+    b2j.get(e).push(j);
+  });
+  let total = 0;
+  const queue = [[0, a.length, 0, b.length]];
+  while (queue.length) {
+    const [alo, ahi, blo, bhi] = queue.pop();
+    let besti = alo;
+    let bestj = blo;
+    let best = 0;
+    let j2len = new Map();
+    for (let i = alo; i < ahi; i++) {
+      const next = new Map();
+      for (const j of b2j.get(a[i]) ?? []) {
+        if (j < blo) continue;
+        if (j >= bhi) break;
+        const k = (j2len.get(j - 1) ?? 0) + 1;
+        next.set(j, k);
+        if (k > best) [besti, bestj, best] = [i - k + 1, j - k + 1, k];
+      }
+      j2len = next;
+    }
+    if (!best) continue;
+    total += best;
+    if (alo < besti && blo < bestj) queue.push([alo, besti, blo, bestj]);
+    if (besti + best < ahi && bestj + best < bhi) queue.push([besti + best, ahi, bestj + best, bhi]);
+  }
+  return total;
+}
+
+// ratio is difflib's similarity over two lines' words (galley's Ratio):
+// twice the words they share over the words in both, 1 for two empty lines.
+function ratio(a, b) {
+  const wa = a.match(WORD) ?? [];
+  const wb = b.match(WORD) ?? [];
+  const n = wa.length + wb.length;
+  return n ? (2 * matchingSize(wa, wb)) / n : 1;
+}
+
+// pairByLikeness is galley's pair: the removed lines aligned with the added
+// ones in order by similarity, looking one ahead on both sides so an added
+// line in the middle of a run is an addition rather than dragging every line
+// after it into a wrong pair. Each step is [del, add] (a pair), [del, null]
+// or [null, add].
+function pairByLikeness(dels, adds) {
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < dels.length && j < adds.length) {
+    const r = ratio(dels[i].text, adds[j].text);
+    const altA = i + 1 < dels.length ? ratio(dels[i + 1].text, adds[j].text) : 0;
+    const altB = j + 1 < adds.length ? ratio(dels[i].text, adds[j + 1].text) : 0;
+    if (r >= PAIR_MIN && r >= altA && r >= altB) out.push([dels[i++], adds[j++]]);
+    else if (altA > r && altA >= PAIR_MIN) out.push([dels[i++], null]);
+    else if (altB > r && altB >= PAIR_MIN) out.push([null, adds[j++]]);
+    else out.push([dels[i++], null], [null, adds[j++]]);
+  }
+  for (; i < dels.length; i++) out.push([dels[i], null]);
+  for (; j < adds.length; j++) out.push([null, adds[j]]);
+  return out;
+}
+
 // pairEdits pairs, in each run of removed lines followed by added lines,
-// the removed lines with the added ones in order: a pair of PIECES changed
-// pieces or fewer becomes one edit op; the rest keep today's order, the
-// removed lines before the added ones.
+// the removed lines with the added ones by similarity (pairByLikeness): a
+// pair of PIECES changed pieces or fewer becomes one edit op; every other
+// line keeps today's order, the removed lines before the added ones.
 function pairEdits(lines) {
   const out = [];
   for (let i = 0; i < lines.length;) {
-    if (lines[i].op !== 'del') {
+    if (lines[i].op !== 'del' && lines[i].op !== 'add') {
       out.push(lines[i++]);
       continue;
     }
@@ -148,18 +225,16 @@ function pairEdits(lines) {
       out.push(...held[0], ...held[1]);
       held = [[], []];
     };
-    for (let k = 0; k < Math.min(dels.length, adds.length); k++) {
-      const w = wordPieces(dels[k].text, adds[k].text);
-      if (w.count > 0 && w.count <= PIECES) {
+    for (const [d, a] of pairByLikeness(dels, adds)) {
+      const w = d && a ? wordPieces(d.text, a.text) : null;
+      if (w && w.count > 0 && w.count <= PIECES) {
         flush();
-        out.push({ op: 'edit', text: adds[k].text, was: dels[k].text, pieces: w.pieces, old: dels[k].old, new: adds[k].new });
+        out.push({ op: 'edit', text: a.text, was: d.text, pieces: w.pieces, old: d.old, new: a.new });
       } else {
-        held[0].push(dels[k]);
-        held[1].push(adds[k]);
+        if (d) held[0].push(d);
+        if (a) held[1].push(a);
       }
     }
-    held[0].push(...dels.slice(adds.length));
-    held[1].push(...adds.slice(dels.length));
     flush();
   }
   return out;
