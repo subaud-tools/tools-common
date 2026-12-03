@@ -1108,10 +1108,15 @@ export function placePop(btn, pop, { right = false } = {}) {
 // reads each choice's own label. onCurrent hears a press, Enter or Space on
 // the choice that is already the current one, after the menu has closed;
 // onPick does not hear it. Without onCurrent that press only closes the menu.
+// choices may hold { heading: '…' }, a muted label over the choices after it,
+// and { separator: true }, a line between them, drawn as rowMenu draws them
+// (div.kit-row-head and hr, both role presentation): neither is an option,
+// takes the focus, is reached by the arrows or picks anything.
 export function pickField(o) {
   const rest = o.more?.choices || [];
-  const all = [...o.choices, ...rest];
-  let value = o.value ?? o.choices[0]?.value;
+  const shown = o.choices.filter(c => !c.separator && c.heading === undefined);
+  const all = [...shown, ...rest];
+  let value = o.value ?? shown[0]?.value;
   const name = h('span', { class: 'kit-pick-label' });
   const says = o.reads !== undefined && o.reads !== null;
   const btn = h('button', {
@@ -1122,13 +1127,21 @@ export function pickField(o) {
     class: 'kit-pick-opt', type: 'button', role: 'option', dataset: { value: c.value },
     onclick: () => pick(c.value),
   }, h('span', { class: 'kit-pick-name' }, c.label), c.detail ? h('span', { class: 'kit-pick-detail' }, c.detail) : null));
+  // The menu's lines in choices' order: each choice's option, each heading
+  // and line where it stands.
+  let nth = 0;
+  const menuLines = o.choices.map(c => {
+    if (c.separator) return h('hr', { role: 'presentation' });
+    if (c.heading !== undefined) return h('div', { class: 'kit-row-head', role: 'presentation' }, c.heading);
+    return opts[nth++];
+  });
   // The line that opens the rest, and the rule over it: kept in the menu and
   // hidden once pressed, so the press's target stays in the page.
   const moreLine = rest.length
     ? h('button', { class: 'kit-pick-opt kit-pick-more', type: 'button', role: 'option', 'aria-selected': 'false', onclick: () => expand() }, o.more.label)
     : null;
   const rule = moreLine ? h('hr', { role: 'presentation' }) : null;
-  const pop = h('div', { class: 'kit-row-pop kit-pick-pop', role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, opts, rule, moreLine);
+  const pop = h('div', { class: 'kit-row-pop kit-pick-pop', role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, menuLines, opts.slice(shown.length), rule, moreLine);
   pop.hidden = true;
   const box = h('div', { class: 'kit-pick' }, btn, pop);
   const label = h('label', { class: 'kit-field-label' + (o.labelHidden ? ' kit-label-hidden' : ''), for: btn.id }, o.label);
@@ -1145,18 +1158,18 @@ export function pickField(o) {
   // Whether the rest shows: the lines the arrows walk are the choices shown,
   // then the more line while it is there.
   let wide = false;
-  const walk = () => (moreLine && !wide ? [...opts.slice(0, o.choices.length), moreLine] : opts);
-  const onlyInRest = () => !o.choices.some(c => c.value === value) && rest.some(c => c.value === value);
+  const walk = () => (moreLine && !wide ? [...opts.slice(0, shown.length), moreLine] : opts);
+  const onlyInRest = () => !shown.some(c => c.value === value) && rest.some(c => c.value === value);
   function widen(on) {
     wide = on;
     if (!moreLine) return;
-    opts.slice(o.choices.length).forEach(b => { b.hidden = !on; });
+    opts.slice(shown.length).forEach(b => { b.hidden = !on; });
     moreLine.hidden = rule.hidden = on;
   }
   function expand() {
     widen(true);
     placePop(btn, pop);
-    show(opts[o.choices.length]);
+    show(opts[shown.length]);
   }
   const at = () => Math.max(0, all.findIndex(c => c.value === value));
 
