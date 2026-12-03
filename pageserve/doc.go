@@ -16,6 +16,9 @@
 //     listen on serve's event stream, claim the human's Sends and push each
 //     one to the agent. WaitOne is the same for one Send, for a `wait` command.
 //   - Commands: the serve, channel, watch, report and skills commands.
+//   - Uploads: ReadUpload and SaveUpload save one file a page's box took in a
+//     folder the tool names (screenshots/ or documents/); StageUpload and
+//     Unstage hold one for a folder that doesn't exist yet.
 //   - conformance (its own package): the test a tool's CI runs against its
 //     server for the rules Run gives it.
 //

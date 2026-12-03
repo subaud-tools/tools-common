@@ -51,6 +51,7 @@ Every page takes these from the kit, `localweb/page`. Page shape has no test: it
 | A card whose body is a run of parts (words, a field, a button row, a fold) stacks them 12px apart, its paragraphs with no margins of their own and a hidden part leaving no gap. A search that shares a line with a count and a button grows into the room they leave, down to 220px, then the line wraps. A checkbox and its words sit in one label, the box centred on the words. Only the cards and rows that ask for these change. | `card`'s `stack`, `.kit-input` in a `.kit-next` row, `tick` (`.kit-tick`) | 0.127.0 |
 | The stage track, whose stages are the tool's own, drawn as one joined bar; status pills draw the same way. | `stageTrack`, `statusPills` | needs adopting from 0.41.0; one joined bar from 0.114.0 |
 | Drafts that go out together on Send. The bar sits locked to the middle column's foot: a band the column's full width on its bottom edge, on a short page too, with the page scrolling above it and nothing under it at the end. The page keeps the kit's middle-column side padding (24px) for the band to span the column. | `sendBar`, placed with `frame`'s `foot(bar)`, with the drafts held by `createDrafts`, or by the tool's own store where a draft lives in the content (galley's instructions anchored in the document) | needs adopting from 0.41.0; the locked foot from 0.74.0 |
+| Every box whose text reaches an agent takes any file, pasted or dropped on it. An image (PNG, JPEG, GIF or WebP, judged from its bytes) goes in as a screenshot, any other file as a document under its own name, each at most 10 MB, and the agent hears each one's path. Boxes whose text is the content itself (a public comment, a file's text) and one-line fields (a title, a why) stay text only. | `attachBox` (or `createDrafts`'s `files`, for every draft box) on the page, `uploadAttachments` on Send, and `pageserve.ReadUpload` / `SaveUpload` on the server (`StageUpload` / `Unstage` for a box whose folder doesn't exist yet) | 0.143.0 |
 | A right column with more than the thread shows it as tabs with counts, one open at a time; the reader's choice is remembered, a tool's switch isn't. Drafts listed there show their quoted item, edit in place and delete, and keep the reader's typing through a redraw. | `railTabs`, `draftList` (mount its `el` once and call `redraw`) | 0.47.0 |
 | A switcher in the top bar lists the tool's other pages, kept current. | `bar`'s `setElsewhere`, kept by `keepElsewhere(bar, read)` | 0.44.0 |
 | A front page lists the tool's pages with filters and status pills (the pills on the band's second line). Its centre is one list in the sort switch's order (the switch in the band's sort place), each row naming its place, or groups that fold and move with rows in the sort switch's order inside each, grouped by something the left column doesn't filter, or by a left-column filter when the chosen pill leaves a single status. A list may instead offer several groupings, one of them none, on a group switch just before the sort in the band's sort place (a compact picker on a phone), the sort then reading "sort in groups"; since the reader chooses it, one of them may be by a left-column filter (cast's Sessions by project). | `filterRow` (with `subs`), `statusPills`, `sortedList` (with `groups`, or several with `groupings`), `sortSwitch` | 0.44.0; one sorted list from 0.103.0; groups that fold and move from 0.114.0; several groupings from 0.124.0 |
@@ -93,14 +94,16 @@ Server rules:
 
 Page rules:
 
-| Page | Frame and thread | Top bar | Card header | Stage track | Drafts | Message states | Layout |
-|---|---|---|---|---|---|---|---|
-| diazo | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 |
-| sift | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 |
-| cull | needs adopting from 0.41.0 | uses `bar` | uses `card` | needs adopting from 0.41.0 | needs adopting from 0.41.0 | uses `msgstate` | needs adopting from 0.117.0 |
-| casebook | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 |
-| galley | through its PLAN2 | through its PLAN2 | through its PLAN2 | through its PLAN2 | through its PLAN2 | uses `msgstate` | needs adopting from 0.117.0 |
-| muda | no page yet: its PLAN1 builds on the kit parts | no page yet | no page yet | no page yet | no page yet | no page yet | needs adopting from 0.117.0 |
-| cast | not decided | not decided | not decided | not decided | not decided | not decided | needs adopting from 0.117.0 |
-| imprint | no page | no page | no page | no page | no page | no page | needs adopting from 0.117.0 |
-| billet (no agent conversation) | none: no conversation | through its UX review PLAN1 | not used | none: no conversation | none: no conversation | not used | needs adopting from 0.117.0 |
+| Page | Frame and thread | Top bar | Card header | Stage track | Drafts | Message states | Layout | Attachments |
+|---|---|---|---|---|---|---|---|---|
+| diazo | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | needs adopting: its plan PLAN2 |
+| sift | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | needs adopting |
+| cull | needs adopting from 0.41.0 | uses `bar` | uses `card` | needs adopting from 0.41.0 | needs adopting from 0.41.0 | uses `msgstate` | needs adopting from 0.117.0 | needs adopting |
+| casebook | conforms | conforms | conforms | conforms | conforms | conforms | needs adopting from 0.117.0 | needs adopting |
+| galley | through its PLAN2 | through its PLAN2 | through its PLAN2 | through its PLAN2 | through its PLAN2 | uses `msgstate` | needs adopting from 0.117.0 | needs adopting |
+| muda | no page yet: its PLAN1 builds on the kit parts | no page yet | no page yet | no page yet | no page yet | no page yet | needs adopting from 0.117.0 | needs adopting |
+| cast | not decided | not decided | not decided | not decided | not decided | not decided | needs adopting from 0.117.0 | terminal paste takes images only |
+| imprint | no page | no page | no page | no page | no page | no page | needs adopting from 0.117.0 | no page |
+| billet (no agent conversation) | none: no conversation | through its UX review PLAN1 | not used | none: no conversation | none: no conversation | not used | needs adopting from 0.117.0 | none: no conversation |
+
+hail has no kit page: its composer is its own, and its protocol carries one inline image, so taking any file there needs its protocol first.

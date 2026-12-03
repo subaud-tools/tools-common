@@ -1014,8 +1014,46 @@ export interface Drafts {
   discard(prefix: string): void;
 }
 
-/** Keeps drafts apart from the page, so they survive a redraw. wrap holds the box in something of the tool's own. */
-export function createDrafts(o?: { wrap?(box: HTMLTextAreaElement, key: string): HTMLElement }): Drafts;
+/** Keeps drafts apart from the page, so they survive a redraw. wrap holds the box in something of the tool's own. files makes every box take files (attachBox), each draft's kept in files.store(key), with files.zoom on each thumbnail; a wrap given as well wins over it. */
+export function createDrafts(o?: {
+  wrap?(box: HTMLTextAreaElement, key: string): HTMLElement;
+  files?: { store(key: string): AttachStore; zoom?: AttachZoom };
+}): Drafts;
+
+/** One file waiting in a draft: its bytes, its thumbnail's object URL and its own name. */
+export interface AttachedFile {
+  blob: Blob;
+  url: string;
+  name?: string;
+}
+
+/** A draft's files: where the box reads and changes them. */
+export interface AttachStore {
+  get(): AttachedFile[];
+  set(files: AttachedFile[]): void;
+}
+
+/** The tool's hook that makes a thumbnail open bigger: it gets the thumbnail (.kit-attach-item), its img and a caption ("Screenshot 1") and returns what goes in the strip. */
+export type AttachZoom = (holder: HTMLElement, img: HTMLImageElement, caption: string) => HTMLElement;
+
+/**
+ * Holds a text box whose text reaches an agent with its files: any file pasted or dropped on it is taken into store (text pasted with a file still goes in the box). Under the box, a strip (.kit-attach, data-attach=key) shows each: an image (PNG, JPEG, GIF or WebP by its type) as a thumbnail (.kit-attach-item, passed through o.zoom when given), any other file as a chip with its name (.kit-attach-chip), each with a × (.kit-attach-x) that removes it. The box is outlined (.kit-attach-drop) while a file is dragged over it. Every strip drawn for key is redrawn when the files change. Returns the holder (.kit-draft-box) with the box, the strip and the refusal line (.kit-attach-why, see attachWhy).
+ */
+export function attachBox(box: HTMLTextAreaElement, store: AttachStore, key: string, o?: { zoom?: AttachZoom }): HTMLElement;
+
+/** Draws a draft's files into its strip, hidden while there are none. */
+export function drawAttachments(strip: HTMLElement, store: AttachStore, o?: { zoom?: AttachZoom }): void;
+
+/** Says why under every box drawn for key (an upload was refused, as uploadAttachments throws it), or clears it with ''. */
+export function attachWhy(key: string, text: string): void;
+
+/** Posts each file to url in order (POST url?name=<its name>, with &shot=1 for an image when asShots, the default) and returns the paths serve gave them; throws "<name> not saved: <serve's reason>" when one is refused. pageserve.SaveUpload is the server's side. */
+export function uploadAttachments(
+  fetchFn: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  url: string,
+  files: AttachedFile[],
+  asShots?: boolean,
+): Promise<string[]>;
 
 export interface SendBarOptions {
   /** Where the page stands: "1 of 2 answered". */
