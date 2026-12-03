@@ -1581,6 +1581,9 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-dl.del .kit-t { text-decoration: line-through; }
 .kit-dl.mark { background: color-mix(in srgb, var(--kit-danger) 22%, transparent); }
 .kit-dl.mark .kit-sign { font-weight: 700; }
+.kit-dl.edit .kit-sign { color: var(--kit-signal); }
+.kit-dl.edit del { background: color-mix(in srgb, var(--kit-danger) 16%, transparent); color: var(--kit-danger); text-decoration: line-through; }
+.kit-dl.edit ins { background: color-mix(in srgb, var(--kit-ok) 20%, transparent); text-decoration: none; }
 .kit-fold { color: var(--kit-muted); font-style: italic; padding: 0 12px 0 1.6em; font-size: 12px; }
 .kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: 13px; }
 @media (max-width: 520px) { .kit-diff.numbered .kit-dl { grid-template-columns: 2.4em 2.4em 1.4em minmax(0, 1fr); } }

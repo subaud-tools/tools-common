@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { lineDiff, diffBox } from '/_kit/diff.js';
+import { lineDiff, diffBox, sentences } from '/_kit/diff.js';
+import * as kit from '/_kit/kit.js';
 import { h } from '/_kit/dom.js';
 
 const text = el => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -208,4 +209,146 @@ test('diffBox: removed and added text reach a screen reader as del and ins, and 
   eq(box.querySelector('.kit-dl.same .kit-t').tagName, 'SPAN');
   eq(getComputedStyle(box.querySelector('.kit-dl.add .kit-t')).textDecorationLine, 'none');
   eq(box.getAttribute('aria-label'), 'Changed since you approved it: 2 lines');
+});
+
+// words: a removed line paired with its added line, word by word.
+const pieces = l => l.pieces.map(p => p.op[0] + p.text).join('|');
+
+test('lineDiff words: a two-word change in a long line is one edit, with its pieces', () => {
+  const a = 'intro\nAccuracy is checked once a day on its own schedule, daily by default and settable.\noutro\n';
+  const b = 'intro\nAccuracy is checked twice a week on its own schedule, daily by default and settable.\noutro\n';
+  const d = lineDiff(a, b, { words: true });
+  eq(ops(d.hunks[0]), 'sintro|eAccuracy is checked twice a week on its own schedule, daily by default and settable.|soutro');
+  const e = d.hunks[0].lines[1];
+  eq([e.old, e.new], [2, 2]);
+  eq(e.was, 'Accuracy is checked once a day on its own schedule, daily by default and settable.');
+  eq(pieces(e), 'sAccuracy is checked |donce|atwice|s a |dday|aweek|s on its own schedule, daily by default and settable.');
+  // Changed words with only a space between them are drawn as one piece.
+  const two = lineDiff('run it once daily, then stop\n', 'run it twice weekly, then stop\n', { words: true });
+  eq(pieces(two.hunks[0].lines[0]), 'srun it |donce daily|atwice weekly|s, then stop');
+});
+
+test('lineDiff words: a rewrite past three pieces stays removed then added', () => {
+  const d = lineDiff('the quick brown fox jumps over the lazy dog\n', 'a quick red fox leaps over one lazy cat\n', { words: true });
+  eq(ops(d.hunks[0]), 'dthe quick brown fox jumps over the lazy dog|aa quick red fox leaps over one lazy cat');
+  // Three pieces is still an edit.
+  const three = lineDiff('the quick brown fox jumps over the lazy dog\n', 'a quick red fox leaps over the lazy dog\n', { words: true });
+  eq(three.hunks[0].lines.map(l => l.op), ['edit']);
+});
+
+test('lineDiff words: removed lines pair with added lines in order, the rest stay removed', () => {
+  const a = 'x\none line here\ntwo line here\nthree line here\ny\n';
+  const b = 'x\none line there\ntwo line there\ny\n';
+  const d = lineDiff(a, b, { words: true });
+  eq(d.hunks[0].lines.map(l => [l.op, l.old ?? null, l.new ?? null]), [
+    ['same', 1, 1], ['edit', 2, 2], ['edit', 3, 3], ['del', 4, null], ['same', 5, 4],
+  ]);
+  eq(d.hunks[0].lines[2].was, 'two line here');
+  eq([d.added, d.removed], [2, 3], 'an edit counts as one added and one removed');
+});
+
+test('lineDiff words: a pair that fails keeps today\'s order, removals then additions', () => {
+  const a = 'x\nthe quick brown fox jumps over the lazy dog\nalpha beta gamma delta epsilon zeta eta\ny\n';
+  const b = 'x\na quick red fox leaps over one lazy cat\none two three four five six seven\ny\n';
+  eq(ops(lineDiff(a, b, { words: true }).hunks[0]), ops(lineDiff(a, b).hunks[0]));
+});
+
+test('lineDiff words: a removed line above a changed one stays removed, and the changed line is one edit', () => {
+  const d = lineDiff('x\nfoo bar\nthe quick brown fox\ny\n', 'x\nthe quick brown cat\ny\n', { words: true });
+  eq(ops(d.hunks[0]), 'sx|dfoo bar|ethe quick brown cat|sy');
+  eq(d.hunks[0].lines[2].was, 'the quick brown fox');
+});
+
+test('lineDiff words: a blank line against new text stays removed then added', () => {
+  eq(ops(lineDiff('x\n\ny\n', 'x\nnew text here\ny\n', { words: true }).hunks[0]), 'sx|d|anew text here|sy');
+});
+
+test('lineDiff words: a line inserted in a run does not drag the lines after it into wrong pairs', () => {
+  const a = 'x\nAlpha one is here.\nBeta two is here.\ny\n';
+  const b = 'x\nAlpha one is there.\nGamma totally new line.\nBeta two is there.\ny\n';
+  eq(ops(lineDiff(a, b, { words: true }).hunks[0]), 'sx|eAlpha one is there.|aGamma totally new line.|eBeta two is there.|sy');
+});
+
+test('lineDiff: without words a changed line is never an edit', () => {
+  const a = 'Accuracy is checked once a day.\n';
+  const b = 'Accuracy is checked twice a day.\n';
+  eq(ops(lineDiff(a, b).hunks[0]), 'dAccuracy is checked once a day.|aAccuracy is checked twice a day.');
+  eq(JSON.stringify(lineDiff(a, b, { words: false })), JSON.stringify(lineDiff(a, b)));
+});
+
+test('diffBox words: an edit is one ~ row, its text plain, then struck, then added', () => {
+  const a = 'intro\nRun aws sso login --profile fde now\noutro\n';
+  const b = 'intro\nRun aws sso login --profile fde-admin today\noutro\n';
+  const box = diffBox({ a, b, words: true });
+  fixture().append(box);
+  eq(rows(box), [
+    'kit-dl same:/intro',
+    'kit-dl edit:~/Run aws sso login --profile fde-admin nowtoday',
+    'kit-dl same:/outro',
+  ]);
+  const t = box.querySelector('.kit-dl.edit .kit-t');
+  eq([...t.childNodes].map(n => `${n.nodeName}:${n.textContent}`), [
+    '#text:Run aws sso login --profile fde', 'INS:-admin', '#text: ', 'DEL:now', 'INS:today',
+  ]);
+  eq(getComputedStyle(t.querySelector('del')).textDecorationLine, 'line-through');
+  eq(getComputedStyle(t.querySelector('ins')).textDecorationLine, 'none');
+  eq(getComputedStyle(t).textDecorationLine, 'none', 'the unchanged words are not struck');
+  const tint = el => getComputedStyle(el).backgroundColor;
+  assert(tint(t.querySelector('del')) !== tint(t.querySelector('ins')), 'removed and added words have their own tints');
+  const sign = box.querySelector('.kit-dl.edit .kit-sign');
+  assert(getComputedStyle(sign).color !== getComputedStyle(box.querySelector('.kit-dl.same .kit-sign')).color, 'the ~ is in the signal colour');
+});
+
+test('diffBox: unit names what the folds count', () => {
+  const a = Array.from({ length: 12 }, (_, i) => `s${i + 1}`).join('\n');
+  const box = diffBox({ a, b: a.replace('s6', 'S6'), unit: 'sentence' });
+  eq(rows(box).filter(r => r.startsWith('kit-fold')), ['kit-fold:2 sentences unchanged', 'kit-fold:3 sentences unchanged']);
+  const one = diffBox({ diff: lineDiff('a\nb\nc\n', 'a\nB\nc\n', { context: 0, unit: 'sentence' }) });
+  eq(rows(one).filter(r => r.startsWith('kit-fold')), ['kit-fold:1 sentence unchanged', 'kit-fold:1 sentence unchanged']);
+  eq(rows(diffBox({ diff: lineDiff('a\nb\nc\n', 'a\nB\nc\n', { context: 0 }) }))[0], 'kit-fold:1 line unchanged');
+});
+
+test('diffBox words: with numbers, a diff computed with words draws as today', () => {
+  const a = '# Rules\n\n- Always run the suite.\n- Use worktrees.\n';
+  const b = '# Rules\n\n- Run the suite for code.\n- Use worktrees.\n';
+  const today = rows(diffBox({ a, b, numbers: true, marks: new Set([3]) }));
+  eq(rows(diffBox({ diff: lineDiff(a, b, { words: true }), numbers: true, marks: new Set([3]) })), today);
+  eq(rows(diffBox({ a, b, words: true, numbers: true, marks: new Set([3]) })), today);
+  // Two edits in a run draw as both removals, then both additions.
+  const a2 = 'x\none line here\ntwo line here\nthree line here\ny\n';
+  const b2 = 'x\none line there\ntwo line there\ny\n';
+  eq(rows(diffBox({ diff: lineDiff(a2, b2, { words: true }), numbers: true })), rows(diffBox({ a: a2, b: b2, numbers: true })));
+});
+
+// A settled line like TOPIC4's in the spec's mockup: five sentences.
+const TOPIC4 = 'Monitoring is for Fundamental, in MLflow, in two checks on the shared coordinator. '
+  + 'Inputs are checked at the end of every prediction run, e.g. this one, against a training profile (hashed, only the model\'s columns). '
+  + 'Accuracy is checked on its own schedule, with the follow-ups recorded for later (LATER17) as they come. '
+  + 'Is it daily? "Daily by default," and settable!';
+
+test('sentences: prose splits into one sentence per line', () => {
+  eq(sentences(TOPIC4).split('\n'), [
+    'Monitoring is for Fundamental, in MLflow, in two checks on the shared coordinator.',
+    'Inputs are checked at the end of every prediction run, e.g. this one, against a training profile (hashed, only the model\'s columns).',
+    'Accuracy is checked on its own schedule, with the follow-ups recorded for later (LATER17) as they come.',
+    'Is it daily?',
+    '"Daily by default," and settable!',
+  ]);
+  assert(kit.sentences === sentences, 'kit.js exports sentences');
+});
+
+test('sentences: e.g. and a bracket inside a sentence do not split it; a bracket opening one does', () => {
+  eq(sentences('Use a short name, e.g. this one. Then stop.').split('\n'), ['Use a short name, e.g. this one.', 'Then stop.']);
+  eq(sentences('Kept for later (LATER17) as noted.'), 'Kept for later (LATER17) as noted.');
+  eq(sentences('Done. (LATER17) follows it.').split('\n'), ['Done.', '(LATER17) follows it.']);
+  eq(sentences('Version 1.2 ships. 3 of them.'), 'Version 1.2 ships. 3 of them.');
+});
+
+test('sentences: a paragraph break is kept as its own boundary', () => {
+  eq(sentences('One here. Two here.\n\nThree here.\n'), 'One here.\nTwo here.\n\nThree here.');
+  eq(sentences('One here.\n\n\nTwo here.'), 'One here.\n\nTwo here.', 'blank lines are one break');
+  eq(sentences(''), '');
+  // The break keeps a sentence from one paragraph off another in the diff.
+  const d = lineDiff(sentences('A one. A two.\n\nB one.'), sentences('A one. A two, changed.\n\nB one.'), { words: true, unit: 'sentence' });
+  eq(d.hunks[0].lines.map(l => l.op), ['same', 'edit', 'same', 'same']);
 });

@@ -1758,14 +1758,24 @@ export function zoomable(holder: HTMLElement, pic: () => Element | null, caption
 
 // ---- diff.js
 
-export type DiffOp = 'same' | 'del' | 'add';
+export type DiffOp = 'same' | 'del' | 'add' | 'edit';
 
-/** One line of a hunk, with its line number in the old text (same and del) and in the new one (same and add). */
+/** One run of an edit's words: unchanged, removed or added. */
+export interface DiffWords {
+  op: 'same' | 'del' | 'add';
+  text: string;
+}
+
+/** One line of a hunk, with its line number in the old text (same, del and edit) and in the new one (same, add and edit). An edit (only with lineDiff's words) is a removed line and the added line it pairs with: text is the new line, was the old one, and pieces its words in order, each changed piece as its del then its add. */
 export interface DiffLine {
   op: DiffOp;
   text: string;
   old?: number;
   new?: number;
+  /** edit: the old line. */
+  was?: string;
+  /** edit: its words, unchanged, removed and added, in order. */
+  pieces?: DiffWords[];
 }
 
 /** One run of changes with its context. */
@@ -1778,11 +1788,14 @@ export interface DiffHunk {
 }
 
 export interface LineDiff {
+  /** Lines added and removed; an edit counts as one of each. */
   added: number;
   removed: number;
   hunks: DiffHunk[];
   /** Unchanged lines folded after the last hunk (every line when nothing changed). */
   after: number;
+  /** The unit given to lineDiff, which diffBox's folds count in. */
+  unit?: string;
 }
 
 export interface LineDiffOptions {
@@ -1790,6 +1803,10 @@ export interface LineDiffOptions {
   context?: number;
   /** How a line names a section: markdown headings by default (the text after its #s); false names none; a function returns a line's section, or null when the line names none. A hunk's section is the nearest one above its change; a removed line names none. */
   sections?: false | ((line: string) => string | null | undefined);
+  /** Pair, within each run of removed lines followed by added lines, the removed lines with the added ones in order by similarity, as galley does (difflib's ratio over their words, at least 0.35, looking one line ahead on each side), and diff each pair word by word: three changed pieces or fewer (a piece is one run of changed words, a removal next to an addition one piece) make one edit op; any other pair, and any line left over, stays removed then added. Default false: no edit ops. */
+  words?: boolean;
+  /** The noun diffBox's folds count in ('sentence': "2 sentences unchanged"), kept on the diff. Default: none, so the box counts lines. */
+  unit?: string;
 }
 
 /** The line diff of b against a (a port of diazo's LineDiff): the longest common subsequence kept, the rest removed then added; a change too big to table (old × new lines past 4,000,000) is every line removed and added. */
@@ -1810,10 +1827,17 @@ export interface DiffBoxOptions {
   marks?: Set<number>;
   /** The tool's words when nothing changed (.kit-diff-none). */
   none?: string;
+  /** Diff a and b with lineDiff's words, so a line with few words changed is one edit row. Ignored with numbers. */
+  words?: boolean;
+  /** The noun the folds count in ("3 sentences unchanged"); default the diff's unit, else line. */
+  unit?: string;
 }
 
-/** The diff drawn (section.kit-diff): head, why, then each hunk under its section (.kit-diff-section) as .kit-dl rows (same, del struck on red, add on green), unchanged lines counted in .kit-fold ("11 lines unchanged"). With no change: the box with the none words, or null without them. */
+/** The diff drawn (section.kit-diff): head, why, then each hunk under its section (.kit-diff-section) as .kit-dl rows (same, del struck on red, add on green, edit as one .kit-dl.edit row signed ~ with its removed words in del and added words in ins), unchanged lines counted in .kit-fold ("11 lines unchanged"). With numbers, an edit is drawn as its removed line and its added line. With no change: the box with the none words, or null without them. */
 export function diffBox(o: DiffBoxOptions): HTMLElement | null;
+
+/** Prose with one sentence per line, to diff a paragraph sentence by sentence (lineDiff with unit 'sentence'). A sentence ends at . ? or ! followed by spaces and a capital letter or an opening quote or bracket, so "e.g. this" and "later (LATER17) as" stay whole. A line break starts a new line; a paragraph break (blank lines) stays as one empty line. */
+export function sentences(text: string): string;
 
 // ---- repopick.js
 
