@@ -76,8 +76,12 @@ func (s *Store) forward(f local.Forward) error {
 	}
 	// billet refused it: it leaves the copy, with what rested on it, and
 	// goes back to the tool once the copy has caught up.
+	target, err := s.target(f, we)
+	if err != nil {
+		return err
+	}
 	s.mu.RLock()
-	err = s.cur.Refuse(s.ctx, f.ID, we)
+	err = s.cur.Refuse(s.ctx, f.ID, we, target)
 	s.mu.RUnlock()
 	if err != nil {
 		return err
@@ -86,6 +90,39 @@ func (s *Store) forward(f local.Forward) error {
 	s.signal()
 	s.state.Unlock()
 	return nil
+}
+
+// target is billet's sequence of the key whose condition billet refused f
+// on, read from billet: the copy holds what refused f once its cursor
+// reaches it. 0 when the refusal names no condition or billet holds no
+// item there. Out of reach, it tries again after the backoff, the change
+// still first in line.
+func (s *Store) target(f local.Forward, we *wire.Error) (int64, error) {
+	if we.Code != wire.CodeConditionFailed || we.Op == nil || *we.Op < 0 || *we.Op >= len(f.Write.Ops) {
+		return 0, nil
+	}
+	k := f.Write.Ops[*we.Op].Delete
+	if p := f.Write.Ops[*we.Op].Put; p != nil {
+		k = &p.Key
+	}
+	backoff := s.opts.MinRetry
+	for {
+		it, err := s.remote.Get(s.ctx, *k)
+		if errors.Is(err, store.ErrNotFound) {
+			return 0, nil
+		}
+		if err == nil {
+			return it.Seq, nil
+		}
+		err = unreachable(err)
+		if !errors.Is(err, store.ErrBusy) && !errors.Is(err, store.ErrUnavailable) {
+			return 0, err
+		}
+		if s.ctx.Err() != nil {
+			return 0, s.ctx.Err()
+		}
+		s.pause(&backoff)
+	}
 }
 
 // OnRefused sets fn to receive each change billet refused, in order, once

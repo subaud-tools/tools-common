@@ -101,7 +101,7 @@ CREATE TABLE store_refused (
   tool TEXT NOT NULL, made INTEGER NOT NULL, write BLOB NOT NULL,
   code TEXT NOT NULL, message TEXT NOT NULL,
   rested_on INTEGER,
-  pk TEXT, sk TEXT, past INTEGER, live INTEGER,
+  pk TEXT, sk TEXT, past INTEGER, live INTEGER, target INTEGER,
   ready INTEGER NOT NULL DEFAULT 0
 );
 `),

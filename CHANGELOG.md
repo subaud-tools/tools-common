@@ -15,6 +15,9 @@ tags and PRs.
 - A copy's item sequences are its own: every batch of billet's it applies takes the copy's next sequence, and billet's is kept beside each item; `local.Store.Apply` returns the copy sequence it landed at, and the follower follows `Cursor` (billet's), not `Head`. An existing copy keeps every number it has. A refilled copy numbers on from the old one's head.
 - `localcopy.Store.Write` first waits until billet has answered every change `Send` made before it, then translates its conditions from the copy's sequences to billet's (a condition the copy already fails is `ErrConditionFailed` with no call); `Write` and `PutFile` return the copy sequence their echo landed at.
 
+### Fixed
+- `store/local`: `Carry` moves the fresh copy's sequence up to the old copy's head, so a change sent while a refill's snapshot downloads is never numbered again; a refusal on a condition is also ready once the follow cursor reaches billet's sequence of the refused key, which the sender reads from billet with `Get` before recording it (`store_refused.target`; `local.Store.Refuse` takes it), and every refusal a refill carries is ready, so one whose key billet's changes never show no longer holds the refusals after it.
+
 ## 0.144.0
 
 ### Added
