@@ -84,13 +84,13 @@ func TestACarryNumbersOnPastTheCarriedChanges(t *testing.T) {
 }
 
 // refuseAbsent stages a put of k if absent on st and has billet refuse it
-// on that condition.
-func refuseAbsent(t *testing.T, st *local.Store, sk string) store.Pending {
+// on that condition, billet holding k at target.
+func refuseAbsent(t *testing.T, st *local.Store, sk string, target int64) store.Pending {
 	t.Helper()
 	p := stage(t, st, sk, `1`, &wire.Condition{Absent: true})
 	id, _ := strconv.ParseInt(p.Ref, 10, 64)
 	op := 0
-	if err := st.Refuse(context.Background(), id, &wire.Error{Code: wire.CodeConditionFailed, Op: &op, Message: sk + " is present"}); err != nil {
+	if err := st.Refuse(context.Background(), id, &wire.Error{Code: wire.CodeConditionFailed, Op: &op, Message: sk + " is present"}, target); err != nil {
 		t.Fatal(err)
 	}
 	if rs, _, err := st.Ready(context.Background()); err != nil || len(rs) != 0 {
@@ -115,7 +115,7 @@ func TestARefusalIsReadyAfterARefill(t *testing.T) {
 	if _, err := cur.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
 		t.Fatal(err)
 	}
-	p := refuseAbsent(t, cur, "k")
+	p := refuseAbsent(t, cur, "k", 0)
 	fresh := refill(t, cur)
 	snap := batch(5, item("a", 1, `1`))
 	snap.Snapshot = true
@@ -128,16 +128,26 @@ func TestARefusalIsReadyAfterARefill(t *testing.T) {
 	wantReady(t, fresh, p.Ref)
 }
 
-// A refusal whose key billet's later changes never show is handed on once
-// the follower has applied billet's changes past where it was refused.
-func TestARefusalIsReadyOnceTheCopyMovesPastIt(t *testing.T) {
+// A refusal whose key billet's later changes never show (made and
+// deleted elsewhere) waits while the copy applies billet's changes below
+// billet's sequence of the key when it refused, and is handed on once the
+// follower reaches it.
+func TestARefusalIsReadyOnceTheCopyReachesItsTarget(t *testing.T) {
 	ctx := context.Background()
 	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
 	if _, err := st.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
 		t.Fatal(err)
 	}
-	p := refuseAbsent(t, st, "k")
-	if _, err := st.Apply(ctx, batch(3, item("b", 3, `1`)), nil); err != nil {
+	p := refuseAbsent(t, st, "k", 5)
+	for _, b := range []wire.Batch{batch(3, item("b", 3, `1`)), batch(4, item("c", 4, `1`))} {
+		if _, err := st.Apply(ctx, b, nil); err != nil {
+			t.Fatal(err)
+		}
+		if rs, _, err := st.Ready(ctx); err != nil || len(rs) != 0 {
+			t.Fatalf("Ready at cursor %d = %+v, %v; want none below the target 5", b.Seq, rs, err)
+		}
+	}
+	if _, err := st.Apply(ctx, batch(5, item("d", 5, `1`)), nil); err != nil {
 		t.Fatal(err)
 	}
 	wantReady(t, st, p.Ref)

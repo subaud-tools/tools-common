@@ -16,7 +16,7 @@ tags and PRs.
 - `localcopy.Store.Write` first waits until billet has answered every change `Send` made before it, then translates its conditions from the copy's sequences to billet's (a condition the copy already fails is `ErrConditionFailed` with no call); `Write` and `PutFile` return the copy sequence their echo landed at.
 
 ### Fixed
-- `store/local`: `Carry` moves the fresh copy's sequence up to the old copy's head, so a change sent while a refill's snapshot downloads is never numbered again; a refusal is also ready once the follow cursor is past the one it was refused at (a new migration step: `store_refused.cursor`), and every refusal a refill carries is ready, so one whose key billet's changes never show no longer holds the refusals after it.
+- `store/local`: `Carry` moves the fresh copy's sequence up to the old copy's head, so a change sent while a refill's snapshot downloads is never numbered again; a refusal on a condition is also ready once the follow cursor reaches billet's sequence of the refused key, which the sender reads from billet with `Get` before recording it (`store_refused.target`; `local.Store.Refuse` takes it), and every refusal a refill carries is ready, so one whose key billet's changes never show no longer holds the refusals after it.
 
 ## 0.144.0
 

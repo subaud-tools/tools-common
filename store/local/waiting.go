@@ -263,7 +263,7 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 		vals []any
 	}
 	var refused []refusedRow
-	if err := eachRow(ctx, from.db, "SELECT id, made, write, code, message, rested_on, pk, sk, past, live, cursor FROM store_refused WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
+	if err := eachRow(ctx, from.db, "SELECT id, made, write, code, message, rested_on, pk, sk, past, live, target FROM store_refused WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
 		vals := make([]any, 11)
 		ptrs := make([]any, 11)
 		for i := range vals {
@@ -325,7 +325,7 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 			args := append([]any{r.vals[0], s.tool}, r.vals[1:]...)
 			// The snapshot is billet's state after the refusal was seen:
 			// every carried refusal is ready to hand on.
-			if _, err := tx.ExecContext(ctx, "INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, cursor, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", args...); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, target, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", args...); err != nil {
 				return err
 			}
 		}
@@ -639,10 +639,10 @@ func (s *Store) restOnBillet(ctx context.Context, tx *sql.Tx, id, bseq int64) er
 // published as one batch; and each dropped change is kept as a refusal
 // for the tool. A refusal of a condition is ready to hand on once the
 // copy holds billet's version past the one the condition named (or a live
-// one, for Absent), or once the copy has applied billet's changes past
-// its follow cursor at the refusal; any other is ready at once, and a
-// change dropped with it is ready with it.
-func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error {
+// one, for Absent), or once the follow cursor reaches target, billet's
+// sequence of the refused key when it refused (0 for none known); any
+// other is ready at once, and a change dropped with it is ready with it.
+func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error, target int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var changed []wire.Item
@@ -766,13 +766,9 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 				changed = append(changed, theirs)
 			}
 		}
-		var cursor int64
-		if err := tx.QueryRowContext(ctx, "SELECT cursor FROM store_follow WHERE tool = ?", s.tool).Scan(&cursor); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
 		for _, c := range drops {
 			code, message := refusal.Code, refusal.Message
-			var restedOn, past, live any
+			var restedOn, past, live, at any
 			var pk, sk any
 			ready := true
 			if c.id != id {
@@ -781,6 +777,9 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 				op := *refusal.Op
 				k := opKey(c.w.Ops[op])
 				pk, sk, ready = k.PK, k.SK, false
+				if target > 0 {
+					at = target
+				}
 				var r rest
 				if op < len(c.rests) {
 					r = c.rests[op]
@@ -798,8 +797,8 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 					ready = true
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, cursor, ready)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, s.tool, c.made, c.write, code, message, restedOn, pk, sk, past, live, cursor, ready); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, target, ready)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, s.tool, c.made, c.write, code, message, restedOn, pk, sk, past, live, at, ready); err != nil {
 				return err
 			}
 		}
@@ -815,9 +814,9 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 // ready marks each refusal ready whose copy now holds what refused it:
 // billet's version of its key (the one beside a waiting change's, or the
 // copy's own) past the sequence its condition named, or live for Absent;
-// or, when billet's changes never show that (a key made and deleted
-// elsewhere), once the follow cursor is past the one at the refusal. A
-// change dropped with a refusal is ready with it.
+// or once the follow cursor has reached its target, billet's sequence of
+// the key when billet refused it. A change dropped with a refusal is
+// ready with it.
 func (s *Store) ready(ctx context.Context, tx *sql.Tx) error {
 	type waitingFor struct {
 		id     int64
@@ -861,7 +860,7 @@ func (s *Store) ready(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE store_refused SET ready = 1 WHERE tool = ?1 AND ready = 0 AND rested_on IS NULL
-		AND cursor < (SELECT cursor FROM store_follow WHERE tool = ?1)`, s.tool); err != nil {
+		AND target <= (SELECT cursor FROM store_follow WHERE tool = ?1)`, s.tool); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE store_refused SET ready = 1 WHERE tool = ?1 AND ready = 0 AND rested_on IN

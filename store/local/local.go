@@ -101,14 +101,9 @@ CREATE TABLE store_refused (
   tool TEXT NOT NULL, made INTEGER NOT NULL, write BLOB NOT NULL,
   code TEXT NOT NULL, message TEXT NOT NULL,
   rested_on INTEGER,
-  pk TEXT, sk TEXT, past INTEGER, live INTEGER,
+  pk TEXT, sk TEXT, past INTEGER, live INTEGER, target INTEGER,
   ready INTEGER NOT NULL DEFAULT 0
 );
-`),
-	// The follow cursor when billet refused a change: once the copy has
-	// applied billet's changes past it, the refusal is ready to hand on.
-	sqlitedb.SQL(`
-ALTER TABLE store_refused ADD COLUMN cursor INTEGER;
 `),
 }
 
