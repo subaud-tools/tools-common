@@ -38,13 +38,13 @@ func (s *Store) run(refill bool) {
 		} else {
 			s.mu.RLock()
 			target = s.cur
-			head, err := target.Head(s.ctx)
+			at, err := target.Cursor(s.ctx)
 			s.mu.RUnlock()
 			if err != nil {
 				s.pause(&backoff)
 				continue
 			}
-			cursor = head
+			cursor = at
 		}
 		applied, swapped, err := s.session(target, cursor, refill)
 		if refill && !swapped {
@@ -94,7 +94,8 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 	}
 	defer func() { _ = f.Close() }()
 	for b := range f.C() {
-		if err := s.apply(target, b); err != nil {
+		seq, err := s.apply(target, b)
+		if err != nil {
 			return applied, swapped, err
 		}
 		applied = true
@@ -105,21 +106,31 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			if !b.Snapshot {
 				continue
 			}
-			if target, err = s.swap(target); err != nil {
+			next, err := s.swap(target)
+			var notCarried *carryError
+			if errors.As(err, &notCarried) {
+				return applied, false, err
+			}
+			if err != nil {
 				return applied, true, err
 			}
+			target = next
 			swapped = true
 		}
-		s.advance(b)
+		s.advance(b, seq)
 	}
 	return applied, swapped, f.Err()
 }
 
-// advance moves the copy's cursor to b and wakes the writes waiting on it.
-func (s *Store) advance(b wire.Batch) {
+// advance moves the copy's cursor to b, which landed at the copy's seq (0
+// when nothing landed), and wakes the writes waiting on it.
+func (s *Store) advance(b wire.Batch, seq int64) {
 	s.state.Lock()
 	defer s.state.Unlock()
 	s.cursor = b.Seq
+	if s.waiters > 0 && seq > 0 {
+		s.log = append(s.log, landing{bseq: b.Seq, seq: seq})
+	}
 	if b.Snapshot {
 		s.filled = true
 	}
@@ -129,24 +140,30 @@ func (s *Store) advance(b wire.Batch) {
 // apply applies b into target, each changed printed file's bytes fetched
 // first. A snapshot goes in chunks, counted for Fill until the copy is
 // filled; only its last chunk is marked Snapshot, so a copy whose fill was
-// cut off is never taken for filled.
-func (s *Store) apply(target *local.Store, b wire.Batch) error {
+// cut off is never taken for filled. It returns the copy sequence the
+// batch's last landing took, 0 when nothing landed.
+func (s *Store) apply(target *local.Store, b wire.Batch) (int64, error) {
 	if !b.Snapshot {
 		files, err := s.fetch(target, b.Changes)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		return target.Apply(s.ctx, b, files)
 	}
+	var last int64
 	for i := 0; ; i += snapshotChunk {
 		end := min(i+snapshotChunk, len(b.Changes))
 		part := wire.Batch{Seq: b.Seq, Changes: b.Changes[i:end], Snapshot: end == len(b.Changes)}
 		files, err := s.fetch(target, part.Changes)
 		if err != nil {
-			return err
+			return 0, err
 		}
-		if err := target.Apply(s.ctx, part, files); err != nil {
-			return err
+		seq, err := target.Apply(s.ctx, part, files)
+		if err != nil {
+			return 0, err
+		}
+		if seq > 0 {
+			last = seq
 		}
 		s.state.Lock()
 		if !s.filled {
@@ -155,7 +172,7 @@ func (s *Store) apply(target *local.Store, b wire.Batch) error {
 		}
 		s.state.Unlock()
 		if part.Snapshot {
-			return nil
+			return last, nil
 		}
 	}
 }
@@ -200,10 +217,17 @@ func (s *Store) fetch(target *local.Store, changes []wire.Change) (map[string][]
 }
 
 // fresh opens an empty copy beside the copy, at <path>.refill, following
-// the same workspace.
+// the same workspace and numbering on from the copy's sequence, so no
+// sequence a tool holds goes backwards.
 func (s *Store) fresh() (*local.Store, error) {
 	path := s.path + ".refill"
 	if err := removeDB(path); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	head, err := s.cur.Head(s.ctx)
+	s.mu.RUnlock()
+	if err != nil {
 		return nil, err
 	}
 	st, err := local.Open(s.ctx, path, s.tool, s.opts.Local)
@@ -214,17 +238,26 @@ func (s *Store) fresh() (*local.Store, error) {
 		_ = st.Close()
 		return nil, err
 	}
+	if err := st.SetHead(s.ctx, head); err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 	return st, nil
 }
 
 // swap puts the fresh copy, which holds billet's snapshot, in the old
-// one's place, under the store's lock so no read sees neither: the old is
+// one's place, under the store's lock so no read sees neither: the
+// waiting changes are carried into it, the old is
 // closed, the fresh one moved to the copy's path and opened there. Every
 // feed the tool opened on the old copy ends with ErrReload. It returns the
 // copy now at the path.
 func (s *Store) swap(fresh *local.Store) (*local.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// The changes waiting for billet go with the copy.
+	if err := fresh.Carry(s.ctx, s.cur); err != nil {
+		return nil, &carryError{err}
+	}
 	s.state.Lock()
 	for f := range s.feeds {
 		f.mu.Lock()
@@ -274,3 +307,12 @@ func removeDB(path string) error {
 	}
 	return nil
 }
+
+// carryError is a swap that didn't happen: the waiting changes could not
+// be carried into the fresh copy, and the old one stays.
+type carryError struct{ err error }
+
+func (e *carryError) Error() string {
+	return "carry the waiting changes into the fresh copy: " + e.err.Error()
+}
+func (e *carryError) Unwrap() error { return e.err }

@@ -9,6 +9,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/subaud-tools/tools-common/store/wire"
 )
@@ -71,8 +72,47 @@ type Store interface {
 	// GetFile reads the file at path: its bytes and its pointer item;
 	// ErrNotFound when there is none.
 	GetFile(ctx context.Context, path string) ([]byte, wire.Item, error)
+	// Send makes w this store's change at once. Joined, it checks w's
+	// conditions against the copy (waiting changes included), keeps w on
+	// disk as a waiting change and forwards it to billet behind; not
+	// joined, it is Write.
+	Send(ctx context.Context, w wire.WriteRequest) (Pending, error)
+	// Waiting is how many changes Send made that billet hasn't answered,
+	// and when the oldest was made.
+	Waiting(ctx context.Context) (Waiting, error)
+	// OnRefused sets fn to receive each change billet refused, in order,
+	// once the copy holds what refused it; refusals kept from before a
+	// restart come too. fn returning nil forgets one; an error keeps it to
+	// hand again later. Setting it again replaces fn.
+	OnRefused(fn func(context.Context, Refusal) error)
 	// Close releases the store.
 	Close() error
+}
+
+// Pending is a change Send made.
+type Pending struct {
+	Ref string // names the change in a Refusal; "" when written at once (not joined)
+	Seq int64  // the sequence its items read at in this store
+}
+
+// Waiting is what Send has made that billet hasn't answered yet.
+type Waiting struct {
+	Changes int
+	Oldest  time.Time // zero when none waits
+}
+
+// Refusal is a change Send made that billet refused, handed back to the
+// tool once the copy holds what refused it.
+type Refusal struct {
+	Ref   string
+	Write wire.WriteRequest // as Send was given it
+	Made  time.Time
+	// Err is billet's *wire.Error; for one dropped with it,
+	// ErrConditionFailed naming RestedOn.
+	Err error
+	// RestedOn is the refused change's Ref, for a change dropped because
+	// its condition named that change's item.
+	RestedOn string
 }
 
 // Feed is a Changes subscription. Range over C, which yields one batch per

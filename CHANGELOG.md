@@ -4,6 +4,17 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.6.0
+
+### Added
+- `store.Store` gains `Send(ctx, w) (Pending, error)`, `Waiting(ctx) (Waiting, error)` and `OnRefused(fn)`, with `store.Pending`, `store.Waiting` and `store.Refusal`. On `store/local` and `store/billet`, `Send` is `Write` (its `Pending.Ref` is ""), `Waiting` says none and `OnRefused` keeps nothing.
+- `store/localcopy`: a joined `Send` checks the write's conditions against the copy (waiting changes included), writes it into the copy as a waiting change, kept on disk, and returns at once with no call to billet; every read and feed of the copy shows it at `Pending.Seq`. A change with no put, or a put of a printed file's pointer whose hash isn't the one held, is `ErrBadRequest` (deletes alone and a file's bytes go to billet with `Write` and `PutFile`). One sender forwards waiting changes to billet one at a time, in order, with the follower's backoff, a condition on a waiting change's item sent as one on billet's answer to it; a change sent before with no answer is first looked for in billet. Once billet's answer and its echo are both in, the change is done and its items keep their sequence. A change billet refuses leaves the copy with every later change whose condition named its items, the keys going back at one new sequence; once the copy holds billet's version that refused it, each is handed to `OnRefused`'s function in order, through a restart too. `Waiting` says how many changes billet hasn't answered and when the oldest was made. A refill carries the waiting changes into the fresh copy; eject keeps them as the local database's items.
+- `store/local`: the copy's waiting state (a new migration step: `bseq`, `waiting`, `store_follow.cursor`, `store_waiting`, `store_shadow`, `store_refused`) with `Stage`, `Waiting`, `Next`, `Tried`, `Answered`, `Refuse`, `Ready`, `Settle`, `Carry`, `Translate`, `Cursor`, `SetHead`, `Newest` and `Unanswered`.
+
+### Changed
+- A copy's item sequences are its own: every batch of billet's it applies takes the copy's next sequence, and billet's is kept beside each item; `local.Store.Apply` returns the copy sequence it landed at, and the follower follows `Cursor` (billet's), not `Head`. An existing copy keeps every number it has. A refilled copy numbers on from the old one's head.
+- `localcopy.Store.Write` first waits until billet has answered every change `Send` made before it, then translates its conditions from the copy's sequences to billet's (a condition the copy already fails is `ErrConditionFailed` with no call); `Write` and `PutFile` return the copy sequence their echo landed at.
+
 ## 0.144.0
 
 ### Added

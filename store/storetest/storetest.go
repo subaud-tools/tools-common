@@ -110,6 +110,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"FileOverLimitRefused", fileOverLimitRefused},
 		{"FileReplacedChangesHashClearsCommit", fileReplacedChangesHashClearsCommit},
 		{"FileCommitSetByConditionalWrite", fileCommitSetByConditionalWrite},
+		{"SendThenRead", sendThenRead},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1002,4 +1003,25 @@ func writesDuringSnapshotArriveAfterIt(t *testing.T, st store.Store) {
 		t.Fatal("the writes did not finish in 20s")
 	}
 	wantHeldIsStore(t, st, follow(t, f, last), ks)
+}
+
+// A change Send made reads back at the sequence it answered with, and one
+// conditioned on a sequence the item no longer has is refused.
+func sendThenRead(t *testing.T, st store.Store) {
+	ctx := context.Background()
+	p, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{put(key("p", "a"))}})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	it, err := st.Get(ctx, key("p", "a"))
+	if err != nil || it.Seq != p.Seq || !bytes.Equal(it.Data, data("a")) {
+		t.Fatalf("Get after Send = %+v, %v; want a at %d", it, err, p.Seq)
+	}
+	if _, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{put(key("p", "a"))}}); err != nil {
+		t.Fatalf("Send again: %v", err)
+	}
+	stale := put(key("p", "a"))
+	stale.If = &wire.Condition{Seq: p.Seq}
+	_, err = st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{stale}})
+	wantErr(t, err, store.ErrConditionFailed)
 }
