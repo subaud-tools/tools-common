@@ -1,9 +1,12 @@
 // Package localcopy is a joined tool's store: a local copy of the
 // workspace's state, kept in a local database (store/local) that follows
 // billet's store (store/billet). Reads and Changes are answered from the
-// copy and make no call to billet. Writes go to billet, the one place a
-// write is made, and come back into the copy the way every other change
-// does, through billet's feed: a write returns once the copy holds it.
+// copy and make no call to billet. A Send is written into the copy as a
+// waiting change and answers at once; one sender forwards waiting changes
+// to billet in order, and a change billet refuses is taken back out and
+// handed to the tool (OnRefused). A Write goes to billet, the one place a
+// write is made, and comes back into the copy the way every other change
+// does, through billet's feed: it returns once the copy holds it.
 //
 // One follower per copy runs billet's Changes from the copy's saved cursor
 // and applies each batch into the copy, a printed file's bytes with its
@@ -65,12 +68,14 @@ type Store struct {
 	moved   chan struct{}
 	feeds   map[*feed]struct{}
 	closed  bool
+	refused func(context.Context, store.Refusal) error // the tool's OnRefused
 
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{} // closed when the follower ends
-	sent   chan struct{} // closed when the sender ends
-	wake   chan struct{} // wakes the sender
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{} // closed when the follower ends
+	sent      chan struct{} // closed when the sender ends
+	delivered chan struct{} // closed when the refusals' delivery ends
+	wake      chan struct{} // wakes the sender
 }
 
 var _ store.Store = (*Store)(nil)
@@ -120,12 +125,13 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 	}
 	s := &Store{path: path, tool: tool, follow: local.Follow{Address: f.Address, Workspace: f.Workspace}, remote: remote, opts: opts,
 		cur: cur, cursor: cursor, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{}),
-		sent: make(chan struct{}), wake: make(chan struct{}, 1)}
+		sent: make(chan struct{}), delivered: make(chan struct{}), wake: make(chan struct{}, 1)}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A copy whose first fill was cut off holds part of a snapshot: it is
 	// filled again beside, so nothing billet deleted meanwhile stays.
 	go s.run(!held.Filled && head > 0)
 	go s.sender()
+	go s.deliver()
 	return s, nil
 }
 
@@ -142,6 +148,7 @@ func (s *Store) Close() error {
 	s.cancel()
 	<-s.done
 	<-s.sent
+	<-s.delivered
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	err := s.cur.Close() // ends every feed of the copy's
@@ -319,9 +326,6 @@ func (s *Store) now() time.Time {
 	}
 	return time.Now()
 }
-
-// OnRefused keeps nothing yet.
-func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}
 
 // PutFile sends the file to billet and returns its pointer item, at the
 // copy's sequence, once the copy holds it with its bytes.

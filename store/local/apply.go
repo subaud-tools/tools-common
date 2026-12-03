@@ -214,6 +214,9 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 			return err
 		}
 		landed = append(landed, done...)
+		if err := s.ready(ctx, tx); err != nil {
+			return err
+		}
 		return s.purge(ctx, tx)
 	})
 	if err != nil {

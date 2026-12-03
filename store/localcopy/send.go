@@ -74,9 +74,70 @@ func (s *Store) forward(f local.Forward) error {
 	if !errors.As(err, &we) || errors.Is(err, store.ErrBusy) || errors.Is(err, store.ErrUnavailable) {
 		return err
 	}
-	// billet refused it. Until refusals are handed back, it is tried
-	// again.
-	return err
+	// billet refused it: it leaves the copy, with what rested on it, and
+	// goes back to the tool once the copy has caught up.
+	s.mu.RLock()
+	err = s.cur.Refuse(s.ctx, f.ID, we)
+	s.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	s.state.Lock()
+	s.signal()
+	s.state.Unlock()
+	return nil
+}
+
+// OnRefused sets fn to receive each change billet refused, in order, once
+// the copy holds what refused it, refusals kept from before a restart
+// included. fn returning nil forgets one; an error keeps it, to hand again
+// after the follower's backoff. Setting it again replaces fn.
+func (s *Store) OnRefused(fn func(context.Context, store.Refusal) error) {
+	s.state.Lock()
+	defer s.state.Unlock()
+	s.refused = fn
+	s.signal()
+}
+
+// deliver hands the refusals that are ready to the tool's function, one at
+// a time, in order, until the store closes. It wakes whenever the copy
+// moves.
+func (s *Store) deliver() {
+	defer close(s.delivered)
+	backoff := s.opts.MinRetry
+	for s.ctx.Err() == nil {
+		s.state.Lock()
+		fn, moved := s.refused, s.moved
+		s.state.Unlock()
+		if fn != nil {
+			s.mu.RLock()
+			rs, ids, err := s.cur.Ready(s.ctx)
+			s.mu.RUnlock()
+			failed := err != nil
+			for i := 0; i < len(rs) && !failed; i++ {
+				if err := fn(s.ctx, rs[i]); err != nil {
+					failed = true
+					break
+				}
+				s.mu.RLock()
+				failed = s.cur.Settle(s.ctx, ids[i]) != nil
+				s.mu.RUnlock()
+			}
+			if failed {
+				s.pause(&backoff)
+				continue
+			}
+			backoff = s.opts.MinRetry
+			if len(rs) > 0 {
+				continue
+			}
+		}
+		select {
+		case <-moved:
+		case <-s.ctx.Done():
+			return
+		}
+	}
 }
 
 // answered records billet's answer and wakes a Write waiting on it.

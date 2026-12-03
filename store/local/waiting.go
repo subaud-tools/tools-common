@@ -346,14 +346,16 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 		}
 		// What the snapshot already holds is done.
 		var seq int64
-		_, err := s.finish(ctx, tx, func() (int64, error) {
+		if _, err := s.finish(ctx, tx, func() (int64, error) {
 			var err error
 			if seq == 0 {
 				seq, err = s.next(ctx, tx)
 			}
 			return seq, err
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		return s.ready(ctx, tx)
 	})
 }
 
@@ -417,8 +419,11 @@ func (s *Store) Next(ctx context.Context) (Forward, bool, error) {
 			f.Write.Ops[i].If = &wire.Condition{Seq: r.Bseq}
 		case r.Wait > 0:
 			var bseq sql.NullInt64
-			if err := s.db.QueryRowContext(ctx, "SELECT bseq FROM store_waiting WHERE tool = ? AND id = ?", s.tool, r.Wait).Scan(&bseq); err != nil || !bseq.Valid {
-				return Forward{}, false, fmt.Errorf("change %d rests on change %d, which billet hasn't answered (%v)", f.ID, r.Wait, err)
+			if err := s.db.QueryRowContext(ctx, "SELECT bseq FROM store_waiting WHERE tool = ? AND id = ?", s.tool, r.Wait).Scan(&bseq); err != nil {
+				return Forward{}, false, fmt.Errorf("change %d rests on change %d: %w", f.ID, r.Wait, err)
+			}
+			if !bseq.Valid {
+				return Forward{}, false, fmt.Errorf("change %d rests on change %d, which billet hasn't answered", f.ID, r.Wait)
 			}
 			f.Write.Ops[i].If = &wire.Condition{Seq: bseq.Int64}
 		default:
@@ -615,4 +620,278 @@ func (s *Store) restOnBillet(ctx context.Context, tx *sql.Tx, id, bseq int64) er
 		}
 	}
 	return nil
+}
+
+// Refuse drops change id, which billet refused with err, and with it every
+// later waiting change whose condition named an item a dropped change
+// wrote, in order. In one transaction each key they wrote goes back to the
+// newest remaining waiting change's item, or else to billet's version
+// (a tombstone for a key billet never had), all at one new sequence,
+// published as one batch; and each dropped change is kept as a refusal
+// for the tool. A refusal of a condition is ready to hand on once the
+// copy holds billet's version past the one the condition named (or a live
+// one, for Absent); any other is ready at once, and a change dropped with
+// it is ready with it.
+func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var changed []wire.Item
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		changed = nil
+		type change struct {
+			id, seq, made int64
+			bseq          sql.NullInt64
+			write, rb     []byte
+			w             wire.WriteRequest
+			rests         []rest
+		}
+		var all []change
+		if err := eachRow(ctx, tx, "SELECT id, seq, made, bseq, write, rests FROM store_waiting WHERE tool = ? ORDER BY id", []any{s.tool}, func(r *sql.Rows) error {
+			var c change
+			if err := r.Scan(&c.id, &c.seq, &c.made, &c.bseq, &c.write, &c.rb); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(c.write, &c.w); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(c.rb, &c.rests); err != nil {
+				return err
+			}
+			all = append(all, c)
+			return nil
+		}); err != nil {
+			return err
+		}
+		dropped := map[int64]bool{}
+		var drops []change
+		var keep []change
+		for _, c := range all {
+			drop := c.id == id
+			for _, r := range c.rests {
+				drop = drop || (r.Wait != 0 && dropped[r.Wait])
+			}
+			if drop && c.id >= id {
+				dropped[c.id] = true
+				drops = append(drops, c)
+			} else {
+				keep = append(keep, c)
+			}
+		}
+		if !dropped[id] {
+			return nil // gone already
+		}
+		var seq int64
+		var keys []wire.Key
+		seen := map[wire.Key]bool{}
+		for _, c := range drops {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM store_waiting WHERE tool = ? AND id = ?", s.tool, c.id); err != nil {
+				return err
+			}
+			for _, op := range c.w.Ops {
+				if k := opKey(op); !seen[k] {
+					seen[k] = true
+					keys = append(keys, k)
+				}
+			}
+		}
+		now := s.now().UnixMilli()
+		for _, k := range keys {
+			var waiting sql.NullInt64
+			if err := tx.QueryRowContext(ctx, "SELECT waiting FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK).Scan(&waiting); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if !waiting.Valid || !dropped[waiting.Int64] {
+				continue // a change that stays shows over it
+			}
+			if seq == 0 {
+				var err error
+				if seq, err = s.next(ctx, tx); err != nil {
+					return err
+				}
+			}
+			back, by := wire.Item{}, int64(0)
+			for i := len(keep) - 1; i >= 0 && by == 0; i-- {
+				for _, op := range keep[i].w.Ops {
+					if opKey(op) != k {
+						continue
+					}
+					back, by = wire.Item{Key: k, Deleted: op.Put == nil}, keep[i].id
+					if op.Put != nil {
+						back = *op.Put
+						back.Deleted = false
+					}
+				}
+			}
+			if by != 0 {
+				back.Seq = seq
+				if err := s.setItem(ctx, tx, back, sql.NullInt64{}, sql.NullInt64{Int64: by, Valid: true}, now); err != nil {
+					return err
+				}
+				changed = append(changed, back)
+				continue
+			}
+			theirs, bseq, _, err := s.shadow(ctx, tx, k)
+			if err != nil {
+				return err
+			}
+			theirs.Key = k
+			theirs.Seq = seq
+			if bseq == 0 {
+				theirs.Deleted = true
+			}
+			if err := s.setItem(ctx, tx, theirs, sql.NullInt64{Int64: bseq, Valid: true}, sql.NullInt64{}, now); err != nil {
+				return err
+			}
+			if theirs.Deleted {
+				if err := s.setFile(ctx, tx, theirs, nil); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM store_shadow WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK); err != nil {
+				return err
+			}
+			if theirs.Deleted {
+				changed = append(changed, wire.Item{Key: k, Seq: seq, Deleted: true})
+			} else {
+				changed = append(changed, theirs)
+			}
+		}
+		for _, c := range drops {
+			code, message := refusal.Code, refusal.Message
+			var restedOn, past, live any
+			var pk, sk any
+			ready := true
+			if c.id != id {
+				code, message, restedOn, ready = wire.CodeConditionFailed, fmt.Sprintf("it rested on change %d, which billet refused", id), id, false
+			} else if code == wire.CodeConditionFailed && refusal.Op != nil && *refusal.Op >= 0 && *refusal.Op < len(c.w.Ops) {
+				op := *refusal.Op
+				k := opKey(c.w.Ops[op])
+				pk, sk, ready = k.PK, k.SK, false
+				var r rest
+				if op < len(c.rests) {
+					r = c.rests[op]
+				}
+				switch {
+				case r.Absent:
+					live = 1
+				case r.Bseq != 0:
+					past = r.Bseq
+				case r.Wait != 0:
+					var bseq sql.NullInt64
+					_ = tx.QueryRowContext(ctx, "SELECT bseq FROM store_waiting WHERE tool = ? AND id = ?", s.tool, r.Wait).Scan(&bseq)
+					past = bseq.Int64
+				default:
+					ready = true
+				}
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, ready)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, s.tool, c.made, c.write, code, message, restedOn, pk, sk, past, live, ready); err != nil {
+				return err
+			}
+		}
+		return s.ready(ctx, tx)
+	})
+	if err != nil {
+		return err
+	}
+	s.publish(changed)
+	return nil
+}
+
+// ready marks each refusal ready whose copy now holds what refused it:
+// billet's version of its key (the one beside a waiting change's, or the
+// copy's own) past the sequence its condition named, or live for Absent.
+// A change dropped with a refusal is ready with it.
+func (s *Store) ready(ctx context.Context, tx *sql.Tx) error {
+	type waitingFor struct {
+		id     int64
+		pk, sk string
+		past   sql.NullInt64
+		live   bool
+	}
+	var rows []waitingFor
+	if err := eachRow(ctx, tx, "SELECT id, pk, sk, past, COALESCE(live, 0) FROM store_refused WHERE tool = ? AND ready = 0 AND rested_on IS NULL AND pk IS NOT NULL", []any{s.tool}, func(r *sql.Rows) error {
+		var w waitingFor
+		if err := r.Scan(&w.id, &w.pk, &w.sk, &w.past, &w.live); err != nil {
+			return err
+		}
+		rows = append(rows, w)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, w := range rows {
+		k := wire.Key{PK: w.pk, SK: w.sk}
+		theirs, bseq, ok, err := s.shadow(ctx, tx, k)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			var b sql.NullInt64
+			var deleted bool
+			err := tx.QueryRowContext(ctx, "SELECT bseq, deleted FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND waiting IS NULL", s.tool, k.PK, k.SK).Scan(&b, &deleted)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				deleted = true
+			case err != nil:
+				return err
+			}
+			theirs.Deleted, bseq = deleted, b.Int64
+		}
+		if (w.live && !theirs.Deleted) || (!w.live && bseq > w.past.Int64) {
+			if _, err := tx.ExecContext(ctx, "UPDATE store_refused SET ready = 1 WHERE tool = ? AND id = ?", s.tool, w.id); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE store_refused SET ready = 1 WHERE tool = ?1 AND ready = 0 AND rested_on IN
+		(SELECT id FROM store_refused WHERE tool = ?1 AND ready = 1)`, s.tool)
+	return err
+}
+
+// Ready is the refusals ready to hand to the tool, in order, with their
+// ids: the first ones, up to one that isn't ready yet.
+func (s *Store) Ready(ctx context.Context) ([]store.Refusal, []int64, error) {
+	var out []store.Refusal
+	var ids []int64
+	stop := false
+	err := eachRow(ctx, s.db, "SELECT id, made, write, code, message, rested_on, pk, sk, ready FROM store_refused WHERE tool = ? ORDER BY id", []any{s.tool}, func(r *sql.Rows) error {
+		var id, made int64
+		var write []byte
+		var code, message string
+		var restedOn sql.NullInt64
+		var pk, sk sql.NullString
+		var ready bool
+		if err := r.Scan(&id, &made, &write, &code, &message, &restedOn, &pk, &sk, &ready); err != nil {
+			return err
+		}
+		if stop = stop || !ready; stop {
+			return nil
+		}
+		ref := store.Refusal{Ref: strconv.FormatInt(id, 10), Made: time.UnixMilli(made)}
+		if err := json.Unmarshal(write, &ref.Write); err != nil {
+			return err
+		}
+		we := &wire.Error{Code: code, Message: message}
+		for i, op := range ref.Write.Ops {
+			if k := opKey(op); pk.Valid && k.PK == pk.String && k.SK == sk.String {
+				we.Op = &i
+				break
+			}
+		}
+		ref.Err = we
+		if restedOn.Valid {
+			ref.RestedOn = strconv.FormatInt(restedOn.Int64, 10)
+		}
+		out = append(out, ref)
+		ids = append(ids, id)
+		return nil
+	})
+	return out, ids, err
+}
+
+// Settle forgets refusal id, which the tool took.
+func (s *Store) Settle(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM store_refused WHERE tool = ? AND id = ?", s.tool, id)
+	return err
 }

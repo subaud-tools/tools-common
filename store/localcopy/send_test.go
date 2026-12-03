@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -286,4 +287,148 @@ func TestAWriteOnAWaitingChangesItemSucceeds(t *testing.T) {
 	}
 	online(t, srv, st, "a", `2`)
 	wantShows(t, st, "a", `2`, seq)
+}
+
+// blind keeps billet's changes from the copy until the func it returns,
+// while billet still answers calls.
+func blind(srv *storetest.Server) func() {
+	srv.HoldPushes()
+	srv.OnChanges(func(int64) error { return &wire.Error{Code: wire.CodeBusy, Message: "held"} })
+	return func() {
+		srv.OnChanges(nil)
+		srv.ReleasePushes(false)
+	}
+}
+
+// handed is a refusal handed to the tool, with what the copy showed of k
+// as it was handed.
+type handed struct {
+	r store.Refusal
+	k string
+}
+
+// A change billet refuses leaves the copy with the change that rested on
+// it, and both are handed to the tool in order, once the copy holds
+// billet's version that refused them; a change that rested on neither
+// lands.
+func TestARefusedChangeIsHandedBack(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	held := put(t, st, "k", `1`)
+	got := make(chan handed, 4)
+	st.OnRefused(func(ctx context.Context, r store.Refusal) error {
+		it, _ := st.Get(ctx, key("k"))
+		got <- handed{r: r, k: string(it.Data)}
+		return nil
+	})
+	f, err := st.Changes(ctx, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	see := blind(srv)
+	put(t, remote(t, srv), "k", `9`)
+	srv.Offline(true)
+	a := send(t, st, "k", `2`, &wire.Condition{Seq: held})
+	b := send(t, st, "k", `3`, &wire.Condition{Seq: a.Seq})
+	send(t, st, "c", `4`, nil)
+	srv.Offline(false)
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(ctx)
+		return err == nil && w.Changes == 0
+	})
+	// Refused, A and B are gone from the copy, but not handed on: the copy
+	// doesn't hold billet's 9 yet.
+	if it, err := st.Get(ctx, key("k")); err != nil || string(it.Data) != "1" {
+		t.Fatalf("k after the refusal = %+v, %v; want the copy's 1 back", it, err)
+	}
+	select {
+	case h := <-got:
+		t.Fatalf("handed %+v before the copy held billet's version", h)
+	case <-time.After(200 * time.Millisecond):
+	}
+	see()
+	first, second := <-got, <-got
+	if first.r.Ref != a.Ref || !errors.Is(first.r.Err, store.ErrConditionFailed) || first.r.RestedOn != "" || first.k != "9" {
+		t.Fatalf("first refusal = %+v, want A's, refused by billet, handed once k is 9", first)
+	}
+	if second.r.Ref != b.Ref || !errors.Is(second.r.Err, store.ErrConditionFailed) || second.r.RestedOn != a.Ref || second.k != "9" {
+		t.Fatalf("second refusal = %+v, want B's, resting on A's %s", second, a.Ref)
+	}
+	if string(first.r.Write.Ops[0].Put.Data) != "2" || first.r.Made.IsZero() {
+		t.Fatalf("A's refusal carries %+v, want the change as Send was given it", first.r)
+	}
+	// The feed saw k at 2, at 3, then back at 1.
+	var ks []string
+	for len(ks) < 3 {
+		b := <-f.C()
+		for _, c := range b.Changes {
+			if c.Item.SK == "k" {
+				ks = append(ks, string(c.Item.Data))
+			}
+		}
+	}
+	if fmt.Sprint(ks) != "[2 3 1]" {
+		t.Fatalf("the feed saw k at %v, want [2 3 1]", ks)
+	}
+	online(t, srv, st, "c", `4`)
+	wait(t, "c from billet", func() bool {
+		it, err := st.Get(ctx, key("c"))
+		return err == nil && string(it.Data) == "4"
+	})
+}
+
+// A refusal with no function to take it is kept through a restart and
+// handed on once one is set; one the function returns an error for comes
+// again.
+func TestARefusalIsKeptUntilTheToolTakesIt(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	st := filled(t, srv, path)
+	ctx := context.Background()
+	held := put(t, st, "k", `1`)
+	see := blind(srv)
+	put(t, remote(t, srv), "k", `9`)
+	srv.Offline(true)
+	a := send(t, st, "k", `2`, &wire.Condition{Seq: held})
+	srv.Offline(false)
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(ctx)
+		return err == nil && w.Changes == 0
+	})
+	see()
+	wait(t, "billet's 9", func() bool {
+		it, err := st.Get(ctx, key("k"))
+		return err == nil && string(it.Data) == "9"
+	})
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st = reopen(t, srv, path)
+	refs := make(chan string, 4)
+	tries := 0
+	st.OnRefused(func(_ context.Context, r store.Refusal) error {
+		refs <- r.Ref
+		if tries++; tries == 1 {
+			return errors.New("not now")
+		}
+		return nil
+	})
+	for i := range 2 {
+		select {
+		case ref := <-refs:
+			if ref != a.Ref {
+				t.Fatalf("handed %s, want A's %s", ref, a.Ref)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("refusal %d never came", i+1)
+		}
+	}
+	select {
+	case ref := <-refs:
+		t.Fatalf("handed %s again after the tool took it", ref)
+	case <-time.After(300 * time.Millisecond):
+	}
 }
