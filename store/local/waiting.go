@@ -216,7 +216,7 @@ func (s *Store) shadow(ctx context.Context, tx *sql.Tx, k wire.Key) (wire.Item, 
 func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {
 	var n int
 	var oldest sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*), MIN(made) FROM store_waiting WHERE tool = ?", s.tool).Scan(&n, &oldest); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*), MIN(made) FROM store_waiting WHERE tool = ? AND bseq IS NULL", s.tool).Scan(&n, &oldest); err != nil {
 		return store.Waiting{}, err
 	}
 	w := store.Waiting{Changes: n}
@@ -344,7 +344,16 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 				return err
 			}
 		}
-		return nil
+		// What the snapshot already holds is done.
+		var seq int64
+		_, err := s.finish(ctx, tx, func() (int64, error) {
+			var err error
+			if seq == 0 {
+				seq, err = s.next(ctx, tx)
+			}
+			return seq, err
+		})
+		return err
 	})
 }
 
@@ -363,4 +372,247 @@ func eachRow(ctx context.Context, db interface {
 		}
 	}
 	return rows.Err()
+}
+
+// Forward is the first waiting change billet hasn't answered, as it goes
+// to billet: each condition names billet's sequence.
+type Forward struct {
+	ID    int64
+	Write wire.WriteRequest
+	// Tries is how many times it was sent before: one sent with no answer
+	// may be in billet already.
+	Tries int
+}
+
+// Next is the first waiting change billet hasn't answered, rewritten for
+// billet: a condition on a waiting change's item names billet's answer to
+// that change, one on billet's version names its sequence. false when
+// none waits.
+func (s *Store) Next(ctx context.Context) (Forward, bool, error) {
+	var f Forward
+	var write, rb []byte
+	err := s.db.QueryRowContext(ctx, "SELECT id, write, rests, tries FROM store_waiting WHERE tool = ? AND bseq IS NULL ORDER BY id LIMIT 1", s.tool).Scan(&f.ID, &write, &rb, &f.Tries)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Forward{}, false, nil
+	}
+	if err != nil {
+		return Forward{}, false, err
+	}
+	var rests []rest
+	if err := json.Unmarshal(write, &f.Write); err != nil {
+		return Forward{}, false, err
+	}
+	if err := json.Unmarshal(rb, &rests); err != nil {
+		return Forward{}, false, err
+	}
+	for i := range f.Write.Ops {
+		r := rest{}
+		if i < len(rests) {
+			r = rests[i]
+		}
+		switch {
+		case r.Absent:
+			f.Write.Ops[i].If = &wire.Condition{Absent: true}
+		case r.Bseq > 0:
+			f.Write.Ops[i].If = &wire.Condition{Seq: r.Bseq}
+		case r.Wait > 0:
+			var bseq sql.NullInt64
+			if err := s.db.QueryRowContext(ctx, "SELECT bseq FROM store_waiting WHERE tool = ? AND id = ?", s.tool, r.Wait).Scan(&bseq); err != nil || !bseq.Valid {
+				return Forward{}, false, fmt.Errorf("change %d rests on change %d, which billet hasn't answered (%v)", f.ID, r.Wait, err)
+			}
+			f.Write.Ops[i].If = &wire.Condition{Seq: bseq.Int64}
+		default:
+			f.Write.Ops[i].If = nil
+		}
+	}
+	return f, true, nil
+}
+
+// Tried counts one more try of change id, before it is sent.
+func (s *Store) Tried(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE store_waiting SET tries = tries + 1 WHERE tool = ? AND id = ?", s.tool, id)
+	return err
+}
+
+// Answered records billet's answer to change id, its sequence bseq, and
+// finishes it when its echo is in the copy already.
+func (s *Store) Answered(ctx context.Context, id, bseq int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var changed []wire.Item
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE store_waiting SET bseq = ? WHERE tool = ? AND id = ?", bseq, s.tool, id); err != nil {
+			return err
+		}
+		var seq int64
+		var err error
+		changed, err = s.finish(ctx, tx, func() (int64, error) {
+			var err error
+			if seq == 0 {
+				seq, err = s.next(ctx, tx)
+			}
+			return seq, err
+		})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.publish(changed)
+	return nil
+}
+
+// Unanswered is how many changes up to id wait for billet's answer.
+func (s *Store) Unanswered(ctx context.Context, id int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_waiting WHERE tool = ? AND id <= ? AND bseq IS NULL", s.tool, id).Scan(&n)
+	return n, err
+}
+
+// Newest is the newest waiting change's id, 0 for none.
+func (s *Store) Newest(ctx context.Context) (int64, error) {
+	var id sql.NullInt64
+	err := s.db.QueryRowContext(ctx, "SELECT MAX(id) FROM store_waiting WHERE tool = ?", s.tool).Scan(&id)
+	return id.Int64, err
+}
+
+// finish ends each waiting change that is done, in order: billet answered
+// it at n and the copy's cursor is at n or past it, so its echo is in.
+// Each key it wrote that still shows its item becomes billet's at n,
+// keeping its sequence, or, when billet has a later version beside it,
+// takes that one at the copy's next sequence (seq), which is returned to
+// publish. A key a later waiting change shows over keeps the change's item
+// as billet's version beside it. Later changes that rested on it now rest
+// on billet's n.
+func (s *Store) finish(ctx context.Context, tx *sql.Tx, seq func() (int64, error)) ([]wire.Item, error) {
+	type done struct {
+		id, seq, bseq int64
+		write         []byte
+	}
+	var dones []done
+	if err := eachRow(ctx, tx, `SELECT w.id, w.seq, w.bseq, w.write FROM store_waiting w JOIN store_follow f ON f.tool = w.tool
+		WHERE w.tool = ? AND w.bseq IS NOT NULL AND w.bseq <= f.cursor ORDER BY w.id`, []any{s.tool}, func(r *sql.Rows) error {
+		var d done
+		if err := r.Scan(&d.id, &d.seq, &d.bseq, &d.write); err != nil {
+			return err
+		}
+		dones = append(dones, d)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	var changed []wire.Item
+	now := s.now().UnixMilli()
+	for _, d := range dones {
+		var w wire.WriteRequest
+		if err := json.Unmarshal(d.write, &w); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM store_waiting WHERE tool = ? AND id = ?", s.tool, d.id); err != nil {
+			return nil, err
+		}
+		for _, op := range w.Ops {
+			k := opKey(op)
+			var waiting sql.NullInt64
+			var deleted bool
+			err := tx.QueryRowContext(ctx, "SELECT waiting, deleted FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK).Scan(&waiting, &deleted)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
+			theirs, bseq, ok, err := s.shadow(ctx, tx, k)
+			if err != nil {
+				return nil, err
+			}
+			if !waiting.Valid || waiting.Int64 != d.id {
+				// A later waiting change shows over it: this change's item
+				// is billet's version beside it, unless billet has a later.
+				if waiting.Valid && (!ok || bseq <= d.bseq) {
+					mine := wire.Item{Key: k, Deleted: op.Put == nil}
+					if op.Put != nil {
+						mine = *op.Put
+						mine.Deleted = false
+					}
+					mine.Seq = d.seq
+					if err := s.setShadow(ctx, tx, mine, d.bseq); err != nil {
+						return nil, err
+					}
+				}
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM store_shadow WHERE tool = ? AND pk = ? AND sk = ?", s.tool, k.PK, k.SK); err != nil {
+				return nil, err
+			}
+			if ok && bseq > d.bseq {
+				at, err := seq()
+				if err != nil {
+					return nil, err
+				}
+				theirs.Seq = at
+				if err := s.setItem(ctx, tx, theirs, sql.NullInt64{Int64: bseq, Valid: true}, sql.NullInt64{}, now); err != nil {
+					return nil, err
+				}
+				if err := s.setFile(ctx, tx, theirs, nil); err != nil {
+					return nil, err
+				}
+				changed = append(changed, theirs)
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE store_items SET bseq = ?, waiting = NULL WHERE tool = ? AND pk = ? AND sk = ?", d.bseq, s.tool, k.PK, k.SK); err != nil {
+				return nil, err
+			}
+			if deleted {
+				if err := s.setFile(ctx, tx, wire.Item{Key: k, Deleted: true}, nil); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if err := s.restOnBillet(ctx, tx, d.id, d.bseq); err != nil {
+			return nil, err
+		}
+	}
+	return changed, nil
+}
+
+// restOnBillet rewrites each later waiting change's condition on change
+// id, which is done, as one on billet's bseq.
+func (s *Store) restOnBillet(ctx context.Context, tx *sql.Tx, id, bseq int64) error {
+	type later struct {
+		id    int64
+		rests []rest
+	}
+	var rows []later
+	if err := eachRow(ctx, tx, "SELECT id, rests FROM store_waiting WHERE tool = ? AND id > ?", []any{s.tool, id}, func(r *sql.Rows) error {
+		var l later
+		var rb []byte
+		if err := r.Scan(&l.id, &rb); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(rb, &l.rests); err != nil {
+			return err
+		}
+		rows = append(rows, l)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, l := range rows {
+		moved := false
+		for i := range l.rests {
+			if l.rests[i].Wait == id {
+				l.rests[i] = rest{Bseq: bseq}
+				moved = true
+			}
+		}
+		if !moved {
+			continue
+		}
+		rb, err := json.Marshal(l.rests)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE store_waiting SET rests = ? WHERE tool = ? AND id = ?", rb, s.tool, l.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

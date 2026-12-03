@@ -149,3 +149,141 @@ func TestARefillKeepsAWaitingChange(t *testing.T) {
 		t.Fatalf("the waiting change after the refill = %+v, %v; want it shown", it, err)
 	}
 }
+
+// online waits until billet holds sk with data, and the copy has nothing
+// waiting.
+func online(t *testing.T, srv *storetest.Server, st store.Store, sk, data string) {
+	t.Helper()
+	direct := remote(t, srv)
+	wait(t, sk+" in billet", func() bool {
+		it, err := direct.Get(context.Background(), key(sk))
+		return err == nil && string(it.Data) == data
+	})
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(context.Background())
+		return err == nil && w.Changes == 0
+	})
+}
+
+// quiet fails if f hands on a batch within a moment.
+func quiet(t *testing.T, f store.Feed) {
+	t.Helper()
+	select {
+	case b := <-f.C():
+		t.Fatalf("the feed gave %+v, want nothing more", b)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// Back in reach, a waiting change goes to billet, and its echo changes
+// nothing a tool sees: the item reads at the same sequence, and a feed
+// carried one batch for it.
+func TestAWaitingChangeReachesBillet(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f, err := st.Changes(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	<-f.C() // the empty snapshot
+	srv.Offline(true)
+	p := send(t, st, "a", `1`, &wire.Condition{Absent: true})
+	if b := <-f.C(); b.Seq != p.Seq {
+		t.Fatalf("feed gave %+v, want a at %d", b, p.Seq)
+	}
+	srv.Offline(false)
+	online(t, srv, st, "a", `1`)
+	wantShows(t, st, "a", `1`, p.Seq)
+	quiet(t, f)
+	// Once done, billet's later changes to it land as any change does.
+	put(t, remote(t, srv), "a", `9`)
+	wait(t, "billet's later change", func() bool {
+		it, err := st.Get(ctx, key("a"))
+		return err == nil && string(it.Data) == "9"
+	})
+}
+
+// Two changes made out of reach, the second on the first's item, both
+// land in order once billet is back.
+func TestAChangeOnAWaitingChangesItemLands(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	srv.Offline(true)
+	first := send(t, st, "a", `1`, &wire.Condition{Absent: true})
+	second := send(t, st, "a", `2`, &wire.Condition{Seq: first.Seq})
+	wantWaiting(t, st, 2)
+	srv.Offline(false)
+	online(t, srv, st, "a", `2`)
+	wantShows(t, st, "a", `2`, second.Seq)
+}
+
+// A change kept through a restart reaches billet from the reopened copy.
+func TestAReopenedCopysChangeReachesBillet(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	st := filled(t, srv, path)
+	srv.Offline(true)
+	p := send(t, st, "a", `1`, nil)
+	time.Sleep(100 * time.Millisecond) // the sender tries, and fails
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	srv.Offline(false)
+	st = reopen(t, srv, path)
+	online(t, srv, st, "a", `1`)
+	wantShows(t, st, "a", `1`, p.Seq)
+}
+
+// billet's answer coming before the change's echo ends the same.
+func TestAnAnswerBeforeItsEchoEndsTheSame(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f, err := st.Changes(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	<-f.C()
+	srv.Offline(true)
+	p := send(t, st, "a", `1`, nil)
+	<-f.C()
+	// The follower sees nothing of billet's until the answer is in.
+	srv.HoldPushes()
+	srv.OnChanges(func(int64) error { return &wire.Error{Code: wire.CodeBusy, Message: "held"} })
+	srv.Offline(false)
+	online(t, srv, st, "a", `1`)
+	wantShows(t, st, "a", `1`, p.Seq)
+	srv.OnChanges(nil)
+	srv.ReleasePushes(false)
+	put(t, remote(t, srv), "a", `9`)
+	wait(t, "billet's later change", func() bool {
+		it, err := st.Get(ctx, key("a"))
+		return err == nil && string(it.Data) == "9"
+	})
+	if b := <-f.C(); len(b.Changes) != 1 || string(b.Changes[0].Item.Data) != "9" {
+		t.Fatalf("the feed gave %+v, want only billet's later change", b)
+	}
+}
+
+// A Write conditioned on a waiting change's item waits for billet's answer
+// to it, and succeeds.
+func TestAWriteOnAWaitingChangesItemSucceeds(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	srv.Offline(true)
+	p := send(t, st, "a", `1`, nil)
+	time.AfterFunc(200*time.Millisecond, func() { srv.Offline(false) })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("a"), Data: json.RawMessage(`2`)}, If: &wire.Condition{Seq: p.Seq}}}})
+	if err != nil {
+		t.Fatalf("Write on the waiting change's item: %v", err)
+	}
+	online(t, srv, st, "a", `2`)
+	wantShows(t, st, "a", `2`, seq)
+}

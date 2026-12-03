@@ -1,0 +1,173 @@
+package localcopy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+
+	"github.com/subaud-tools/tools-common/store"
+	"github.com/subaud-tools/tools-common/store/local"
+	"github.com/subaud-tools/tools-common/store/wire"
+)
+
+// sender is the copy's one sender: it forwards the first waiting change
+// billet hasn't answered, records billet's answer, and goes on to the
+// next, in order, until the store closes. Out of reach or busy, it tries
+// again after the follower's backoff. A change sent before with no answer
+// (no answer came back, or a restart) is first looked for in billet.
+func (s *Store) sender() {
+	defer close(s.sent)
+	backoff := s.opts.MinRetry
+	for s.ctx.Err() == nil {
+		s.mu.RLock()
+		f, ok, err := s.cur.Next(s.ctx)
+		s.mu.RUnlock()
+		if err != nil {
+			s.pause(&backoff)
+			continue
+		}
+		if !ok {
+			select {
+			case <-s.wake:
+			case <-s.ctx.Done():
+				return
+			}
+			continue
+		}
+		if err := s.forward(f); err != nil {
+			if s.ctx.Err() != nil {
+				return
+			}
+			s.pause(&backoff)
+			continue
+		}
+		backoff = s.opts.MinRetry
+	}
+}
+
+// forward sends one change to billet and records billet's answer. Its
+// error is one to try again after: billet out of reach or busy.
+func (s *Store) forward(f local.Forward) error {
+	if f.Tries > 0 {
+		seq, found, err := s.lookup(f)
+		if err != nil {
+			return err
+		}
+		if found {
+			return s.answered(f.ID, seq)
+		}
+	}
+	s.mu.RLock()
+	err := s.cur.Tried(s.ctx, f.ID)
+	s.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	seq, err := s.remote.Write(s.ctx, f.Write)
+	if err == nil {
+		return s.answered(f.ID, seq)
+	}
+	err = unreachable(err)
+	var we *wire.Error
+	if !errors.As(err, &we) || errors.Is(err, store.ErrBusy) || errors.Is(err, store.ErrUnavailable) {
+		return err
+	}
+	// billet refused it. Until refusals are handed back, it is tried
+	// again.
+	return err
+}
+
+// answered records billet's answer and wakes a Write waiting on it.
+func (s *Store) answered(id, seq int64) error {
+	s.mu.RLock()
+	err := s.cur.Answered(s.ctx, id, seq)
+	s.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	s.state.Lock()
+	s.signal()
+	s.state.Unlock()
+	return nil
+}
+
+// lookup looks for a change sent before in billet: when every put of it
+// holds its data at one sequence past every sequence the change was
+// conditioned on, billet applied it, at that sequence.
+func (s *Store) lookup(f local.Forward) (int64, bool, error) {
+	var at, past int64
+	for _, op := range f.Write.Ops {
+		if op.If != nil {
+			past = max(past, op.If.Seq)
+		}
+	}
+	for _, op := range f.Write.Ops {
+		if op.Put == nil {
+			continue
+		}
+		it, err := s.remote.Get(s.ctx, op.Put.Key)
+		if errors.Is(err, store.ErrNotFound) {
+			return 0, false, nil
+		}
+		if err != nil {
+			return 0, false, unreachable(err)
+		}
+		if (at != 0 && it.Seq != at) || it.Seq <= past || !sameItem(*op.Put, it) {
+			return 0, false, nil
+		}
+		at = it.Seq
+	}
+	return at, at != 0, nil
+}
+
+// sameItem says billet's it holds what put put: its data, as JSON, and its
+// index keys.
+func sameItem(put, it wire.Item) bool {
+	if !reflect.DeepEqual(put.Index1, it.Index1) || !reflect.DeepEqual(put.Index2, it.Index2) {
+		return false
+	}
+	var a, b any
+	if json.Unmarshal(put.Data, &a) != nil || json.Unmarshal(it.Data, &b) != nil {
+		return string(put.Data) == string(it.Data)
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+// poke wakes the sender.
+func (s *Store) poke() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// answers waits until billet has answered every change Send made before
+// now.
+func (s *Store) answers(ctx context.Context) error {
+	s.mu.RLock()
+	newest, err := s.cur.Newest(ctx)
+	s.mu.RUnlock()
+	if err != nil || newest == 0 {
+		return err
+	}
+	for {
+		s.state.Lock()
+		moved := s.moved
+		s.state.Unlock()
+		s.mu.RLock()
+		n, err := s.cur.Unanswered(ctx, newest)
+		s.mu.RUnlock()
+		if err != nil || n == 0 {
+			return err
+		}
+		select {
+		case <-moved:
+		case <-ctx.Done():
+			return &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("%d changes made before it still wait for billet (%v): nothing was written", n, ctx.Err())}
+		case <-s.sent:
+			return errClosed
+		}
+	}
+}

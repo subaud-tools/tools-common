@@ -201,6 +201,19 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 				return err
 			}
 		}
+		// The waiting changes whose echo this was are done; what they
+		// publish goes in the batch's one copy sequence.
+		done, err := s.finish(ctx, tx, func() (int64, error) {
+			var err error
+			if seq == 0 {
+				seq, err = s.next(ctx, tx)
+			}
+			return seq, err
+		})
+		if err != nil {
+			return err
+		}
+		landed = append(landed, done...)
 		return s.purge(ctx, tx)
 	})
 	if err != nil {

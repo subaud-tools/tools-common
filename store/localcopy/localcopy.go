@@ -68,7 +68,9 @@ type Store struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	done   chan struct{}
+	done   chan struct{} // closed when the follower ends
+	sent   chan struct{} // closed when the sender ends
+	wake   chan struct{} // wakes the sender
 }
 
 var _ store.Store = (*Store)(nil)
@@ -117,11 +119,13 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 		return nil, err
 	}
 	s := &Store{path: path, tool: tool, follow: local.Follow{Address: f.Address, Workspace: f.Workspace}, remote: remote, opts: opts,
-		cur: cur, cursor: cursor, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{})}
+		cur: cur, cursor: cursor, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{}),
+		sent: make(chan struct{}), wake: make(chan struct{}, 1)}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A copy whose first fill was cut off holds part of a snapshot: it is
 	// filled again beside, so nothing billet deleted meanwhile stays.
 	go s.run(!held.Filled && head > 0)
+	go s.sender()
 	return s, nil
 }
 
@@ -137,6 +141,7 @@ func (s *Store) Close() error {
 	s.state.Unlock()
 	s.cancel()
 	<-s.done
+	<-s.sent
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	err := s.cur.Close() // ends every feed of the copy's
@@ -259,12 +264,16 @@ func unreachable(err error) error {
 }
 
 // Write sends w to billet and returns once the copy holds it, with the
-// copy sequence its echo landed at. Its conditions name the copy's
+// copy sequence its echo landed at. It first waits until billet has
+// answered every change Send made before it. Its conditions name the copy's
 // sequences: each is translated to billet's, and one the copy already
 // fails is store.ErrConditionFailed with no call. When ctx ends before the
 // copy has it, it returns ErrUnavailable: the write was applied.
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	if err := wire.CheckWrite(w); err != nil {
+		return 0, err
+	}
+	if err := s.answers(ctx); err != nil {
 		return 0, err
 	}
 	s.mu.RLock()
@@ -287,8 +296,12 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 // sequence it returns. It is kept on disk until billet has it.
 func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, error) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.cur.Stage(ctx, w, s.now())
+	p, err := s.cur.Stage(ctx, w, s.now())
+	s.mu.RUnlock()
+	if err == nil {
+		s.poke()
+	}
+	return p, err
 }
 
 // Waiting is how many changes Send made that billet hasn't answered, and
