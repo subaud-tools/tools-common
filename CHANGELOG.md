@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.145.0
+
+### Added
+- `tagField()`: the Tags field, tags as chips with ✕, a field with Add and picks that add with one press; typing narrows the picks. Lifted from cast's Models card.
+- `tagAdd()`: the adder alone, the field with Add and the picks, for a page whose tags already show as chips (cast's short list). Its `onAdd` may answer `false` (or a promise of it) to keep what was typed; `id` and `inputLabel` name the text input. `tagField()` is a chipPick of the tags with ✕ and a `tagAdd()`.
+- `tags()`: a row's tags as small chips, each pressing through to a filter.
+
 ## store 0.6.0
 
 ### Added

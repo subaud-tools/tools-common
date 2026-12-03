@@ -558,6 +558,58 @@ export interface PickChip {
  */
 export function chipPick(o: { label: string; chips: PickChip[]; chosen: string[]; many?: boolean; labelHidden?: boolean; onToggle(value: string): void; onRemove?(value: string): void }): HTMLElement;
 
+/** One tag of a tagField, tagAdd or tags(): label is what it reads (value when left out). */
+export interface TagValue { value: string; label?: string }
+
+/** The options of tagAdd, which tagField passes through too. */
+export interface TagAddOptions {
+  /** The text input's id, so a label[for] elsewhere names it; the kit makes one when left out. */
+  id?: string;
+  /** The text input's label, kept for a screen reader and not drawn. Default "A tag to add". */
+  inputLabel?: string;
+  /** The input's placeholder. Default "e.g. billet". */
+  placeholder?: string;
+  /** The Add button's words. Default "Add". */
+  addLabel?: string;
+  /** Words that add with one press, as chips under the field; none, no group. */
+  picks?: TagValue[];
+  /** The picks' label. Default "In this workspace". */
+  picksLabel?: string;
+  /** Says a value is already there, so Add and Enter add nothing (any case-insensitivity is the caller's). Left out, nothing is. */
+  has?(value: string): boolean;
+  /**
+   * Hears a value to add: the trimmed text on Add or Enter, or a pick's value on its press.
+   * While a promise it answered is unsettled, another Enter (a held key too), Add or pick press does nothing.
+   * After Add, Enter or a pick press the field empties (every pick shows again) when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
+   */
+  onAdd(value: string): boolean | void | Promise<boolean | void>;
+}
+
+/**
+ * The adder alone (div.kit-tag-adder): div.kit-tag-add holding a textField (mono, its label inputLabel kept for a screen reader, placeholder) and an Add kit-btn, then a chipPick (many) of picks labelled picksLabel, left out when picks is empty.
+ * Typing narrows the picks to those whose label holds the typed text (case-insensitive), and hides the group when none does.
+ * Add or Enter calls onAdd with the trimmed text when it is not empty and has does not say it is there; a press on a pick calls onAdd with its value. The field empties or keeps its text by onAdd's answer (TagAddOptions.onAdd).
+ * The caller keeps the state and redraws: an adder with the same id (else the same inputLabel) drawn during onAdd keeps the typed text, its narrowed picks and, when the press had it, the focus on the field or the Add button.
+ */
+export function tagAdd(o: TagAddOptions): HTMLElement;
+
+/**
+ * The Tags field (div.kit-tag-field): a chipPick (many) labelled label of the tags, each with ✕ named `Remove the tag <label>`, then tagAdd with every adder option given, its has saying whether the text is already a tag (value or label, case-insensitive).
+ * ✕ calls onRemove with the tag's value; the rest is tagAdd's.
+ * The caller keeps the state and redraws; the field keeps its text and focus across a redraw made during onAdd or onRemove (the ✕ after a remove, as chipPick keeps its focus).
+ */
+export function tagField(o: TagAddOptions & {
+  label: string;
+  tags: TagValue[];
+  picks: TagValue[];
+  onRemove(value: string): void;
+}): HTMLElement;
+
+/**
+ * A row's tags (span.kit-tags, role group, aria-label "Tags"): one button.kit-tag per tag reading its label, title `Show <label>`, whose press calls onPick with its value and stops the press reaching a link around it (no navigation, no click handler). No tags: an empty span with hidden set.
+ */
+export function tags(o: { tags: TagValue[]; onPick?(value: string): void }): HTMLElement;
+
 /**
  * The open and close of a button's pop-out, as rowMenu and pickField use it: show opens pop (closing whichever pop-out was open on the page), and a press outside wrap or Esc closes it. onToggle hears it open and close unless the call was quiet. It listens on the document wrap lives in. A pop with the popover attribute shows in the top layer, adding nothing to the page's size; place puts it where it belongs (placePop): called once it shows, and again when the window is resized or anything but the pop scrolls. A pop opened before it is in the page shows once it is.
  */
