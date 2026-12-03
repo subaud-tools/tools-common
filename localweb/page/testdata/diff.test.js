@@ -298,6 +298,10 @@ test('diffBox words: with numbers, a diff computed with words draws as today', (
   const today = rows(diffBox({ a, b, numbers: true, marks: new Set([3]) }));
   eq(rows(diffBox({ diff: lineDiff(a, b, { words: true }), numbers: true, marks: new Set([3]) })), today);
   eq(rows(diffBox({ a, b, words: true, numbers: true, marks: new Set([3]) })), today);
+  // Two edits in a run draw as both removals, then both additions.
+  const a2 = 'x\none line here\ntwo line here\nthree line here\ny\n';
+  const b2 = 'x\none line there\ntwo line there\ny\n';
+  eq(rows(diffBox({ diff: lineDiff(a2, b2, { words: true }), numbers: true })), rows(diffBox({ a: a2, b: b2, numbers: true })));
 });
 
 // A settled line like TOPIC4's in the spec's mockup: five sentences.

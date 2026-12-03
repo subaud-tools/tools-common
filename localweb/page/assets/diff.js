@@ -217,11 +217,29 @@ const SIGN = { same: '', del: '−', add: '+', edit: '~' };
 
 const fold = (n, unit) => (n ? h('div', { class: 'kit-fold' }, `${n} ${unit}${n === 1 ? '' : 's'} unchanged`) : null);
 
-// unpaired is a hunk's lines with each edit back as its removed line and its
-// added line, as a diff without words draws them.
-const unpaired = lines => lines.flatMap(l => (l.op === 'edit'
-  ? [{ op: 'del', text: l.was, old: l.old }, { op: 'add', text: l.text, new: l.new }]
-  : [l]));
+// unpaired is a hunk's lines as a diff without words has them: each edit
+// back as its removed line and its added line, and in each run of changes
+// the removed lines before the added ones.
+function unpaired(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    if (lines[i].op === 'same') {
+      out.push(lines[i++]);
+      continue;
+    }
+    const dels = [];
+    const adds = [];
+    for (; i < lines.length && lines[i].op !== 'same'; i++) {
+      const l = lines[i];
+      if (l.op === 'edit') {
+        dels.push({ op: 'del', text: l.was, old: l.old });
+        adds.push({ op: 'add', text: l.text, new: l.new });
+      } else (l.op === 'del' ? dels : adds).push(l);
+    }
+    out.push(...dels, ...adds);
+  }
+  return out;
+}
 
 // wordsOf is an edit's text: unchanged words plain, removed ones in del and
 // added ones in ins.
