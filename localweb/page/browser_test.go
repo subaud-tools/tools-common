@@ -195,5 +195,6 @@ func TestJSViewer(t *testing.T)    { runBrowser(t, "viewer") }
 func TestJSDiff(t *testing.T)      { runBrowser(t, "diff") }
 func TestJSRepopick(t *testing.T)  { runBrowser(t, "repopick") }
 func TestJSTags(t *testing.T)      { runBrowser(t, "tags") }
+func TestJSBoxes(t *testing.T)     { runBrowser(t, "boxes") }
 func TestJSMockup(t *testing.T)    { runBrowser(t, "mockup") }
 func TestJSBarFold(t *testing.T)   { runBrowser(t, "barfold", "--window-size=1700,1000") }

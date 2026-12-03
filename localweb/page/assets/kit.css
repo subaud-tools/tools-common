@@ -1239,6 +1239,23 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }
 .kit-group.kit-drop-before { box-shadow: 0 -2px 0 var(--kit-signal); }
 .kit-group.kit-drop-after { box-shadow: 0 2px 0 var(--kit-signal); }
+/* the box grid (boxes.js boxGrid): each group's boxes as many to a line as
+   fit, 240px at the least (one to a line on a phone), each a bordered box of
+   its grip and title, its summary, then its foot (the caller's meta and
+   buttons, then the ⋯). A dragged box is faded and dashed; the drop markers
+   are the group drag's, a line before or after the box, and the group the
+   box would land in is outlined. */
+.kit-boxes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.kit-tile { border: 1px solid var(--kit-line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.kit-tile > .kit-sub { flex: 1; margin: 0; }
+.kit-tile-head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.kit-tile-foot { display: flex; gap: 8px; align-items: center; }
+.kit-tile-foot > .kit-meta { flex: 1; padding: 0; }
+.kit-tile-foot > a { text-decoration: none; }
+.kit-tile.kit-dragging { opacity: .45; border-style: dashed; }
+.kit-tile.kit-drop-before { box-shadow: -3px 0 0 var(--kit-signal); }
+.kit-tile.kit-drop-after { box-shadow: 3px 0 0 var(--kit-signal); }
+.kit-boxes.kit-drop-zone { outline: 2px dashed var(--kit-signal); outline-offset: 4px; border-radius: 8px; }
 /* a row's ⋯ menu (frontpage.js rowMenu): the pop-out shows in the top layer,
    placed by placePop below the button, right-aligned (above it near the
    window's foot), so it adds nothing to the page's size; a link reads like a button, a danger item in the danger
