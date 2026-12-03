@@ -105,6 +105,11 @@ CREATE TABLE store_refused (
   ready INTEGER NOT NULL DEFAULT 0
 );
 `),
+	// The follow cursor when billet refused a change: once the copy has
+	// applied billet's changes past it, the refusal is ready to hand on.
+	sqlitedb.SQL(`
+ALTER TABLE store_refused ADD COLUMN cursor INTEGER;
+`),
 }
 
 // Options configures Open.

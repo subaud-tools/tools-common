@@ -228,7 +228,8 @@ func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {
 
 // Carry moves the waiting state of from, the copy this fresh one replaces,
 // into s, which holds billet's snapshot: the waiting changes, the refused
-// ones not yet handed on, and the items waiting changes wrote, each over
+// ones not yet handed on (each now ready), and the items waiting changes
+// wrote, at their sequences (s numbers on past from's head), each over
 // the snapshot's version of its key, which becomes billet's version beside
 // it when it is newer than the one from kept. A key from kept that the
 // snapshot no longer holds was deleted on billet since: its version is a
@@ -254,11 +255,15 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 	}); err != nil {
 		return err
 	}
+	var head int64
+	if err := from.db.QueryRowContext(ctx, "SELECT seq FROM store_counter WHERE tool = ?", from.tool).Scan(&head); err != nil {
+		return err
+	}
 	type refusedRow struct {
 		vals []any
 	}
 	var refused []refusedRow
-	if err := eachRow(ctx, from.db, "SELECT id, made, write, code, message, rested_on, pk, sk, past, live, ready FROM store_refused WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
+	if err := eachRow(ctx, from.db, "SELECT id, made, write, code, message, rested_on, pk, sk, past, live, cursor FROM store_refused WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
 		vals := make([]any, 11)
 		ptrs := make([]any, 11)
 		for i := range vals {
@@ -301,8 +306,10 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 		return err
 	}
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = seq WHERE tool = ?", s.tool); err != nil {
-			return err // the transaction starts with a write
+		// The carried items keep their sequences, which may be past the
+		// head s took before the snapshot: s numbers on from from's head.
+		if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = MAX(seq, ?) WHERE tool = ?", head, s.tool); err != nil {
+			return err
 		}
 		var cursor int64
 		if err := tx.QueryRowContext(ctx, "SELECT cursor FROM store_follow WHERE tool = ?", s.tool).Scan(&cursor); err != nil {
@@ -316,7 +323,9 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 		}
 		for _, r := range refused {
 			args := append([]any{r.vals[0], s.tool}, r.vals[1:]...)
-			if _, err := tx.ExecContext(ctx, "INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", args...); err != nil {
+			// The snapshot is billet's state after the refusal was seen:
+			// every carried refusal is ready to hand on.
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, cursor, ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", args...); err != nil {
 				return err
 			}
 		}
@@ -630,8 +639,9 @@ func (s *Store) restOnBillet(ctx context.Context, tx *sql.Tx, id, bseq int64) er
 // published as one batch; and each dropped change is kept as a refusal
 // for the tool. A refusal of a condition is ready to hand on once the
 // copy holds billet's version past the one the condition named (or a live
-// one, for Absent); any other is ready at once, and a change dropped with
-// it is ready with it.
+// one, for Absent), or once the copy has applied billet's changes past
+// its follow cursor at the refusal; any other is ready at once, and a
+// change dropped with it is ready with it.
 func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -756,6 +766,10 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 				changed = append(changed, theirs)
 			}
 		}
+		var cursor int64
+		if err := tx.QueryRowContext(ctx, "SELECT cursor FROM store_follow WHERE tool = ?", s.tool).Scan(&cursor); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		for _, c := range drops {
 			code, message := refusal.Code, refusal.Message
 			var restedOn, past, live any
@@ -784,8 +798,8 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 					ready = true
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, ready)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, s.tool, c.made, c.write, code, message, restedOn, pk, sk, past, live, ready); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO store_refused(id, tool, made, write, code, message, rested_on, pk, sk, past, live, cursor, ready)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, s.tool, c.made, c.write, code, message, restedOn, pk, sk, past, live, cursor, ready); err != nil {
 				return err
 			}
 		}
@@ -800,8 +814,10 @@ func (s *Store) Refuse(ctx context.Context, id int64, refusal *wire.Error) error
 
 // ready marks each refusal ready whose copy now holds what refused it:
 // billet's version of its key (the one beside a waiting change's, or the
-// copy's own) past the sequence its condition named, or live for Absent.
-// A change dropped with a refusal is ready with it.
+// copy's own) past the sequence its condition named, or live for Absent;
+// or, when billet's changes never show that (a key made and deleted
+// elsewhere), once the follow cursor is past the one at the refusal. A
+// change dropped with a refusal is ready with it.
 func (s *Store) ready(ctx context.Context, tx *sql.Tx) error {
 	type waitingFor struct {
 		id     int64
@@ -843,6 +859,10 @@ func (s *Store) ready(ctx context.Context, tx *sql.Tx) error {
 				return err
 			}
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE store_refused SET ready = 1 WHERE tool = ?1 AND ready = 0 AND rested_on IS NULL
+		AND cursor < (SELECT cursor FROM store_follow WHERE tool = ?1)`, s.tool); err != nil {
+		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE store_refused SET ready = 1 WHERE tool = ?1 AND ready = 0 AND rested_on IN
 		(SELECT id FROM store_refused WHERE tool = ?1 AND ready = 1)`, s.tool)
