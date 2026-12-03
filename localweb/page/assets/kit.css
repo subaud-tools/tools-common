@@ -213,8 +213,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-switch a.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
 /* the ⌂ just before the switch: the workspace's launcher, filled in on the
    launcher itself (dom.js bar, from the place's launcher) */
-.kit-bar-home { flex: none; text-decoration: none; font-size: 16px; line-height: 1; padding: 4px 9px; }
-.kit-bar-home.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
+.kit-ctl.kit-bar-home { flex: none; text-decoration: none; font-size: 16px; line-height: 1; padding: 4px 9px; }
+.kit-ctl.kit-bar-home.on { border-color: var(--kit-line); background: var(--kit-signal-soft); color: var(--kit-fg); }
 .kit-ctl {
   font: 13px var(--kit-mono); color: var(--kit-fg); background: transparent;
   border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 14px; cursor: pointer;

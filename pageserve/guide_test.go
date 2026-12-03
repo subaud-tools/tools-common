@@ -39,9 +39,11 @@ func TestServeAnswersTheGuide(t *testing.T) {
 }
 
 // On a hosted machine (PAGE_PUBLIC_DOMAIN set) the guide answer names the
-// machine's place, which the kit's bar draws as the workspace link, the ⌂ to
-// the launcher at https://<ws>.<domain>/ and the diazo | cast | galley switch;
-// on a device it has no place at all. It asks
+// machine's place, which the kit's bar draws as the workspace link and the
+// diazo | cast | galley switch, with the ⌂ to the launcher at
+// https://<ws>.<domain>/ only once billet names a list (PAGE_PUBLIC_TOOLS):
+// before that, the workspace's own address still forwards to cast. On a
+// device it has no place at all. It asks
 // the handler a serve mounts at /api/kit/guide, for a serve of diazo.
 func TestTheGuideNamesTheMachinesPlaceOnlyWhenHosted(t *testing.T) {
 	was := guideInstalled
@@ -65,9 +67,16 @@ func TestTheGuideNamesTheMachinesPlaceOnlyWhenHosted(t *testing.T) {
 	}
 
 	t.Setenv(localweb.PublicDomainEnv, "luminarymeridian.billet.subaud.io")
-	want := `{"workspace":"luminarymeridian","home":"https://billet.subaud.io/?w=luminarymeridian","tools":[{"name":"diazo","href":"https://diazo.luminarymeridian.billet.subaud.io/","current":true},{"name":"cast","href":"https://cast.luminarymeridian.billet.subaud.io/"},{"name":"galley","href":"https://galley.luminarymeridian.billet.subaud.io/"}],"launcher":{"href":"https://luminarymeridian.billet.subaud.io/"}}`
+	want := `{"workspace":"luminarymeridian","home":"https://billet.subaud.io/?w=luminarymeridian","tools":[{"name":"diazo","href":"https://diazo.luminarymeridian.billet.subaud.io/","current":true},{"name":"cast","href":"https://cast.luminarymeridian.billet.subaud.io/"},{"name":"galley","href":"https://galley.luminarymeridian.billet.subaud.io/"}]}`
 	if got := string(ask()["place"]); got != want {
-		t.Fatalf("place\n got %s\nwant %s", got, want)
+		t.Fatalf("place with no list\n got %s\nwant %s", got, want)
+	}
+
+	// A list setting, even naming a file not written yet, brings the ⌂.
+	t.Setenv(localweb.PublicToolsEnv, filepath.Join(t.TempDir(), "tools.json"))
+	want = want[:len(want)-1] + `,"launcher":{"href":"https://luminarymeridian.billet.subaud.io/"}}`
+	if got := string(ask()["place"]); got != want {
+		t.Fatalf("place with a list\n got %s\nwant %s", got, want)
 	}
 }
 

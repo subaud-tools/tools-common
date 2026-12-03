@@ -2,6 +2,7 @@ package pageserve
 
 import (
 	"net/url"
+	"os"
 	"strings"
 
 	tools "github.com/subaud-tools/tools-common"
@@ -44,7 +45,10 @@ var switchTools = []string{"diazo", tools.CastName, "galley"}
 // place is the machine's place for a page of tool (the serve's Live.Tool),
 // from PAGE_PUBLIC_DOMAIN (<ws>.<domain>): nil when it is unset or holds no
 // workspace before a domain. Its switch is the PAGE_PUBLIC_TOOLS list when it
-// gives any names, else switchTools.
+// gives any names, else switchTools. It has the launcher only when
+// PAGE_PUBLIC_TOOLS is set, even to a file not written yet: billet sets it
+// once the workspace's own address is the launcher, and before that the
+// address forwards to cast.
 func place(tool string) *Place {
 	full := localweb.PublicDomain()
 	ws, domain, ok := strings.Cut(full, ".")
@@ -54,7 +58,9 @@ func place(tool string) *Place {
 	p := &Place{
 		Workspace: ws,
 		Home:      "https://" + domain + "/?w=" + url.QueryEscape(ws),
-		Launcher:  &Launcher{Href: "https://" + full + "/"},
+	}
+	if strings.TrimSpace(os.Getenv(localweb.PublicToolsEnv)) != "" {
+		p.Launcher = &Launcher{Href: "https://" + full + "/"}
 	}
 	names := localweb.PublicTools()
 	if len(names) == 0 {

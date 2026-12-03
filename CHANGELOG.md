@@ -4,11 +4,16 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.146.0
 
 ### Added
 - `localweb.PublicToolsEnv` (`PAGE_PUBLIC_TOOLS`) and `localweb.PublicTools()`: the path of the workspace's list of shown tools, a JSON array of tool names in order, read on each call; a name that is not one DNS label is skipped; nil when the setting is unset or the file is missing, unreadable or not an array.
-- A hosted page's place draws its switch from `PublicTools()` when it gives any names, else diazo, cast, galley, and carries `launcher`: `{href: "https://<ws>.<domain>/", current}` (`pageserve.Launcher`; `current` is set only by the launcher's own page).
+- A hosted page's place draws its switch from `PublicTools()` when it gives any names, else diazo, cast, galley. When `PAGE_PUBLIC_TOOLS` is set it also carries `launcher`: `{href: "https://<ws>.<domain>/", current}` (`pageserve.Launcher`; `current` is set only by the launcher's own page).
+- The bar draws `place.launcher` as a ⌂ (`kit-bar-home`) just before the switch, filled in when current; it stays in the bar on a phone.
+- `boxGrid()`: groups of boxes in a grid, as many to a line as fit, each with a ⠿ grip and an optional ⋯ (Move earlier, Move later and the caller's items); a drag within or across groups calls `onMove(key, group, index)`.
+
+### Changed
+- On a phone the bar's switch scrolls sideways whenever it overflows, not only beside a brand.
 
 ## 0.145.0
 
