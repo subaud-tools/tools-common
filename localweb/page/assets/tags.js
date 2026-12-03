@@ -10,6 +10,10 @@ const nameOf = t => t.label || t.value;
 // is the redraw, and takes over the typed text and the focus.
 let adding = null;
 
+// The keys of the adders whose onAdd answered a promise not yet settled: a
+// second add on one (or on its redraw) does nothing until it settles.
+const pending = new Set();
+
 // carry runs fn with what an adder of key drawn during it takes over: its
 // text, and the focus when focus names the input or the Add button. It
 // returns fn's result and the redrawn adder's parts, if one was drawn.
@@ -39,7 +43,7 @@ function adder(o, key) {
   const pick = picks.length ? chipPick({
     label: o.picksLabel || 'In this workspace', many: true, chosen: [],
     chips: picks.map(t => ({ value: t.value, label: nameOf(t) })),
-    onToggle: v => carry(key, input.value, null, () => o.onAdd(v)),
+    onToggle: v => run(v, null),
   }) : null;
   const pickChips = pick ? [...pick.querySelectorAll('button.kit-chip')] : [];
   // Typing narrows the picks to those whose label holds the text; with none
@@ -67,15 +71,21 @@ function adder(o, key) {
     // Focused once the redraw is in the page: see submit.
   }
 
-  // submit adds the trimmed text unless it is empty or already there. The
-  // field empties when onAdd's answer is not false (a promise: once it
-  // resolves to anything but false); false or a rejection keeps the text.
+  // submit adds the trimmed text unless it is empty or already there.
   function submit(from) {
-    const text = input.value;
-    const value = text.trim();
+    const value = input.value.trim();
     if (!value || o.has?.(value)) return;
-    const had = from.ownerDocument.activeElement === from;
-    const { out, made } = carry(key, text, had ? (from === input ? 'input' : 'add') : null, () => o.onAdd(value));
+    run(value, from);
+  }
+
+  // run calls onAdd with value (the typed text, or a pick's value: from is
+  // null), unless an add of this adder is still pending. The field empties
+  // when onAdd's answer is not false (a promise: once it resolves to anything
+  // but false); false or a rejection keeps the text.
+  function run(value, from) {
+    if (pending.has(key)) return;
+    const had = !!from && from.ownerDocument.activeElement === from;
+    const { out, made } = carry(key, input.value, had ? (from === input ? 'input' : 'add') : null, () => o.onAdd(value));
     const target = made || { input, addBtn };
     if (had && target.input.isConnected) (from === input ? target.input : target.addBtn).focus();
     const empty = ok => {
@@ -83,8 +93,11 @@ function adder(o, key) {
       target.input.value = '';
       target.input.dispatchEvent(new Event('input'));
     };
-    if (out && typeof out.then === 'function') out.then(empty, () => {});
-    else empty(out);
+    if (out && typeof out.then === 'function') {
+      pending.add(key);
+      const settle = () => pending.delete(key);
+      out.then(ok => { settle(); empty(ok); }, settle);
+    } else empty(out);
   }
   return el;
 }

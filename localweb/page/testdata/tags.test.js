@@ -84,6 +84,44 @@ test('tags: a refused add keeps what was typed', async () => {
   eq(parts(later).input.value, '');
 });
 
+test('tags: a second add while one is pending does nothing', async () => {
+  const got = [];
+  let done;
+  const el = tagAdd({ id: 'pending-add', picks: vals('billet'), onAdd: v => { got.push(v); return new Promise(r => { done = r; }); } });
+  fixture().append(el);
+  const { input, add, picks } = parts(el);
+  type(input, 'muda');
+  enter(input);
+  enter(input);
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+  add.click();
+  picks[0].click();
+  eq(got, ['muda'], 'one call while the first is pending');
+  done(false);
+  await new Promise(r => setTimeout(r, 0));
+  add.click();
+  eq(got, ['muda', 'muda'], 'once it settles, Add adds again');
+});
+
+test('tags: a pick empties what was typed', async () => {
+  const got = [];
+  const el = tagAdd({ id: 'pick-empties', picks: vals('billet', 'tackle'), onAdd: v => { got.push(v); } });
+  fixture().append(el);
+  const { input, picks } = parts(el);
+  type(input, 'bil');
+  eq(shown(picks), ['billet']);
+  picks[0].click();
+  eq(got, ['billet']);
+  eq(input.value, '');
+  eq(shown(picks), ['billet', 'tackle'], 'every pick shows again');
+  const kept = tagAdd({ id: 'pick-refused', picks: vals('billet'), onAdd: () => Promise.resolve(false) });
+  fixture().append(kept);
+  type(parts(kept).input, 'bil');
+  parts(kept).picks[0].click();
+  await new Promise(r => setTimeout(r, 0));
+  eq(parts(kept).input.value, 'bil', 'a refused pick keeps the text');
+});
+
 test('tags: typing narrows the picks', () => {
   const el = tagField({ label: 'Tags', tags: [], picks: vals('billet', 'tackle'), onAdd() {}, onRemove() {} });
   fixture().append(el);

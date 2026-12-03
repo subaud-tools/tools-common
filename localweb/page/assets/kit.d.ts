@@ -579,7 +579,8 @@ export interface TagAddOptions {
   has?(value: string): boolean;
   /**
    * Hears a value to add: the trimmed text on Add or Enter, or a pick's value on its press.
-   * After Add or Enter the field empties when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
+   * While a promise it answered is unsettled, another Enter (a held key too), Add or pick press does nothing.
+   * After Add, Enter or a pick press the field empties (every pick shows again) when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
    */
   onAdd(value: string): boolean | void | Promise<boolean | void>;
 }
