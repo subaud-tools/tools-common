@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.147.0
+
+### Added
+- `splitpage.Place` gains `launcher` (`splitpage.PlaceLauncher`, `{href}`): the split page's bar draws it as the kit bar's ⌂ (`kit-bar-home`) just before its switch, opening in the top window and never filled in (the split page is never the launcher). With none, the bar has no ⌂.
+- `pageserve.DefaultSwitch`: diazo, cast, galley, the switch of a hosted page with no list, exported so cast's split page uses the same fallback.
+
 ## 0.146.0
 
 ### Added

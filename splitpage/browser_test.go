@@ -116,12 +116,17 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		return s.URL + "/tool.html"
 	}
 	diazo, cast, galley := tool(), tool(), tool()
-	tabs.Place(func(string) (Place, bool) {
-		return Place{Workspace: "tools-workspace", Home: "/", Tools: []PlaceTool{
+	// Session x's place names the workspace's launcher; s1's names none.
+	tabs.Place(func(session string) (Place, bool) {
+		p := Place{Workspace: "tools-workspace", Home: "/", Tools: []PlaceTool{
 			{Name: "diazo", Href: diazo, Up: true},
 			{Name: "cast", Href: cast},
 			{Name: "galley", Href: galley},
-		}}, true
+		}}
+		if session == "x" {
+			p.Launcher = &PlaceLauncher{Href: "https://ws.example.test/"}
+		}
+		return p, true
 	})
 	tabs.Start(func(_ context.Context, name string) (string, error) {
 		if name != "galley" {

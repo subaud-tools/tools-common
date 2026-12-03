@@ -74,13 +74,22 @@ type CloseRequest struct {
 }
 
 // Place is GET /api/split/place: where the split page sits, which it draws
-// as its bar's workspace link and switch. Its host gives it (Tabs.Place); a
-// host that gives none answers 404, and the bar shows only its Terminal
-// button.
+// as its bar's workspace link, the ⌂ to the workspace's launcher and the
+// switch. Its host gives it (Tabs.Place); a host that gives none answers 404,
+// and the bar shows only its Terminal button.
 type Place struct {
-	Workspace string      `json:"workspace"` // the workspace's name, or locally the session's project
-	Home      string      `json:"home"`      // where the workspace's name links
-	Tools     []PlaceTool `json:"tools"`     // the switch, in order
+	Workspace string         `json:"workspace"`          // the workspace's name, or locally the session's project
+	Home      string         `json:"home"`               // where the workspace's name links
+	Tools     []PlaceTool    `json:"tools"`              // the switch, in order
+	Launcher  *PlaceLauncher `json:"launcher,omitempty"` // the ⌂ before the switch, or nil for none
+}
+
+// PlaceLauncher is the workspace's own page, which lists its tools (as
+// pageserve.Launcher is for a tool's page): the bar draws it as a ⌂ before
+// the switch, opening in the top window. The split page is never the
+// launcher, so the ⌂ is never filled in.
+type PlaceLauncher struct {
+	Href string `json:"href"`
 }
 
 // PlaceTool is one tool of the switch: its name, its front page (a tab whose

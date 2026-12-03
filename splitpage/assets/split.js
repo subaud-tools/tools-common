@@ -13947,6 +13947,17 @@ function startBar(session2, pressed, take) {
     ws3.href = place.home;
     ws3.textContent = place.workspace;
     ws3.hidden = false;
+    if (place.launcher?.href) {
+      const home = document.createElement("a");
+      home.id = "bar-home";
+      home.className = "kit-ctl kit-bar-home";
+      home.href = place.launcher.href;
+      home.target = "_top";
+      home.title = "Workspace tools";
+      home.setAttribute("aria-label", "Workspace tools");
+      home.textContent = "⌂";
+      toolSwitch.before(home);
+    }
     for (const tool of place.tools ?? []) {
       const a = document.createElement("a");
       a.href = tool.href;

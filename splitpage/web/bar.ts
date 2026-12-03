@@ -1,8 +1,9 @@
 // The split page's bar across the top: the kit's own bar (kit-bar,
-// kit-bar-ws, kit-bar-switch, kit-ctl, from /_kit/kit.css), drawn from the
-// place the page's host gives (GET /api/split/place): the workspace, linking
-// home, and the diazo | cast | galley switch, with the tool whose page is in
-// front filled in. A host that gives no place leaves only the Terminal
+// kit-bar-ws, kit-bar-home, kit-bar-switch, kit-ctl, from /_kit/kit.css),
+// drawn from the place the page's host gives (GET /api/split/place): the
+// workspace, linking home, the ⌂ to the workspace's launcher when the place
+// names one, and the diazo | cast | galley switch, with the tool whose page is
+// in front filled in. A host that gives no place leaves only the Terminal
 // button, which entry.ts draws.
 
 import type { Place, TabList } from '../wire.d.ts';
@@ -105,6 +106,19 @@ export function startBar(session: string, pressed: () => void, take: (list: TabL
     ws.href = place.home;
     ws.textContent = place.workspace;
     ws.hidden = false;
+    if (place.launcher?.href) {
+      // The kit bar's ⌂, before the switch, opening in the top window. The
+      // split page is never the launcher, so it is never filled in.
+      const home = document.createElement('a');
+      home.id = 'bar-home';
+      home.className = 'kit-ctl kit-bar-home';
+      home.href = place.launcher.href;
+      home.target = '_top';
+      home.title = 'Workspace tools';
+      home.setAttribute('aria-label', 'Workspace tools');
+      home.textContent = '⌂';
+      toolSwitch.before(home);
+    }
     for (const tool of place.tools ?? []) {
       // A real link, so a middle-click or a modified click opens the tool in
       // a browser tab of its own; a plain click shows it on the right.
