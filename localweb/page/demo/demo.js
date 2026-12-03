@@ -1,5 +1,5 @@
 import { demoRecord, DEMO } from './record.js';
-import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet } from '/_kit/kit.js';
+import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags } from '/_kit/kit.js';
 
 const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14161d"/><path d="M13 22H28M13 32H26M13 42H28" stroke="#9aa0ab" stroke-width="3.6" stroke-linecap="round"/><path d="M13 22H28" stroke="#d98f66" stroke-width="3.6" stroke-linecap="round"/><path d="M33 17V47" stroke="#d98f66" stroke-width="2.4"/><rect x="38" y="18" width="14" height="28" rx="3" fill="none" stroke="#d98f66" stroke-width="2.4"/></svg>`;
 const mark = () => {
@@ -493,6 +493,29 @@ function chipsDemo() {
   return card({ head: 'New sessions', body: [body] });
 }
 
+// The Tags field and a row's tags (tagField and tags), each redrawn from its
+// own state, as a tool's page does: ✕ removes a tag, Add or Enter adds the
+// typed words, a pick adds with one press, and a row's tag says what it shows.
+function tagsDemo() {
+  const body = h('div');
+  let mine = ['diazo', 'tools-common'];
+  const seen = ['billet', 'tackle', 'muda', 'galley'];
+  let shown = 'Press a tag to filter by it.';
+  const values = l => l.map(value => ({ value }));
+  const draw = () => body.replaceChildren(
+    tagField({
+      label: 'Tags', tags: values(mine), picks: values(seen.filter(v => !mine.includes(v))),
+      onAdd: v => { mine = [...mine, v]; draw(); },
+      onRemove: v => { mine = mine.filter(x => x !== v); draw(); },
+    }),
+    h('div', { class: 'kit-field' }, h('div', { class: 'kit-field-hint', style: 'margin:0 0 4px' }, 'A row\'s tags (tags):'),
+      h('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap' },
+        tags({ tags: values(mine), onPick: v => { shown = `Showing plans tagged ${v}.`; draw(); } }),
+        h('span', { class: 'kit-meta', role: 'status' }, shown))));
+  draw();
+  return card({ head: 'Tags', body: [body] });
+}
+
 // A made-up list for the repo picker: thirty repos over three owners, each
 // updated some hours before the last.
 const DEMO_REPOS = [
@@ -601,6 +624,7 @@ function shapePage() {
     ] }),
     ...repoPickDemo(),
     chipsDemo(),
+    tagsDemo(),
     emptyCard({ text: 'No workspaces yet. A workspace is a machine of your own.', action: { label: 'New workspace', run() {} } }));
   // A settings card on settingLine: a line's height is the same with its
   // "changed here · Reset" and without, at any width.

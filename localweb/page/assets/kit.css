@@ -657,6 +657,19 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-chip-rm.on .kit-chip-x { background: var(--kit-signal-soft); border-color: transparent; }
 .kit-chip-x:hover { color: var(--kit-fg); }
 
+/* tags (tags.js): .kit-tags is a row's tags as a line of small chips, each
+   pressing through to a filter; .kit-tag-field edits them (the tags as
+   chipPick chips with ✕, then .kit-tag-adder: a field with Add, then picks). */
+.kit-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; pointer-events: auto; position: relative; }
+.kit-tags > .kit-tag { font: 11.5px var(--kit-mono); line-height: 18px; padding: 0 7px; border: 1px solid var(--kit-line); border-radius: 9px; background: var(--kit-card); color: var(--kit-fg); cursor: pointer; }
+.kit-tags > .kit-tag:hover { border-color: var(--kit-signal); }
+.kit-tag-field { display: flex; flex-direction: column; gap: 8px; margin: 0 0 22px; }
+.kit-card-body > .kit-tag-field { margin: 0; }
+.kit-tag-adder { display: flex; flex-direction: column; gap: 8px; }
+.kit-tag-add { display: flex; gap: 8px; align-items: center; max-width: 360px; }
+.kit-tag-add > .kit-field { flex: 1; margin: 0; }
+.kit-tag-field > .kit-chip-pick, .kit-tag-adder > .kit-chip-pick { margin-top: 0; }
+
 /* a confirm box inside a card (dom.js confirmBox): a signal or danger tint */
 .kit-confirm { margin-top: 10px; padding: 12px 14px; border-radius: 6px; font-size: 14.5px; }
 .kit-confirm.signal { background: var(--kit-signal-soft); }
