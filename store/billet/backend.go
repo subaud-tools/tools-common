@@ -167,6 +167,22 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	return resp.Seq, nil
 }
 
+// Send is Write: a change made on billet is billet's at once. Its Pending
+// names no change.
+func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, error) {
+	seq, err := s.Write(ctx, w)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	return store.Pending{Seq: seq}, nil
+}
+
+// Waiting is how many changes wait for billet: none, on billet.
+func (s *Store) Waiting(context.Context) (store.Waiting, error) { return store.Waiting{}, nil }
+
+// OnRefused keeps nothing: a refused Send is refused at once, on billet.
+func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}
+
 // Close ends every feed the store opened.
 func (s *Store) Close() error {
 	s.mu.Lock()

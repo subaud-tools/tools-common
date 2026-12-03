@@ -217,6 +217,24 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	return seq, nil
 }
 
+// Send is Write: a local store's writes are already this machine's. Its
+// Pending names no change.
+func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, error) {
+	seq, err := s.Write(ctx, w)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	return store.Pending{Seq: seq}, nil
+}
+
+// Waiting is how many changes wait for billet: none, in a local store.
+func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {
+	return store.Waiting{}, nil
+}
+
+// OnRefused keeps nothing: billet refuses nothing a local store wrote.
+func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}
+
 // next takes the next sequence, the first statement of every write's
 // transaction.
 func (s *Store) next(ctx context.Context, tx *sql.Tx) (int64, error) {

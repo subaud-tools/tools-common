@@ -21,7 +21,7 @@ func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
 		"SaveJoin", "SaveJoinAt", "Session", "Signer",
-		"Store", "Store.Changes", "Store.Close", "Store.Each", "Store.Get", "Store.GetFile", "Store.PutFile", "Store.Query", "Store.Write", "StoreOptions",
+		"Store", "Store.Changes", "Store.Close", "Store.Each", "Store.Get", "Store.GetFile", "Store.OnRefused", "Store.PutFile", "Store.Query", "Store.Send", "Store.Waiting", "Store.Write", "StoreOptions",
 		"Tokens", "ViaAgent",
 	}
 	fset := token.NewFileSet()

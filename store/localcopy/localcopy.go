@@ -225,6 +225,22 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	return seq, s.reach(ctx, seq)
 }
 
+// Send is Write for now: it sends to billet and returns once the copy
+// holds the change.
+func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, error) {
+	seq, err := s.Write(ctx, w)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	return store.Pending{Seq: seq}, nil
+}
+
+// Waiting is how many changes wait for billet: none yet.
+func (s *Store) Waiting(context.Context) (store.Waiting, error) { return store.Waiting{}, nil }
+
+// OnRefused keeps nothing yet.
+func (s *Store) OnRefused(func(context.Context, store.Refusal) error) {}
+
 // PutFile sends the file to billet and returns its pointer item once the
 // copy holds it with its bytes.
 func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Item, error) {
