@@ -147,8 +147,17 @@ func (e *StatusError) Error() string { return fmt.Sprintf("%s serve: %d %s", e.T
 
 // Do calls serve: method, path (with query), a JSON body (nil for none), and
 // decodes a JSON answer into out (nil to ignore). It returns the status code;
-// 204 leaves out untouched.
+// 204 leaves out untouched. It is DoLimit with an 8 MB limit.
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) (int, error) {
+	return c.DoLimit(ctx, method, path, body, out, 8<<20)
+}
+
+// DoLimit is Do reading at most limit bytes of serve's answer. A 2xx answer
+// longer than limit is never decoded: it returns the status code and an error
+// naming the limit ("diazo serve: answer over 256 MB"). A non-2xx answer's
+// body is only its message, read up to limit, so a longer one still returns
+// its StatusError with the message cut off.
+func (c *Client) DoLimit(ctx context.Context, method, path string, body, out any, limit int64) (int, error) {
 	e, err := c.ensure()
 	if errors.Is(err, errStart) {
 		return 0, err
@@ -175,7 +184,11 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) (in
 		return 0, fmt.Errorf("%s %w (%w)", c.Tool, ErrNoServe, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	over := int64(len(b)) > limit
+	if over {
+		b = b[:limit]
+	}
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
@@ -187,12 +200,26 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) (in
 		}
 		return resp.StatusCode, &StatusError{Tool: c.Tool, Code: resp.StatusCode, Msg: e.Error, ErrCode: e.Code}
 	}
+	if over {
+		return resp.StatusCode, fmt.Errorf("%s serve: answer over %s", c.Tool, sizeOf(limit))
+	}
 	if out != nil && resp.StatusCode != http.StatusNoContent && len(b) > 0 {
+		if err != nil { // cut off on the way: never decode part of it
+			return resp.StatusCode, fmt.Errorf("%s serve: reading its answer: %w", c.Tool, err)
+		}
 		if err := json.Unmarshal(b, out); err != nil {
 			return resp.StatusCode, err
 		}
 	}
 	return resp.StatusCode, nil
+}
+
+// sizeOf says n bytes in MB when it is whole MB, else in bytes.
+func sizeOf(n int64) string {
+	if n > 0 && n%(1<<20) == 0 {
+		return fmt.Sprintf("%d MB", n>>20)
+	}
+	return fmt.Sprintf("%d bytes", n)
 }
 
 // listenIdle is how long Listen waits with nothing at all on the stream (serve

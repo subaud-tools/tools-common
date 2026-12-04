@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.154.0
+
+### Added
+- `pageserve`'s `(*Client).DoLimit(ctx, method, path, body, out, limit)`: `Do` reading at most `limit` bytes of serve's answer. A 2xx answer longer than `limit` is never decoded and returns an error naming the limit (`diazo serve: answer over 256 MB`); a non-2xx answer's message is read up to `limit` and returns its `StatusError` as before. diazo publish reads a plan's files with it, whose answers can pass 8 MB.
+
+### Changed
+- `pageserve`'s `Client.Do` is `DoLimit` at 8 MB. An answer over 8 MB used to be cut off silently and fail to decode ("unexpected end of JSON input"); it now fails with `<tool> serve: answer over 8 MB`. A body cut off by a read error is no longer decoded either. Answers within 8 MB are read as before.
+
 ## 0.153.0
 
 ### Added
