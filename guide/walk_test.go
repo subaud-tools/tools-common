@@ -21,7 +21,7 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 		tool, next string
 		targets    []string
 	}{
-		{"cast", "diazo", []string{"split", "cast-tab", "sessions-tab", "open-ghostty", "folders-tab", "saved-tab"}},
+		{"cast", "diazo", []string{"split", "cast-tab", "sessions-tab", "open-ghostty", "folders-tab"}},
 		{"diazo", "galley", []string{"reply", "direction", "choose", "approve-spec", "approve-plan"}},
 		{"galley", "", []string{"add-instruction", "revise", "approve", "share"}},
 	}
@@ -110,7 +110,7 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 func TestEachWalkOpensOnItsIntroCard(t *testing.T) {
 	want := map[string]WalkIntro{
 		"cast": {Tool: "cast", Title: "cast: your sessions.",
-			Text: "cast keeps your work in sessions: one terminal for each piece of work, in its project. In six clicks you'll see your session's split page and the tabs beside it, cast's lists of your sessions and projects, and how a session comes back after a restart."},
+			Text: "cast keeps your work in sessions: one terminal for each piece of work, in its project. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and projects."},
 		"diazo": {Tool: "diazo", Title: "diazo: plan before you build.",
 			Text: "diazo is where you and your agent agree on a change before anything is built. Your agent is opening a small practice plan for a ten-line README. In five clicks you'll answer its take, make a decision, and approve a spec and a plan."},
 		"galley": {Tool: "galley", Title: "galley: edit with your agent.",

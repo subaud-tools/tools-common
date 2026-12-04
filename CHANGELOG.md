@@ -4,6 +4,20 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.151.0
+
+### Added
+- `sortedList()`'s `pick` takes `actions`, `[{ label, action, run(ids), danger?, fill?, confirm?(ids) }]`, and `noun`. With a band, each action is a fold entry at the end of the band's title line (`at: 'end'`, a `kit-btn` with `data-action`; its item in the band's ⋯ on a phone), reading `<label> (n)` over the ticked rows showing (after the page's filters, and not in a folded group), with `…` after a danger one, and disabled at 0. The labels follow every tick, `set` and group fold. A press runs `run(ids)` with those ids; a danger one asks first in the kit's `confirm` sheet, titled `<label> <n> <noun>?` with a trailing " picked" dropped (`Remove 3 sessions?`), its body `confirm(ids)` when given, and runs on the ids it named that are still ticked and showing. A page with no actions draws as before. The band keeps them apart from the page's own fold: `band`'s handle gains `setPicked`, which `sortedList` calls.
+- `rowSlots(slots, widths)`: a row's actions in fixed columns, `div.kit-row-slots` with one `span.kit-slot` per slot, each `widths[i]` wide (px, or any CSS width; 96px by default). An empty slot (null) keeps its width; on a phone the first slot takes its own line and the rest share the next, and an empty first slot takes none.
+- `comboButton({ label, fill, danger, run, more })`: one action done in several ways, `div.kit-combo` holding the main `kit-btn` and a `▾` that opens the kit's row menu listing `more` (placed by `placePop`). With `more` empty it is the main button alone.
+- The demo and the mockup starter (`/_kit/layout/`) show the picked actions, the row slots and the combo button.
+
+### Changed
+- `band` draws its ⋯ only when it would hold two or more entries. A single entry, one menu item or (on a phone, or while the band is folded) one fold item, is drawn as its own `kit-btn` at the end of the title line, with its label, `danger` and `disabled`. One menu item beside fold items is a button on a wide page and joins them in the ⋯ on a phone.
+- `rowMenu` with one item (headings and lines aside) draws that item's button (`kit-btn`, in the same `div.kit-row-menu`) instead of a ⋯ holding it. Two or more items draw the ⋯ as before.
+- PAGE-STANDARD.md: the picked actions are fold entries at the end of the title line set by `sortedList`'s pick actions, and the band's ⋯ holds the page's other actions; the band shows a ⋯ only for two or more entries; a new row says a list row's actions sit in fixed slots (`rowSlots`), the main one first and filled, the danger one last, a combo button (`comboButton`) for one action done several ways, and a menu only for two or more entries. The `laying-out-a-page` skill says the same.
+- cast's getting-started walk is five clicks: its `saved-tab` step goes, its sessions step says the list holds stopped sessions and Restore brings one back, and its `open-ghostty` note points at Ghostty in Open's menu. PAGE-STANDARD.md's cast hook list drops `saved-tab`.
+
 ## 0.150.0
 
 ### Added
