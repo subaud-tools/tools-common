@@ -2013,3 +2013,60 @@ export interface ChoiceTiles {
  * One tile takes the Tab stop (the first on, else the first); the arrow keys move the focus and the Tab stop between tiles, wrapping, Home and End to the ends, picking nothing; Enter or Space picks the focused tile. The tiles keep the picks; the page reads them with chosen() or onPick.
  */
 export function choiceTiles(o: ChoiceTilesOptions): ChoiceTiles;
+
+// ---- wizard.js
+
+/** One step of a wizard's track: its key (a step's at names it) and its label on the track and over the question. */
+export interface WizardStepKey {
+  key: string;
+  label: string;
+}
+
+/** A press in a wizard's foot: its words, and what it does. */
+export interface WizardPress {
+  label?: string;
+  run(): void;
+}
+
+/** One step of a wizard: what show() takes, and wizard() with the flow's title and steps. */
+export interface WizardStep {
+  /** The key of the step shown. */
+  at: string;
+  /** The one question, in h2.kit-wiz-q. */
+  question: string;
+  /** A muted line under the question saying why it is asked. */
+  why?: string;
+  /** Choice tiles under the why: choiceTiles' options, named by the question unless they bring a label. */
+  tiles?: Omit<ChoiceTilesOptions, 'label'> & { label?: string };
+  /** What the step holds (a field, a copy box, a list), in div.kit-wiz-body after the tiles. */
+  body?: Node | Node[];
+  /** Next, filled and first in the foot (label default Next); left out, no Next, for a step that goes on with a tile's press. */
+  next?: WizardPress;
+  /** Back (label default Back, or Cancel on the first step); false or left out, none. */
+  back?: WizardPress | false;
+  /** Skip, after Back (label default Skip). */
+  skip?: WizardPress;
+  /** Muted words at the foot's end ("Pick one to go on"). */
+  hint?: string;
+  /** The track's accessible name (default "Where it stands"). */
+  trackLabel?: string;
+  /** In show(): a new title for the band and the centre. */
+  title?: string;
+  /** In show(): new steps for the track. */
+  steps?: WizardStepKey[];
+}
+
+export interface Wizard {
+  /** The centre (main.kit-read.kit-col.kit-mid, named by the title) holding the step's card: put it after the bar and band.el in a kit-app. */
+  el: HTMLElement;
+  /** The band's handle: band.el is the band, its title the flow's, beside it "step N of M", under it the stage track. */
+  band: BandHandle;
+  /** Draws another step in place: a new card in the old one's place, the track and "step N of M" moved, the band itself kept. When the focus was in the old card (a tile or Next was pressed), it goes to the new question. */
+  show(step: WizardStep): void;
+}
+
+/**
+ * The kit wizard: a flow that asks several things one after another, one question to a screen, built on band, stageTrack, frame and choiceTiles.
+ * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after). The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-tiles), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
+ */
+export function wizard(o: WizardStep & { title: string; steps: WizardStepKey[] }): Wizard;
