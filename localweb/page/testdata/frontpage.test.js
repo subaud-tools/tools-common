@@ -1,7 +1,7 @@
 import { test, eq, assert, fixture, focusEl } from './harness.js';
-import { filterRow, statusPills, groupList, rowMenu, sortSwitch, sortedList } from '/_kit/frontpage.js';
+import { filterRow, statusPills, groupList, rowMenu, sortSwitch, sortedList, rowSlots, comboButton } from '/_kit/frontpage.js';
 import { indexRow } from '/_kit/index.js';
-import { pickField, band } from '/_kit/dom.js';
+import { h, pickField, band } from '/_kit/dom.js';
 import { createSelection } from '/_kit/selection.js';
 
 const projects = [{ value: 'diazo', label: 'diazo', count: 3 }, { value: 'sift', label: 'sift', count: 2 }];
@@ -1520,4 +1520,65 @@ test('sortedList groupings: pick keeps its ticks across a regroup', () => {
   eq(boxOf(list.el, 'a').getAttribute('aria-checked'), 'true');
   eq(list.el.querySelector('.kit-card > .kit-group-line > .kit-box').getAttribute('aria-checked'), 'mixed');
   ofresh();
+});
+
+// rowSlots: a row's actions in fixed columns; comboButton: one action done in several ways.
+const btnOf = text => h('button', { class: 'kit-btn', type: 'button' }, text);
+
+test('rowSlots: rows whose slots hold different things have their slot boxes at the same x and width', () => {
+  const fx = fixture();
+  const widths = [120, 96, 96];
+  const rows = [
+    rowSlots([btnOf('Opus 5.5'), comboButton({ label: 'Open', fill: true, run() {}, more: [{ label: 'Open in Chrome', run() {} }, { label: 'Open in Ghostty', run() {} }] }), btnOf('Remove…')], widths),
+    rowSlots([null, btnOf('Restore'), btnOf('Remove…')], widths),
+    rowSlots([btnOf('A much longer model name'), btnOf('Open'), null], widths),
+  ];
+  fx.append(...rows);
+  const boxes = rows.map(r => [...r.querySelectorAll(':scope > .kit-slot')].map(sl => { const b = sl.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }));
+  eq(rows.map(r => r.className), ['kit-row-slots', 'kit-row-slots', 'kit-row-slots']);
+  eq(boxes[1], boxes[0], 'an empty first slot keeps its width');
+  eq(boxes[2], boxes[0], 'an empty last slot and a long label too');
+  eq(boxes[0].map(b => b[1]), widths);
+});
+
+test('rowSlots: at 390px an empty first slot takes no height, and the rest share one line', async () => {
+  const doc = await sortWindow(390);
+  const full = rowSlots([btnOf('Opus 5.5'), btnOf('Open'), btnOf('Remove…')], [120, 96, 96]);
+  const empty = rowSlots([null, btnOf('Restore'), btnOf('Remove…')], [120, 96, 96]);
+  doc.body.append(full, empty);
+  const [first, ...rest] = [...empty.children];
+  eq(first.getBoundingClientRect().height, 0, 'the empty first slot');
+  eq(new Set(rest.map(sl => Math.round(sl.getBoundingClientRect().top))).size, 1, 'the rest on one line');
+  eq(Math.round(empty.getBoundingClientRect().height), Math.round(rest[0].getBoundingClientRect().height), 'the row is that one line high');
+  const [f0, f1, f2] = [...full.children].map(sl => sl.getBoundingClientRect());
+  assert(f1.top >= f0.bottom && f1.top === f2.top, 'a full first slot takes its own line, the rest the next');
+});
+
+test('comboButton: the main press runs run; its ▾ opens a menu with each entry; an entry press runs it and closes the menu', () => {
+  const got = [];
+  const el = comboButton({ label: 'Open', fill: true, run: () => got.push('open'), more: [{ label: 'Open in Chrome', run: () => got.push('chrome') }, { label: 'Open in Ghostty', run: () => got.push('ghostty') }] });
+  fixture().append(el);
+  assert(el.classList.contains('kit-combo'), 'div.kit-combo');
+  const [main, more] = el.querySelectorAll(':scope > button');
+  eq([main.className, main.textContent, more.textContent], ['kit-btn fill', 'Open', '▾']);
+  main.click();
+  eq(got, ['open']);
+  const pop = el.querySelector('.kit-row-pop');
+  assert(pop.hidden, 'the menu starts closed');
+  more.click();
+  assert(!pop.hidden, 'the ▾ opens it');
+  eq([...pop.querySelectorAll('[role="menuitem"]')].map(b => b.textContent), ['Open in Chrome', 'Open in Ghostty']);
+  pop.querySelectorAll('[role="menuitem"]')[1].click();
+  eq(got, ['open', 'ghostty']);
+  assert(pop.hidden, 'and closes it');
+});
+
+test('comboButton: with no more it is the main button alone, with no ▾', () => {
+  const got = [];
+  const el = comboButton({ label: 'Remove…', danger: true, run: () => got.push('remove'), more: [] });
+  fixture().append(el);
+  eq([...el.querySelectorAll('button')].map(b => [b.className, b.textContent]), [['kit-btn danger', 'Remove…']]);
+  assert(!el.querySelector('.kit-row-pop'), 'no menu');
+  el.querySelector('button').click();
+  eq(got, ['remove']);
 });

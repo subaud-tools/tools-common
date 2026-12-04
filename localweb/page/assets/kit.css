@@ -1272,6 +1272,28 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
    muted line under its label, as pickField's choices have, and a menu holding
    any caps its width so the lines wrap; a heading is a small muted mono label. */
 .kit-row-menu { position: relative; }
+/* a row's actions in fixed slots (frontpage.js rowSlots): one column per
+   slot, its width from rowSlots (--row-slots), an empty slot keeping its
+   width so the buttons line up across rows; what a slot holds fills it. On a
+   phone the first slot takes its own line and the rest share the next, an
+   empty first slot taking none */
+.kit-row-slots { display: grid; grid-template-columns: var(--row-slots); gap: 8px; }
+.kit-slot { display: flex; min-width: 0; }
+.kit-slot > .kit-btn, .kit-slot > .kit-combo, .kit-slot > .kit-field, .kit-slot > .kit-row-menu { flex: 1; min-width: 0; }
+.kit-slot .kit-pick-btn { width: 100%; max-width: none; }
+@media (width <= 640px) {
+  .kit-row-slots { grid-template-columns: repeat(var(--row-slots-rest), minmax(0, 1fr)); }
+  .kit-row-slots > .kit-slot:first-child { grid-column: 1 / -1; }
+  .kit-row-slots > .kit-slot:first-child:empty { display: none; }
+}
+/* one action done in several ways (comboButton): the main button and its ▾
+   joined into one control, the ▾ opening the row menu of ways */
+.kit-combo { display: flex; }
+.kit-combo > .kit-btn:first-child { flex: 1; min-width: 0; }
+.kit-combo > .kit-btn:first-child:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.kit-combo > .kit-combo-more { flex: none; padding: 4px 7px; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.kit-combo > .kit-combo-more.fill { border-left: 1px solid color-mix(in srgb, var(--kit-signal-ink) 35%, transparent); }
+.kit-combo > .kit-row-pop { min-width: 190px; }
 .kit-row-more {
   box-sizing: border-box; min-height: 25px; padding: 3px 8px;
   font: 18px/1 var(--kit-sans); color: var(--kit-muted);

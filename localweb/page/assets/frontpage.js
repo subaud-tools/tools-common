@@ -581,3 +581,39 @@ function menuItem(it) {
   // A script's click reaches a disabled button's listener too: it still never runs.
   return h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, body);
 }
+
+// rowSlots lays a row's actions out in fixed columns: div.kit-row-slots with
+// one span.kit-slot per slot, widths[i] wide (a number is px, a string any
+// CSS width; 96px when left out). A slot given null stays empty and keeps
+// its width, so the buttons line up across rows and don't move when a row's
+// state changes. On a phone (640px or less) the first slot takes its own line
+// and the rest share the next; an empty first slot takes no line.
+export function rowSlots(slots, widths = []) {
+  const width = i => {
+    const w = widths[i] ?? 96;
+    return typeof w === 'number' ? `${w}px` : w;
+  };
+  const el = h('div', { class: 'kit-row-slots' }, slots.map(n => h('span', { class: 'kit-slot' }, n ?? null)));
+  el.style.setProperty('--row-slots', slots.map((_, i) => width(i)).join(' '));
+  el.style.setProperty('--row-slots-rest', String(Math.max(1, slots.length - 1)));
+  return el;
+}
+
+// comboButton is one action done in more than one way: div.kit-combo holding
+// the main button.kit-btn (fill or danger), whose press runs run, and a ▾ that
+// opens the kit's row menu listing more ([{ label, run, danger? }], any
+// rowMenu item), placed by placePop so it stays on screen. With more empty it
+// is the main button alone.
+export function comboButton({ label, fill = false, danger = false, run, more = [] }) {
+  const tone = `${fill ? ' fill' : ''}${danger ? ' danger' : ''}`;
+  const main = h('button', { class: `kit-btn${tone}`, type: 'button', onclick: () => run() }, label);
+  if (!more.length) return h('div', { class: 'kit-combo' }, main);
+  return menuButton({
+    label: `More ways: ${label}`,
+    items: more,
+    buttonClass: `kit-btn kit-combo-more${tone}`,
+    glyph: '▾',
+    lead: [main],
+    wrapClass: 'kit-combo',
+  });
+}
