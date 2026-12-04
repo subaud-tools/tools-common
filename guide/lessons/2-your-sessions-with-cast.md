@@ -1,12 +1,12 @@
 # Your sessions with cast
 
-**Goal:** Give your practice repo its own project and session with cast's page open beside the terminal: open the session in Chrome or Ghostty, save your layout and bring it back, and keep a note and a secret where your agent can use them.
+**Goal:** Give your practice repo its own workspace and session with cast's page open beside the terminal: open the session in Chrome or Ghostty, save your layout and bring it back, and keep a note and a secret where your agent can use them.
 
 ## Walkthrough
 
 1. **Open cast's page**
 
-   cast keeps your projects and their sessions, and its page shows them in four tabs: folders, sessions, saved and servers.
+   cast keeps your workspaces and their sessions, and its page shows them in four tabs: folders, sessions, saved and servers.
 
    ```
    Open cast's page as a tab beside this terminal.
@@ -16,15 +16,15 @@
 
    This window is a split page: the terminal on the left, tabs on the right. The lesson is one tab; cast's page is another, and later lessons open diazo's and galley's beside them.
 
-2. **Add the project**
+2. **Add the workspace**
 
-   A project is a folder you work in. cast finds projects inside the folders you give it, so you add the subaud folder and your practice repo shows up as a project in it. On the right, open the cast tab, then its folders tab; under add a root, type `~/subaud` and press add root. Then send this.
+   A workspace is a folder you work in. cast finds workspaces inside the folders you give it, so you add the subaud folder and your practice repo shows up as a workspace in it. On the right, open the cast tab, then its folders tab; under add a root, type `~/subaud` and press add root. Then send this.
 
    ```
-   I added ~/subaud on the folders tab of cast's page. Tell me when cast lists practice as a project.
+   I added ~/subaud on the folders tab of cast's page. Tell me when cast lists practice as a workspace.
    ```
 
-   **Claude runs:** `cast window --socket ‹socket› --pane ‹pane› --right ‹cast's page›` first if cast's page isn't open as a tab, the same as step 1, then `cast list --json`, which shows practice among the projects once your add arrives.
+   **Claude runs:** `cast window --socket ‹socket› --pane ‹pane› --right ‹cast's page›` first if cast's page isn't open as a tab, the same as step 1, then `cast list --json`, which shows practice among the workspaces once your add arrives.
 
    You did it on the page and the agent saw it from the terminal; asking the agent to add a folder works too, and the page shows it either way.
 

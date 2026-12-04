@@ -110,7 +110,7 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 func TestEachWalkOpensOnItsIntroCard(t *testing.T) {
 	want := map[string]WalkIntro{
 		"cast": {Tool: "cast", Title: "cast: your sessions.",
-			Text: "cast keeps your work in sessions: one terminal for each piece of work, in its project. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and projects."},
+			Text: "cast keeps your work in sessions: one terminal for each piece of work, in its workspace. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and workspaces."},
 		"diazo": {Tool: "diazo", Title: "diazo: plan before you build.",
 			Text: "diazo is where you and your agent agree on a change before anything is built. Your agent is opening a small practice plan for a ten-line README. In five clicks you'll answer its take, make a decision, and approve a spec and a plan."},
 		"galley": {Tool: "galley", Title: "galley: edit with your agent.",
