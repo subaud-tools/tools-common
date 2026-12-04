@@ -593,9 +593,9 @@ function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row
 function menuItem(it) {
   if (it.separator) return h('hr', { role: 'separator' });
   if (it.heading !== undefined) return h('div', { class: 'kit-row-head', role: 'presentation' }, it.heading);
-  const hooks = { role: 'menuitem', class: it.danger ? 'danger' : undefined, 'data-action': it.action, 'data-walk': it.walk };
+  const hooks = { role: 'menuitem', class: it.danger ? 'danger' : undefined, 'data-action': it.action, 'data-walk': it.walk, 'aria-current': it.current ? 'page' : undefined };
   const body = [it.label, it.detail ? h('span', { class: 'kit-row-detail' }, it.detail) : null];
-  if (it.href !== undefined) return h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, body);
+  if (it.href !== undefined) return h('a', { ...hooks, href: it.href, target: it.target, onclick: () => it.run?.() }, body);
   // A script's click reaches a disabled button's listener too: it still never runs.
   return h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, body);
 }

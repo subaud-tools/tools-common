@@ -90,12 +90,12 @@ function alsoOpen() {
   };
 }
 
-// bar is the top bar: brand, section controls with counts, status text, the
-// "also open" button, the live pill, Guide, theme, and the one filled primary
-// button. On a hosted machine (the guide answer carries pageserve's place) it
-// starts with the workspace, a link to billet's start page for it, and the
-// diazo | cast | galley switch with the page's tool filled in; on a device
-// both stay hidden and the bar is as it was.
+// bar is the top bar: brand and its ▾, section controls with counts, status
+// text, the "also open" button, the live pill, Guide, theme, and the one
+// filled primary button. The brand links home; its ▾ lists the tool's own
+// lists (o.lists) and, on a hosted machine (the guide answer carries
+// pageserve's place), the workspace's ⌂ and tools with the page's own marked
+// here. The bar draws no workspace, ⌂ or switch of its own.
 export function bar(o) {
   const ctls = new Map();
   let sectionsShown = true;
@@ -179,48 +179,41 @@ export function bar(o) {
   primary.addEventListener('click', () => run && run());
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
-  // The workspace, the ⌂ and the switch, hidden until the guide says the page
-  // is on a hosted machine, and always inside a frame: inside cast's split
-  // page the split's own bar carries the workspace and the switch. Their links open in
-  // the top window.
-  const ws = h('a', { class: 'kit-bar-ws', target: '_top', hidden: true });
-  // The ⌂ before the switch: the workspace's launcher, drawn when the place
-  // names one, filled in on the launcher's own page. It stays on the bar on a
-  // phone.
-  const home = h('a', { class: 'kit-ctl kit-bar-home', target: '_top', 'aria-label': 'Workspace tools', title: 'Workspace tools', hidden: true }, '⌂');
-  const toolSwitch = h('span', { class: 'kit-bar-switch', hidden: true });
+  // The brand's ▾, right after it: a menu of the tool's own lists (o.lists),
+  // then, on a hosted machine, the workspace's ⌂ and its tools, this one
+  // marked here. With neither there is no ▾ and the brand is as it was.
+  const brandMenu = h('span', { class: 'kit-bar-brand-menu', hidden: true });
+  const drawBrandMenu = placeItems => {
+    const items = (o.lists || []).map(l => ({ label: l.label, href: l.href, detail: l.detail || undefined }));
+    if (items.length && placeItems.length) items.push({ separator: true });
+    items.push(...placeItems);
+    brandMenu.replaceChildren(items.length ? rowMenu({
+      label: `${o.brand.name}: lists and tools`, items, keepMenu: true,
+      buttonClass: 'kit-ctl kit-bar-brand-more', glyph: '▾',
+    }) : '');
+    brandMenu.hidden = !items.length;
+  };
+  drawBrandMenu([]);
   // One guide fetch for both: a beta tool (its guide entry says so) carries
-  // " · beta" after its name, and a hosted machine's place draws the
-  // workspace and the switch. A guide that doesn't load draws neither.
+  // " · beta" after its name, and a hosted machine's place adds the
+  // workspace's tools to the ▾. Inside a frame (cast's split page, whose own
+  // bar carries them) they are left out; a guide that doesn't load adds none.
+  // Their links open in the top window.
   const guide = guideForBar({ url: o.guideUrl });
   const beta = guide.then(d => markIfBeta(brand, d));
+  const here = name => h('span', null, name, h('span', { class: 'kit-bar-here' }, 'here'));
   const place = guide.then(d => {
     const p = d && d.place;
-    if (!p) return;
-    const tools = p.tools || [];
-    // the filled tool takes the brand's place; a tool outside the switch
-    // (cull on a machine) keeps its brand, after the switch
-    if (tools.some(t => t.current)) brand.hidden = true;
-    if (window.self !== window.top) return;
-    ws.href = p.home;
-    ws.textContent = p.workspace;
-    ws.hidden = false;
-    toolSwitch.replaceChildren(...tools.map(t => h('a', {
-      href: t.href, target: '_top', class: t.current ? 'on' : null, 'aria-current': t.current ? 'page' : null,
-    }, t.name)));
-    toolSwitch.hidden = false;
+    if (!p || window.self !== window.top) return;
+    const items = [{ heading: `${p.workspace} workspace` }];
     const l = p.launcher;
-    if (l && l.href) {
-      home.href = l.href;
-      home.classList.toggle('on', !!l.current);
-      if (l.current) home.setAttribute('aria-current', 'page');
-      else home.removeAttribute('aria-current');
-      home.hidden = false;
-    }
+    if (l && l.href) items.push({ label: l.current ? here('⌂ Workspace tools') : '⌂ Workspace tools', href: l.href, target: '_top', current: !!l.current, action: 'kit-launcher' });
+    for (const t of p.tools || []) items.push({ label: t.current ? here(t.name) : t.name, href: t.href, target: '_top', current: !!t.current, action: 'kit-tool' });
+    drawBrandMenu(items);
   });
-  const more = barMore([ws, status, also.el, pill, guideControl, themeControl]);
+  const more = barMore([status, also.el, pill, guideControl, themeControl]);
   const el = h('header', { class: 'kit-bar' },
-    ws, home, toolSwitch, brand,
+    brand, brandMenu,
     sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
   // Folding by measurement: the bar is data-fold, and the parts barMore
   // holds go into its ⋯ together (kit.css), whenever they don't fit its line
@@ -374,8 +367,8 @@ export function bar(o) {
 
 // barMore is the bar's ⋯ while the bar is folded (data-fold: its parts don't
 // fit its line, and always on a phone, 640px wide or less), where the bar
-// keeps one 52px line: the switch, the brand, the sections and the primary
-// stay, and the parts given (the workspace, the status, the also-open
+// keeps one 52px line: the brand and its ▾, the sections and the primary
+// stay, and the parts given (the status, the also-open
 // switcher, the live pill, Guide and theme) are hidden on the bar (kit.css)
 // and shown in the ⋯'s tray, a top-layer pop. They are the same elements,
 // moved into the tray while it is open and back to their places (a marker

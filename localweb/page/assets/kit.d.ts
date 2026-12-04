@@ -220,12 +220,12 @@ export interface BarHandle {
   el: HTMLElement;
   /** Settles once the bar has asked the guide whether the page's tool is beta (and, if so, put " · beta" after the brand). */
   beta: Promise<void>;
-  /** Settles once the bar has drawn the hosted machine's place from the same guide answer (a.kit-bar-ws, the workspace linking to billet's start page; a.kit-bar-home, the ⌂ labelled "Workspace tools" linking to place.launcher.href, drawn only when the place has a launcher and filled in (.on, aria-current) when launcher.current; then span.kit-bar-switch, the place's tools in order (the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley) with the page's tool filled in and the brand hidden), or knows there is none, as on a device, where all three stay hidden. On a phone the workspace goes into the ⋯, the ⌂ and the switch stay, and the switch scrolls sideways when it doesn't fit. */
+  /** Settles once the bar has added the hosted machine's place from the same guide answer to the brand's ▾ (after the lists and a line: a heading "<workspace> workspace", then "⌂ Workspace tools" linking to place.launcher.href when the place has a launcher, then the place's tools in order, the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley; each opens in the top window, and the page's own, the launcher on its own page, carries aria-current="page" and a "here" chip, span.kit-bar-here), or knows there is none, as on a device or inside a frame (cast's split page, whose own bar carries them). The bar never draws the workspace, a ⌂ or a switch itself. */
   place: Promise<void>;
   themeControl: HTMLElement;
   /** The Guide button every page's bar has, left of the theme control: it opens openGuide(). */
   guideControl: HTMLElement;
-  /** The bar's ⋯, shown only while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, and always at 640px wide or less), where the bar stays one 52px line: the ⌂, the switch, the brand, the section buttons and the primary stay, and the workspace, the status, the also-open switcher, the live pill, Guide and themeControl go into its tray. They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working. themeControl carries the class kit-bar-theme for it. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
+  /** The bar's ⋯, shown only while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, and always at 640px wide or less), where the bar stays one 52px line: the brand and its ▾, the section buttons and the primary stay, and the status, the also-open switcher, the live pill, Guide and themeControl go into its tray. They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working. themeControl carries the class kit-bar-theme for it. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -255,9 +255,18 @@ export interface ElsewhereItem {
   onClick(): void;
 }
 
+/** One of a tool's lists in the brand's ▾: a menuitem link, its detail the muted line under it. */
+export interface BarList {
+  label: string;
+  href: string;
+  detail?: string;
+}
+
 export function bar(o: {
-  /** With href, the brand links there (the tool's home page); without it, plain text. */
+  /** With href, the brand links there (the tool's home page, one click); without it, plain text. It always shows. */
   brand: { name: string; mark?: Node; href?: string };
+  /** The tool's own lists (diazo: Plans, the front page, and Later), first in the brand's ▾: span.kit-bar-brand-menu right after the brand, joined to it, holding a rowMenu whose button is button.kit-ctl.kit-bar-brand-more reading ▾. On a hosted machine the workspace's ⌂ and tools follow (see place). With no lists and no place there is no ▾ and the brand is plain. */
+  lists?: BarList[];
   sections?: Section[];
   active?: string;
   onSection?(id: string): void;
@@ -1365,6 +1374,10 @@ export interface RowMenuLink {
   danger?: boolean;
   action?: string;
   walk?: string;
+  /** The link's target (_top opens it in the top window, out of a frame). */
+  target?: string;
+  /** The page you are on: the link carries aria-current="page". */
+  current?: boolean;
 }
 
 /** A line between a row menu's items (<hr role="separator">). */

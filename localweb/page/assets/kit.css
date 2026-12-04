@@ -203,16 +203,28 @@ code { font: .88em var(--kit-mono); }
 .kit-brand svg { width: 18px; height: 18px; }
 a.kit-brand { color: inherit; text-decoration: none; }
 a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
-/* on a hosted machine the bar starts with the workspace, a link back to
-   billet's start page for it, and the diazo | cast | galley switch with the
-   page's tool filled in (dom.js bar); a device's bar has neither */
+/* the brand's ▾ (dom.js bar): right after the brand, joined to it, a menu of
+   the tool's own lists, then on a hosted machine the workspace's ⌂ and its
+   tools, the page's own marked here. With nothing to list there is none and
+   the brand is plain. */
+/* joined: the bar's gap taken back (10px, 6px on a phone) */
+.kit-bar-brand-menu { display: flex; flex: none; margin-left: -10px; margin-right: 6px; }
+.kit-bar-brand-menu > .kit-row-menu { display: flex; }
+.kit-bar .kit-brand:has(+ .kit-bar-brand-menu:not([hidden])) {
+  flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; margin-right: 0;
+  border: 1px solid var(--kit-line); border-right: 0; border-radius: 6px 0 0 6px;
+}
+.kit-ctl.kit-bar-brand-more { height: 28px; padding: 0 8px; border-radius: 0 6px 6px 0; color: var(--kit-muted); }
+.kit-ctl.kit-bar-brand-more[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
+.kit-bar-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: 6px; padding: 0 6px; }
+/* the workspace, its ⌂ and the diazo | cast | galley switch: drawn by cast's
+   split page's own bar (splitpage), never by the kit's bar(), whose ▾ holds
+   them instead */
 .kit-bar-ws { font-size: 13px; color: var(--kit-muted); text-decoration: none; white-space: nowrap; }
 .kit-bar-ws::after { content: " ›"; }
 .kit-bar-switch { display: inline-flex; flex: none; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
 .kit-bar-switch a { padding: 3px 12px; font-weight: 700; font-size: 14px; color: var(--kit-muted); text-decoration: none; }
 .kit-bar-switch a.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
-/* the ⌂ just before the switch: the workspace's launcher, filled in on the
-   launcher itself (dom.js bar, from the place's launcher) */
 .kit-ctl.kit-bar-home { flex: none; text-decoration: none; font-size: 16px; line-height: 1; padding: 4px 9px; }
 .kit-ctl.kit-bar-home.on { border-color: var(--kit-line); background: var(--kit-signal-soft); color: var(--kit-fg); }
 .kit-ctl {
@@ -269,8 +281,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
 .kit-bar[data-fold] > .kit-bar-more { display: block; }
 /* the bar on a phone: one 52px line in every tool, always folded. The
-   ⌂, the switch, the brand, the section buttons, the ⋯ and the primary stay; the
-   workspace, the status, the also-open switcher, the live pill, Guide and
+   brand and its ▾, the section buttons, the ⋯ and the primary stay; the
+   status, the also-open switcher, the live pill, Guide and
    theme go into the ⋯. The section buttons keep
    their whole labels (tighter padding first); when they still don't fit,
    their line scrolls sideways, so nothing ends past the window's right edge. */
@@ -289,9 +301,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-bar-sections > .kit-ctl { flex: none; padding: 4px 6px; white-space: nowrap; }
   .kit-bar-sections > .kit-ctl .kit-n { margin-left: 4px; }
   .kit-bar > .kit-brand { flex: none; }
-  /* the switch gives way when it doesn't fit (the workspace's shown tools,
-     and a tool outside the switch keeps its brand beside it), scrolling
-     sideways like the sections, so the ⌂ and the primary stay whole */
+  .kit-bar > .kit-bar-brand-menu { margin-left: -6px; margin-right: 0; }
+  /* the split page's switch gives way when it doesn't fit, scrolling
+     sideways like the sections */
   .kit-bar > .kit-bar-switch {
     flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   }
