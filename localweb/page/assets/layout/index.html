@@ -9,7 +9,9 @@
   The mockup starter (tools-common's page kit, served at /_kit/layout/): the
   bar, the band and the three columns drawn with the kit's own stylesheet and
   classes, each place labelled. ?page=item (the default) is an item page,
-  ?page=front a front page, ?page=walk a walkthrough; open it at desktop width
+  ?page=front a front page, ?page=walk a walkthrough, ?page=wizard the kit
+  wizard (wizard.js: several questions one after another, a pick among a few
+  as choice tiles, a command to run in a copy box); open it at desktop width
   and at phone width (390px) to see each. Copy it for a look round's mockups
   and replace each labelled place with what the screen holds. The one rule
   below is the labels' look: it sets no size, so the kit alone places
@@ -46,6 +48,7 @@
     <button class="kit-ctl" type="button" onclick="location.search = '?page=front'">front</button>
     <button class="kit-ctl on" type="button" aria-current="page">item</button>
     <button class="kit-ctl" type="button" onclick="location.search = '?page=walk'">walk</button>
+    <button class="kit-ctl" type="button" onclick="location.search = '?page=wizard'">wizard</button>
     <span class="kit-sp"></span>
     <button class="kit-ctl kit-guide-btn" type="button">Guide</button>
     <div class="kit-bar-more"><button class="kit-ctl kit-bar-more-btn" type="button" aria-label="More" aria-haspopup="true" aria-expanded="false">⋯</button></div>
@@ -100,6 +103,7 @@
     <button class="kit-ctl on" type="button" aria-current="page">front</button>
     <button class="kit-ctl" type="button" onclick="location.search = '?page=item'">item</button>
     <button class="kit-ctl" type="button" onclick="location.search = '?page=walk'">walk</button>
+    <button class="kit-ctl" type="button" onclick="location.search = '?page=wizard'">wizard</button>
     <span class="kit-sp"></span>
     <button class="kit-ctl kit-guide-btn" type="button">Guide</button>
     <div class="kit-bar-more"><button class="kit-ctl kit-bar-more-btn" type="button" aria-label="More" aria-haspopup="true" aria-expanded="false">⋯</button></div>
@@ -149,6 +153,7 @@
       <button class="kit-ctl" type="button" onclick="location.search = '?page=front'">front</button>
       <button class="kit-ctl" type="button" onclick="location.search = '?page=item'">item</button>
       <button class="kit-ctl on" type="button" aria-current="page">walk</button>
+      <button class="kit-ctl" type="button" onclick="location.search = '?page=wizard'">wizard</button>
       <span class="kit-sp"></span>
       <button class="kit-primary" type="button">Primary</button>
     </header>
@@ -207,10 +212,84 @@
 </section>
 </div>
 
+<!-- The kit wizard (wizard.js): several questions one after another, one to a screen, here as a walkthrough of its three steps. The band holds the title, "step N of M" and the track; the one card holds the step's label, the question, the why, choice tiles (tiles.js) or a body, and the foot: Next (only when given), Back (Cancel on the first step), Skip and a hint. A command to run is a copy box (dom.js copyBox). -->
+<div id="wizard" aria-label="Wizard">
+<section data-step="pick" data-title="A pick among a few: choice tiles" data-where="Your device">
+  <div class="kit-app">
+    <header class="kit-bar">
+      <span class="kit-brand">tool</span>
+      <button class="kit-ctl" type="button" onclick="location.search = '?page=front'">front</button>
+      <button class="kit-ctl" type="button" onclick="location.search = '?page=item'">item</button>
+      <button class="kit-ctl" type="button" onclick="location.search = '?page=walk'">walk</button>
+      <button class="kit-ctl on" type="button" aria-current="page">wizard</button>
+      <span class="kit-sp"></span>
+    </header>
+    <header class="kit-band">
+      <div class="kit-band-line"><h1 class="kit-band-title">Wizard title</h1><span class="kit-meta">step 1 of 3</span></div>
+      <div class="kit-band-under"><nav class="kit-stages" aria-label="Where it stands"><span class="kit-stages-bar"><span class="kit-stage now plain" data-stage="pick" aria-current="step">Pick</span><span class="kit-stage plain" data-stage="run">Run</span><span class="kit-stage plain" data-stage="several">Several</span></span></nav></div>
+    </header>
+    <main class="kit-read kit-col kit-mid" aria-label="Wizard title">
+      <section class="kit-card kit-wiz">
+        <p class="kit-wiz-step">Pick · step 1 of 3</p>
+        <h2 class="kit-wiz-q">question: one to a screen</h2>
+        <p class="kit-wiz-why">why: one muted line on why it is asked</p>
+        <div class="kit-choices" role="radiogroup" aria-label="question: one to a screen">
+          <button class="kit-choice" type="button" role="radio" aria-checked="false" data-value="a" tabindex="0" data-go="run"><small>tag: recommended</small><b>tile: a title</b><span>and a line; with one pick, a press goes on</span></button>
+          <button class="kit-choice" type="button" role="radio" aria-checked="false" data-value="b" tabindex="-1" data-go="run"><b>another tile</b><span>as many to a row as fit at 220px, one column on a phone</span></button>
+        </div>
+        <div class="kit-wiz-foot"><button class="kit-btn" type="button">Cancel</button><span class="kit-wiz-hint mk-place">hint: Pick one to go on</span></div>
+      </section>
+    </main>
+  </div>
+</section>
+<section data-step="run" data-title="A command to run: a copy box" data-where="Your device">
+  <div class="kit-app">
+    <header class="kit-bar"><span class="kit-brand">tool</span><span class="kit-sp"></span></header>
+    <header class="kit-band">
+      <div class="kit-band-line"><h1 class="kit-band-title">Wizard title</h1><span class="kit-meta">step 2 of 3</span></div>
+      <div class="kit-band-under"><nav class="kit-stages" aria-label="Where it stands"><span class="kit-stages-bar"><span class="kit-stage done plain" data-stage="pick">✓ Pick</span><span class="kit-stage now plain" data-stage="run" aria-current="step">Run</span><span class="kit-stage plain" data-stage="several">Several</span></span></nav></div>
+    </header>
+    <main class="kit-read kit-col kit-mid" aria-label="Wizard title">
+      <section class="kit-card kit-wiz">
+        <p class="kit-wiz-step">Run · step 2 of 3</p>
+        <h2 class="kit-wiz-q">question: what the reader does here</h2>
+        <p class="kit-wiz-why">why: one muted line</p>
+        <div class="kit-wiz-body">
+          <p class="mk-place">body: the step's own parts, a field or a list; a command to run is a copy box</p>
+          <div class="kit-copy"><code>pbcopy &lt; ~/.aws/config</code><button class="kit-btn fill" type="button" aria-label="Copy the command">Copy</button></div>
+        </div>
+        <div class="kit-wiz-foot"><button class="kit-btn fill" type="button" data-go="several">Next</button><button class="kit-btn" type="button" data-go="pick">Back</button><button class="kit-btn" type="button" data-go="several">Skip</button></div>
+      </section>
+    </main>
+  </div>
+</section>
+<section data-step="several" data-title="Several picks: tiles as checkboxes" data-where="Your device">
+  <div class="kit-app">
+    <header class="kit-bar"><span class="kit-brand">tool</span><span class="kit-sp"></span></header>
+    <header class="kit-band">
+      <div class="kit-band-line"><h1 class="kit-band-title">Wizard title</h1><span class="kit-meta">step 3 of 3</span></div>
+      <div class="kit-band-under"><nav class="kit-stages" aria-label="Where it stands"><span class="kit-stages-bar"><span class="kit-stage done plain" data-stage="pick">✓ Pick</span><span class="kit-stage done plain" data-stage="run">✓ Run</span><span class="kit-stage now plain" data-stage="several" aria-current="step">Several</span></span></nav></div>
+    </header>
+    <main class="kit-read kit-col kit-mid" aria-label="Wizard title">
+      <section class="kit-card kit-wiz">
+        <p class="kit-wiz-step">Several · step 3 of 3</p>
+        <h2 class="kit-wiz-q">question: which of these?</h2>
+        <div class="kit-choices" role="group" aria-label="question: which of these?">
+          <button class="kit-choice on" type="button" role="checkbox" aria-checked="true" data-value="a" tabindex="0"><small>tag: portal</small><b>tile: on</b><span>the signal's border and a ✓</span></button>
+          <button class="kit-choice" type="button" role="checkbox" aria-checked="false" data-value="b" tabindex="-1"><b>tile: off</b><span>each press toggles one</span></button>
+        </div>
+        <div class="kit-wiz-foot"><button class="kit-btn fill" type="button" data-go="pick">Finish</button><button class="kit-btn" type="button" data-go="run">Back</button><span class="kit-wiz-hint mk-place">hint: Pick any, or none</span></div>
+      </section>
+    </main>
+  </div>
+</section>
+</div>
+
 <script>
-// ?page=front shows the front page, ?page=walk the walkthrough, else the item
-// page. The others are taken out before mockup.js looks (it starts once the
-// page is parsed), so only the walk page's steps make a walkthrough. The
+// ?page=front shows the front page, ?page=walk the walkthrough, ?page=wizard
+// the wizard, else the item page. The others are taken out before mockup.js
+// looks (it starts once the page is parsed), so only the shown page's steps
+// make a walkthrough. The
 // columns follow the kit's two width lines, KIT_WIDTHS, through mockup.js: at
 // oneAtATime (999) wide or less one column shows at a time (kit-narrow), the
 // sides as strips; up to twoColumns (1319) two columns (kit-two), the right
@@ -218,8 +297,8 @@
 // other side a strip; wider, all three.
 (function () {
   var p = new URLSearchParams(location.search).get('page');
-  var page = p === 'front' || p === 'walk' ? p : 'item';
-  ['item', 'front', 'walk'].forEach(function (id) {
+  var page = p === 'front' || p === 'walk' || p === 'wizard' ? p : 'item';
+  ['item', 'front', 'walk', 'wizard'].forEach(function (id) {
     if (id !== page) document.getElementById(id).remove();
   });
 })();

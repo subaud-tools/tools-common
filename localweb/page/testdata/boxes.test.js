@@ -87,3 +87,11 @@ test('boxes: the caller\'s ⋯ item runs', () => {
   eq(ran, ['cast']);
   fixture().replaceChildren();
 });
+
+test('boxes: a box tile keeps its own look, whatever else in the kit is named a tile', async () => {
+  const doc = await windowOf(1280);
+  const el = grid();
+  doc.body.append(el);
+  const s = doc.defaultView.getComputedStyle(box(el, 'diazo'));
+  eq([s.display, s.flexDirection, s.padding, s.cursor, s.borderTopWidth], ['flex', 'column', '12px 14px', 'auto', '1px']);
+});

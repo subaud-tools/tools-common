@@ -1433,3 +1433,45 @@ export function messagePill(state, line) {
     h('span', { class: 'kit-pill', dataset: { state } }, stateLabel.get(state) ?? state),
     line ? h('span', { class: 'kit-msg-line' }, line) : null);
 }
+
+// copyBox shows a command to run whole, in the mono face, wrapping rather than
+// hiding, with a Copy button that writes it to the clipboard and reads
+// ✓ Copied for two seconds. The button keeps its words as its name, described
+// by the command (or by label, hidden from sight); a polite live region says
+// Copied. Where the clipboard is refused or missing it selects the command
+// instead, for the reader to copy by hand.
+export function copyBox(o) {
+  const id = `kit-copy-${++fieldIds}`;
+  const code = h('code', { id: o.label ? null : id }, o.text);
+  const desc = o.label ? h('span', { class: 'kit-label-hidden', id }, o.label) : null;
+  const live = h('span', { class: 'kit-label-hidden', role: 'status', 'aria-live': 'polite' });
+  let timer = null;
+  const reset = () => {
+    timer = null;
+    el.classList.remove('done');
+    btn.textContent = 'Copy';
+    live.textContent = '';
+  };
+  const select = () => {
+    const sel = code.ownerDocument.getSelection();
+    sel.removeAllRanges();
+    sel.selectAllChildren(code);
+  };
+  const copy = () => {
+    const clip = navigator.clipboard;
+    if (!clip?.writeText) {
+      select();
+      return;
+    }
+    clip.writeText(o.text).then(() => {
+      el.classList.add('done');
+      btn.textContent = '✓ Copied';
+      live.textContent = 'Copied';
+      clearTimeout(timer);
+      timer = setTimeout(reset, 2000);
+    }, select);
+  };
+  const btn = h('button', { class: 'kit-btn fill', type: 'button', 'aria-describedby': id, onclick: copy }, 'Copy');
+  const el = h('div', { class: 'kit-copy' }, code, btn, desc, live);
+  return el;
+}

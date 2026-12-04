@@ -1626,6 +1626,39 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: 13px; }
 @media (max-width: 520px) { .kit-diff.numbered .kit-dl { grid-template-columns: 2.4em 2.4em 1.4em minmax(0, 1fr); } }
 
+/* the wizard (wizard.js): one card in the middle under the band's title,
+   "step N of M" and track; the step's label, the question, the why, tiles or
+   a body, then the foot (Next, Back or Cancel, Skip, a hint). The card has
+   the middle column's one cap, as every card there. */
+.kit-wiz-step { font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); margin: 0 0 10px; }
+.kit-wiz-q { font-size: 22px; font-weight: 650; line-height: 1.3; margin: 0 0 6px; color: var(--kit-fg); }
+.kit-wiz-q:focus { outline: none; }
+.kit-wiz-why { color: var(--kit-muted); margin: 0 0 18px; }
+.kit-wiz-body > * + * { margin-top: 14px; }
+.kit-wiz-foot { margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kit-wiz-hint { color: var(--kit-muted); font-size: 13px; }
+
+/* choice tiles (tiles.js choiceTiles): a pick among a few options, as many to
+   a row as fit at 220px or more, one column on a phone. A tile is a button
+   (role radio, or checkbox for several): its tag, title and line; on, it has
+   the signal's border and ground and a ✓ at its top right. */
+.kit-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; margin: 0 0 18px; }
+.kit-choice { position: relative; text-align: left; font: inherit; color: inherit; background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px; padding: 14px 16px; cursor: pointer; display: grid; gap: 4px; align-content: start; }
+.kit-choice:hover { border-color: var(--kit-signal); }
+.kit-choice b { font-size: 15px; }
+.kit-choice span { font-size: 13px; color: var(--kit-muted); line-height: 1.4; }
+.kit-choice small { font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-signal); }
+.kit-choice.on { border: 2px solid var(--kit-signal); padding: 13px 15px; background: var(--kit-signal-soft); }
+.kit-choice.on::after { content: "✓"; position: absolute; top: 10px; right: 12px; color: var(--kit-signal); font-weight: 700; }
+
+/* the copy box (dom.js copyBox): a command to run, whole in the mono face,
+   wrapping rather than hidden and keeping its line breaks, with its Copy
+   button at the right; done while the button reads ✓ Copied. */
+.kit-copy { display: flex; align-items: center; gap: 10px; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-panel); padding: 6px 6px 6px 14px; }
+.kit-copy code { flex: 1 1 auto; min-width: 0; font: 14px var(--kit-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.kit-copy .kit-btn { flex: 0 0 auto; }
+.kit-copy.done .kit-btn { background: var(--kit-card); color: var(--kit-ok); border-color: var(--kit-ok); }
+
 /* mockup.js's walkthrough, for mockups only: a page of section[data-step]
    shows one step at a time (kit-walk-on) above a fixed bar that reads plainly
    as mockup chrome, not the tool: dark and mono at every theme. Each step's

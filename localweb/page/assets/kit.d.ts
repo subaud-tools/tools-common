@@ -692,6 +692,12 @@ export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'dec
 /** A message's state pill (its label from msgstate.js) with the line under it; no line, no line element. */
 export function messagePill(state: MessageState, line?: string): HTMLSpanElement;
 
+/**
+ * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
+ * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
+ */
+export function copyBox(o: { text: string; label?: string }): HTMLDivElement;
+
 // ---- msgstate.js (generated from tools-common/msgstate)
 
 /** Every state in order, with the words its pill shows. */
@@ -1972,3 +1978,95 @@ export interface RepoPick {
 
 /** The repo picker (.kit-repo-pick): a search over owner/name, owner chips with counts and all (when there are two owners or more), the tick-all line in the setup chooser's words ("Tick all 30", "Tick all 12 in b", "Tick all 3 matches"; half-ticked when only some are, a press then unticking them all) with the count chosen, the list ten to a page with Previous and Next (each row a checkbox, the name and "private · 2 days ago"), and the optional typed field. Listing shows "Listing your repos…" with the search off. The page hands it the repos; it never calls GitHub. */
 export function repoPick(o?: RepoPickOptions): RepoPick;
+
+// ---- tiles.js
+
+/** One choice tile: its value, its title, the muted line under it and an optional tag over it (recommended, portal). */
+export interface ChoiceTile {
+  value: string;
+  title: string;
+  line?: string;
+  tag?: string;
+}
+
+export interface ChoiceTilesOptions {
+  /** The group's accessible name (aria-label): the question it answers. */
+  label: string;
+  tiles: ChoiceTile[];
+  /** Several picks: a group of checkboxes, each press toggling its tile. Left out, one pick: a radiogroup. */
+  multi?: boolean;
+  /** The values on at first; with one pick only the first counts. */
+  chosen?: string[];
+  /** Hears every press (a click, or Enter or Space on the focused tile) with the tile's value and every value on after it, in the tiles' order. With one pick it fires on each press, the tile already on included, so a wizard step can go on. */
+  onPick?(value: string, chosen: string[]): void;
+}
+
+export interface ChoiceTiles {
+  el: HTMLElement;
+  /** The values on, in the tiles' order. */
+  chosen(): string[];
+}
+
+/**
+ * Choice tiles (div.kit-choices, role radiogroup, or group when multi, named by label): a pick among a few options as a grid, as many to a row as fit at 220px or more and one column on a phone.
+ * Each tile is a button.kit-choice with data-value, role radio (checkbox when multi) and aria-checked, holding small (the tag), b (the title) and span (the line); on, it is .on, with the signal's border and ground and a ✓.
+ * One tile takes the Tab stop (the first on, else the first); the arrow keys move the focus and the Tab stop between tiles, wrapping, Home and End to the ends, picking nothing; Enter or Space picks the focused tile. The tiles keep the picks; the page reads them with chosen() or onPick.
+ */
+export function choiceTiles(o: ChoiceTilesOptions): ChoiceTiles;
+
+// ---- wizard.js
+
+/** One step of a wizard's track: its key (a step's at names it) and its label on the track and over the question. */
+export interface WizardStepKey {
+  key: string;
+  label: string;
+}
+
+/** A press in a wizard's foot: its words, and what it does. */
+export interface WizardPress {
+  label?: string;
+  run(): void;
+}
+
+/** One step of a wizard: what show() takes, and wizard() with the flow's title and steps. */
+export interface WizardStep {
+  /** The key of the step shown. */
+  at: string;
+  /** The one question, in h2.kit-wiz-q. */
+  question: string;
+  /** A muted line under the question saying why it is asked. */
+  why?: string;
+  /** Choice tiles under the why: choiceTiles' options, named by the question unless they bring a label. */
+  tiles?: Omit<ChoiceTilesOptions, 'label'> & { label?: string };
+  /** What the step holds (a field, a copy box, a list), in div.kit-wiz-body after the tiles. */
+  body?: Node | Node[];
+  /** Next, filled and first in the foot (label default Next); left out, no Next, for a step that goes on with a tile's press. */
+  next?: WizardPress;
+  /** Back (label default Back, or Cancel on the first step); false or left out, none. */
+  back?: WizardPress | false;
+  /** Skip, after Back (label default Skip). */
+  skip?: WizardPress;
+  /** Muted words at the foot's end ("Pick one to go on"). */
+  hint?: string;
+  /** The track's accessible name (default "Where it stands"). */
+  trackLabel?: string;
+  /** In show(): a new title for the band and the centre. */
+  title?: string;
+  /** In show(): new steps for the track. */
+  steps?: WizardStepKey[];
+}
+
+export interface Wizard {
+  /** The centre (main.kit-read.kit-col.kit-mid, named by the title) holding the step's card: put it after the bar and band.el in a kit-app. */
+  el: HTMLElement;
+  /** The band's handle: band.el is the band, its title the flow's, beside it "step N of M", under it the stage track. */
+  band: BandHandle;
+  /** Draws another step in place: a new card in the old one's place, the track and "step N of M" moved, the band itself kept. When the focus was in the old card (a tile or Next was pressed), it goes to the new question. */
+  show(step: WizardStep): void;
+}
+
+/**
+ * The kit wizard: a flow that asks several things one after another, one question to a screen, built on band, stageTrack, frame and choiceTiles.
+ * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after). The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
+ */
+export function wizard(o: WizardStep & { title: string; steps: WizardStepKey[] }): Wizard;
