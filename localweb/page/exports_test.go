@@ -108,3 +108,14 @@ func TestImportsStayInKit(t *testing.T) {
 		}
 	}
 }
+
+// Every wizard class kit.css styles is one wizard.js draws: no rule for a part
+// the wizard doesn't have.
+func TestWizardCSSIsDrawn(t *testing.T) {
+	js := read(t, "wizard.js")
+	for _, c := range keys(names([]*regexp.Regexp{regexp.MustCompile(`\.(kit-wiz[\w-]*)`)}, read(t, "kit.css"))) {
+		if !strings.Contains(js, c) {
+			t.Errorf("kit.css styles .%s, which wizard.js never draws", c)
+		}
+	}
+}

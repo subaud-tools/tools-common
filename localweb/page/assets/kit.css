@@ -1635,7 +1635,6 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-wiz-q:focus { outline: none; }
 .kit-wiz-why { color: var(--kit-muted); margin: 0 0 18px; }
 .kit-wiz-body > * + * { margin-top: 14px; }
-.kit-wiz-group + .kit-wiz-group { margin-top: 14px; }
 .kit-wiz-foot { margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .kit-wiz-hint { color: var(--kit-muted); font-size: 13px; }
 
