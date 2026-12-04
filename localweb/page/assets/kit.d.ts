@@ -707,6 +707,12 @@ export function messagePill(state: MessageState, line?: string): HTMLSpanElement
  */
 export function copyBox(o: { text: string; label?: string }): HTMLDivElement;
 
+/**
+ * An icon-only copy button (button.kit-copy-btn, 24px square): an inline SVG of two overlapping squares and no words, named by label (default Copy) as its aria-label and title.
+ * A press writes text to the clipboard and, once written, shows a check with the button marked done for 1.5 seconds; one polite live region in the body (span.kit-label-hidden.kit-copy-live, role status) says Copied meanwhile. Where the clipboard is refused or missing, nothing changes.
+ */
+export function copyButton(o: { text: string; label?: string }): HTMLButtonElement;
+
 // ---- msgstate.js (generated from tools-common/msgstate)
 
 /** Every state in order, with the words its pill shows. */

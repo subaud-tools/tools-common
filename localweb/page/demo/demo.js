@@ -1,5 +1,5 @@
 import { demoRecord, DEMO } from './record.js';
-import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton } from '/_kit/kit.js';
+import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton, copyButton } from '/_kit/kit.js';
 
 const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14161d"/><path d="M13 22H28M13 32H26M13 42H28" stroke="#9aa0ab" stroke-width="3.6" stroke-linecap="round"/><path d="M13 22H28" stroke="#d98f66" stroke-width="3.6" stroke-linecap="round"/><path d="M33 17V47" stroke="#d98f66" stroke-width="2.4"/><rect x="38" y="18" width="14" height="28" rx="3" fill="none" stroke="#d98f66" stroke-width="2.4"/></svg>`;
 const mark = () => {
@@ -136,6 +136,7 @@ function labelView(b) {
       h('div', { class: 'kit-kick' }, `go · ${t.file}`),
       h('h1', { class: 'kit-h1' }, t.name),
       facts([['repo', 'schuettc/creel'], ['lines', String(src.split('\n').length - 1)], ['size', `${(src.length / 1024).toFixed(1)} KB`]]),
+      h('div', { style: 'display: flex; align-items: center; gap: 6px' }, h('code', {}, t.file), copyButton({ text: t.file, label: 'Copy the file path' })),
       codeBlock(src, { start: 41 }),
       fold('setup', codeBlock('func newEnv(t *testing.T) *Env {\n\tt.Helper()\n\treturn &Env{dir: t.TempDir()}\n}\n', { start: 12 })),
       fold('code under test', codeBlock('func (e *Env) Get(k string) string {\n\treturn e.vals[k]\n}\n', { start: 88 })),
