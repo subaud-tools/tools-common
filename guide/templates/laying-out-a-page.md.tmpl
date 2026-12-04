@@ -56,6 +56,8 @@ A front page has no right column: leave `right` out of `frame` and its middle ru
 
 Start every mockup from the mockup starter, served with the kit at `/_kit/layout/` on any tool's page server: the bar, the band and the three columns drawn with the kit's own stylesheet and classes, each place labelled, as a front page and an item page, at desktop and phone width. Copy it, replace each labelled place with what the screen holds, and keep the kit's stylesheet: a mockup that sets its own sizes for the band, the columns or the cards has drifted from the page it shows.
 
+When the work changes a screen that already exists, start from that screen as it renders today, not from a blank layout: load the real page in a headless browser, save its markup with its own stylesheet and class names into the mockup, and change only what the work changes. Every part already built (a card, its badges, its buttons, a thread) keeps its real markup and words; never redraw it as a grey box or a placeholder label such as "screen at desktop · 1280".
+
 ## Checking a page
 
 Load the tool's front page and an item page in a headless browser at 1655px, 1280px, 1180px, 1032px and 390px wide, and compare: the bar, the band (104px) and the left column are the same; each column's first label and first card start at the same left edge and top; from 1820px up the first card is 1100px wide on both. At 1180px and 1032px (two columns) an item page has its right column open and its left a strip, a front page its left open, nothing scrolls sideways, and the first card is at least 550px wide. Then switch between the pages and see nothing jump.
