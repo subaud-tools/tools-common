@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.155.1
+
+### Changed
+- `guide/`: the cast walk, the sessions lesson, cast's and muster's tool pages, the intro, fit and the getting-started and laying-out-a-page skill templates say workspace where they meant cast's folder (`‹workspace›/‹work›`, cast's list of workspaces), matching cast 0.74. The cast walk's folders step and end card now say a workspace is one folder that can hold several repos.
+
 ## 0.155.0
 
 ### Changed

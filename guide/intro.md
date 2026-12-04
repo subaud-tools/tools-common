@@ -19,7 +19,7 @@ Each lesson is a short list of steps on this page. Every step has one thing to a
 ## What you'll do, in six lessons
 
 1. **What you have.** Your practice repo, the tools on your machine, and keeping them current.
-2. **Your sessions with cast.** A project and its session, the split page, Chrome or Ghostty, and saving a layout.
+2. **Your sessions with cast.** A workspace and its session, the split page, Chrome or Ghostty, and saving a layout.
 3. **Plan with diazo.** An idea to an approved plan, deciding on the page or in the terminal.
 4. **Build and finish with diazo.** Watch it built, do the step only you can do, sign off and share the record.
 5. **Write with galley.** Revise the README in rounds, read what changed, approve and share it.

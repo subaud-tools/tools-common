@@ -26,7 +26,7 @@ Between sessions. When the agent hands a plan's tasks to worker sessions, they r
 
 ## Pointers
 
-- **Sessions are addressed by name,** usually the session's ‹project›/‹work› name, so give work a name that says what it is.
+- **Sessions are addressed by name,** usually the session's ‹workspace›/‹work› name, so give work a name that says what it is.
 - **A message wakes the other session.** It reads its mail at its next turn, even if you're looking at a different terminal.
 - **A message is for telling, a task is for doing.** Tasks track who claimed them and whether they're done.
 - **Mail survives restarts.** A resumed session keeps its name and its unread messages.

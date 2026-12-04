@@ -4,7 +4,7 @@ Five clicks on the split page and cast's own page. Each step has two notes: `pre
 
 ## intro
 title: cast: your sessions.
-text: cast keeps your work in sessions: one terminal for each piece of work, in its project. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and projects.
+text: cast keeps your work in sessions: one terminal for each piece of work, in its workspace. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and workspaces.
 
 ## 1
 tool: cast
@@ -15,7 +15,7 @@ agent: Nothing more: cast guide start opened this split page beside the terminal
 prepare: Nothing to prepare.
 
 Press OK.
-This window is a session: a terminal for one piece of work in one project, named after both, like project/work. Your agent runs on the left. The session keeps running even if you close this window, so you can step away and come back to it.
+This window is a session: a terminal for one piece of work in one workspace, named after both, like workspace/work. Your agent runs on the left. The session keeps running even if you close this window, so you can step away and come back to it.
 
 ## 2
 tool: cast
@@ -56,13 +56,13 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press folders.
-These are the folders cast knows. A folder of projects, like your GitHub folder, makes each folder inside it a project. A single project is one folder on its own. A workspace is a single project that holds several repos, so one session can work across all of them. Ask your agent to add a folder.
+These are the folders cast knows. A folder of workspaces, like your GitHub folder, makes each folder inside it a workspace. A single workspace is one folder on its own, and it can hold several repos, so one session can work across all of them. Ask your agent to add a folder.
 
 ## end
-learned: A session is a terminal for one piece of work in one project, and it keeps running when you close its window.
+learned: A session is a terminal for one piece of work in one workspace, and it keeps running when you close its window.
 learned: In Chrome a session has its pages beside it; in Ghostty it's a plain terminal. It shows in one at a time.
-learned: cast's page lists your projects and your sessions, running or stopped.
+learned: cast's page lists your workspaces and your sessions, running or stopped.
 learned: After a restart, Restore brings a stopped session back with its conversation.
-learned: A workspace is one project holding several repos, so one session can work across them.
+learned: A workspace is one folder that can hold several repos, so one session can work across them.
 next: Plan a small change on diazo's page.
 next_tool: diazo
