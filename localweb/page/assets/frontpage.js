@@ -369,8 +369,9 @@ function readKept(k) {
 let dragging = null;
 
 // sortedGroups draws one folding card per group with rows. Its heading holds
-// the drag grip, the fold with the label and its count (none for a key in
-// uncounted), and a ⋯ that moves it; the folds are kept under
+// the grip, the fold with the label and its count (none for a key in
+// uncounted): the grip is dragged to move the group, or pressed for its menu
+// (Move up, Move down, Move to top, Reset order); the folds are kept under
 // <name>.folded.<key> ('1' folded, '' open), groups.folded starting folded
 // while none is kept. Every group is drawn alike.
 function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold }) {
@@ -410,10 +411,11 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
     const next = shown[i + 1];
     const head = h('button', { class: 'kit-label kit-group-head', type: 'button' },
       uncounted.includes(k) ? label : `${label} · ${rows.length}`);
-    const grip = h('span', { class: 'kit-group-grip', draggable: 'true', title: 'Drag to move', 'aria-hidden': 'true' }, '⠿');
     const menu = rowMenu({
       label: `Move ${label}`,
-      buttonClass: 'kit-row-more kit-group-more',
+      buttonClass: 'kit-group-grip',
+      glyph: '⠿',
+      wrapClass: 'kit-group-grip-menu',
       items: [
         { label: 'Move up', action: 'up', disabled: !prev, detail: prev ? `Puts ${label} above ${labelOf(prev)}` : 'It is the first group', run: () => place(k, prev, false) },
         { label: 'Move down', action: 'down', disabled: !next, detail: next ? `Puts it below ${labelOf(next)}` : 'It is the last group', run: () => place(k, next, true) },
@@ -421,8 +423,11 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
         { label: 'Reset order', action: 'reset', detail: `Back to ${labelOf(fallback.find(x => byKey.has(x)))} first`, run: () => { remembered.remove(orderKey); redraw(); } },
       ],
     });
+    const grip = menu.querySelector('.kit-group-grip');
+    grip.draggable = true;
+    grip.title = 'Drag, or press for Move up and Move down';
     const sec = h('section', { class: 'kit-card kit-group', 'data-group': k },
-      h('div', { class: 'kit-group-line' }, grip, headBox ? headBox(inGroup) : null, head, menu),
+      h('div', { class: 'kit-group-line' }, menu, headBox ? headBox(inGroup) : null, head),
       h('ul', { class: 'kit-group-rows' }, rows));
     const foldKey = `${name}.folded.${k}`;
     const set = on => {
@@ -593,9 +598,9 @@ function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row
 function menuItem(it) {
   if (it.separator) return h('hr', { role: 'separator' });
   if (it.heading !== undefined) return h('div', { class: 'kit-row-head', role: 'presentation' }, it.heading);
-  const hooks = { role: 'menuitem', class: it.danger ? 'danger' : undefined, 'data-action': it.action, 'data-walk': it.walk };
+  const hooks = { role: 'menuitem', class: it.danger ? 'danger' : undefined, 'data-action': it.action, 'data-walk': it.walk, 'aria-current': it.current ? 'page' : undefined };
   const body = [it.label, it.detail ? h('span', { class: 'kit-row-detail' }, it.detail) : null];
-  if (it.href !== undefined) return h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, body);
+  if (it.href !== undefined) return h('a', { ...hooks, href: it.href, target: it.target, onclick: () => it.run?.() }, body);
   // A script's click reaches a disabled button's listener too: it still never runs.
   return h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, body);
 }

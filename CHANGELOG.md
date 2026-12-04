@@ -4,6 +4,21 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.153.0
+
+### Added
+- `bar()` takes `lists`, `[{ label, href, detail? }]`: the tool's own lists (diazo: Plans, the front page, and Later). The brand becomes a split button: the name still links to `brand.href` in one click, and a `▾` joined to it (`span.kit-bar-brand-menu` right after the brand, its button `button.kit-ctl.kit-bar-brand-more`) opens the kit's row menu holding the lists first, each a link with its `detail` as the muted line, then, on a hosted machine, a heading naming the workspace (`tools workspace`), ⌂ Workspace tools (the place's launcher) and the place's tools in order, each opening in the top window, the page's own (and the launcher on its own page) marked `aria-current="page"` with a "here" chip (`span.kit-bar-here`). Inside a frame the place is left out, as before. With no lists and no place there is no `▾` and the brand is as it was.
+- `rowMenu` link items take `target` and `current` (`aria-current="page"`).
+
+### Changed
+- The bar no longer draws the workspace link (`a.kit-bar-ws`), the ⌂ (`a.kit-bar-home`) or the tool switch (`span.kit-bar-switch`): their content is in the brand's `▾`. The brand always shows; a tool in the place's list no longer hides it. `kit.css` keeps those classes for cast's split page, whose own bar draws them.
+- The bar's ⋯ shows at every width, just before the primary. Its tray holds the live pill, a line, Guide and the theme control, which reads "Light / dark" (a plain button's label is set by the bar); they are no longer on the bar's line. The ⋯ carries a dot (`i.kit-bar-more-dot`, `data-state`) in the live state's tone: green live, amber polling, red down or signed out, muted for the newer-build notice; hidden until `setLive`. Signed out, the pill reads "Signed out:" with Sign in again, first in the tray.
+- The bar folds (`data-fold`) only to put the status into the ⋯, first, when its parts don't fit its line, at any width, a phone's included, measured as before. The also-open button stays on the bar at every width; on a phone it shows its dot and number alone (its `data-n`, drawn by `kit.css`). The ⋯'s tray stays open on an unfolded bar as the window changes, and closes to put the status back when a folded bar unfolds.
+- The also-open count says what it counts: "2 plans need you" ("1 plan needs you"), counting items with tone `you`, else "3 open". Its button is 22ch wide.
+- `sortedList()`'s groups: the ⠿ grip is the group's menu button (`button.kit-group-grip` in `div.kit-row-menu.kit-group-grip-menu`, aria-label `Move <label>`): dragged it moves the group as before, pressed it opens Move up, Move down, Move to top and Reset order. The group's own ⋯ (`kit-group-more`) is gone.
+- The mockup starter's bars show the brand's `▾` and no Guide button on the line.
+- PAGE-STANDARD.md: the bar's rows say the brand is a split button holding the lists and the workspace's tools, the ⋯ is on the bar at every width with Live, Guide and Light / dark and a dot in the live state's tone, only the status folds, the also-open count reads "N plans need you", and a group moves by its ⠿.
+
 ## 0.152.0
 
 ### Added

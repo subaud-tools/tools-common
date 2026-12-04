@@ -203,16 +203,28 @@ code { font: .88em var(--kit-mono); }
 .kit-brand svg { width: 18px; height: 18px; }
 a.kit-brand { color: inherit; text-decoration: none; }
 a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
-/* on a hosted machine the bar starts with the workspace, a link back to
-   billet's start page for it, and the diazo | cast | galley switch with the
-   page's tool filled in (dom.js bar); a device's bar has neither */
+/* the brand's ▾ (dom.js bar): right after the brand, joined to it, a menu of
+   the tool's own lists, then on a hosted machine the workspace's ⌂ and its
+   tools, the page's own marked here. With nothing to list there is none and
+   the brand is plain. */
+/* joined: the bar's gap taken back (10px, 6px on a phone) */
+.kit-bar-brand-menu { display: flex; flex: none; margin-left: -10px; margin-right: 6px; }
+.kit-bar-brand-menu > .kit-row-menu { display: flex; }
+.kit-bar .kit-brand:has(+ .kit-bar-brand-menu:not([hidden])) {
+  flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; margin-right: 0;
+  border: 1px solid var(--kit-line); border-right: 0; border-radius: 6px 0 0 6px;
+}
+.kit-ctl.kit-bar-brand-more { height: 28px; padding: 0 8px; border-radius: 0 6px 6px 0; color: var(--kit-muted); }
+.kit-ctl.kit-bar-brand-more[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
+.kit-bar-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: 6px; padding: 0 6px; }
+/* the workspace, its ⌂ and the diazo | cast | galley switch: drawn by cast's
+   split page's own bar (splitpage), never by the kit's bar(), whose ▾ holds
+   them instead */
 .kit-bar-ws { font-size: 13px; color: var(--kit-muted); text-decoration: none; white-space: nowrap; }
 .kit-bar-ws::after { content: " ›"; }
 .kit-bar-switch { display: inline-flex; flex: none; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
 .kit-bar-switch a { padding: 3px 12px; font-weight: 700; font-size: 14px; color: var(--kit-muted); text-decoration: none; }
 .kit-bar-switch a.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
-/* the ⌂ just before the switch: the workspace's launcher, filled in on the
-   launcher itself (dom.js bar, from the place's launcher) */
 .kit-ctl.kit-bar-home { flex: none; text-decoration: none; font-size: 16px; line-height: 1; padding: 4px 9px; }
 .kit-ctl.kit-bar-home.on { border-color: var(--kit-line); background: var(--kit-signal-soft); color: var(--kit-fg); }
 .kit-ctl {
@@ -246,13 +258,18 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 /* the section buttons' span: no box of its own above 640px */
 .kit-bar-sections { display: contents; }
-/* the bar's ⋯ (dom.js barMore): shown only while the bar is folded (on a
-   phone, and wherever its parts don't fit its line), where it holds the
-   status, the also-open switcher, the live pill, Guide and theme in its tray,
-   a top-layer pop placed under it */
-.kit-bar-more { display: none; flex: none; }
-.kit-bar-more-btn { height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
+/* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
+   placed under it, holds the live pill, Guide and theme, with the status
+   first while the bar is folded. Its dot takes the live pill's tone: green
+   live, amber polling, red down or signed out, muted for the newer-build
+   notice. */
+.kit-bar-more { display: block; flex: none; }
+.kit-bar-more-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
 .kit-bar-more-btn[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
+.kit-bar-more-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--kit-ok); flex: none; }
+.kit-bar-more-dot[data-state="polling"] { background: var(--kit-wait); }
+.kit-bar-more-dot:is([data-state="down"], [data-state="signedout"]) { background: var(--kit-danger); }
+.kit-bar-more-dot[data-state="stale"] { background: var(--kit-muted); }
 .kit-bar-tray {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   min-width: 160px; padding: 10px; color: var(--kit-fg);
@@ -261,26 +278,27 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-bar-tray[popover] { position: fixed; inset: auto; margin: 0; overflow: hidden auto; overscroll-behavior: contain; }
 .kit-bar-tray > .kit-status { margin-left: 0; overflow-wrap: anywhere; }
+.kit-bar-tray > .kit-bar-tray-line { align-self: stretch; margin: 0; border: 0; border-top: 1px solid var(--kit-line); }
+/* what the ⋯ holds is never on the bar's line: the tray shows it */
+.kit-bar > :is(.kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
 /* the bar folded: wherever its parts don't fit its line unfolded, dom.js
-   bar sets data-fold, and the same parts go into the ⋯ together as on a
-   phone, at any width; it clears once they fit again. Only the fold is
-   keyed on it: the phone's tighter padding, gaps and scrolling sections
-   below stay a phone's. */
-.kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
-.kit-bar[data-fold] > .kit-bar-more { display: block; }
-/* the bar on a phone: one 52px line in every tool, always folded. The
-   ⌂, the switch, the brand, the section buttons, the ⋯ and the primary stay; the
-   workspace, the status, the also-open switcher, the live pill, Guide and
-   theme go into the ⋯. The section buttons keep
-   their whole labels (tighter padding first); when they still don't fit,
-   their line scrolls sideways, so nothing ends past the window's right edge. */
+   bar sets data-fold, at any width, and the status goes into the ⋯; it
+   clears once they fit again. The also-open stays. Only the fold is keyed on
+   it: the phone's tighter padding, gaps and scrolling sections below stay a
+   phone's. */
+.kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status) { display: none; }
+/* the bar on a phone: one 52px line in every tool. The brand and its ▾, the
+   section buttons, the also-open (its dot and number), the ⋯ and the primary
+   stay; the status goes into the ⋯ when it doesn't fit (data-fold). The
+   section buttons keep their whole labels (tighter padding first); when they
+   still don't fit, their line scrolls sideways, so nothing ends past the
+   window's right edge. */
 @media (width <= 640px) {
   .kit-bar { gap: 6px; padding: 0 12px; }
   .kit-bar .kit-ctl { padding: 4px 8px; }
   .kit-bar .kit-status:empty { display: none; }
   .kit-primary { flex: none; padding: 7px 12px; white-space: nowrap; }
-  .kit-bar > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
-  .kit-bar > .kit-bar-more { display: block; }
+  .kit-bar > .kit-bar-ws { display: none; }
   .kit-bar > .kit-bar-sections {
     display: flex; gap: 4px; flex: 0 1 auto; min-width: 0;
     overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
@@ -289,21 +307,25 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-bar-sections > .kit-ctl { flex: none; padding: 4px 6px; white-space: nowrap; }
   .kit-bar-sections > .kit-ctl .kit-n { margin-left: 4px; }
   .kit-bar > .kit-brand { flex: none; }
-  /* the switch gives way when it doesn't fit (the workspace's shown tools,
-     and a tool outside the switch keeps its brand beside it), scrolling
-     sideways like the sections, so the ⌂ and the primary stay whole */
+  .kit-bar > .kit-bar-brand-menu { margin-left: -6px; margin-right: 0; }
+  /* the split page's switch gives way when it doesn't fit, scrolling
+     sideways like the sections */
   .kit-bar > .kit-bar-switch {
     flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   }
   .kit-bar-switch > a { flex: none; white-space: nowrap; }
+  /* the also-open: its dot and the number, its words gone */
+  .kit-bar .kit-also-btn { width: auto; }
+  .kit-bar .kit-also-text { display: none; }
+  .kit-bar .kit-also-btn::after { content: attr(data-n); }
 }
-/* the bar's "also open" area: other work a click away, before the live pill.
-   Chips keep their size; what doesn't fit folds into "+N more" (dom.js).
-   The dot says who it waits on: you (signal), the agent (agent), nobody. */
+/* the bar's "also open" area: other work a click away, before the ⋯, on
+   the bar at every width. The dot says who it waits on: you (signal), the
+   agent (agent), nobody. */
 .kit-also { display: flex; align-items: center; flex: none; }
 /* One fixed width, so the bar never moves as the count changes. */
 .kit-also-btn {
-  display: inline-flex; align-items: center; gap: 7px; width: 27ch; white-space: nowrap; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 7px; width: 22ch; white-space: nowrap; overflow: hidden;
   font: 12.5px var(--kit-mono); color: var(--kit-muted); background: transparent;
   border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
 }
@@ -1244,6 +1266,10 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-sorted .kit-group.kit-folded > .kit-group-line > .kit-group-head::before { content: '▸ '; }
 .kit-sorted .kit-group-line > .kit-group-head:hover { color: var(--kit-signal); }
 .kit-group-grip { color: var(--kit-muted); cursor: grab; letter-spacing: -2px; user-select: none; }
+/* a sorted list's group grip is a button: dragged it moves the group,
+   pressed it opens the group's Move menu (frontpage.js sortedGroups) */
+button.kit-group-grip { font: inherit; background: transparent; border: 0; border-radius: 4px; padding: 0 4px 0 2px; }
+button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-group-grip[aria-expanded="true"] { color: var(--kit-fg); background: var(--kit-card); }
 .kit-group-line > .kit-row-menu { flex: none; }
 /* a sorted list's tick boxes (sortedList's pick): one at the start of each
    row and on each group's head (or the card's, with no groups); a ticked

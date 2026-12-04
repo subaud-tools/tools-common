@@ -36,8 +36,10 @@ const LIVE_TEXT = { live: 'live', polling: 'polling', down: 'offline' };
 
 // alsoOpen is the bar's "also open" area: other work a click away (diazo's
 // other plans). It is one button of fixed width, so the bar never moves as
-// the work changes: it counts the work and how much waits on the user, and opens
-// a floating list with every item in full.
+// the work changes: it says how many plans need the user ("2 plans need you"),
+// else how many are open ("3 open"), and opens a floating list with every item
+// in full. On a phone it shows its dot and that number alone (data-n, drawn
+// by kit.css).
 function alsoOpen() {
   const dot = h('i');
   const text = h('span', { class: 'kit-also-text' });
@@ -84,18 +86,19 @@ function alsoOpen() {
       items = next.slice();
       const you = items.filter(it => it.tone === 'you').length;
       btn.dataset.tone = you ? 'you' : 'idle';
-      text.textContent = (you ? `${you} ${you === 1 ? 'needs' : 'need'} you · ` : '') + `${items.length} open`;
+      btn.dataset.n = String(you || items.length);
+      text.textContent = you ? `${you} ${you === 1 ? 'plan needs' : 'plans need'} you` : `${items.length} open`;
       el.hidden = !items.length;
     },
   };
 }
 
-// bar is the top bar: brand, section controls with counts, status text, the
-// "also open" button, the live pill, Guide, theme, and the one filled primary
-// button. On a hosted machine (the guide answer carries pageserve's place) it
-// starts with the workspace, a link to billet's start page for it, and the
-// diazo | cast | galley switch with the page's tool filled in; on a device
-// both stay hidden and the bar is as it was.
+// bar is the top bar: brand and its ▾, section controls with counts, status
+// text, the "also open" button, the live pill, Guide, theme, and the one
+// filled primary button. The brand links home; its ▾ lists the tool's own
+// lists (o.lists) and, on a hosted machine (the guide answer carries
+// pageserve's place), the workspace's ⌂ and tools with the page's own marked
+// here. The bar draws no workspace, ⌂ or switch of its own.
 export function bar(o) {
   const ctls = new Map();
   let sectionsShown = true;
@@ -109,9 +112,11 @@ export function bar(o) {
   const status = h('span', { class: 'kit-status' }, o.status || '');
   const also = alsoOpen();
   const pill = h('span', { class: 'kit-live', hidden: true, role: 'status' });
-  const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' }, 'theme');
-  // marks it as one of the parts the bar's ⋯ takes on a phone (kit.css)
+  const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' });
+  // marks it as one of the parts the bar's ⋯ holds (kit.css); a plain
+  // button's label reads Light / dark, whatever the tool wrote on it
   themeControl.classList.add('kit-bar-theme');
+  if (!themeControl.children.length) themeControl.textContent = 'Light / dark';
   // Guide is on every page, left of the theme control (guide.js).
   const guideControl = h('button', { class: 'kit-ctl kit-guide-btn', type: 'button', onclick: () => void openGuide() }, 'Guide');
   // Sign in again asks the server (localweb's POST /signin) to open a
@@ -179,52 +184,48 @@ export function bar(o) {
   primary.addEventListener('click', () => run && run());
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
-  // The workspace, the ⌂ and the switch, hidden until the guide says the page
-  // is on a hosted machine, and always inside a frame: inside cast's split
-  // page the split's own bar carries the workspace and the switch. Their links open in
-  // the top window.
-  const ws = h('a', { class: 'kit-bar-ws', target: '_top', hidden: true });
-  // The ⌂ before the switch: the workspace's launcher, drawn when the place
-  // names one, filled in on the launcher's own page. It stays on the bar on a
-  // phone.
-  const home = h('a', { class: 'kit-ctl kit-bar-home', target: '_top', 'aria-label': 'Workspace tools', title: 'Workspace tools', hidden: true }, '⌂');
-  const toolSwitch = h('span', { class: 'kit-bar-switch', hidden: true });
+  // The brand's ▾, right after it: a menu of the tool's own lists (o.lists),
+  // then, on a hosted machine, the workspace's ⌂ and its tools, this one
+  // marked here. With neither there is no ▾ and the brand is as it was.
+  const brandMenu = h('span', { class: 'kit-bar-brand-menu', hidden: true });
+  const drawBrandMenu = placeItems => {
+    const items = (o.lists || []).map(l => ({ label: l.label, href: l.href, detail: l.detail || undefined }));
+    if (items.length && placeItems.length) items.push({ separator: true });
+    items.push(...placeItems);
+    brandMenu.replaceChildren(items.length ? rowMenu({
+      label: `${o.brand.name}: lists and tools`, items, keepMenu: true,
+      buttonClass: 'kit-ctl kit-bar-brand-more', glyph: '▾',
+    }) : '');
+    brandMenu.hidden = !items.length;
+  };
+  drawBrandMenu([]);
   // One guide fetch for both: a beta tool (its guide entry says so) carries
-  // " · beta" after its name, and a hosted machine's place draws the
-  // workspace and the switch. A guide that doesn't load draws neither.
+  // " · beta" after its name, and a hosted machine's place adds the
+  // workspace's tools to the ▾. Inside a frame (cast's split page, whose own
+  // bar carries them) they are left out; a guide that doesn't load adds none.
+  // Their links open in the top window.
   const guide = guideForBar({ url: o.guideUrl });
   const beta = guide.then(d => markIfBeta(brand, d));
+  const here = name => h('span', null, name, h('span', { class: 'kit-bar-here' }, 'here'));
   const place = guide.then(d => {
     const p = d && d.place;
-    if (!p) return;
-    const tools = p.tools || [];
-    // the filled tool takes the brand's place; a tool outside the switch
-    // (cull on a machine) keeps its brand, after the switch
-    if (tools.some(t => t.current)) brand.hidden = true;
-    if (window.self !== window.top) return;
-    ws.href = p.home;
-    ws.textContent = p.workspace;
-    ws.hidden = false;
-    toolSwitch.replaceChildren(...tools.map(t => h('a', {
-      href: t.href, target: '_top', class: t.current ? 'on' : null, 'aria-current': t.current ? 'page' : null,
-    }, t.name)));
-    toolSwitch.hidden = false;
+    if (!p || window.self !== window.top) return;
+    // The workspace links to its start page on billet, as its name on the bar did.
+    const items = [p.home ? { label: `${p.workspace} workspace`, href: p.home, target: '_top', action: 'kit-workspace' } : { heading: `${p.workspace} workspace` }];
     const l = p.launcher;
-    if (l && l.href) {
-      home.href = l.href;
-      home.classList.toggle('on', !!l.current);
-      if (l.current) home.setAttribute('aria-current', 'page');
-      else home.removeAttribute('aria-current');
-      home.hidden = false;
-    }
+    if (l && l.href) items.push({ label: l.current ? here('⌂ Workspace tools') : '⌂ Workspace tools', href: l.href, target: '_top', current: !!l.current, action: 'kit-launcher' });
+    for (const t of p.tools || []) items.push({ label: t.current ? here(t.name) : t.name, href: t.href, target: '_top', current: !!t.current, action: 'kit-tool' });
+    drawBrandMenu(items);
   });
-  const more = barMore([ws, status, also.el, pill, guideControl, themeControl]);
+  // The ⋯'s tray: the status while the bar is folded, the live pill, a
+  // line, Guide and theme.
+  const more = barMore(() => [[...(el.hasAttribute('data-fold') && status.textContent ? [status] : []), pill], [guideControl, themeControl]]);
   const el = h('header', { class: 'kit-bar' },
-    ws, home, toolSwitch, brand,
+    brand, brandMenu,
     sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
-  // Folding by measurement: the bar is data-fold, and the parts barMore
-  // holds go into its ⋯ together (kit.css), whenever they don't fit its line
-  // unfolded, and always on a phone. Fit is decided from need, the bar's
+  // Folding by measurement: the bar is data-fold, and its status goes into
+  // the ⋯ (kit.css), whenever the bar's parts don't fit its line unfolded, at
+  // any width, a phone's included. Fit is decided from need, the bar's
   // width with every part on its line at its whole width (laid out
   // max-content, unfolded), measured again at every check: a resize (a
   // tool's width-keyed rules can resize the parts), and anything in the bar
@@ -232,17 +233,17 @@ export function bar(o) {
   // primary: a MutationObserver, whose records from the fit's own measuring
   // are dropped). The measure is always taken unfolded and put back before
   // anything is drawn, so the bar folds and unfolds at the same width and
-  // never flickers at the edge. While the ⋯'s tray is open its parts are in
-  // the tray, not on the line, so need is not measured: the last one is
-  // kept, and once it says the parts fit (the window grew), or the window
-  // leaves a phone's width (where nothing was measured), the tray closes,
-  // which puts the parts back, and need is measured with them in place. The
-  // bar's own size is observed (folding never changes it, so the observer
-  // never loops), and its window's resize too, for a window that draws no
-  // frames to deliver the observer's (the kit's test browser). The bar
-  // watches from the window it is in, bound a microtask after it was made,
-  // when the guide's place is drawn and at each setter; one that leaves the
-  // page stops at its next check.
+  // never flickers at the edge. While the ⋯'s tray is open on a folded bar
+  // the status is in the tray, not on the line, so need is not measured: the
+  // last one is kept, and once it says the parts fit (the window grew) the
+  // tray closes, which puts the status back, and need is measured with it in
+  // place. On an unfolded bar the tray stays open unless the bar must fold.
+  // The bar's own size is observed (folding never changes it, so the
+  // observer never loops), and its window's resize too, for a window that
+  // draws no frames to deliver the observer's (the kit's test browser). The
+  // bar watches from the window it is in, bound a microtask after it was
+  // made, when the guide's place is drawn and at each setter; one that leaves
+  // the page stops at its next check.
   let need = null;
   let ro = null;
   let mo = null;
@@ -261,14 +262,15 @@ export function bar(o) {
       unwatch();
       return;
     }
-    const phone = win.matchMedia('(width <= 640px)').matches;
-    if (phone) need = null;
-    else {
-      if (more.open && (need === null || need <= el.getBoundingClientRect().width + 0.5)) more.close();
-      if (!more.open) measure();
+    const room = () => el.getBoundingClientRect().width + 0.5;
+    if (more.open) {
+      if (!el.hasAttribute('data-fold')) {
+        measure();
+        if (need > room()) more.close();
+      } else if (need === null || need <= room()) more.close();
     }
-    const fold = phone || need > el.getBoundingClientRect().width + 0.5;
-    el.toggleAttribute('data-fold', fold);
+    if (!more.open) measure();
+    el.toggleAttribute('data-fold', need > room());
     mo?.takeRecords();
   };
   const unwatch = () => {
@@ -344,8 +346,11 @@ export function bar(o) {
       // whatever the tool's staleText says.
       const signedOut = s === 'stale' && text == null;
       pill.classList.toggle('kit-signedout', signedOut);
+      // the ⋯'s dot, in the pill's tone: red while down or signed out
+      more.dot.hidden = false;
+      more.dot.dataset.state = signedOut ? 'signedout' : s;
       if (signedOut) {
-        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'signed out'), signInButton());
+        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'Signed out:'), signInButton());
         return;
       }
       pill.replaceChildren(h('i'), text ?? (LIVE_TEXT[s] || s));
@@ -372,19 +377,20 @@ export function bar(o) {
   return handle;
 }
 
-// barMore is the bar's ⋯ while the bar is folded (data-fold: its parts don't
-// fit its line, and always on a phone, 640px wide or less), where the bar
-// keeps one 52px line: the switch, the brand, the sections and the primary
-// stay, and the parts given (the workspace, the status, the also-open
-// switcher, the live pill, Guide and theme) are hidden on the bar (kit.css)
-// and shown in the ⋯'s tray, a top-layer pop. They are the same elements,
+// barMore is the bar's ⋯, at every width: its tray, a top-layer pop, holds
+// the parts groups() names when it opens (the live pill, Guide and theme,
+// with the status first while the bar is folded: data-fold, when the bar's
+// parts don't fit its line), each group set off from the next by a line. The
+// parts it holds are hidden on the bar (kit.css). They are the same elements,
 // moved into the tray while it is open and back to their places (a marker
 // each) when it closes, so each keeps working and a page that reaches them by
-// reference changes nothing. On an unfolded bar the ⋯ is hidden and never
-// opens. A press on the also-open button or Guide closes the tray, since each
-// opens something of its own; theme and Sign in again leave it open.
-function barMore(parts) {
-  const button = h('button', { class: 'kit-ctl kit-bar-more-btn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, '⋯');
+// reference changes nothing. The ⋯ carries a dot (dot) in the live pill's
+// tone, hidden until the bar hears a live state. A press on Guide closes the
+// tray, since it opens something of its own; theme and Sign in again leave it
+// open.
+function barMore(groups) {
+  const dot = h('i', { class: 'kit-bar-more-dot', hidden: true });
+  const button = h('button', { class: 'kit-ctl kit-bar-more-btn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, dot, '⋯');
   const tray = h('div', { class: 'kit-bar-tray', popover: 'manual' });
   tray.hidden = true;
   const el = h('div', { class: 'kit-bar-more' }, button, tray);
@@ -398,27 +404,30 @@ function barMore(parts) {
     // every close puts the parts back, a quiet one too (the bar left the
     // page while open, another pop opened)
     onClose: putBack,
-    place: () => {
-      // the bar unfolded (the window grew): the parts go back on the bar
-      if (!button.getClientRects().length) { pop.close(); return; }
-      placePop(button, tray, { right: true });
-    },
+    place: () => placePop(button, tray, { right: true }),
   });
   button.addEventListener('click', () => {
     if (pop.open) { pop.close(); return; }
     putBack();
-    marks = parts.filter(p => p.parentNode).map(p => {
-      const mark = document.createComment('');
-      p.replaceWith(mark);
-      return [mark, p];
-    });
-    tray.replaceChildren(...marks.map(([, p]) => p));
+    const lines = [];
+    for (const group of groups()) {
+      const parts = group.filter(p => p.parentNode && !p.hidden);
+      if (!parts.length) continue;
+      if (lines.length) lines.push(h('hr', { class: 'kit-bar-tray-line' }));
+      for (const p of parts) {
+        const mark = document.createComment('');
+        p.replaceWith(mark);
+        marks.push([mark, p]);
+        lines.push(p);
+      }
+    }
+    tray.replaceChildren(...lines);
     pop.show();
   });
   tray.addEventListener('click', e => {
-    if (e.target.closest?.('.kit-also-btn, .kit-guide-btn')) pop.close();
+    if (e.target.closest?.('.kit-guide-btn')) pop.close();
   });
-  return { el, button, close: () => pop.close(), get open() { return pop.open; } };
+  return { el, button, dot, close: () => pop.close(), get open() { return pop.open; } };
 }
 
 // band is the strip under the bar with the page's title, one height (104px)

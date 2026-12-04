@@ -220,12 +220,13 @@ export interface BarHandle {
   el: HTMLElement;
   /** Settles once the bar has asked the guide whether the page's tool is beta (and, if so, put " · beta" after the brand). */
   beta: Promise<void>;
-  /** Settles once the bar has drawn the hosted machine's place from the same guide answer (a.kit-bar-ws, the workspace linking to billet's start page; a.kit-bar-home, the ⌂ labelled "Workspace tools" linking to place.launcher.href, drawn only when the place has a launcher and filled in (.on, aria-current) when launcher.current; then span.kit-bar-switch, the place's tools in order (the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley) with the page's tool filled in and the brand hidden), or knows there is none, as on a device, where all three stay hidden. On a phone the workspace goes into the ⋯, the ⌂ and the switch stay, and the switch scrolls sideways when it doesn't fit. */
+  /** Settles once the bar has added the hosted machine's place from the same guide answer to the brand's ▾ (after the lists and a line: a heading "<workspace> workspace", then "⌂ Workspace tools" linking to place.launcher.href when the place has a launcher, then the place's tools in order, the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley; each opens in the top window, and the page's own, the launcher on its own page, carries aria-current="page" and a "here" chip, span.kit-bar-here), or knows there is none, as on a device or inside a frame (cast's split page, whose own bar carries them). The bar never draws the workspace, a ⌂ or a switch itself. */
   place: Promise<void>;
+  /** The theme control (o.theme, else the kit's), in the ⋯'s tray; a plain button (no element inside) reads "Light / dark". */
   themeControl: HTMLElement;
-  /** The Guide button every page's bar has, left of the theme control: it opens openGuide(). */
+  /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
-  /** The bar's ⋯, shown only while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, and always at 640px wide or less), where the bar stays one 52px line: the ⌂, the switch, the brand, the section buttons and the primary stay, and the workspace, the status, the also-open switcher, the live pill, Guide and themeControl go into its tray. They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working. themeControl carries the class kit-bar-theme for it. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
+  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) in the live pill's tone, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -235,15 +236,15 @@ export interface BarHandle {
   setCount(id: string, count?: string | number | null): void;
   /** tone: muted (default), signal, or danger (e.g. "offline · 3 queued"). */
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
-  /** The pill; text overrides its label. stale with no text (what onStale and live()'s stale call for on a 401) shows "signed out" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. */
+  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. */
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
-  /** The "also open" button before the live pill, and its list in this order. An empty array hides it. */
+  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you; "1 plan needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
 }
 
-/** An item in the bar's "also open" list: other work a click away. The bar shows one fixed-width button that counts the items (and those that need you) and opens the list. */
+/** An item in the bar's "also open" list: other work a click away. The bar shows one fixed-width button that counts the items that need you (else those open) and opens the list. */
 export interface ElsewhereItem {
   label: string;
   /** Muted line under the label in the list, e.g. "needs you · Decisions". */
@@ -255,9 +256,18 @@ export interface ElsewhereItem {
   onClick(): void;
 }
 
+/** One of a tool's lists in the brand's ▾: a menuitem link, its detail the muted line under it. */
+export interface BarList {
+  label: string;
+  href: string;
+  detail?: string;
+}
+
 export function bar(o: {
-  /** With href, the brand links there (the tool's home page); without it, plain text. */
+  /** With href, the brand links there (the tool's home page, one click); without it, plain text. It always shows. */
   brand: { name: string; mark?: Node; href?: string };
+  /** The tool's own lists (diazo: Plans, the front page, and Later), first in the brand's ▾: span.kit-bar-brand-menu right after the brand, joined to it, holding a rowMenu whose button is button.kit-ctl.kit-bar-brand-more reading ▾. On a hosted machine the workspace's ⌂ and tools follow (see place). With no lists and no place there is no ▾ and the brand is plain. */
+  lists?: BarList[];
   sections?: Section[];
   active?: string;
   onSection?(id: string): void;
@@ -1267,7 +1277,7 @@ export interface SortedGroup {
 
 /**
  * sortedList's groups: rows grouped into cards that fold and move, sorted inside each by the chosen order.
- * Each heading (div.kit-group-line) holds span.kit-group-grip (⠿, draggable: drop it on another group, on its upper or lower half, to put it before or after that group), button.kit-label.kit-group-head (the fold, aria-expanded, reading `label · n`, or label alone for a key in uncounted), and a rowMenu ⋯ (button.kit-row-more.kit-group-more) with Move up, Move down, Move to top and Reset order (data-action up, down, top, reset), each with a detail line naming where the group goes. A move or a drop redraws in the new order and keeps it under <listname>.order.<name> as a JSON array of keys (removed when it equals the default); Reset order removes it. A group with no rows is hidden and keeps its place; a move goes past it.
+ * Each heading (div.kit-group-line) holds the grip, a rowMenu (div.kit-row-menu.kit-group-grip-menu) whose button is button.kit-group-grip (⠿, aria-label `Move <label>`, draggable: drop it on another group, on its upper or lower half, to put it before or after that group; pressed, it opens Move up, Move down, Move to top and Reset order, data-action up, down, top, reset, each with a detail line naming where the group goes), then button.kit-label.kit-group-head (the fold, aria-expanded, reading `label · n`, or label alone for a key in uncounted). The group has no ⋯ of its own. A move or a drop redraws in the new order and keeps it under <listname>.order.<name> as a JSON array of keys (removed when it equals the default); Reset order removes it. A group with no rows is hidden and keeps its place; a move goes past it.
  * The order drawn: the kept one, with keys that no longer exist left out (a key exists while order names it or an item has it); they are left out only when drawing, and a move keeps every kept key a filter hides in its kept place (right after the kept key before it that is shown, else right before the one after it); then each key of order missing from it, right after the key before it in order; then the rest A to Z by label. With nothing kept, order, then the rest A to Z.
  * Folds are kept under <listname>.folded.<key> ('1' folded, '' open); a key in folded starts folded while nothing is kept. Every heading and row is drawn alike: no edge or colour of its own.
  */
@@ -1365,6 +1375,10 @@ export interface RowMenuLink {
   danger?: boolean;
   action?: string;
   walk?: string;
+  /** The link's target (_top opens it in the top window, out of a frame). */
+  target?: string;
+  /** The page you are on: the link carries aria-current="page". */
+  current?: boolean;
 }
 
 /** A line between a row menu's items (<hr role="separator">). */

@@ -61,7 +61,7 @@ test('dom: bar', () => {
   eq(pill.textContent, 'offline');
   b.setStatus('offline · 2 queued');
   eq(el.querySelector('.kit-status').textContent, 'offline · 2 queued');
-  assert(b.themeControl && b.themeControl.textContent === 'theme', 'theme control');
+  assert(b.themeControl && b.themeControl.textContent === 'Light / dark', 'theme control reads Light / dark');
 });
 
 test('dom: bar setSections redraws the sections in place', () => {
@@ -77,7 +77,7 @@ test('dom: bar setSections redraws the sections in place', () => {
   fixture().append(b.el);
   const el = b.el;
   const brand = el.querySelector('.kit-brand');
-  const right = [el.querySelector('.kit-status'), el.querySelector('.kit-sp'), b.guideControl, b.themeControl, el.querySelector('.kit-primary')];
+  const right = [el.querySelector('.kit-status'), el.querySelector('.kit-sp'), b.moreControl, el.querySelector('.kit-primary')];
   const before = [brand, ...right].map(n => n.getBoundingClientRect().left);
   const look = cs(el.querySelector('.kit-ctl[data-id="plans"]'));
   const lookOf = s => [s.height, s.fontSize, s.paddingLeft, s.borderTopWidth];
@@ -87,7 +87,7 @@ test('dom: bar setSections redraws the sections in place', () => {
   b.setSections([{ id: 'plan', label: 'Plan' }, { id: 'record', label: 'Record', count: 2 }], 'record');
   eq(plans.isConnected, false);
   eq(el.querySelectorAll('.kit-ctl[data-id]').length, 2);
-  // the shown parts: a device's bar keeps the workspace and switch hidden
+  // the shown parts: a bar with no lists and no place draws no ▾
   const ids = [...el.children].filter(n => !n.hidden).map(n => n.dataset.id || n.className);
   eq(ids.slice(0, 3), ['kit-brand', 'kit-bar-sections', 'kit-status']);
   eq([...el.querySelector('.kit-bar-sections').children].map(n => n.dataset.id), ['plan', 'record'], 'the sections, in the place they had');
@@ -362,7 +362,7 @@ test('dom: bar signed-out pill and status tone', () => {
     const s = 'stale';
     b.setLive('live');
     b.setLive(s, text);
-    eq([pill.dataset.state, pill.querySelector('.kit-live-text')?.textContent], ['stale', 'signed out'], `setLive(${s}, ${text})`);
+    eq([pill.dataset.state, pill.querySelector('.kit-live-text')?.textContent], ['stale', 'Signed out:'], `setLive(${s}, ${text})`);
     assert(pill.classList.contains('kit-signedout'), 'signed-out look');
     const btn = pill.querySelector('button.kit-signin');
     assert(btn && btn.textContent === 'Sign in again', `Sign in again after setLive(${s}, ${text})`);
@@ -480,7 +480,7 @@ test('dom: Sign in again posts /signin with the page and says a tab opened', asy
   const pill = b.el.querySelector('.kit-live');
   eq(pill.querySelector('button'), null, 'the button is gone');
   eq(pill.querySelector('.kit-signin-note')?.textContent, 'Opened a signed-in tab.');
-  eq(pill.querySelector('.kit-live-text').textContent, 'signed out', 'still signed out');
+  eq(pill.querySelector('.kit-live-text').textContent, 'Signed out:', 'still signed out');
 });
 
 // After the press the old tab checks /api/poll once a second; the new tab's
@@ -608,13 +608,15 @@ test('dom: bar also-open is one button that counts the work and who it waits on'
     b.setElsewhere(plans(3));
     const btn = button(area);
     assert(btn, 'one button');
-    eq(norm(btn.textContent), '1 needs you · 3 open');
+    eq(norm(btn.textContent), '1 plan needs you');
     eq(btn.dataset.tone, 'you', 'its dot is the signal when any needs you');
+    eq(btn.dataset.n, '1', 'on a phone, the number of those that need you');
     b.setElsewhere(plans(12).map((p, i) => ({ ...p, tone: i < 2 ? 'you' : 'idle' })));
-    eq(norm(btn.textContent), '2 need you · 12 open');
-    b.setElsewhere(plans(4).map(p => ({ ...p, tone: 'idle' })));
-    eq(norm(btn.textContent), '4 open');
-    eq(btn.dataset.tone, 'idle');
+    eq(norm(btn.textContent), '2 plans need you');
+    eq(btn.dataset.n, '2');
+    b.setElsewhere(plans(3).map(p => ({ ...p, tone: 'idle' })));
+    eq(norm(btn.textContent), '3 open', 'none needs you: how many are open');
+    eq([btn.dataset.tone, btn.dataset.n], ['idle', '3']);
     b.setElsewhere([{ label: 'bare', onClick() {} }]);
     eq(norm(btn.textContent), '1 open', 'tone defaults to idle');
   } finally { fx.style.width = ''; }
@@ -630,9 +632,9 @@ test('dom: bar also-open button keeps one width, so the bar never moves', () => 
     eq(new Set(widths).size, 1, `widths ${widths}`);
     const t = button(area).querySelector('.kit-also-text');
     assert(t.scrollWidth <= t.clientWidth, `the widest count is not cut off: ${t.textContent}`);
-    const pill = b.el.querySelector('.kit-live').getBoundingClientRect().left;
+    const more = b.moreControl.getBoundingClientRect().left;
     b.setElsewhere(plans(2));
-    eq(b.el.querySelector('.kit-live').getBoundingClientRect().left, pill, 'the live pill stays put');
+    eq(b.moreControl.getBoundingClientRect().left, more, 'the ⋯ stays put');
   } finally { fx.style.width = ''; }
 });
 
@@ -643,7 +645,10 @@ test('dom: bar also-open marks the page you are on, counts it, and its row only 
     const items = plans(3, clicked);
     items[1].current = true;
     b.setElsewhere(items);
-    eq(norm(button(area).textContent), '1 needs you · 3 open', 'the page you are on counts');
+    eq(norm(button(area).textContent), '1 plan needs you', 'the page you are on counts');
+    b.setElsewhere(items.map(it => ({ ...it, tone: 'idle' })));
+    eq(norm(button(area).textContent), '3 open', 'the page you are on counts as open');
+    b.setElsewhere(items);
     const menu = openList(area);
     const rows = [...menu.querySelectorAll('.kit-also-row')];
     eq(rows.length, 3, 'it is listed in its place');
@@ -1158,19 +1163,99 @@ const resized = async (doc, w) => {
   // fires the resize a real window does: fire it as the browser would
   doc.defaultView.dispatchEvent(new Event('resize'));
 };
-const MOVED = b => [b.el.querySelector('.kit-status'), b.el.querySelector('.kit-also'), b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+// The parts the ⋯'s tray holds at every width (TRAY), and the status, which
+// joins them only while the bar is folded.
+// the bar fits itself a microtask after it is put on the page
+const settle = () => new Promise(r => setTimeout(r, 0));
+const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+const dot = b => b.moreControl.querySelector('.kit-bar-more-dot');
+const closeTray = doc => doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+for (const w of [1280, 390]) {
+  test(`dom: the bar at ${w}px shows its ⋯, holding the live state, Guide and Light / dark; the also-open stays on the bar`, async () => {
+    const doc = await bandWindow(w);
+    const b = bar({ brand: { name: 'diazo', href: '/' }, sections: [{ id: 'plans', label: 'Plans', count: 7 }], primary: { label: 'New plan', run() {} } });
+    b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', tone: 'you', onClick() {} }, { label: 'three', onClick() {} }]);
+    b.setLive('live');
+    doc.body.append(b.el);
+    await settle();
+  await settle();
+    try {
+      eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
+      assert(shown(b.moreControl), 'the ⋯ shows');
+      for (const n of TRAY(b)) assert(!shown(n), `${n.className} is not on the bar`);
+      const also = b.el.querySelector('.kit-also');
+      assert(shown(also) && also.parentNode === b.el, 'the also-open is on the bar');
+      const btn = also.querySelector('.kit-also-btn');
+      if (w === 390) {
+        assert(!shown(btn.querySelector('.kit-also-text')), 'on a phone its words go');
+        eq(doc.defaultView.getComputedStyle(btn, '::after').content, '"2"', 'leaving its dot and number');
+        assert(btn.getBoundingClientRect().width < 60, `a narrow button (${btn.getBoundingClientRect().width}px)`);
+      } else {
+        eq(norm(btn.querySelector('.kit-also-text').textContent), '2 plans need you');
+        assert(shown(btn.querySelector('.kit-also-text')), 'its words show');
+      }
+      assert(b.moreControl.compareDocumentPosition(b.el.querySelector('.kit-primary')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the ⋯ is before the primary');
+      insideWindow(doc, b.el, `${w}`);
+      eq(b.themeControl.textContent, 'Light / dark', 'the theme control reads Light / dark');
+      b.moreControl.click();
+      const tray = b.el.querySelector('.kit-bar-tray');
+      assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
+      eq([...tray.children].map(c => c.tagName === 'HR' ? 'line' : c === b.guideControl ? 'guide' : c === b.themeControl ? 'theme' : c.className.split(' ')[0]),
+        ['kit-live', 'line', 'guide', 'theme'], 'Live, a line, Guide, Light / dark');
+      for (const n of TRAY(b)) assert(shown(n), `${n.className} shows in the tray`);
+      insideWindow(doc, tray, 'the tray');
+      closeTray(doc);
+      assert(!tray.matches(':popover-open'), 'Esc closes it');
+      for (const n of TRAY(b)) assert(n.parentNode === b.el && !shown(n), `${n.className} back in its place`);
+    } finally { fixture().replaceChildren(); }
+  });
+}
+
+test('dom: the ⋯ carries a dot in the live state\'s tone: green live, red down or signed out', async () => {
+  const doc = await bandWindow(1280);
+  initTheme('dom').set('light');
+  const b = bar({ brand: { name: 'diazo' } });
+  doc.body.append(b.el);
+  await settle();
+  try {
+    const color = () => doc.defaultView.getComputedStyle(dot(b)).backgroundColor;
+    const token = name => { const p = doc.createElement('span'); p.style.color = `var(${name})`; doc.body.append(p); const c = doc.defaultView.getComputedStyle(p).color; p.remove(); return c; };
+    assert(dot(b) && !shown(dot(b)), 'no dot until a live client reports');
+    b.setLive('live');
+    assert(shown(dot(b)), 'a dot once it does');
+    eq([dot(b).dataset.state, color()], ['live', token('--kit-ok')], 'live is green');
+    b.setLive('down');
+    eq([dot(b).dataset.state, color()], ['down', token('--kit-danger')], 'down is red');
+    b.setLive('polling');
+    eq(color(), token('--kit-wait'), 'polling waits');
+    b.setLive('stale');
+    eq([dot(b).dataset.state, color()], ['signedout', token('--kit-danger')], 'signed out is red');
+    b.setLive('stale', 'a newer diazo is installed');
+    eq(color(), token('--kit-muted'), 'the newer-build notice is muted');
+    b.setLive('stale');
+    b.moreControl.click();
+    const first = b.el.querySelector('.kit-bar-tray').firstElementChild;
+    eq([first.className, first.querySelector('.kit-live-text').textContent, first.querySelector('.kit-signin').textContent], ['kit-live kit-signedout', 'Signed out:', 'Sign in again'], 'signed out, its first line');
+    closeTray(doc);
+  } finally {
+    initTheme('dom').set('system');
+    fixture().replaceChildren();
+  }
+});
 
 test('dom: bar setSections while its ⋯ is open puts the sections on the bar, once each, working', async () => {
   const doc = await bandWindow(390);
   const pressed = [];
   const b = bar({ brand: { name: 'diazo' }, status: 'synced', sections: [{ id: 'plans', label: 'Plans' }], onSection: id => pressed.push(id), primary: { label: 'Go', run() {} } });
   doc.body.append(b.el);
+  await settle();
   try {
     b.moreControl.click();
     b.setSections([{ id: 'plan', label: 'Plan' }, { id: 'record', label: 'Record', count: 2 }], 'record');
-    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    closeTray(doc);
     b.moreControl.click();
-    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    closeTray(doc);
     await resized(doc, 1280);
     const tray = b.el.querySelector('.kit-bar-tray');
     for (const id of ['plan', 'record']) {
@@ -1184,37 +1269,48 @@ test('dom: bar setSections while its ⋯ is open puts the sections on the bar, o
   } finally { fixture().replaceChildren(); }
 });
 
-test('dom: bar removed while its ⋯ is open and put back has its parts on the bar again', async () => {
+test('dom: bar removed while its ⋯ is open and put back has its parts in their places again', async () => {
   const doc = await bandWindow(390);
-  const b = bar({ brand: { name: 'diazo' }, status: 'synced', primary: { label: 'Go', run() {} } });
+  const b = bar({ brand: { name: 'diazo' }, status: 'synced 2m ago · courts-macbook-pro', primary: { label: 'Go', run() {} } });
   b.setElsewhere([{ label: 'one', onClick() {} }]);
   b.setLive('live');
   doc.body.append(b.el);
+  await settle();
   try {
     b.moreControl.click();
     const tray = b.el.querySelector('.kit-bar-tray');
+    assert(tray.contains(b.el.querySelector('.kit-status') || tray.querySelector('.kit-status')), 'the status folded into the tray');
     b.el.remove();
     await new Promise(r => setTimeout(r, 20));
     doc.body.append(b.el);
+    await settle();
+  await settle();
     await new Promise(r => setTimeout(r, 20));
-    for (const p of MOVED(b)) assert(p.parentNode === b.el && !tray.contains(p), `${p.className} is back on the bar`);
+    for (const p of [b.el.querySelector('.kit-status'), ...TRAY(b)]) assert(p.parentNode === b.el && !tray.contains(p), `${p.className} is back on the bar`);
     assert(!tray.matches(':popover-open'), 'the tray is closed');
+    // a bar put back on the page watches again from its next setter
+    b.setStatus('synced 3m ago · courts-macbook-pro');
     await resized(doc, 1280);
-    for (const p of MOVED(b)) assert(shown(p), `${p.className} shows above 640px`);
+    assert(shown(b.el.querySelector('.kit-status')), 'the status shows on a wide bar');
   } finally { fixture().replaceChildren(); }
 });
 
-test('dom: bar ⋯ open when the window grows past 640px puts its parts back on the bar', async () => {
+test('dom: bar ⋯ open on a folded bar when the window grows puts the status back on the bar', async () => {
   const doc = await bandWindow(390);
-  const b = bar({ brand: { name: 'diazo' }, status: 'synced', primary: { label: 'Go', run() {} } });
+  const b = bar({ brand: { name: 'diazo' }, status: 'synced 2m ago · courts-macbook-pro', primary: { label: 'Go', run() {} } });
   b.setElsewhere([{ label: 'one', onClick() {} }]);
   b.setLive('live');
   doc.body.append(b.el);
+  await settle();
   try {
+    assert(b.el.hasAttribute('data-fold'), 'folded at 390');
     b.moreControl.click();
+    const status = b.el.querySelector('.kit-bar-tray .kit-status');
+    assert(status, 'the status is in the tray');
     await resized(doc, 1280);
     assert(!b.el.querySelector('.kit-bar-tray').matches(':popover-open'), 'the tray closed');
-    for (const p of MOVED(b)) assert(p.parentNode === b.el && shown(p), `${p.className} is on the bar`);
+    assert(status.parentNode === b.el && shown(status), 'the status is on the bar');
+    eq(b.el.hasAttribute('data-fold'), false, 'unfolded');
   } finally { fixture().replaceChildren(); }
 });
 
@@ -1226,6 +1322,7 @@ test('dom: the bar on a phone with casebook\'s three sections and a primary: eac
     active: 'decide', primary: { label: 'Next unlabeled', run() {} },
   });
   doc.body.append(b.el);
+  await settle();
   try {
     eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
     insideWindow(doc, b.el, 'casebook');
@@ -1238,13 +1335,13 @@ test('dom: the bar on a phone with casebook\'s three sections and a primary: eac
   } finally { fixture().replaceChildren(); }
 });
 
-test('dom: the bar on a phone with diazo\'s parts: 52px, one line, the rest in its ⋯, each still working', async () => {
+test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in the ⋯ still working', async () => {
   const doc = await bandWindow(390);
   const themeBtn = h('button', { class: 'kit-ctl', type: 'button' }, 'theme');
   const theme = initTheme('dom-phone', themeBtn);
   const fetched = [];
   const b = bar({
-    brand: { name: 'diazo', href: '/' },
+    brand: { name: 'diazo', href: '/' }, lists: [{ label: 'Plans', href: '/' }, { label: 'Later', href: '/?later' }],
     sections: [{ id: 'plans', label: 'Plans', count: 7 }, { id: 'later', label: 'Later', count: 2 }],
     active: 'plans', theme: themeBtn, primary: { label: 'New plan', run() {} },
     signIn: { fetch: async url => { fetched.push(url); return new Response('', { status: 500 }); } },
@@ -1252,25 +1349,21 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, the rest in i
   b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', onClick() {} }, { label: 'three', onClick() {} }]);
   b.setLive('live');
   doc.body.append(b.el);
+  await settle();
   const real = window.fetch;
   window.fetch = async () => new Response(JSON.stringify({ tool: 'diazo', tools: [] }));
   try {
     eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
     insideWindow(doc, b.el, 'closed');
     const also = b.el.querySelector('.kit-also'), pill = b.el.querySelector('.kit-live');
-    for (const n of [b.el.querySelector('.kit-brand'), ...b.el.querySelectorAll('.kit-ctl[data-id]'), b.el.querySelector('.kit-primary'), b.moreControl]) {
+    for (const n of [b.el.querySelector('.kit-brand'), b.el.querySelector('.kit-bar-brand-more'), ...b.el.querySelectorAll('.kit-ctl[data-id]'), also, b.el.querySelector('.kit-primary'), b.moreControl]) {
       assert(shown(n), `${n.className} stays on the bar`);
       assert(n.getBoundingClientRect().height <= 40, `${n.className} is one line`);
     }
-    for (const n of [also, pill, b.guideControl, themeBtn]) assert(!shown(n), `${n.className} is not on the bar`);
-    assert(b.moreControl.compareDocumentPosition(b.el.querySelector('.kit-primary')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the ⋯ is before the primary');
-
     b.moreControl.click();
     const tray = b.el.querySelector('.kit-bar-tray');
     assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
-    for (const n of [also, pill, b.guideControl, themeBtn]) {
-      assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
-    }
+    for (const n of [pill, b.guideControl, themeBtn]) assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
     insideWindow(doc, tray, 'the tray');
     themeBtn.click();
     eq(theme.get(), 'light', 'theme cycles');
@@ -1279,21 +1372,12 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, the rest in i
     pill.querySelector('.kit-signin').click();
     await flush();
     eq(fetched, ['/signin'], 'Sign in again posts /signin');
-    also.querySelector('.kit-also-btn').click();
-    assert(document.querySelector('.kit-also-menu'), 'the also-open list opens');
-    assert(!tray.matches(':popover-open'), 'and the tray closes for it');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    b.moreControl.click();
     b.guideControl.click();
     await new Promise(r => setTimeout(r, 30));
-    const dlg = document.querySelector('.kit-guide-sheet');
-    assert(dlg, 'Guide opens the guide');
+    assert(document.querySelector('.kit-guide-sheet'), 'Guide opens the guide');
     assert(!tray.matches(':popover-open'), 'and the tray closes for it');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-8), ['kit-status', 'kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
-    b.moreControl.click();
-    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert(!tray.matches(':popover-open'), 'Esc closes the tray');
+    eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-7), ['kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
   } finally {
     window.fetch = real;
     theme.set('system');
@@ -1301,7 +1385,7 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, the rest in i
   }
 });
 
-test('dom: the bar on a phone with cull\'s and casebook\'s parts: 52px, nothing past the edge, the primary whole', async () => {
+test('dom: the bar on a phone with cull\'s and casebook\'s parts: 52px, nothing past the edge, the status in the ⋯', async () => {
   const doc = await bandWindow(390);
   const b = bar({
     brand: { name: 'casebook' }, status: 'synced 2m ago · courts-macbook-pro',
@@ -1310,21 +1394,23 @@ test('dom: the bar on a phone with cull\'s and casebook\'s parts: 52px, nothing 
   });
   b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', onClick() {} }]);
   doc.body.append(b.el);
+  await settle();
   try {
     eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
     insideWindow(doc, b.el, 'the bar');
     const prim = b.el.querySelector('.kit-primary');
     assert(shown(prim) && prim.scrollWidth <= prim.clientWidth, 'the primary is whole');
-    assert(!shown(b.el.querySelector('.kit-status')), 'the status is not on the bar');
+    assert(shown(b.el.querySelector('.kit-also')), 'the also-open is on the bar');
+    assert(!shown(b.el.querySelector('.kit-status')), 'the status, too long for the line, is not on the bar');
     b.moreControl.click();
     const tray = b.el.querySelector('.kit-bar-tray');
-    assert(tray.contains(b.el.querySelector('.kit-status')) && shown(tray.querySelector('.kit-status')), 'it is in the tray');
+    assert(tray.firstElementChild === tray.querySelector('.kit-status') && shown(tray.querySelector('.kit-status')), 'it is first in the tray');
     insideWindow(doc, tray, 'the tray');
-    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    closeTray(doc);
   } finally { fixture().replaceChildren(); }
 });
 
-test('dom: the bar above 640px draws as before, with no ⋯', async () => {
+test('dom: the bar above 640px keeps the status and the also-open on its line', async () => {
   const doc = await bandWindow(1280);
   const b = bar({
     brand: { name: 'diazo' }, status: 'synced', sections: [{ id: 'plans', label: 'Plans', count: 7 }],
@@ -1333,11 +1419,12 @@ test('dom: the bar above 640px draws as before, with no ⋯', async () => {
   b.setElsewhere([{ label: 'one', onClick() {} }]);
   b.setLive('live');
   doc.body.append(b.el);
+  await settle();
   try {
     eq(b.el.getBoundingClientRect().height, 52);
-    assert(!shown(b.moreControl), 'no ⋯');
-    for (const n of [b.el.querySelector('.kit-status'), b.el.querySelector('.kit-also'), b.el.querySelector('.kit-live'), b.guideControl, b.themeControl, b.el.querySelector('.kit-primary')]) {
-      assert(n.parentNode === b.el && shown(n), `${n.className} on the bar`);
+    eq(b.el.hasAttribute('data-fold'), false, 'not folded');
+    for (const n of [b.el.querySelector('.kit-status'), b.el.querySelector('.kit-also'), b.moreControl, b.el.querySelector('.kit-primary')]) {
+      assert(shown(n), `${n.className} on the bar`);
     }
     const tops = [...b.el.children].filter(shown).map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
     eq(new Set(tops).size, 1, 'one line');
@@ -1351,33 +1438,82 @@ const PLACE = current => ({
   tools: ['diazo', 'cast', 'galley'].map(name => ({ name, href: `https://${name}.luminarymeridian.billet.subaud.io/`, ...(name === current ? { current: true } : {}) })),
 });
 const guideAt = data => 'data:application/json,' + encodeURIComponent(JSON.stringify(data));
+// A hosted place listing five tools and the workspace's launcher (pageserve's
+// place with PAGE_PUBLIC_TOOLS set).
+const LAUNCHER = 'https://luminarymeridian.billet.subaud.io/';
+const PLACE5 = (current, launcher = { href: LAUNCHER }) => ({
+  ...PLACE(current),
+  tools: ['diazo', 'cast', 'galley', 'muda', 'casebook'].map(name => ({ name, href: `https://${name}.luminarymeridian.billet.subaud.io/`, ...(name === current ? { current: true } : {}) })),
+  launcher,
+});
+const LISTS = [{ label: 'Plans', href: '/', detail: 'the front page' }, { label: 'Later', href: '/?later' }];
+// The brand's ▾ and what its menu holds once opened: each line as
+// [kind, text, href, target, aria-current], kind sep, head or item.
+const brandMore = b => b.el.querySelector('.kit-bar-brand-more');
+const lineText = n => {
+  const c = n.cloneNode(true);
+  for (const x of c.querySelectorAll('.kit-bar-here, .kit-row-detail')) x.remove();
+  return c.textContent;
+};
+const brandMenu = b => {
+  brandMore(b).click();
+  const pop = b.el.querySelector('.kit-bar-brand-menu .kit-row-pop');
+  assert(pop && !pop.hidden, 'the ▾ opens its menu');
+  const lines = [...pop.children].map(n => n.tagName === 'HR' ? ['sep']
+    : n.classList.contains('kit-row-head') ? ['head', n.textContent]
+      : ['item', lineText(n), n.getAttribute('href'), n.getAttribute('target'), n.getAttribute('aria-current'), n.querySelector('.kit-bar-here')?.textContent ?? null]);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return lines;
+};
+const NOT_ON_BAR = '.kit-bar-ws, .kit-bar-home, .kit-bar-switch';
+const tool = (name, current) => ['item', name, `https://${name}.luminarymeridian.billet.subaud.io/`, '_top', current ? 'page' : null, current ? 'here' : null];
 
-test('dom: the hosted bar starts with the workspace and the switch', async () => {
+test('dom: the hosted bar: the brand links home, its ▾ holds the lists, then the workspace\'s ⌂ and tools with this one marked here', async () => {
+  const b = bar({ brand: { name: 'diazo', href: '/' }, lists: LISTS, guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }) });
+  fixture().append(b.el);
+  try {
+    await b.place;
+    const brand = b.el.querySelector('.kit-brand');
+    eq([brand.tagName, brand.getAttribute('href'), brand.hidden, brand.textContent], ['A', '/', false, 'diazo'], 'the brand is one click home, and stays');
+    assert(brand.nextElementSibling.matches('.kit-bar-brand-menu') && brandMore(b), 'its ▾ right after it');
+    eq([brandMore(b).textContent, brandMore(b).getAttribute('aria-haspopup')], ['▾', 'menu']);
+    eq(b.el.querySelectorAll(NOT_ON_BAR).length, 0, 'no workspace, ⌂ or switch on the bar');
+    eq(brandMenu(b), [
+      ['item', 'Plans', '/', null, null, null],
+      ['item', 'Later', '/?later', null, null, null],
+      ['sep'],
+      ['item', 'luminarymeridian workspace', 'https://billet.subaud.io/?w=luminarymeridian', '_top', null, null],
+      ['item', '⌂ Workspace tools', LAUNCHER, '_top', null, null],
+      tool('diazo', true), tool('cast'), tool('galley'), tool('muda'), tool('casebook'),
+    ]);
+  } finally { fixture().replaceChildren(); }
+});
+
+test('dom: the hosted bar on the launcher marks ⌂ here, and a place with no launcher has no ⌂', async () => {
+  const on = bar({ brand: { name: 'billet' }, guideUrl: guideAt({ tool: 'billet', tools: [], place: PLACE5(null, { href: LAUNCHER, current: true }) }) });
+  fixture().append(on.el);
+  try {
+    await on.place;
+    const lines = brandMenu(on);
+    eq(lines[0], ['item', 'luminarymeridian workspace', 'https://billet.subaud.io/?w=luminarymeridian', '_top', null, null], 'no lists: the workspace first, a link to its start page, no line before it');
+    eq(lines[1], ['item', '⌂ Workspace tools', LAUNCHER, '_top', 'page', 'here']);
+    eq(lines.slice(2).map(l => l[4]), [null, null, null, null, null], 'no tool is here');
+  } finally { fixture().replaceChildren(); }
   const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE('diazo') }) });
   fixture().append(b.el);
   try {
     await b.place;
-    const [ws, , sw] = b.el.children; // the ⌂ between them: a place with no launcher draws none
-    assert(ws.matches('a.kit-bar-ws') && !ws.hidden, 'the workspace comes first, shown');
-    eq([ws.getAttribute('href'), ws.textContent, ws.target], ['https://billet.subaud.io/?w=luminarymeridian', 'luminarymeridian', '_top']);
-    assert(sw.matches('span.kit-bar-switch') && !sw.hidden, 'then the switch, shown');
-    const links = [...sw.querySelectorAll('a')];
-    eq(links.map(a => a.textContent), ['diazo', 'cast', 'galley']);
-    eq(links.map(a => a.target), ['_top', '_top', '_top']);
-    eq(links.map(a => a.getAttribute('href')), ['https://diazo.luminarymeridian.billet.subaud.io/', 'https://cast.luminarymeridian.billet.subaud.io/', 'https://galley.luminarymeridian.billet.subaud.io/']);
-    eq(links.map(a => a.classList.contains('on')), [true, false, false], 'only diazo is filled in');
-    eq(links.map(a => a.getAttribute('aria-current')), ['page', null, null]);
-    assert(b.el.querySelector('.kit-brand').hidden, 'the filled tool takes the brand\'s place');
+    eq(brandMenu(b), [['item', 'luminarymeridian workspace', 'https://billet.subaud.io/?w=luminarymeridian', '_top', null, null], tool('diazo', true), tool('cast'), tool('galley')]);
   } finally { fixture().replaceChildren(); }
 });
 
 // Inside cast's split page a tool's page is a frame, and the split's own bar
-// carries the workspace and the switch: the framed bar leaves both out, and
-// its brand stays hidden as on its own (the tool is in the switch).
-test('dom: inside a frame the hosted bar leaves out the workspace and the switch', async () => {
+// carries the workspace and its tools: the framed bar's ▾ leaves them out
+// (with no lists of its own it draws no ▾), and its brand shows.
+test('dom: inside a frame the hosted bar leaves the workspace\'s tools out of its ▾', async () => {
   const win = document.createElement('iframe');
   win.style.cssText = 'width:1280px; height:200px; border:0; display:block';
-  win.src = '/framedbar.html?' + new URLSearchParams({ guide: guideAt({ tool: 'diazo', tools: [], place: PLACE('diazo') }) });
+  win.src = '/framedbar.html?' + new URLSearchParams({ guide: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }) });
   fixture().append(win);
   try {
     const end = Date.now() + 3000;
@@ -1386,36 +1522,32 @@ test('dom: inside a frame the hosted bar leaves out the workspace and the switch
       await new Promise(r => setTimeout(r, 20));
     }
     const el = win.contentDocument.querySelector('.kit-bar');
-    assert(el.querySelector('.kit-bar-ws').hidden, 'the framed bar shows the workspace');
-    assert(el.querySelector('.kit-bar-switch').hidden, 'the framed bar shows the switch');
-    assert(el.querySelector('.kit-brand').hidden, 'the framed bar shows the brand of a tool in the switch');
+    eq(el.querySelectorAll(NOT_ON_BAR).length, 0, 'no workspace, ⌂ or switch');
+    assert(!el.querySelector('.kit-bar-brand-more'), 'no ▾');
+    assert(!el.querySelector('.kit-brand').hidden, 'the brand shows');
   } finally { fixture().replaceChildren(); }
 });
 
-test('dom: a tool outside the switch keeps its brand', async () => {
-  const b = bar({ brand: { name: 'cull' }, guideUrl: guideAt({ tool: 'cull', tools: [], place: PLACE(null) }) });
-  fixture().append(b.el);
-  try {
-    await b.place;
-    const sw = b.el.querySelector('.kit-bar-switch');
-    assert(!sw.hidden, 'the switch shows');
-    eq(sw.querySelectorAll('a.on').length, 0, 'with none filled in');
-    const brand = b.el.querySelector('.kit-brand');
-    assert(!brand.hidden, 'the brand shows');
-    assert(sw.compareDocumentPosition(brand) & Node.DOCUMENT_POSITION_FOLLOWING, 'after the switch');
-  } finally { fixture().replaceChildren(); }
-});
-
-test('dom: a device\'s bar is unchanged', async () => {
+test('dom: a device\'s bar: the ▾ holds only the lists, and with none there is no ▾', async () => {
   for (const url of [guideAt({ tool: 'diazo', tools: [] }), 'data:application/json,not json']) {
     const b = bar({ brand: { name: 'diazo' }, guideUrl: url });
     fixture().append(b.el);
     try {
       await b.place;
       await b.beta;
-      assert(b.el.querySelector('.kit-bar-ws').hidden, 'no workspace');
-      assert(b.el.querySelector('.kit-bar-switch').hidden, 'no switch');
+      eq(b.el.querySelectorAll(NOT_ON_BAR).length, 0, 'no workspace, ⌂ or switch');
+      assert(!brandMore(b), 'no lists, no place: no ▾');
       assert(!b.el.querySelector('.kit-brand').hidden, 'the brand shows');
+    } finally { fixture().replaceChildren(); }
+    const l = bar({ brand: { name: 'diazo', href: '/' }, lists: LISTS, guideUrl: url });
+    fixture().append(l.el);
+    try {
+      await l.place;
+      eq(brandMenu(l), [['item', 'Plans', '/', null, null, null], ['item', 'Later', '/?later', null, null, null]], 'only the lists');
+      const pop = l.el.querySelector('.kit-bar-brand-menu .kit-row-pop');
+      brandMore(l).click();
+      eq(pop.querySelector('[role="menuitem"] .kit-row-detail').textContent, 'the front page', 'a list\'s detail is its muted line');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     } finally { fixture().replaceChildren(); }
   }
 });
@@ -1430,92 +1562,17 @@ test('dom: the bar asks the guide once for the beta mark and the place', async (
     await Promise.all([b.beta, b.place]);
     eq(asked, ['/api/kit/guide'], 'one fetch, of the default guide');
     assert(b.el.querySelector('.kit-brand').textContent.endsWith(' · beta'), 'the beta mark');
-    assert(!b.el.querySelector('.kit-bar-switch').hidden, 'and the switch, from the same answer');
+    eq(brandMenu(b).map(l => l[1]), ['luminarymeridian workspace', 'diazo', 'cast', 'galley'], 'and the tools, from the same answer');
   } finally {
     window.fetch = real;
     fixture().replaceChildren();
   }
 });
 
-test('dom: on a phone the workspace goes into the bar\'s ⋯', async () => {
+test('dom: the hosted bar on a phone: the brand and its ▾ stay on the bar, nothing past the edge', async () => {
   const doc = await bandWindow(390);
   const b = bar({
-    brand: { name: 'diazo', href: '/' },
-    sections: [{ id: 'plans', label: 'Plans', count: 7 }, { id: 'later', label: 'Later', count: 2 }],
-    active: 'plans', primary: { label: 'New plan', run() {} },
-    guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE('diazo') }),
-  });
-  doc.body.append(b.el);
-  try {
-    await b.place;
-    const ws = b.el.querySelector('.kit-bar-ws'), sw = b.el.querySelector('.kit-bar-switch');
-    eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
-    assert(!shown(ws), 'the workspace is not on the bar');
-    assert(shown(sw) && sw.parentNode === b.el, 'the switch stays on the bar');
-    insideWindow(doc, b.el, 'the bar');
-    b.moreControl.click();
-    const tray = b.el.querySelector('.kit-bar-tray');
-    assert(tray.contains(ws) && shown(ws), 'the workspace is in the tray');
-    assert(sw.parentNode === b.el, 'the switch is not');
-    doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert(b.el.firstElementChild === ws, 'closed, the workspace is back first');
-  } finally { fixture().replaceChildren(); }
-});
-
-test('dom: a tool outside the switch on a phone: nothing past the edge, the primary whole', async () => {
-  const doc = await bandWindow(390);
-  const b = bar({
-    brand: { name: 'casebook' },
-    sections: [{ id: 'label', label: 'label', count: '37/150' }, { id: 'eval', label: 'eval', count: 12 }],
-    active: 'label', primary: { label: 'Next unlabeled', run() {} },
-    guideUrl: guideAt({ tool: 'casebook', tools: [], place: PLACE(null) }),
-  });
-  doc.body.append(b.el);
-  try {
-    await b.place;
-    eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
-    insideWindow(doc, b.el, 'the bar');
-    const prim = b.el.querySelector('.kit-primary');
-    assert(shown(prim) && prim.scrollWidth <= prim.clientWidth, 'the primary is whole');
-    assert(shown(b.el.querySelector('.kit-brand')), 'the brand shows');
-    assert(shown(b.el.querySelector('.kit-bar-switch')), 'the switch shows');
-  } finally { fixture().replaceChildren(); }
-});
-
-// A hosted place listing five tools and the workspace's launcher (pageserve's
-// place with PAGE_PUBLIC_TOOLS set).
-const LAUNCHER = 'https://luminarymeridian.billet.subaud.io/';
-const PLACE5 = (current, launcher = { href: LAUNCHER }) => ({
-  ...PLACE(current),
-  tools: ['diazo', 'cast', 'galley', 'muda', 'casebook'].map(name => ({ name, href: `https://${name}.luminarymeridian.billet.subaud.io/`, ...(name === current ? { current: true } : {}) })),
-  launcher,
-});
-
-test('dom: the launcher is a ⌂ before the switch, filled in on the launcher itself', async () => {
-  const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }) });
-  fixture().append(b.el);
-  try {
-    await b.place;
-    const home = b.el.querySelector('.kit-bar-home');
-    const sw = b.el.querySelector('.kit-bar-switch');
-    assert(home && shown(home), 'the ⌂ shows');
-    assert(home.nextElementSibling === sw, 'just before the switch');
-    eq([home.tagName, home.getAttribute('href'), home.target, home.getAttribute('aria-label'), home.textContent], ['A', LAUNCHER, '_top', 'Workspace tools', '⌂']);
-    assert(!home.classList.contains('on') && !home.hasAttribute('aria-current'), 'not filled in on a tool\'s page');
-  } finally { fixture().replaceChildren(); }
-  const on = bar({ brand: { name: 'billet' }, guideUrl: guideAt({ tool: 'billet', tools: [], place: PLACE5(null, { href: LAUNCHER, current: true }) }) });
-  fixture().append(on.el);
-  try {
-    await on.place;
-    const home = on.el.querySelector('.kit-bar-home');
-    assert(home.classList.contains('on') && home.getAttribute('aria-current') === 'page', 'filled in on the launcher');
-  } finally { fixture().replaceChildren(); }
-});
-
-test('dom: on a phone the ⌂ and the primary stay inside the window and the switch scrolls', async () => {
-  const doc = await bandWindow(390);
-  const b = bar({
-    brand: { name: 'diazo', href: '/' },
+    brand: { name: 'diazo', href: '/' }, lists: LISTS,
     sections: [{ id: 'plans', label: 'Plans', count: 7 }],
     active: 'plans', primary: { label: 'New plan', run() {} },
     guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }),
@@ -1524,26 +1581,10 @@ test('dom: on a phone the ⌂ and the primary stay inside the window and the swi
   try {
     await b.place;
     eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
-    const edge = doc.documentElement.clientWidth;
-    const home = b.el.querySelector('.kit-bar-home'), prim = b.el.querySelector('.kit-primary'), sw = b.el.querySelector('.kit-bar-switch');
-    for (const [n, what] of [[home, 'the ⌂'], [prim, 'the primary'], [sw, 'the switch']]) {
-      assert(shown(n) && n.parentNode === b.el, `${what} is on the bar`);
-      assert(n.getBoundingClientRect().left >= 0 && n.getBoundingClientRect().right <= edge + 0.5, `${what} ends at ${n.getBoundingClientRect().right}, past ${edge}`);
+    for (const n of [b.el.querySelector('.kit-brand'), brandMore(b), b.el.querySelector('.kit-primary')]) {
+      assert(shown(n) && b.el.contains(n), `${n.className} is on the bar`);
     }
-    assert(prim.scrollWidth <= prim.clientWidth, 'the primary is whole');
-    assert(sw.scrollWidth > sw.clientWidth, `the switch overflows (${sw.scrollWidth} in ${sw.clientWidth})`);
-    eq(doc.defaultView.getComputedStyle(sw).overflowX, 'auto', 'and scrolls sideways');
-  } finally { fixture().replaceChildren(); }
-});
-
-test('dom: a place with no launcher draws no ⌂', async () => {
-  const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: guideAt({ tool: 'diazo', tools: [], place: PLACE('diazo') }) });
-  fixture().append(b.el);
-  try {
-    await b.place;
-    const home = b.el.querySelector('.kit-bar-home');
-    assert(!home || !shown(home), 'no ⌂');
-    assert(shown(b.el.querySelector('.kit-bar-switch')), 'the switch shows');
+    insideWindow(doc, b.el, 'the bar');
   } finally { fixture().replaceChildren(); }
 });
 
