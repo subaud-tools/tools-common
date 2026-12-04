@@ -80,4 +80,7 @@ func TestLoadWithNoFile(t *testing.T) {
 	if _, err := Load(); !errors.Is(err, ErrNoRoots) {
 		t.Fatalf("Load err = %v, want ErrNoRoots", err)
 	}
+	if got := ErrNoRoots.Error(); got != "no workspace roots configured" {
+		t.Fatalf("ErrNoRoots = %q, want it to say workspace", got)
+	}
 }

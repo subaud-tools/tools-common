@@ -4,6 +4,16 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.155.0
+
+### Changed
+- `CastSocketProject` is renamed `CastSocketWorkspace` (same behaviour: the workspace named after a `cast-` or `proj-` socket's prefix). The old name is removed; callers rename it when they move to this version.
+
+## store 0.9.0
+
+### Changed
+- `store/castroots`: `ErrNoRoots` reads "no workspace roots configured", and the docs say workspace. `project:<path>` lines are still read as workspace lines, only so cast can find them and rewrite them as `workspace:<path>`.
+
 ## 0.154.0
 
 ### Added
