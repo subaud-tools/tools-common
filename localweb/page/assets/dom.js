@@ -36,8 +36,10 @@ const LIVE_TEXT = { live: 'live', polling: 'polling', down: 'offline' };
 
 // alsoOpen is the bar's "also open" area: other work a click away (diazo's
 // other plans). It is one button of fixed width, so the bar never moves as
-// the work changes: it counts the work and how much waits on the user, and opens
-// a floating list with every item in full.
+// the work changes: it says how many plans need the user ("2 plans need you"),
+// else how many are open ("3 open"), and opens a floating list with every item
+// in full. On a phone it shows its dot and that number alone (data-n, drawn
+// by kit.css).
 function alsoOpen() {
   const dot = h('i');
   const text = h('span', { class: 'kit-also-text' });
@@ -84,7 +86,8 @@ function alsoOpen() {
       items = next.slice();
       const you = items.filter(it => it.tone === 'you').length;
       btn.dataset.tone = you ? 'you' : 'idle';
-      text.textContent = (you ? `${you} ${you === 1 ? 'needs' : 'need'} you · ` : '') + `${items.length} open`;
+      btn.dataset.n = String(you || items.length);
+      text.textContent = you ? `${you} ${you === 1 ? 'plan needs' : 'plans need'} you` : `${items.length} open`;
       el.hidden = !items.length;
     },
   };
@@ -109,9 +112,11 @@ export function bar(o) {
   const status = h('span', { class: 'kit-status' }, o.status || '');
   const also = alsoOpen();
   const pill = h('span', { class: 'kit-live', hidden: true, role: 'status' });
-  const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' }, 'theme');
-  // marks it as one of the parts the bar's ⋯ takes on a phone (kit.css)
+  const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' });
+  // marks it as one of the parts the bar's ⋯ holds (kit.css); a plain
+  // button's label reads Light / dark, whatever the tool wrote on it
   themeControl.classList.add('kit-bar-theme');
+  if (!themeControl.children.length) themeControl.textContent = 'Light / dark';
   // Guide is on every page, left of the theme control (guide.js).
   const guideControl = h('button', { class: 'kit-ctl kit-guide-btn', type: 'button', onclick: () => void openGuide() }, 'Guide');
   // Sign in again asks the server (localweb's POST /signin) to open a
@@ -211,13 +216,15 @@ export function bar(o) {
     for (const t of p.tools || []) items.push({ label: t.current ? here(t.name) : t.name, href: t.href, target: '_top', current: !!t.current, action: 'kit-tool' });
     drawBrandMenu(items);
   });
-  const more = barMore([status, also.el, pill, guideControl, themeControl]);
+  // The ⋯'s tray: the status while the bar is folded, the live pill, a
+  // line, Guide and theme.
+  const more = barMore(() => [[...(el.hasAttribute('data-fold') && status.textContent ? [status] : []), pill], [guideControl, themeControl]]);
   const el = h('header', { class: 'kit-bar' },
     brand, brandMenu,
     sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
-  // Folding by measurement: the bar is data-fold, and the parts barMore
-  // holds go into its ⋯ together (kit.css), whenever they don't fit its line
-  // unfolded, and always on a phone. Fit is decided from need, the bar's
+  // Folding by measurement: the bar is data-fold, and its status goes into
+  // the ⋯ (kit.css), whenever the bar's parts don't fit its line unfolded, at
+  // any width, a phone's included. Fit is decided from need, the bar's
   // width with every part on its line at its whole width (laid out
   // max-content, unfolded), measured again at every check: a resize (a
   // tool's width-keyed rules can resize the parts), and anything in the bar
@@ -225,17 +232,17 @@ export function bar(o) {
   // primary: a MutationObserver, whose records from the fit's own measuring
   // are dropped). The measure is always taken unfolded and put back before
   // anything is drawn, so the bar folds and unfolds at the same width and
-  // never flickers at the edge. While the ⋯'s tray is open its parts are in
-  // the tray, not on the line, so need is not measured: the last one is
-  // kept, and once it says the parts fit (the window grew), or the window
-  // leaves a phone's width (where nothing was measured), the tray closes,
-  // which puts the parts back, and need is measured with them in place. The
-  // bar's own size is observed (folding never changes it, so the observer
-  // never loops), and its window's resize too, for a window that draws no
-  // frames to deliver the observer's (the kit's test browser). The bar
-  // watches from the window it is in, bound a microtask after it was made,
-  // when the guide's place is drawn and at each setter; one that leaves the
-  // page stops at its next check.
+  // never flickers at the edge. While the ⋯'s tray is open on a folded bar
+  // the status is in the tray, not on the line, so need is not measured: the
+  // last one is kept, and once it says the parts fit (the window grew) the
+  // tray closes, which puts the status back, and need is measured with it in
+  // place. On an unfolded bar the tray stays open unless the bar must fold.
+  // The bar's own size is observed (folding never changes it, so the
+  // observer never loops), and its window's resize too, for a window that
+  // draws no frames to deliver the observer's (the kit's test browser). The
+  // bar watches from the window it is in, bound a microtask after it was
+  // made, when the guide's place is drawn and at each setter; one that leaves
+  // the page stops at its next check.
   let need = null;
   let ro = null;
   let mo = null;
@@ -254,14 +261,15 @@ export function bar(o) {
       unwatch();
       return;
     }
-    const phone = win.matchMedia('(width <= 640px)').matches;
-    if (phone) need = null;
-    else {
-      if (more.open && (need === null || need <= el.getBoundingClientRect().width + 0.5)) more.close();
-      if (!more.open) measure();
+    const room = () => el.getBoundingClientRect().width + 0.5;
+    if (more.open) {
+      if (!el.hasAttribute('data-fold')) {
+        measure();
+        if (need > room()) more.close();
+      } else if (need === null || need <= room()) more.close();
     }
-    const fold = phone || need > el.getBoundingClientRect().width + 0.5;
-    el.toggleAttribute('data-fold', fold);
+    if (!more.open) measure();
+    el.toggleAttribute('data-fold', need > room());
     mo?.takeRecords();
   };
   const unwatch = () => {
@@ -337,8 +345,11 @@ export function bar(o) {
       // whatever the tool's staleText says.
       const signedOut = s === 'stale' && text == null;
       pill.classList.toggle('kit-signedout', signedOut);
+      // the ⋯'s dot, in the pill's tone: red while down or signed out
+      more.dot.hidden = false;
+      more.dot.dataset.state = signedOut ? 'signedout' : s;
       if (signedOut) {
-        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'signed out'), signInButton());
+        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'Signed out:'), signInButton());
         return;
       }
       pill.replaceChildren(h('i'), text ?? (LIVE_TEXT[s] || s));
@@ -365,19 +376,20 @@ export function bar(o) {
   return handle;
 }
 
-// barMore is the bar's ⋯ while the bar is folded (data-fold: its parts don't
-// fit its line, and always on a phone, 640px wide or less), where the bar
-// keeps one 52px line: the brand and its ▾, the sections and the primary
-// stay, and the parts given (the status, the also-open
-// switcher, the live pill, Guide and theme) are hidden on the bar (kit.css)
-// and shown in the ⋯'s tray, a top-layer pop. They are the same elements,
+// barMore is the bar's ⋯, at every width: its tray, a top-layer pop, holds
+// the parts groups() names when it opens (the live pill, Guide and theme,
+// with the status first while the bar is folded: data-fold, when the bar's
+// parts don't fit its line), each group set off from the next by a line. The
+// parts it holds are hidden on the bar (kit.css). They are the same elements,
 // moved into the tray while it is open and back to their places (a marker
 // each) when it closes, so each keeps working and a page that reaches them by
-// reference changes nothing. On an unfolded bar the ⋯ is hidden and never
-// opens. A press on the also-open button or Guide closes the tray, since each
-// opens something of its own; theme and Sign in again leave it open.
-function barMore(parts) {
-  const button = h('button', { class: 'kit-ctl kit-bar-more-btn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, '⋯');
+// reference changes nothing. The ⋯ carries a dot (dot) in the live pill's
+// tone, hidden until the bar hears a live state. A press on Guide closes the
+// tray, since it opens something of its own; theme and Sign in again leave it
+// open.
+function barMore(groups) {
+  const dot = h('i', { class: 'kit-bar-more-dot', hidden: true });
+  const button = h('button', { class: 'kit-ctl kit-bar-more-btn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, dot, '⋯');
   const tray = h('div', { class: 'kit-bar-tray', popover: 'manual' });
   tray.hidden = true;
   const el = h('div', { class: 'kit-bar-more' }, button, tray);
@@ -391,27 +403,30 @@ function barMore(parts) {
     // every close puts the parts back, a quiet one too (the bar left the
     // page while open, another pop opened)
     onClose: putBack,
-    place: () => {
-      // the bar unfolded (the window grew): the parts go back on the bar
-      if (!button.getClientRects().length) { pop.close(); return; }
-      placePop(button, tray, { right: true });
-    },
+    place: () => placePop(button, tray, { right: true }),
   });
   button.addEventListener('click', () => {
     if (pop.open) { pop.close(); return; }
     putBack();
-    marks = parts.filter(p => p.parentNode).map(p => {
-      const mark = document.createComment('');
-      p.replaceWith(mark);
-      return [mark, p];
-    });
-    tray.replaceChildren(...marks.map(([, p]) => p));
+    const lines = [];
+    for (const group of groups()) {
+      const parts = group.filter(p => p.parentNode && !p.hidden);
+      if (!parts.length) continue;
+      if (lines.length) lines.push(h('hr', { class: 'kit-bar-tray-line' }));
+      for (const p of parts) {
+        const mark = document.createComment('');
+        p.replaceWith(mark);
+        marks.push([mark, p]);
+        lines.push(p);
+      }
+    }
+    tray.replaceChildren(...lines);
     pop.show();
   });
   tray.addEventListener('click', e => {
-    if (e.target.closest?.('.kit-also-btn, .kit-guide-btn')) pop.close();
+    if (e.target.closest?.('.kit-guide-btn')) pop.close();
   });
-  return { el, button, close: () => pop.close(), get open() { return pop.open; } };
+  return { el, button, dot, close: () => pop.close(), get open() { return pop.open; } };
 }
 
 // band is the strip under the bar with the page's title, one height (104px)

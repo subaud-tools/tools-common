@@ -222,10 +222,11 @@ export interface BarHandle {
   beta: Promise<void>;
   /** Settles once the bar has added the hosted machine's place from the same guide answer to the brand's ▾ (after the lists and a line: a heading "<workspace> workspace", then "⌂ Workspace tools" linking to place.launcher.href when the place has a launcher, then the place's tools in order, the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley; each opens in the top window, and the page's own, the launcher on its own page, carries aria-current="page" and a "here" chip, span.kit-bar-here), or knows there is none, as on a device or inside a frame (cast's split page, whose own bar carries them). The bar never draws the workspace, a ⌂ or a switch itself. */
   place: Promise<void>;
+  /** The theme control (o.theme, else the kit's), in the ⋯'s tray; a plain button (no element inside) reads "Light / dark". */
   themeControl: HTMLElement;
-  /** The Guide button every page's bar has, left of the theme control: it opens openGuide(). */
+  /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
-  /** The bar's ⋯, shown only while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, and always at 640px wide or less), where the bar stays one 52px line: the brand and its ▾, the section buttons and the primary stay, and the status, the also-open switcher, the live pill, Guide and themeControl go into its tray. They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working. themeControl carries the class kit-bar-theme for it. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
+  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) in the live pill's tone, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -235,15 +236,15 @@ export interface BarHandle {
   setCount(id: string, count?: string | number | null): void;
   /** tone: muted (default), signal, or danger (e.g. "offline · 3 queued"). */
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
-  /** The pill; text overrides its label. stale with no text (what onStale and live()'s stale call for on a 401) shows "signed out" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. */
+  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. */
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
-  /** The "also open" button before the live pill, and its list in this order. An empty array hides it. */
+  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you; "1 plan needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
 }
 
-/** An item in the bar's "also open" list: other work a click away. The bar shows one fixed-width button that counts the items (and those that need you) and opens the list. */
+/** An item in the bar's "also open" list: other work a click away. The bar shows one fixed-width button that counts the items that need you (else those open) and opens the list. */
 export interface ElsewhereItem {
   label: string;
   /** Muted line under the label in the list, e.g. "needs you · Decisions". */

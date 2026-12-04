@@ -3,13 +3,16 @@ import { bar } from '/_kit/dom.js';
 
 // The bar folds whenever its parts don't fit its line: the layout starter's
 // item page (served with the kit at /_kit/layout/) in a window of each width,
-// its drawn bar swapped for the kit's own bar() with every part in it.
+// its drawn bar swapped for the kit's own bar() with every part in it. The ⋯
+// shows at every width, holding the live pill, Guide and theme; folding puts
+// the status in it too. The also-open stays on the bar.
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const fullBar = () => {
   const b = bar({
     brand: { name: 'diazo', href: '/' },
+    lists: [{ label: 'Plans', href: '/' }, { label: 'Later', href: '/?later' }],
     sections: [{ id: 'plan', label: 'Plan' }, { id: 'record', label: 'Record', count: 12 }],
     active: 'plan',
     status: 'synced 2m ago · courts-macbook-pro · 3 sessions attached',
@@ -53,7 +56,19 @@ async function resize(doc, w) {
 }
 
 const shown = n => n.getBoundingClientRect().width > 0;
-const MOVED = b => [b.el.querySelector('.kit-status'), b.el.querySelector('.kit-also'), b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+const status = b => b.el.querySelector('.kit-status') || b.el.querySelector('.kit-bar-tray .kit-status');
+// need: the bar's width with every part on its line unfolded, on this
+// machine's fonts
+const needOf = b => {
+  const fold = b.el.hasAttribute('data-fold');
+  b.el.removeAttribute('data-fold');
+  b.el.style.width = 'max-content';
+  const need = Math.ceil(b.el.getBoundingClientRect().width);
+  b.el.style.width = '';
+  b.el.toggleAttribute('data-fold', fold);
+  return need;
+};
 
 function laidOut(doc, b, w) {
   eq(b.el.getBoundingClientRect().height, 52, `${w}: the bar is 52px`);
@@ -74,25 +89,32 @@ function laidOut(doc, b, w) {
     assert(lines.size <= 1, `${w}: "${t.textContent}" is on one line (${lines.size})`);
   }
   const folded = b.el.hasAttribute('data-fold');
-  eq(shown(b.moreControl), folded, `${w}: the ⋯ shows exactly when the bar is folded`);
-  for (const n of MOVED(b)) eq(shown(n), !folded, `${w}: ${n.className} is ${folded ? 'in the ⋯' : 'on the bar'}`);
+  assert(shown(b.moreControl), `${w}: the ⋯ shows`);
+  assert(shown(b.el.querySelector('.kit-also')), `${w}: the also-open is on the bar`);
+  for (const n of TRAY(b)) assert(!shown(n), `${w}: ${n.className} is in the ⋯, not on the bar`);
+  eq(shown(status(b)), !folded, `${w}: the status is ${folded ? 'in the ⋯' : 'on the bar'}`);
   return folded;
 }
 
 for (const w of [1655, 1280, 1180, 1032, 390]) {
-  test(`bar fold: the item page at ${w}px: one 52px line, nothing past the edge, the ⋯ exactly when folded`, async () => {
+  test(`bar fold: the item page at ${w}px: one 52px line, nothing past the edge, the status in the ⋯ exactly when folded`, async () => {
     const { doc, b } = await itemPage(w);
     try {
       const folded = laidOut(doc, b, w);
-      if (w === 1655) eq(folded, false, 'nothing is folded where it all fits');
+      if (w >= 1280) eq(folded, false, 'nothing is folded where it all fits');
+      if (w === 390) eq(folded, true, 'the long status folds on a phone');
     } finally { fixture().replaceChildren(); }
   });
 }
 
-test('bar fold: resizing 1180 → 1655 → 1180 changes the fold once each way', async () => {
-  const { doc, b } = await itemPage(1180);
+test('bar fold: resizing narrow → wide → narrow changes the fold once each way', async () => {
+  const { doc, b } = await itemPage(1655);
   try {
-    assert(laidOut(doc, b, 1180), 'folded at 1180');
+    const need = needOf(b);
+    const narrow = need - 40, wide = need + 40;
+    assert(narrow > 640, `the fold point is above a phone's width (${need})`);
+    await resize(doc, narrow);
+    assert(laidOut(doc, b, narrow), `folded at ${narrow}`);
     // what the page sees once each check is done: the measure takes the fold
     // off and puts it back within the check, where nothing is drawn
     const changes = [];
@@ -103,35 +125,53 @@ test('bar fold: resizing 1180 → 1655 → 1180 changes the fold once each way',
       was = now;
     });
     mo.observe(b.el, { attributes: true, attributeFilter: ['data-fold'] });
-    await resize(doc, 1655);
+    await resize(doc, wide);
     eq(changes.length, 1, 'one change growing');
-    eq(laidOut(doc, b, 1655), false, 'unfolded at 1655');
-    await resize(doc, 1180);
+    eq(laidOut(doc, b, wide), false, `unfolded at ${wide}`);
+    await resize(doc, narrow);
     eq(changes.length, 2, 'one change shrinking');
-    eq(laidOut(doc, b, 1180), true, 'folded again at 1180');
+    eq(laidOut(doc, b, narrow), true, `folded again at ${narrow}`);
     mo.disconnect();
   } finally { fixture().replaceChildren(); }
 });
 
-for (const from of [1180, 390]) {
-  test(`bar fold: the ⋯ open at ${from}px, the window widened to 1655: the tray closes and every part is back on the bar`, async () => {
-    const { doc, b } = await itemPage(from);
+for (const phone of [false, true]) {
+  test(`bar fold: the ⋯ open on a folded bar${phone ? ' on a phone' : ''}, the window widened to 1655: the tray closes and the status is back on the bar`, async () => {
+    const { doc, b } = await itemPage(1655);
     try {
+      const from = phone ? 390 : needOf(b) - 40;
+      await resize(doc, from);
       assert(laidOut(doc, b, from), `folded at ${from}`);
       const tray = b.el.querySelector('.kit-bar-tray');
       b.moreControl.click();
       await sleep(50);
       assert(!tray.hidden, 'the tray opened');
-      for (const n of MOVED(b)) assert(tray.contains(n), `${n.className} is in the tray`);
+      for (const n of [status(b), ...TRAY(b)]) assert(tray.contains(n), `${n.className} is in the tray`);
       await resize(doc, 1655);
       assert(tray.hidden, 'the tray closed');
       eq(b.moreControl.getAttribute('aria-expanded'), 'false', 'the ⋯ says closed');
       eq(b.el.hasAttribute('data-fold'), false, 'unfolded at 1655');
-      for (const n of MOVED(b)) assert(!tray.contains(n) && b.el.contains(n), `${n.className} is back on the bar`);
+      for (const n of [status(b), ...TRAY(b)]) assert(!tray.contains(n) && b.el.contains(n), `${n.className} is back in its place`);
       eq(laidOut(doc, b, 1655), false, 'laid out unfolded at 1655');
     } finally { fixture().replaceChildren(); }
   });
 }
+
+test('bar fold: the ⋯ open on an unfolded bar stays open as the window grows', async () => {
+  const { doc, b } = await itemPage(1655);
+  try {
+    eq(laidOut(doc, b, 1655), false, 'unfolded at 1655');
+    const tray = b.el.querySelector('.kit-bar-tray');
+    b.moreControl.click();
+    await sleep(50);
+    assert(!tray.hidden, 'the tray opened');
+    assert(!tray.contains(status(b)), 'the status stays on the bar');
+    await resize(doc, 1700);
+    assert(!tray.hidden, 'the tray is still open');
+    for (const n of TRAY(b)) assert(tray.contains(n), `${n.className} is still in the tray`);
+    b.moreControl.click();
+  } finally { fixture().replaceChildren(); }
+});
 
 // A tool's own width-keyed rules resize bar parts (diazo's narrow bar): the
 // fit is measured again at the new width, never kept from the old one.

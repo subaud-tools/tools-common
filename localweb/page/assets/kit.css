@@ -258,13 +258,18 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 /* the section buttons' span: no box of its own above 640px */
 .kit-bar-sections { display: contents; }
-/* the bar's ⋯ (dom.js barMore): shown only while the bar is folded (on a
-   phone, and wherever its parts don't fit its line), where it holds the
-   status, the also-open switcher, the live pill, Guide and theme in its tray,
-   a top-layer pop placed under it */
-.kit-bar-more { display: none; flex: none; }
-.kit-bar-more-btn { height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
+/* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
+   placed under it, holds the live pill, Guide and theme, with the status
+   first while the bar is folded. Its dot takes the live pill's tone: green
+   live, amber polling, red down or signed out, muted for the newer-build
+   notice. */
+.kit-bar-more { display: block; flex: none; }
+.kit-bar-more-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
 .kit-bar-more-btn[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
+.kit-bar-more-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--kit-ok); flex: none; }
+.kit-bar-more-dot[data-state="polling"] { background: var(--kit-wait); }
+.kit-bar-more-dot:is([data-state="down"], [data-state="signedout"]) { background: var(--kit-danger); }
+.kit-bar-more-dot[data-state="stale"] { background: var(--kit-muted); }
 .kit-bar-tray {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   min-width: 160px; padding: 10px; color: var(--kit-fg);
@@ -273,26 +278,27 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-bar-tray[popover] { position: fixed; inset: auto; margin: 0; overflow: hidden auto; overscroll-behavior: contain; }
 .kit-bar-tray > .kit-status { margin-left: 0; overflow-wrap: anywhere; }
+.kit-bar-tray > .kit-bar-tray-line { align-self: stretch; margin: 0; border: 0; border-top: 1px solid var(--kit-line); }
+/* what the ⋯ holds is never on the bar's line: the tray shows it */
+.kit-bar > :is(.kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
 /* the bar folded: wherever its parts don't fit its line unfolded, dom.js
-   bar sets data-fold, and the same parts go into the ⋯ together as on a
-   phone, at any width; it clears once they fit again. Only the fold is
-   keyed on it: the phone's tighter padding, gaps and scrolling sections
-   below stay a phone's. */
-.kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
-.kit-bar[data-fold] > .kit-bar-more { display: block; }
-/* the bar on a phone: one 52px line in every tool, always folded. The
-   brand and its ▾, the section buttons, the ⋯ and the primary stay; the
-   status, the also-open switcher, the live pill, Guide and
-   theme go into the ⋯. The section buttons keep
-   their whole labels (tighter padding first); when they still don't fit,
-   their line scrolls sideways, so nothing ends past the window's right edge. */
+   bar sets data-fold, at any width, and the status goes into the ⋯; it
+   clears once they fit again. The also-open stays. Only the fold is keyed on
+   it: the phone's tighter padding, gaps and scrolling sections below stay a
+   phone's. */
+.kit-bar[data-fold] > :is(.kit-bar-ws, .kit-status) { display: none; }
+/* the bar on a phone: one 52px line in every tool. The brand and its ▾, the
+   section buttons, the also-open (its dot and number), the ⋯ and the primary
+   stay; the status goes into the ⋯ when it doesn't fit (data-fold). The
+   section buttons keep their whole labels (tighter padding first); when they
+   still don't fit, their line scrolls sideways, so nothing ends past the
+   window's right edge. */
 @media (width <= 640px) {
   .kit-bar { gap: 6px; padding: 0 12px; }
   .kit-bar .kit-ctl { padding: 4px 8px; }
   .kit-bar .kit-status:empty { display: none; }
   .kit-primary { flex: none; padding: 7px 12px; white-space: nowrap; }
-  .kit-bar > :is(.kit-bar-ws, .kit-status, .kit-also, .kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
-  .kit-bar > .kit-bar-more { display: block; }
+  .kit-bar > .kit-bar-ws { display: none; }
   .kit-bar > .kit-bar-sections {
     display: flex; gap: 4px; flex: 0 1 auto; min-width: 0;
     overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
@@ -308,14 +314,18 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   }
   .kit-bar-switch > a { flex: none; white-space: nowrap; }
+  /* the also-open: its dot and the number, its words gone */
+  .kit-bar .kit-also-btn { width: auto; }
+  .kit-bar .kit-also-text { display: none; }
+  .kit-bar .kit-also-btn::after { content: attr(data-n); }
 }
-/* the bar's "also open" area: other work a click away, before the live pill.
-   Chips keep their size; what doesn't fit folds into "+N more" (dom.js).
-   The dot says who it waits on: you (signal), the agent (agent), nobody. */
+/* the bar's "also open" area: other work a click away, before the ⋯, on
+   the bar at every width. The dot says who it waits on: you (signal), the
+   agent (agent), nobody. */
 .kit-also { display: flex; align-items: center; flex: none; }
 /* One fixed width, so the bar never moves as the count changes. */
 .kit-also-btn {
-  display: inline-flex; align-items: center; gap: 7px; width: 27ch; white-space: nowrap; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 7px; width: 22ch; white-space: nowrap; overflow: hidden;
   font: 12.5px var(--kit-mono); color: var(--kit-muted); background: transparent;
   border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
 }
