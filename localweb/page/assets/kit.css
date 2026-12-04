@@ -1626,6 +1626,19 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: 13px; }
 @media (max-width: 520px) { .kit-diff.numbered .kit-dl { grid-template-columns: 2.4em 2.4em 1.4em minmax(0, 1fr); } }
 
+/* choice tiles (tiles.js choiceTiles): a pick among a few options, as many to
+   a row as fit at 220px or more, one column on a phone. A tile is a button
+   (role radio, or checkbox for several): its tag, title and line; on, it has
+   the signal's border and ground and a ✓ at its top right. */
+.kit-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; margin: 0 0 18px; }
+.kit-tile { position: relative; text-align: left; font: inherit; color: inherit; background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px; padding: 14px 16px; cursor: pointer; display: grid; gap: 4px; align-content: start; }
+.kit-tile:hover { border-color: var(--kit-signal); }
+.kit-tile b { font-size: 15px; }
+.kit-tile span { font-size: 13px; color: var(--kit-muted); line-height: 1.4; }
+.kit-tile small { font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-signal); }
+.kit-tile.on { border: 2px solid var(--kit-signal); padding: 13px 15px; background: var(--kit-signal-soft); }
+.kit-tile.on::after { content: "✓"; position: absolute; top: 10px; right: 12px; color: var(--kit-signal); font-weight: 700; }
+
 /* the copy box (dom.js copyBox): a command to run, whole in the mono face and
    wrapping rather than hidden, with its Copy button at the right; done while
    the button reads ✓ Copied. */

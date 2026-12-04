@@ -1978,3 +1978,38 @@ export interface RepoPick {
 
 /** The repo picker (.kit-repo-pick): a search over owner/name, owner chips with counts and all (when there are two owners or more), the tick-all line in the setup chooser's words ("Tick all 30", "Tick all 12 in b", "Tick all 3 matches"; half-ticked when only some are, a press then unticking them all) with the count chosen, the list ten to a page with Previous and Next (each row a checkbox, the name and "private · 2 days ago"), and the optional typed field. Listing shows "Listing your repos…" with the search off. The page hands it the repos; it never calls GitHub. */
 export function repoPick(o?: RepoPickOptions): RepoPick;
+
+// ---- tiles.js
+
+/** One choice tile: its value, its title, the muted line under it and an optional tag over it (recommended, portal). */
+export interface ChoiceTile {
+  value: string;
+  title: string;
+  line?: string;
+  tag?: string;
+}
+
+export interface ChoiceTilesOptions {
+  /** The group's accessible name (aria-label): the question it answers. */
+  label: string;
+  tiles: ChoiceTile[];
+  /** Several picks: a group of checkboxes, each press toggling its tile. Left out, one pick: a radiogroup. */
+  multi?: boolean;
+  /** The values on at first; with one pick only the first counts. */
+  chosen?: string[];
+  /** Hears every press (a click, or Enter or Space on the focused tile) with the tile's value and every value on after it, in the tiles' order. With one pick it fires on each press, the tile already on included, so a wizard step can go on. */
+  onPick?(value: string, chosen: string[]): void;
+}
+
+export interface ChoiceTiles {
+  el: HTMLElement;
+  /** The values on, in the tiles' order. */
+  chosen(): string[];
+}
+
+/**
+ * Choice tiles (div.kit-tiles, role radiogroup, or group when multi, named by label): a pick among a few options as a grid, as many to a row as fit at 220px or more and one column on a phone.
+ * Each tile is a button.kit-tile with data-value, role radio (checkbox when multi) and aria-checked, holding small (the tag), b (the title) and span (the line); on, it is .on, with the signal's border and ground and a ✓.
+ * One tile takes the Tab stop (the first on, else the first); the arrow keys move the focus and the Tab stop between tiles, wrapping, Home and End to the ends, picking nothing; Enter or Space picks the focused tile. The tiles keep the picks; the page reads them with chosen() or onPick.
+ */
+export function choiceTiles(o: ChoiceTilesOptions): ChoiceTiles;
