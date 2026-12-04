@@ -47,6 +47,50 @@ test('frame: a side the caller leaves out is not drawn', () => {
   assert(f.left && f.centre, 'the others are there');
 });
 
+test('frame: settings ends the left column with the Settings row, and it stays last', () => {
+  clean();
+  const f = frame(parts({ settings: { href: '/settings' } }));
+  const foot = () => f.left.querySelector('.kit-col-body').lastElementChild;
+  const row = () => foot().querySelector('.kit-index-row');
+  assert(foot().classList.contains('kit-settings-foot'), 'the foot is the body\'s last child');
+  eq(foot().querySelectorAll('.kit-index-row').length, 1, 'one row');
+  const link = row().querySelector('a.kit-index-main');
+  assert(link, 'an href row is a link');
+  eq([link.getAttribute('href'), link.textContent, link.hasAttribute('aria-current'), row().classList.contains('on')],
+    ['/settings', '⚙ Settings', false, false]);
+  assert(!row().querySelector('.kit-meta'), 'no count');
+  f.leftBody.append(indexSection({ name: 'Later', rows: [], empty: 'Nothing.' }));
+  f.leftBody.replaceChildren(indexSection({ name: 'Views', rows: [], empty: 'None.' }));
+  f.leftBody.append(indexSection({ name: 'More', rows: [], empty: 'None.' }));
+  assert(foot().classList.contains('kit-settings-foot'), 'still last after the caller appends');
+  f.setSettingsCurrent(true);
+  eq([row().querySelector('a').getAttribute('aria-current'), row().classList.contains('on')], ['page', true]);
+  f.setSettingsCurrent(false);
+  eq([row().querySelector('a').hasAttribute('aria-current'), row().classList.contains('on')], [false, false]);
+
+  let ran = 0;
+  const g = frame(parts({ settings: { run: () => ran++, current: true } }));
+  const btn = g.left.querySelector('.kit-settings-foot button.kit-index-main');
+  assert(btn, 'a run row is a button');
+  eq([btn.getAttribute('aria-current'), btn.closest('li').classList.contains('on')], ['page', true]);
+  btn.click();
+  eq(ran, 1, 'the press calls run');
+});
+
+test('frame: without settings no Settings row is drawn', () => {
+  clean();
+  const f = frame(parts());
+  assert(!f.left.querySelector('.kit-settings-foot'), 'no foot');
+  eq([...f.left.children].map(c => c.className), ['kit-col-toggle', 'kit-col-body']);
+  assert(f.left.lastChild === f.leftBody, 'leftBody is the column body');
+});
+
+test('frame: settings with no left draws a left column for it', () => {
+  clean();
+  const f = frame(parts({ left: undefined, settings: { href: '/settings' } }));
+  assert(f.left && f.left.querySelector('.kit-settings-foot a'), 'a left column holding the row');
+});
+
 test('frame: the toggle folds its side and says so', () => {
   clean();
   const f = frame(parts());

@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.149.0
+
+### Added
+- `frame()` takes `settings`, `{ href }` (a page; the row is a link) or `{ run }` (a view in the page; the row is a button calling it), with `current`: the left column ends with the ⚙ Settings row under a rule (`kit-settings-foot`, an index row with no count), marked `aria-current="page"` with the selected look while current. `leftBody` is then a box (`kit-col-main`) before the row, so what the caller appends or replaces stays above it, and the frame returns `setSettingsCurrent(on)` for a page that switches views without a new frame. With `settings` and no `left`, the frame draws a left column for the row (panel `index`, label `Index`). Without `settings` nothing changes. The mockup starter (`/_kit/layout/`) and the demo show the row; PAGE-STANDARD.md gains its rule.
+
 ## store 0.8.0
 
 ### Added

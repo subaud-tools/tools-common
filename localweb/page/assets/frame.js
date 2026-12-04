@@ -63,8 +63,16 @@ function side(name, which, cls, o) {
 // child, so call it after drawing the centre; foot(null) takes it away.
 // With no right, the centre runs to the window's edge. wide(on) runs the
 // centre over the right column's space, the band and the left column unmoved.
-export function frame({ name, left, centre, right }) {
-  const [l, leftBody] = side(name, 'left', 'kit-list', left);
+//
+// settings, { href } (a page) or { run } (a view in the page) with current,
+// ends the left column with the ⚙ Settings row under a rule, marked as the
+// page you are on while current; setSettingsCurrent(on) moves that mark.
+// leftBody is then a box before the row, so whatever the caller draws there
+// stays above it. With settings and no left, the frame draws a left column
+// for the row. Without settings nothing is drawn and leftBody is the body.
+export function frame({ name, left, centre, right, settings }) {
+  const [l, body] = side(name, 'left', 'kit-list', left || (settings && { panel: 'index', label: 'Index' }));
+  const [leftBody, setSettingsCurrent] = settings ? settingsFoot(body, settings) : [body, () => {}];
   const [r, rightBody] = side(name, 'right', 'kit-rail', right);
   const mid = h('main', { class: 'kit-read kit-col kit-mid', 'aria-label': centre.label });
   const sendfoot = h('div', { class: 'kit-sendfoot' });
@@ -82,7 +90,26 @@ export function frame({ name, left, centre, right }) {
   // page narrowMode shows in one or two columns it changes nothing, so it
   // never leaves it blank.
   const wide = on => mid.classList.toggle('kit-wide', !!on);
-  return { left: l, leftBody, centre: mid, right: r, rightBody, foot, wide };
+  return { left: l, leftBody, centre: mid, right: r, rightBody, foot, wide, setSettingsCurrent };
+}
+
+// settingsFoot fills body with the caller's box and, last, the Settings row:
+// an index row whose main part is a link for href or a button calling run.
+function settingsFoot(body, o) {
+  const box = h('div', { class: 'kit-col-main' });
+  const face = [h('span', { class: 'kit-index-title' }, '⚙ Settings')];
+  const main = o.href
+    ? h('a', { class: 'kit-index-main', href: o.href }, face)
+    : h('button', { class: 'kit-index-main', type: 'button', onclick: () => o.run && o.run() }, face);
+  const row = h('li', { class: 'kit-index-row', 'data-card': 'settings' }, main);
+  body.append(box, h('section', { class: 'kit-index-section kit-settings-foot' }, h('ul', { class: 'kit-index-rows' }, row)));
+  const set = on => {
+    row.classList.toggle('on', !!on);
+    if (on) main.setAttribute('aria-current', 'page');
+    else main.removeAttribute('aria-current');
+  };
+  set(o.current);
+  return [box, set];
 }
 
 // KIT_WIDTHS are the kit's two width lines, the one place they are kept: at

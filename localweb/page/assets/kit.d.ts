@@ -790,12 +790,21 @@ export interface FrameOptions {
   left?: FrameSide;
   centre: { label: string };
   right?: FrameSide;
+  /** The ⚙ Settings row at the foot of the left column, under a rule: the one place every tool reaches its settings from. Without it nothing is drawn. With it and no left, the frame draws a left column for the row (panel index, label Index). */
+  settings?: FrameSettings;
 }
+
+/** Where the Settings row goes: href, a page (the row is a link), or run, a view in the page (the row is a button calling it). */
+export type FrameSettings =
+  | { href: string; run?: undefined; /** Marks the row as the page you are on (aria-current="page", the selected look). */ current?: boolean }
+  | { run: () => void; href?: undefined; current?: boolean };
 
 export interface Frame {
   left: HTMLElement | null;
-  /** Where the caller draws the index. */
+  /** Where the caller draws the index. With settings it is a box (kit-col-main) before the Settings row, so what the caller appends, or replaces, stays above the row. */
   leftBody: HTMLElement | null;
+  /** Marks the Settings row as the current page, or not, for a page that switches views without a new frame. Does nothing without settings. */
+  setSettingsCurrent(on: boolean): void;
   /** The centre column, which the caller draws into. */
   centre: HTMLElement;
   right: HTMLElement | null;

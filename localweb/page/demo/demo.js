@@ -155,6 +155,9 @@ function parts(tabbed) {
     left: { panel: 'index', label: 'The index' },
     centre: { label: 'The centre' },
     right: { panel: 'thread', label: 'Thread' },
+    // The ⚙ Settings row at the left column's foot; a press marks it current,
+    // as a tool's Settings view would.
+    settings: { run: () => f.setSettingsCurrent(true) },
   });
   const more = h('button', { class: 'kit-ctl', type: 'button' }, 'a tip');
   const tip = lineTip('Opens on hover, focus or a tap, and no column clips it.');
