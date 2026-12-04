@@ -4,6 +4,17 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.8.0
+
+### Added
+- `store/workspace`: `For(folder) (string, error)` names a folder's workspace: the workspace of the billet join whose folder holds it (`Joins.For`), else its name by cast's roots file; a folder in neither is an error matching `ErrNoWorkspace`. cast, muster, diazo and billet call it in their own releases.
+- `store/castroots`: cast's roots-file reader, moved from tackle so cast and billet share it: `Path`, `Load` (`Roots{Roots, Workspaces}`, `ErrNoRoots`), `Parse`/`ParseLine` (`Line{Kind, Path}` as written), `Expand`, `Roots.NameFor`, `DirFor`, `Folders`. It reads `workspace:<path>` lines as it reads `project:<path>` lines.
+
+## 0.148.1
+
+### Changed
+- `CastSocketProject`'s doc says the name after the socket prefix is the socket's workspace. Nothing else changes.
+
 ## store 0.7.1
 
 ### Fixed

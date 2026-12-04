@@ -20,9 +20,10 @@ const (
 )
 
 // CastSocketProject reports whether a tmux socket name, or a socket path (only
-// its base is read), belongs to the tool under either prefix, and returns its
-// project name. ok is false for any other socket and for a prefix with no
-// project after it.
+// its base is read), belongs to the tool under either prefix, and returns the
+// name after the prefix: the socket's workspace (cast-<workspace>, the name
+// store/workspace.For gives the folder; cast called it the project). ok is
+// false for any other socket and for a prefix with no name after it.
 func CastSocketProject(socket string) (project string, ok bool) {
 	base := socket
 	if i := strings.LastIndexByte(base, '/'); i >= 0 {
