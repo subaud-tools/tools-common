@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.7.1
+
+### Fixed
+- `store/billet`: `LoadJoins` refuses a join, in the old single form or the list, with no `address` or no `workspace`, naming `join.json` and saying it names no workspace. `{"address":"","workspace":"","joined":["muster"]}`, what a store 0.6 tool left by rewriting the new form, read as no join before.
+- `store/join`: `Open` refuses to open a billet copy (a database with a follow record) at `localPath` that follows no current join as the plain database, naming the workspace it follows; a copy following a current join still moves to that join's path.
+
 ## 0.148.0
 
 ### Added

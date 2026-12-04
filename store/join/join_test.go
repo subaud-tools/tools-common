@@ -1129,3 +1129,32 @@ func TestAnEjectWhileThePlainDatabaseIsHeldSaysErrEjected(t *testing.T) {
 		t.Fatal("the join is still there")
 	}
 }
+
+// A billet copy at the tool's plain path that follows no current join is
+// refused, naming the workspace it follows, never opened as the plain
+// database: local writes there would never reach billet.
+func TestACopyAtThePlainPathFollowingNoJoinIsRefused(t *testing.T) {
+	srv := storetest.NewServer(t)
+	signedIn(t, srv.URL)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "diazo.db")
+	if err := saveJoin(billet.Join{Address: srv.URL, Workspace: "scratch"}); err != nil {
+		t.Fatal(err)
+	}
+	first := open(t, wire.Diazo, path, join.Options{})
+	_ = first.Close()
+	if err := os.Rename(copyAt(dir, srv.URL, "scratch"), path); err != nil {
+		t.Fatal(err)
+	}
+	if err := billet.SaveJoins(billet.Joins{{Address: srv.URL, Workspace: "tools", Folder: filepath.Join(t.TempDir(), "tools")}}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := openErr(wire.Diazo, path, join.Options{Folder: "/nowhere/near"})
+	if err == nil || !strings.Contains(err.Error(), "scratch") {
+		t.Fatalf("Open = %v, want a refusal naming scratch", err)
+	}
+	if f := following(t, path); f.Workspace != "scratch" {
+		t.Errorf("%s follows %+v, want it left as scratch's copy", path, f)
+	}
+}
