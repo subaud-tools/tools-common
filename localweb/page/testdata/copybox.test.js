@@ -24,15 +24,38 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const parts = el => ({ code: el.querySelector('code'), btn: el.querySelector('button') });
 
-test('copyBox: the command whole in a code, then a Copy button named by label', () => {
-  const el = copyBox({ text: CMD, label: 'Copy the command' });
+test('copyBox: the command whole in a code, then a Copy button named by its own words', () => {
+  const el = copyBox({ text: CMD });
   fixture().append(el);
   const { code, btn } = parts(el);
   eq(el.className, 'kit-copy');
   eq(code.textContent, CMD);
-  eq([btn.type, btn.className, btn.textContent, btn.getAttribute('aria-label')], ['button', 'kit-btn fill', 'Copy', 'Copy the command']);
+  eq([btn.type, btn.className, btn.textContent, btn.hasAttribute('aria-label')], ['button', 'kit-btn fill', 'Copy', false]);
   eq(getComputedStyle(code).fontFamily, getComputedStyle(document.documentElement).getPropertyValue('--kit-mono').trim(), 'the mono face');
-  eq(parts(copyBox({ text: CMD })).btn.getAttribute('aria-label'), 'Copy the command', 'the label defaults');
+  assert(document.getElementById(btn.getAttribute('aria-describedby')) === code, 'described by the command');
+});
+
+test('copyBox: label, when given, describes the button instead, hidden from sight', () => {
+  const el = copyBox({ text: CMD, label: 'the AWS config command' });
+  fixture().append(el);
+  const d = document.getElementById(parts(el).btn.getAttribute('aria-describedby'));
+  eq([d.textContent, d.className], ['the AWS config command', 'kit-label-hidden']);
+  eq(parts(el).btn.textContent, 'Copy');
+});
+
+test('copyBox: a polite live region says Copied once copied, and nothing before or after', async () => {
+  await clipboard(false, async () => {
+    const el = copyBox({ text: CMD });
+    fixture().append(el);
+    const live = el.querySelector('[aria-live]');
+    assert(live, 'a live region');
+    eq([live.getAttribute('aria-live'), live.getAttribute('role'), live.className, live.textContent], ['polite', 'status', 'kit-label-hidden', '']);
+    parts(el).btn.click();
+    await settle();
+    eq(live.textContent, 'Copied');
+    await wait(2200);
+    eq(live.textContent, '');
+  });
 });
 
 test('copyBox: a long command wraps inside the box rather than hiding', () => {

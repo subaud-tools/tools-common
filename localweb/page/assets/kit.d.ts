@@ -693,8 +693,8 @@ export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'dec
 export function messagePill(state: MessageState, line?: string): HTMLSpanElement;
 
 /**
- * A command to run (div.kit-copy): the text whole in a code, in the mono face and wrapping rather than hidden, then a Copy button (button.kit-btn.fill) named by label (default "Copy the command").
- * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
+ * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
+ * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
  */
 export function copyBox(o: { text: string; label?: string }): HTMLDivElement;
 
