@@ -1,5 +1,5 @@
 import { demoRecord, DEMO } from './record.js';
-import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags } from '/_kit/kit.js';
+import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection } from '/_kit/kit.js';
 
 const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14161d"/><path d="M13 22H28M13 32H26M13 42H28" stroke="#9aa0ab" stroke-width="3.6" stroke-linecap="round"/><path d="M13 22H28" stroke="#d98f66" stroke-width="3.6" stroke-linecap="round"/><path d="M33 17V47" stroke="#d98f66" stroke-width="2.4"/><rect x="38" y="18" width="14" height="28" rx="3" fill="none" stroke="#d98f66" stroke-width="2.4"/></svg>`;
 const mark = () => {
@@ -372,6 +372,17 @@ function frontPage(f, top) {
     row: r => indexRow({ id: r.name, title: r.name, place: r.place, meta: r.meta, attention: r.you, select() {} }),
     empty: 'No reviews.',
     band: top,
+    // tick boxes, and the actions for the ticked rows at the end of the band's
+    // title line, each counting the ticked rows showing
+    pick: {
+      selection: createSelection(),
+      id: r => r.name,
+      noun: 'review',
+      actions: [
+        { label: 'Approve picked', action: 'approve-picked', fill: true, run() {} },
+        { label: 'Discard picked', action: 'discard-picked', danger: true, confirm: ids => `${ids.join(', ')}. Their drafts go too.`, run() {} },
+      ],
+    },
     groups: {
       name: 'status',
       key: r => (r.you ? { key: 'needs', label: 'Needs you' } : r.done ? { key: 'done', label: 'Completed' } : { key: 'open', label: 'Open' }),

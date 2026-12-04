@@ -1300,6 +1300,79 @@ test('sortedList pick: a ticked box is filled, a part-ticked one shows a dash, a
   pfresh();
 });
 
+// sortedList's pick actions: the actions for ticked rows, at the end of the band's title line.
+const actionsOf = (log = []) => [
+  { label: 'Restore picked', action: 'restore-picked', run: ids => log.push(['restore', ids]) },
+  { label: 'Remove picked', action: 'remove-picked', danger: true, confirm: ids => `${ids.join(', ')}.`, run: ids => log.push(['remove', ids]) },
+];
+const endFolds = b => [...b.el.querySelectorAll('.kit-band-fold-end > button')];
+
+test('sortedList pick actions: two actions land as two end fold entries in order, each with its ⋯ item, and a press runs it', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, actions: actionsOf(log) } });
+  eq(endFolds(b).map(x => [x.textContent, x.dataset.action]), [['Restore picked (0)', 'restore-picked'], ['Remove picked (0)…', 'remove-picked']]);
+  eq([...b.el.querySelectorAll('.kit-row-pop .kit-band-fold-item')].map(x => x.textContent), ['Restore picked (0)', 'Remove picked (0)…'], 'the ⋯ items, for a phone');
+  selection.all(['a', 'c']);
+  endFolds(b)[0].click();
+  eq(log.map(([w, ids]) => [w, [...ids].sort()]), [['restore', ['a', 'c']]]);
+  pfresh();
+});
+
+test('sortedList pick actions: the counts follow the ticks, a group fold and a filter, and both are disabled at 0', () => {
+  pfresh();
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), band: b, pick: { selection, id: p => p.name, actions: actionsOf() } });
+  const state = () => endFolds(b).map(x => [x.textContent, x.disabled]);
+  eq(state(), [['Restore picked (0)', true], ['Remove picked (0)…', true]], 'disabled at 0');
+  eq([...b.el.querySelectorAll('.kit-row-pop .kit-band-fold-item')].map(x => x.disabled), [true, true], 'the ⋯ items too');
+  selection.all(['a', 'b', 'c']);
+  eq(state(), [['Restore picked (3)', false], ['Remove picked (3)…', false]], 'ticks');
+  list.el.querySelector('[data-group="agent"] .kit-group-head').click();
+  eq(state()[0], ['Restore picked (1)', false], 'a folded group\'s ticks are not counted');
+  list.el.querySelector('[data-group="agent"] .kit-group-head').click();
+  eq(state()[0], ['Restore picked (3)', false], 'unfolded, they are again');
+  list.set(plans.filter(p => p.name !== 'c'));
+  eq(state()[1], ['Remove picked (2)…', false], 'a filter drops a row');
+  selection.clear();
+  eq(state(), [['Restore picked (0)', true], ['Remove picked (0)…', true]]);
+  pfresh();
+});
+
+test('sortedList pick actions: a danger press opens the confirm sheet, and Cancel runs nothing', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, noun: 'plan', actions: actionsOf(log) } });
+  selection.all(['a', 'd']);
+  endFolds(b)[1].click();
+  const sheet = document.querySelector('.kit-sheet');
+  assert(sheet, 'the sheet opens');
+  eq(sheet.querySelector('.kit-sheet-head').textContent, 'Remove 2 plans?');
+  eq(sheet.querySelector('.kit-sheet-body').textContent, 'd, a.');
+  eq([...sheet.querySelectorAll('.kit-btns .kit-btn')].map(x => x.textContent), ['Remove 2 plans', 'Cancel']);
+  [...sheet.querySelectorAll('.kit-btns .kit-btn')][1].click();
+  assert(!document.querySelector('.kit-sheet'), 'Cancel closes it');
+  eq(log, [], 'and runs nothing');
+  pfresh();
+});
+
+test('sortedList pick actions: with no actions the band is unchanged', () => {
+  pfresh();
+  const plain = band({ title: 'Plans' });
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: plain });
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name } });
+  selection.all(['a']);
+  eq(b.el.querySelector('.kit-band-line').outerHTML, plain.el.querySelector('.kit-band-line').outerHTML);
+  pfresh();
+});
+
 // sortedList's groupings: a group switch before the sort, remembered per list.
 const groupingsOf = () => [
   { value: 'status', label: 'status', groups: byStatus() },

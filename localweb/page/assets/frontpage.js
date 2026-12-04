@@ -3,6 +3,7 @@
 // chosen and redraws on a press.
 import { h, popOut, placePop, pickField } from './dom.js';
 import { remembered } from './remembered.js';
+import { confirm } from './sheet.js';
 
 // filterRow is a section of the left column: All with the total, then one row
 // per item. Several can be chosen; All is on when none is. onToggle hears the
@@ -103,6 +104,15 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // box that ticks or unticks every row under it (mixed while only some are).
 // Shift-click on a row's box ticks the range from the store's anchor over
 // the rows showing; an id no item drawn has any more leaves the selection.
+// pick.actions, [{ label, action, run(ids), danger?, fill?, confirm?(ids) }],
+// are the actions for the ticked rows: with a band, each is a fold entry at
+// the end of its title line (band.setPicked; its item in the ⋯ on a phone),
+// reading <label> (n) over the ticked rows showing (a folded group's are
+// not), with … on a danger one, and disabled at 0. A press runs run(ids)
+// with those ids; a danger one asks first in the kit's confirm sheet,
+// titled <label> <n> <noun>? (a trailing " picked" dropped from the label;
+// pick.noun, 'item' when left out, or [one, many]), its body confirm(ids)
+// when given, and runs on the named ids still ticked and showing.
 //
 // groupings, [{ value, label, groups }] (groups null for none), puts a group
 // switch before the sort switch (in the band's sort place, with its own
@@ -134,7 +144,8 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
   const gpicker = band && groupings ? pickField({ label: 'group', labelHidden: true, size: 'compact', choices: groupings.map(g => ({ value: g.value, label: g.label })), value: gchosen, onPick: chooseGroup }) : null;
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;
   if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
-  const ticks = pick ? tickBoxes(pick, el) : null;
+  const ticks = pick ? tickBoxes(pick, el, () => acts?.()) : null;
+  const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked()) : null;
   // In the band only the chips are redrawn: the picker stays, and keeps the focus.
   const into = (at, chips, pickerEl) => {
     if (at.firstChild) at.firstChild.replaceWith(chips);
@@ -161,7 +172,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     const drawRow = ticks ? ticks.row(row) : row;
     ticks?.begin();
     if (by && now.length) {
-      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head }));
+      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head, onFold: () => acts?.() }));
       ticks?.end(now);
       return;
     }
@@ -191,7 +202,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
 // makes a head's box for the items under it; begin and end bracket a draw,
 // end dropping the ids no item drawn has. The store's changes repaint the
 // boxes until the list, once in a page, has left it.
-function tickBoxes({ selection, id }, el) {
+function tickBoxes({ selection, id }, el, onPaint) {
   let rows = new Map();
   let heads = [];
   const state = ids => {
@@ -205,6 +216,7 @@ function tickBoxes({ selection, id }, el) {
       li.querySelector(':scope > .kit-box')?.setAttribute('aria-checked', String(on));
     }
     for (const { box, ids } of heads) box.setAttribute('aria-checked', state(ids));
+    onPaint?.();
   };
   // The ids of the rows showing, in the order drawn: a folded group's rows
   // are hidden, so a range goes past them.
@@ -221,6 +233,7 @@ function tickBoxes({ selection, id }, el) {
   const box = onclick => h('span', { class: 'kit-box', role: 'checkbox', 'aria-checked': 'false', onclick: e => { e.stopPropagation(); onclick(e); } });
   return {
     begin() { rows = new Map(); heads = []; },
+    picked: () => showing().filter(i => selection.has(i)),
     row: draw => item => {
       const i = String(id(item));
       const li = draw(item);
@@ -246,6 +259,55 @@ function tickBoxes({ selection, id }, el) {
       if (gone.length) selection.deselect(gone);
       paint();
     },
+  };
+}
+
+// pickActions puts pick.actions in the band and returns the refresh that
+// relabels them from picked() (the ids ticked and showing); the band is set
+// again only when a label or its state changed.
+function pickActions({ actions, noun = 'item' }, band, picked) {
+  const [one, many] = Array.isArray(noun) ? noun : [noun, `${noun}s`];
+  const press = a => {
+    const ids = picked();
+    if (!ids.length) return undefined;
+    if (!a.danger) return a.run(ids);
+    const verb = a.label.replace(/ picked$/, '');
+    const what = `${ids.length} ${ids.length === 1 ? one : many}`;
+    confirm({
+      title: `${verb} ${what}?`,
+      body: a.confirm ? a.confirm(ids) : undefined,
+      action: { label: `${verb} ${what}`, tone: 'danger' },
+      // the list may have changed while the sheet was open: only the ids it
+      // named that are still ticked and showing
+      run: () => {
+        const now = new Set(picked());
+        const go = ids.filter(i => now.has(i));
+        return go.length ? a.run(go) : undefined;
+      },
+    });
+    return undefined;
+  };
+  const nodes = actions.map(a => h('button', {
+    class: `kit-btn${a.danger ? ' danger' : a.fill ? ' fill' : ''}`,
+    type: 'button',
+    'data-action': a.action,
+    onclick: () => press(a),
+  }));
+  let last = null;
+  return () => {
+    const n = picked().length;
+    const text = a => `${a.label} (${n})${a.danger ? '…' : ''}`;
+    if (n === last) return;
+    last = n;
+    actions.forEach((a, i) => {
+      nodes[i].textContent = text(a);
+      nodes[i].disabled = n === 0;
+    });
+    band.setPicked(actions.map((a, i) => ({
+      node: nodes[i],
+      at: 'end',
+      item: { label: text(a), action: a.action, danger: a.danger, disabled: n === 0, run: () => press(a) },
+    })));
   };
 }
 
@@ -303,7 +365,7 @@ let dragging = null;
 // uncounted), and a ⋯ that moves it; the folds are kept under
 // <name>.folded.<key> ('1' folded, '' open), groups.folded starting folded
 // while none is kept. Every group is drawn alike.
-function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox }) {
+function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold }) {
   const orderKey = `${name}.order.${groups.name}`;
   const byKey = new Map();
   const labels = new Map();
@@ -365,6 +427,7 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
       const on = !sec.classList.contains('kit-folded');
       set(on);
       remembered.set(foldKey, on ? '1' : '');
+      onFold?.();
     });
     grip.addEventListener('dragstart', e => {
       dragging = { key: k, list: orderKey };

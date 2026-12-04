@@ -441,7 +441,9 @@ function barMore(parts) {
 // width, the band is measured short of room, kit-band-folded, and the fold
 // (an end fold too) goes into the ⋯ as on a phone, back as soon as it fits
 // (a band with fold entries watches its line). A title too long for the line
-// alone shrinks last. The band draws one ⋯ (rowMenu), only while there is
+// alone shrinks last. setPicked holds a list's picked actions (sortedList's
+// pick actions set them): fold entries after the page's own, kept apart so
+// neither setter replaces the other's. The band draws one ⋯ (rowMenu), only while there is
 // something to put in it. Each setter changes its own part in place; an
 // empty place draws nothing.
 export function band(o) {
@@ -449,7 +451,9 @@ export function band(o) {
   const line = h('div', { class: 'kit-band-line' }, title);
   const el = h('header', { class: 'kit-band' }, line);
   const nodes = xs => [xs || []].flat().filter(x => x !== null && x !== undefined && x !== false);
-  const s = { beside: [], fold: [], end: [], search: null, menu: [], under: [], underEnd: [], sort: null };
+  const s = { beside: [], fold: [], picked: [], end: [], search: null, menu: [], under: [], underEnd: [], sort: null };
+  // the page's fold, then sortedList's picked actions (setPicked)
+  const allFold = () => [...s.fold, ...s.picked];
   let under = null;
   let field = null;
   // The title line's parts are kept and changed in place, never rebuilt: the
@@ -463,14 +467,15 @@ export function band(o) {
     const anchor = foldEl.parentNode === line ? foldEl : endEl.parentNode === line ? endEl : null;
     for (const n of s.beside) line.insertBefore(typeof n === 'string' ? document.createTextNode(n) : n, anchor);
     const shown = fs => fs.map(f => f.node).filter(n => n !== null && n !== undefined && n !== false);
-    for (const f of s.fold) f.node?.classList?.toggle('kit-band-shrink', !!f.shrink);
-    const folds = shown(s.fold.filter(f => f.at !== 'end'));
-    const endFolds = shown(s.fold.filter(f => f.at === 'end'));
+    const fold = allFold();
+    for (const f of fold) f.node?.classList?.toggle('kit-band-shrink', !!f.shrink);
+    const folds = shown(fold.filter(f => f.at !== 'end'));
+    const endFolds = shown(fold.filter(f => f.at === 'end'));
     if (folds.length) {
       foldEl.replaceChildren(...folds);
       if (foldEl.parentNode !== line) line.insertBefore(foldEl, endEl.parentNode === line ? endEl : null);
     } else foldEl.remove();
-    const items = s.fold.filter(f => f.item);
+    const items = fold.filter(f => f.item);
     let more = null;
     if (items.length || s.menu.length) {
       const m = rowMenu({ label: 'More', buttonClass: 'kit-row-more', items: [...items.map(f => f.item), ...s.menu] });
@@ -527,7 +532,7 @@ export function band(o) {
   };
   let pending = false;
   function watch() {
-    if (!s.fold.length) {
+    if (!allFold().length) {
       unwatch();
       el.classList.remove('kit-band-folded');
       return;
@@ -538,7 +543,7 @@ export function band(o) {
       pending = true;
       queueMicrotask(() => {
         pending = false;
-        if (s.fold.length) bind();
+        if (allFold().length) bind();
       });
     }
     if (el.isConnected) bind();
@@ -559,7 +564,7 @@ export function band(o) {
       w.addEventListener('resize', fit);
     }
     mo.disconnect();
-    for (const f of s.fold) {
+    for (const f of allFold()) {
       if (f.node?.nodeType) mo.observe(f.node, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
     }
     fit();
@@ -583,6 +588,7 @@ export function band(o) {
     },
     setBeside(xs) { s.beside = nodes(xs); drawLine(); },
     setFold(fs) { s.fold = [fs || []].flat().filter(Boolean); drawLine(); },
+    setPicked(fs) { s.picked = [fs || []].flat().filter(Boolean); drawLine(); },
     setEnd(xs) { s.end = nodes(xs); drawLine(); },
     setMenu(items) { s.menu = items || []; drawLine(); },
     setSearch(q) {
