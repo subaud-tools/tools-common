@@ -110,7 +110,7 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // reading <label> (n) over the ticked rows showing (a folded group's are
 // not), with … on a danger one, and disabled at 0. A press runs run(ids)
 // with those ids; a danger one asks first in the kit's confirm sheet,
-// titled <label> <n> <noun>? (a trailing " picked" dropped from the label;
+// titled <label> <n> <noun>? and its button <label> (a trailing " picked" dropped from the label;
 // pick.noun, 'item' when left out, or [one, many]), its body confirm(ids)
 // when given, and runs on the named ids still ticked and showing. An action
 // with applies counts, enables and runs on only the ticked rows showing whose
@@ -283,7 +283,7 @@ function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
     confirm({
       title: `${verb} ${what}?`,
       body: a.confirm ? a.confirm(ids) : undefined,
-      action: { label: `${verb} ${what}`, tone: 'danger' },
+      action: { label: verb, tone: 'danger' },
       // the list may have changed while the sheet was open: only the ids it
       // named that are still ticked and showing
       run: () => {
@@ -517,18 +517,28 @@ export function groupList({ groups, folded, onFold }) {
 // on the ⋯ button. A menu with one item (headings and lines aside) hides a
 // single thing, so it is drawn as that item's button instead (a kit-btn,
 // danger and disabled as the item is, its href a link) in the same
-// div.kit-row-menu, with no ⋯.
+// div.kit-row-menu, with no ⋯; its detail becomes the button's title and its
+// accessible description. keepMenu draws the ⋯ even for one item (the band's
+// lone entry once the band has folded for room).
 export function rowMenu(o) {
   const real = o.items.filter(it => !it.separator && it.heading === undefined);
-  if (real.length === 1) return h('div', { class: 'kit-row-menu' }, itemButton(real[0]));
+  if (real.length === 1 && !o.keepMenu) return h('div', { class: 'kit-row-menu' }, itemButton(real[0]));
   return menuButton(o);
 }
 
-// itemButton is one menu item drawn as a button.kit-btn (a.kit-btn with href).
+let described = 0;
+
+// itemButton is one menu item drawn as a button.kit-btn (a.kit-btn with href),
+// with what the menu honoured: its hooks, danger, disabled, and its detail as
+// a title and a description (a hidden span after it that aria-describedby names).
 function itemButton(it) {
   const hooks = { class: `kit-btn${it.danger ? ' danger' : ''}`, 'data-action': it.action, 'data-walk': it.walk };
-  if (it.href !== undefined) return h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, it.label);
-  return h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, it.label);
+  const detail = it.detail ? h('span', { id: `kit-row-detail-${++described}`, class: 'kit-row-detail', hidden: true }, it.detail) : null;
+  if (detail) Object.assign(hooks, { title: it.detail, 'aria-describedby': detail.id });
+  const el = it.href !== undefined
+    ? h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, it.label)
+    : h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, it.label);
+  return detail ? [el, detail] : el;
 }
 
 // menuButton is rowMenu's ⋯ and its menu, whatever it holds. glyph replaces

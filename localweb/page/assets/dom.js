@@ -482,13 +482,17 @@ export function band(o) {
     // one entry, that entry is drawn as its button instead (rowMenu does).
     const items = fold.filter(f => f.item).map(f => f.item);
     const more = [];
-    const moreEl = (xs, cls) => {
-      const m = h('div', { class: `kit-band-more${cls}` }, rowMenu({ label: 'More', buttonClass: 'kit-row-more', items: xs }));
+    const moreEl = (xs, cls, keepMenu = false) => {
+      const m = h('div', { class: `kit-band-more${cls}` }, rowMenu({ label: 'More', buttonClass: 'kit-row-more', items: xs, keepMenu }));
       // the fold's items show only on a phone, where their nodes are hidden
       m.querySelectorAll('.kit-row-pop > *').forEach((it, i) => { if (xs !== s.menu && i < items.length) it.classList.add('kit-band-fold-item'); });
       return m;
     };
     if (!items.length && s.menu.length) more.push(moreEl(s.menu, ''));
+    // a lone fold entry is its button on a phone while it fits; once the band
+    // folds for room (kit-band-folded, which keeps the title whole) it goes
+    // into a ⋯ like any fold entry
+    else if (items.length === 1 && !s.menu.length) more.push(moreEl(items, ' kit-band-phone kit-band-lone'), moreEl(items, ' kit-band-lone-more', true));
     else if (items.length && !s.menu.length) more.push(moreEl(items, ' kit-band-phone'));
     else if (items.length && s.menu.length === 1) more.push(moreEl(s.menu, ' kit-band-wide'), moreEl([...items, ...s.menu], ' kit-band-phone'));
     else if (items.length) more.push(moreEl([...items, ...s.menu], ''));
@@ -498,7 +502,10 @@ export function band(o) {
     const lead = [...(endFolds.length ? [foldEndEl] : []), ...s.end];
     if (field) field.before(...lead);
     else endEl.append(...lead);
-    endEl.append(...more);
+    // two forms of the ⋯ (one per width or state) share one box, so the one
+    // showing always takes the push to the line's end
+    if (more.length > 1) endEl.append(h('div', { class: 'kit-band-mores' }, more));
+    else endEl.append(...more);
     if (!endEl.childNodes.length) endEl.remove();
     else if (endEl.parentNode !== line) line.append(endEl);
     watch();

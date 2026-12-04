@@ -426,6 +426,14 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* a menu item alone on a wide page is its button; folded, it joins the
    fold's items in the ⋯ (kit-band-phone) and the button goes */
 .kit-band.kit-band-folded .kit-band-more.kit-band-wide { display: none; }
+/* a lone fold entry: its button on a phone while it fits, in a ⋯ of its own
+   once the band folds for room, so the title stays whole */
+.kit-band-more.kit-band-lone-more { display: none; }
+.kit-band.kit-band-folded .kit-band-more.kit-band-lone { display: none; }
+.kit-band.kit-band-folded .kit-band-more.kit-band-lone-more { display: block; }
+.kit-band.kit-band-folded .kit-band-more.kit-band-lone-more .kit-row-pop .kit-band-fold-item { display: block; }
+/* the ⋯'s forms in one box (band draws it when there are two) */
+.kit-band-mores { display: flex; align-items: center; }
 .kit-band.kit-band-folded .kit-band-more .kit-row-pop .kit-band-fold-item { display: block; }
 .kit-band.kit-band-folded .kit-band-end > .kit-band-fold:first-child + * { margin-left: auto; }
 @media (width <= 640px) {

@@ -960,6 +960,41 @@ test('dom: band with two entries keeps the ⋯; one menu item beside a fold is a
   eq(loneBtn(w).textContent, 'Delete', 'so Delete is a button');
 });
 
+test('dom: band with a search and one fold entry: at 320px the title stays whole and the entry is in the ⋯; on a wide page its node shows and no ⋯', async () => {
+  const doc = await bandWindow(320);
+  const ran = [];
+  const make = () => band({ title: 'Sessions', search: { placeholder: 'Search' }, fold: [{ node: h('button', { class: 'kit-btn danger', type: 'button' }, 'Remove picked (2)…'), at: 'end', item: { label: 'Remove picked (2)…', action: 'remove', danger: true, run: () => ran.push('remove') } }] });
+  const b = make();
+  doc.body.append(b.el);
+  await new Promise(r => setTimeout(r, 50));
+  const t = b.el.querySelector('.kit-band-title');
+  assert(t.clientWidth >= t.scrollWidth, `the title is whole (${t.clientWidth} of ${t.scrollWidth})`);
+  assert(!loneBtn(b), 'no lone button');
+  const more = shownMore(b);
+  eq(more.length, 1, 'a ⋯');
+  more[0].click();
+  const item = [...b.el.querySelectorAll('[role="menuitem"]')].find(i => i.dataset.action === 'remove');
+  assert(item && item.getBoundingClientRect().width > 0, 'the entry is in it');
+  item.click();
+  eq(ran, ['remove']);
+  const wide = await bandWindow(1280);
+  const w = make();
+  wide.body.append(w.el);
+  await new Promise(r => setTimeout(r, 50));
+  assert(shown(w.el.querySelector('.kit-band-fold-end > button')), 'its node, a button, shows');
+  eq(shownMore(w).length, 0, 'no ⋯');
+});
+
+test('dom: band with a beside fold and one menu item on a phone keeps the ⋯ at the title line\'s end', async () => {
+  const doc = await bandWindow(390);
+  const b = band({ title: 'A plan', fold: [{ node: h('span', { class: 'kit-pill' }, 'opus'), item: { label: 'Model', action: 'model', run() {} } }], menu: [{ label: 'Delete', action: 'delete', run() {} }] });
+  doc.body.append(b.el);
+  const more = shownMore(b);
+  eq(more.length, 1, 'a ⋯');
+  const right = more[0].getBoundingClientRect().right;
+  assert(Math.abs(right - contentRight(b)) < 1, `the ⋯ ends at the line's end (${right} vs ${contentRight(b)})`);
+});
+
 test('dom: band on a phone stays 104px, its second line one line, the fold in the one ⋯', async () => {
   const doc = await bandWindow(390);
   const model = h('span', { class: 'kit-pill' }, 'opus');

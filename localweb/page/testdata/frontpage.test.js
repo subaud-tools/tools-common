@@ -260,6 +260,18 @@ test('rowMenu: one item is that item\'s button, whose press runs it, and no ⋯'
   eq(got, ['remove']);
 });
 
+test('rowMenu: one item keeps its detail as the button\'s title and description, and its disabled', () => {
+  const got = [];
+  const el = rowMenu({ label: 'More', items: [{ label: 'Clear Later', action: 'clear', walk: 'w9', detail: 'Nothing in Later to clear', disabled: true, run: () => got.push('clear') }] });
+  fixture().append(el);
+  const btn = el.querySelector('button');
+  eq([btn.title, btn.disabled, btn.dataset.action, btn.dataset.walk], ['Nothing in Later to clear', true, 'clear', 'w9']);
+  const ids = (btn.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+  eq(ids.map(i => document.getElementById(i)?.textContent), ['Nothing in Later to clear'], 'described by the detail');
+  btn.click();
+  eq(got, [], 'disabled never runs');
+});
+
 test('rowMenu: an item with href is a menuitem link that keeps its hooks', () => {
   const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '/p/1/record', action: 'record', walk: 'w2' }, { label: 'Rename', run() {} }] });
   const a = parts(el).pop.querySelector('a');
@@ -1365,7 +1377,7 @@ test('sortedList pick actions: a danger press opens the confirm sheet, and Cance
   assert(sheet, 'the sheet opens');
   eq(sheet.querySelector('.kit-sheet-head').textContent, 'Remove 2 plans?');
   eq(sheet.querySelector('.kit-sheet-body').textContent, 'd, a.');
-  eq([...sheet.querySelectorAll('.kit-btns .kit-btn')].map(x => x.textContent), ['Remove 2 plans', 'Cancel']);
+  eq([...sheet.querySelectorAll('.kit-btns .kit-btn')].map(x => x.textContent), ['Remove', 'Cancel'], 'the button is the label without picked');
   [...sheet.querySelectorAll('.kit-btns .kit-btn')][1].click();
   assert(!document.querySelector('.kit-sheet'), 'Cancel closes it');
   eq(log, [], 'and runs nothing');

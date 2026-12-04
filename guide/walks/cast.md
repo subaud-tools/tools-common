@@ -41,12 +41,12 @@ These are your sessions, running or stopped; the one you're in is among them. St
 tool: cast
 target: open-ghostty
 press: ok
-look: the ▾ beside Open on your session's row
+look: Open in Ghostty, in the menu under Open ▾ on your session's row
 agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press OK; no need to open it in Ghostty now.
-Every session can be shown two ways. Chrome, this window, puts the terminal beside its pages. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. To move a session there, press ▾ beside Open, then Open in Ghostty. A session shows in one place at a time, and Chrome brings it back with its pages where you left them.
+Every session can be shown two ways, listed under Open ▾. Chrome, this window, puts the terminal beside its pages. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. A session shows in one place at a time: opening it in Ghostty moves it there, and Chrome brings it back with its pages where you left them.
 
 ## 5
 tool: cast
