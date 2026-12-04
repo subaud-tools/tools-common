@@ -104,7 +104,7 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // box that ticks or unticks every row under it (mixed while only some are).
 // Shift-click on a row's box ticks the range from the store's anchor over
 // the rows showing; an id no item drawn has any more leaves the selection.
-// pick.actions, [{ label, action, run(ids), danger?, fill?, confirm?(ids) }],
+// pick.actions, [{ label, action, run(ids), danger?, fill?, confirm?(ids), applies?(item) }],
 // are the actions for the ticked rows: with a band, each is a fold entry at
 // the end of its title line (band.setPicked; its item in the ⋯ on a phone),
 // reading <label> (n) over the ticked rows showing (a folded group's are
@@ -112,7 +112,9 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // with those ids; a danger one asks first in the kit's confirm sheet,
 // titled <label> <n> <noun>? (a trailing " picked" dropped from the label;
 // pick.noun, 'item' when left out, or [one, many]), its body confirm(ids)
-// when given, and runs on the named ids still ticked and showing.
+// when given, and runs on the named ids still ticked and showing. An action
+// with applies counts, enables and runs on only the ticked rows showing whose
+// item it is true for.
 //
 // groupings, [{ value, label, groups }] (groups null for none), puts a group
 // switch before the sort switch (in the band's sort place, with its own
@@ -145,7 +147,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;
   if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
   const ticks = pick ? tickBoxes(pick, el, () => acts?.()) : null;
-  const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked()) : null;
+  const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked(), i => ticks.item(i)) : null;
   // In the band only the chips are redrawn: the picker stays, and keeps the focus.
   const into = (at, chips, pickerEl) => {
     if (at.firstChild) at.firstChild.replaceWith(chips);
@@ -204,6 +206,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
 // boxes until the list, once in a page, has left it.
 function tickBoxes({ selection, id }, el, onPaint) {
   let rows = new Map();
+  let items = new Map();
   let heads = [];
   const state = ids => {
     const n = ids.filter(i => selection.has(i)).length;
@@ -232,8 +235,9 @@ function tickBoxes({ selection, id }, el, onPaint) {
   });
   const box = onclick => h('span', { class: 'kit-box', role: 'checkbox', 'aria-checked': 'false', onclick: e => { e.stopPropagation(); onclick(e); } });
   return {
-    begin() { rows = new Map(); heads = []; },
+    begin() { rows = new Map(); items = new Map(); heads = []; },
     picked: () => showing().filter(i => selection.has(i)),
+    item: i => items.get(i),
     row: draw => item => {
       const i = String(id(item));
       const li = draw(item);
@@ -245,6 +249,7 @@ function tickBoxes({ selection, id }, el, onPaint) {
         else selection.toggle(i);
       }));
       rows.set(i, li);
+      items.set(i, item);
       return li;
     },
     head(items) {
@@ -265,10 +270,12 @@ function tickBoxes({ selection, id }, el, onPaint) {
 // pickActions puts pick.actions in the band and returns the refresh that
 // relabels them from picked() (the ids ticked and showing); the band is set
 // again only when a label or its state changed.
-function pickActions({ actions, noun = 'item' }, band, picked) {
+function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
   const [one, many] = Array.isArray(noun) ? noun : [noun, `${noun}s`];
+  // the ticked ids showing that an action applies to (all of them without applies)
+  const mine = a => picked().filter(i => !a.applies || a.applies(itemOf(i)));
   const press = a => {
-    const ids = picked();
+    const ids = mine(a);
     if (!ids.length) return undefined;
     if (!a.danger) return a.run(ids);
     const verb = a.label.replace(/ picked$/, '');
@@ -280,7 +287,7 @@ function pickActions({ actions, noun = 'item' }, band, picked) {
       // the list may have changed while the sheet was open: only the ids it
       // named that are still ticked and showing
       run: () => {
-        const now = new Set(picked());
+        const now = new Set(mine(a));
         const go = ids.filter(i => now.has(i));
         return go.length ? a.run(go) : undefined;
       },
@@ -295,18 +302,19 @@ function pickActions({ actions, noun = 'item' }, band, picked) {
   }));
   let last = null;
   return () => {
-    const n = picked().length;
-    const text = a => `${a.label} (${n})${a.danger ? '…' : ''}`;
-    if (n === last) return;
-    last = n;
+    const ns = actions.map(a => mine(a).length);
+    const text = (a, i) => `${a.label} (${ns[i]})${a.danger ? '…' : ''}`;
+    const key = ns.join(' ');
+    if (key === last) return;
+    last = key;
     actions.forEach((a, i) => {
-      nodes[i].textContent = text(a);
-      nodes[i].disabled = n === 0;
+      nodes[i].textContent = text(a, i);
+      nodes[i].disabled = ns[i] === 0;
     });
     band.setPicked(actions.map((a, i) => ({
       node: nodes[i],
       at: 'end',
-      item: { label: text(a), action: a.action, danger: a.danger, disabled: n === 0, run: () => press(a) },
+      item: { label: text(a, i), action: a.action, danger: a.danger, disabled: ns[i] === 0, run: () => press(a) },
     })));
   };
 }

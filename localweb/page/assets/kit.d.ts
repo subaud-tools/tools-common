@@ -1284,13 +1284,13 @@ export interface SortedPick<T> {
   /** The item's id in the store. */
   id(item: T): string;
   /** The actions for the ticked rows, in order: with a band, each is a fold entry at the end of its title line (band.setPicked, at: 'end'), a button.kit-btn (danger, else fill when asked) with data-action, and on a phone its item first in the band's ⋯. Each reads `<label> (n)`, with … after a danger one, n the ticked rows showing (after the page's filters, and not in a folded group), and is disabled at 0; the labels follow every tick, set and group fold. */
-  actions?: SortedPickAction[];
+  actions?: SortedPickAction<T>[];
   /** What a row is, for a danger action's sheet: one word given ('session', plural with s), or [one, many]. Default 'item'. */
   noun?: string | [string, string];
 }
 
 /** One of sortedList's pick actions. A press runs run(ids) with the ids ticked and showing. A danger one asks first in the kit's confirm sheet, titled `<label> <n> <noun>?` with a trailing " picked" dropped from label (Remove picked asks "Remove 3 sessions?"), its action reading `<label> <n> <noun>`, its body confirm(ids) when given; the action runs run on the ids it named that are still ticked and showing, and Cancel runs nothing. A run that returns a promise holds the sheet open until it settles; a rejection shows its reason there. */
-export interface SortedPickAction {
+export interface SortedPickAction<T = unknown> {
   /** The words before the count: Remove picked. */
   label: string;
   /** data-action on its button and its ⋯ item. */
@@ -1301,6 +1301,8 @@ export interface SortedPickAction {
   fill?: boolean;
   /** A danger action's sheet body: what it does to these rows. */
   confirm?(ids: string[]): string | Node;
+  /** Which rows the action is for (Restore picked: the stopped ones). Given, its count, its enabled state, the ids run gets and those a danger sheet names cover only the ticked rows showing whose item it is true for; left out, every ticked row showing. */
+  applies?(item: T): boolean;
 }
 
 /**

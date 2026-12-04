@@ -388,7 +388,8 @@ function frontPage(f, top) {
       id: r => r.name,
       noun: 'review',
       actions: [
-        { label: 'Approve picked', action: 'approve-picked', fill: true, run() {} },
+        // counts only the ticked reviews that aren't done yet
+        { label: 'Approve picked', action: 'approve-picked', fill: true, applies: r => !r.done, run() {} },
         { label: 'Discard picked', action: 'discard-picked', danger: true, confirm: ids => `${ids.join(', ')}. Their drafts go too.`, run() {} },
       ],
     },

@@ -1372,6 +1372,26 @@ test('sortedList pick actions: a danger press opens the confirm sheet, and Cance
   pfresh();
 });
 
+test('sortedList pick actions: an action with applies counts and runs only the ticked rows it applies to', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  const actions = [
+    { label: 'Restore picked', action: 'restore-picked', applies: p => p.status === 'agent', run: ids => log.push(['restore', [...ids].sort()]) },
+    { label: 'Remove picked', action: 'remove-picked', run: ids => log.push(['remove', [...ids].sort()]) },
+  ];
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, actions } });
+  selection.all(['c', 'd']);
+  eq(endFolds(b).map(x => [x.textContent, x.disabled]), [['Restore picked (0)', true], ['Remove picked (2)', false]], 'none of c, d is with the agent');
+  selection.all(['a', 'b']);
+  eq(endFolds(b).map(x => x.textContent), ['Restore picked (2)', 'Remove picked (4)']);
+  endFolds(b)[0].click();
+  endFolds(b)[1].click();
+  eq(log, [['restore', ['a', 'b']], ['remove', ['a', 'b', 'c', 'd']]]);
+  pfresh();
+});
+
 test('sortedList pick actions: with no actions the band is unchanged', () => {
   pfresh();
   const plain = band({ title: 'Plans' });
