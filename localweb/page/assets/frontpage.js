@@ -3,6 +3,7 @@
 // chosen and redraws on a press.
 import { h, popOut, placePop, pickField } from './dom.js';
 import { remembered } from './remembered.js';
+import { confirm } from './sheet.js';
 
 // filterRow is a section of the left column: All with the total, then one row
 // per item. Several can be chosen; All is on when none is. onToggle hears the
@@ -103,6 +104,17 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // box that ticks or unticks every row under it (mixed while only some are).
 // Shift-click on a row's box ticks the range from the store's anchor over
 // the rows showing; an id no item drawn has any more leaves the selection.
+// pick.actions, [{ label, action, run(ids), danger?, fill?, confirm?(ids), applies?(item) }],
+// are the actions for the ticked rows: with a band, each is a fold entry at
+// the end of its title line (band.setPicked; its item in the ⋯ on a phone),
+// reading <label> (n) over the ticked rows showing (a folded group's are
+// not), with … on a danger one, and disabled at 0. A press runs run(ids)
+// with those ids; a danger one asks first in the kit's confirm sheet,
+// titled <label> <n> <noun>? and its button <label> (a trailing " picked" dropped from the label;
+// pick.noun, 'item' when left out, or [one, many]), its body confirm(ids)
+// when given, and runs on the named ids still ticked and showing. An action
+// with applies counts, enables and runs on only the ticked rows showing whose
+// item it is true for.
 //
 // groupings, [{ value, label, groups }] (groups null for none), puts a group
 // switch before the sort switch (in the band's sort place, with its own
@@ -134,7 +146,8 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
   const gpicker = band && groupings ? pickField({ label: 'group', labelHidden: true, size: 'compact', choices: groupings.map(g => ({ value: g.value, label: g.label })), value: gchosen, onPick: chooseGroup }) : null;
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;
   if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
-  const ticks = pick ? tickBoxes(pick, el) : null;
+  const ticks = pick ? tickBoxes(pick, el, () => acts?.()) : null;
+  const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked(), i => ticks.item(i)) : null;
   // In the band only the chips are redrawn: the picker stays, and keeps the focus.
   const into = (at, chips, pickerEl) => {
     if (at.firstChild) at.firstChild.replaceWith(chips);
@@ -161,7 +174,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     const drawRow = ticks ? ticks.row(row) : row;
     ticks?.begin();
     if (by && now.length) {
-      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head }));
+      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head, onFold: () => acts?.() }));
       ticks?.end(now);
       return;
     }
@@ -191,8 +204,9 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
 // makes a head's box for the items under it; begin and end bracket a draw,
 // end dropping the ids no item drawn has. The store's changes repaint the
 // boxes until the list, once in a page, has left it.
-function tickBoxes({ selection, id }, el) {
+function tickBoxes({ selection, id }, el, onPaint) {
   let rows = new Map();
+  let items = new Map();
   let heads = [];
   const state = ids => {
     const n = ids.filter(i => selection.has(i)).length;
@@ -205,6 +219,7 @@ function tickBoxes({ selection, id }, el) {
       li.querySelector(':scope > .kit-box')?.setAttribute('aria-checked', String(on));
     }
     for (const { box, ids } of heads) box.setAttribute('aria-checked', state(ids));
+    onPaint?.();
   };
   // The ids of the rows showing, in the order drawn: a folded group's rows
   // are hidden, so a range goes past them.
@@ -220,7 +235,9 @@ function tickBoxes({ selection, id }, el) {
   });
   const box = onclick => h('span', { class: 'kit-box', role: 'checkbox', 'aria-checked': 'false', onclick: e => { e.stopPropagation(); onclick(e); } });
   return {
-    begin() { rows = new Map(); heads = []; },
+    begin() { rows = new Map(); items = new Map(); heads = []; },
+    picked: () => showing().filter(i => selection.has(i)),
+    item: i => items.get(i),
     row: draw => item => {
       const i = String(id(item));
       const li = draw(item);
@@ -232,6 +249,7 @@ function tickBoxes({ selection, id }, el) {
         else selection.toggle(i);
       }));
       rows.set(i, li);
+      items.set(i, item);
       return li;
     },
     head(items) {
@@ -246,6 +264,58 @@ function tickBoxes({ selection, id }, el) {
       if (gone.length) selection.deselect(gone);
       paint();
     },
+  };
+}
+
+// pickActions puts pick.actions in the band and returns the refresh that
+// relabels them from picked() (the ids ticked and showing); the band is set
+// again only when a label or its state changed.
+function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
+  const [one, many] = Array.isArray(noun) ? noun : [noun, `${noun}s`];
+  // the ticked ids showing that an action applies to (all of them without applies)
+  const mine = a => picked().filter(i => !a.applies || a.applies(itemOf(i)));
+  const press = a => {
+    const ids = mine(a);
+    if (!ids.length) return undefined;
+    if (!a.danger) return a.run(ids);
+    const verb = a.label.replace(/ picked$/, '');
+    const what = `${ids.length} ${ids.length === 1 ? one : many}`;
+    confirm({
+      title: `${verb} ${what}?`,
+      body: a.confirm ? a.confirm(ids) : undefined,
+      action: { label: verb, tone: 'danger' },
+      // the list may have changed while the sheet was open: only the ids it
+      // named that are still ticked and showing
+      run: () => {
+        const now = new Set(mine(a));
+        const go = ids.filter(i => now.has(i));
+        return go.length ? a.run(go) : undefined;
+      },
+    });
+    return undefined;
+  };
+  const nodes = actions.map(a => h('button', {
+    class: `kit-btn${a.danger ? ' danger' : a.fill ? ' fill' : ''}`,
+    type: 'button',
+    'data-action': a.action,
+    onclick: () => press(a),
+  }));
+  let last = null;
+  return () => {
+    const ns = actions.map(a => mine(a).length);
+    const text = (a, i) => `${a.label} (${ns[i]})${a.danger ? '…' : ''}`;
+    const key = ns.join(' ');
+    if (key === last) return;
+    last = key;
+    actions.forEach((a, i) => {
+      nodes[i].textContent = text(a, i);
+      nodes[i].disabled = ns[i] === 0;
+    });
+    band.setPicked(actions.map((a, i) => ({
+      node: nodes[i],
+      at: 'end',
+      item: { label: text(a, i), action: a.action, danger: a.danger, disabled: ns[i] === 0, run: () => press(a) },
+    })));
   };
 }
 
@@ -303,7 +373,7 @@ let dragging = null;
 // uncounted), and a ⋯ that moves it; the folds are kept under
 // <name>.folded.<key> ('1' folded, '' open), groups.folded starting folded
 // while none is kept. Every group is drawn alike.
-function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox }) {
+function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold }) {
   const orderKey = `${name}.order.${groups.name}`;
   const byKey = new Map();
   const labels = new Map();
@@ -365,6 +435,7 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
       const on = !sec.classList.contains('kit-folded');
       set(on);
       remembered.set(foldKey, on ? '1' : '');
+      onFold?.();
     });
     grip.addEventListener('dragstart', e => {
       dragging = { key: k, list: orderKey };
@@ -443,18 +514,47 @@ export function groupList({ groups, folded, onFold }) {
 // caller asked for it), only the closing; the menu it replaces closes without
 // telling onMenu, so a caller keeping open from onMenu keeps it through every
 // redraw. buttonClass replaces kit-row-more
-// on the ⋯ button.
-export function rowMenu({ label, items, onMenu, open = false, buttonClass = 'kit-row-more' }) {
+// on the ⋯ button. A menu with one item (headings and lines aside) hides a
+// single thing, so it is drawn as that item's button instead (a kit-btn,
+// danger and disabled as the item is, its href a link) in the same
+// div.kit-row-menu, with no ⋯; its detail becomes the button's title and its
+// accessible description. keepMenu draws the ⋯ even for one item (the band's
+// lone entry once the band has folded for room).
+export function rowMenu(o) {
+  const real = o.items.filter(it => !it.separator && it.heading === undefined);
+  if (real.length === 1 && !o.keepMenu) return h('div', { class: 'kit-row-menu' }, itemButton(real[0]));
+  return menuButton(o);
+}
+
+let described = 0;
+
+// itemButton is one menu item drawn as a button.kit-btn (a.kit-btn with href),
+// with what the menu honoured: its hooks, danger, disabled, and its detail as
+// a title and a description (a hidden span after it that aria-describedby names).
+function itemButton(it) {
+  const hooks = { class: `kit-btn${it.danger ? ' danger' : ''}`, 'data-action': it.action, 'data-walk': it.walk };
+  const detail = it.detail ? h('span', { id: `kit-row-detail-${++described}`, class: 'kit-row-detail', hidden: true }, it.detail) : null;
+  if (detail) Object.assign(hooks, { title: it.detail, 'aria-describedby': detail.id });
+  const el = it.href !== undefined
+    ? h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, it.label)
+    : h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, it.label);
+  return detail ? [el, detail] : el;
+}
+
+// menuButton is rowMenu's ⋯ and its menu, whatever it holds. glyph replaces
+// the ⋯, lead goes before the button in the wrapper and wrapClass is added to
+// it (comboButton's ▾).
+function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row-more', glyph = '⋯', lead = [], wrapClass = '' }) {
   const btn = h('button', {
     class: buttonClass,
     type: 'button',
     'aria-label': label,
     'aria-haspopup': 'menu',
     'aria-expanded': 'false',
-  }, '⋯');
+  }, glyph);
   const pop = h('div', { class: 'kit-row-pop', role: 'menu', popover: 'manual' }, items.map(menuItem));
   pop.hidden = true;
-  const wrap = h('div', { class: 'kit-row-menu' }, btn, pop);
+  const wrap = h('div', { class: `kit-row-menu${wrapClass ? ` ${wrapClass}` : ''}` }, lead, btn, pop);
   // The menu's width is what it was when it hung inside the wrapper: its
   // widest line, but no wider than the wrapper unless a word needs it. A menu
   // with details has its own width (kit.css).
@@ -498,4 +598,40 @@ function menuItem(it) {
   if (it.href !== undefined) return h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, body);
   // A script's click reaches a disabled button's listener too: it still never runs.
   return h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, body);
+}
+
+// rowSlots lays a row's actions out in fixed columns: div.kit-row-slots with
+// one span.kit-slot per slot, widths[i] wide (a number is px, a string any
+// CSS width; 96px when left out). A slot given null stays empty and keeps
+// its width, so the buttons line up across rows and don't move when a row's
+// state changes. On a phone (640px or less) the first slot takes its own line
+// and the rest share the next; an empty first slot takes no line.
+export function rowSlots(slots, widths = []) {
+  const width = i => {
+    const w = widths[i] ?? 96;
+    return typeof w === 'number' ? `${w}px` : w;
+  };
+  const el = h('div', { class: 'kit-row-slots' }, slots.map(n => h('span', { class: 'kit-slot' }, n ?? null)));
+  el.style.setProperty('--row-slots', slots.map((_, i) => width(i)).join(' '));
+  el.style.setProperty('--row-slots-rest', String(Math.max(1, slots.length - 1)));
+  return el;
+}
+
+// comboButton is one action done in more than one way: div.kit-combo holding
+// the main button.kit-btn (fill or danger), whose press runs run, and a ▾ that
+// opens the kit's row menu listing more ([{ label, run, danger? }], any
+// rowMenu item), placed by placePop so it stays on screen. With more empty it
+// is the main button alone.
+export function comboButton({ label, fill = false, danger = false, run, more = [] }) {
+  const tone = `${fill ? ' fill' : ''}${danger ? ' danger' : ''}`;
+  const main = h('button', { class: `kit-btn${tone}`, type: 'button', onclick: () => run() }, label);
+  if (!more.length) return h('div', { class: 'kit-combo' }, main);
+  return menuButton({
+    label: `More ways: ${label}`,
+    items: more,
+    buttonClass: `kit-btn kit-combo-more${tone}`,
+    glyph: '▾',
+    lead: [main],
+    wrapClass: 'kit-combo',
+  });
 }

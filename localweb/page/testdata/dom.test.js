@@ -893,13 +893,106 @@ test('dom: band fold nodes show beside the title, and a ⋯ holds only the tool\
   assert(model.getBoundingClientRect().width > 0, 'the fold node shows');
   const more = b.el.querySelector('.kit-band-more');
   assert(!more || more.getBoundingClientRect().width === 0, 'no ⋯ with no menu of its own');
-  b.setMenu([{ label: 'Delete', action: 'delete', run: () => ran.push('delete') }]);
+  b.setMenu([{ label: 'Delete', action: 'delete', run: () => ran.push('delete') }, { label: 'Archive', action: 'archive', run() {} }]);
   const btn = b.el.querySelector('.kit-band-more .kit-row-more');
   assert(btn && btn.getBoundingClientRect().width > 0, 'its ⋯ shows');
   eq(b.el.querySelectorAll('.kit-row-more').length, 1, 'one ⋯');
   const shown = [...b.el.querySelectorAll('[role="menuitem"]')].filter(i => doc.defaultView.getComputedStyle(i).display !== 'none').map(i => i.dataset.action);
-  eq(shown, ['delete'], 'the fold\'s items are hidden while their nodes show');
+  eq(shown, ['delete', 'archive'], 'the fold\'s items are hidden while their nodes show');
   assert(lastEl(b.el.querySelector('.kit-band-line')).closest('.kit-band-more'), 'the ⋯ ends the title line');
+});
+
+// A ⋯ holding one entry would hide a single thing: the band draws it as a button.
+const loneBtn = b => [...b.el.querySelectorAll('.kit-band-more > .kit-row-menu > .kit-btn')].find(x => x.getBoundingClientRect().width > 0);
+const shownMore = b => [...b.el.querySelectorAll('.kit-row-more')].filter(x => x.getBoundingClientRect().width > 0);
+
+test('dom: band with one menu item and no fold shows it as a button at the line\'s end, and no ⋯', async () => {
+  for (const w of [1280, 390]) {
+    const doc = await bandWindow(w);
+    const ran = [];
+    const b = band({ title: 'A plan', search: { placeholder: 'Search' }, menu: [{ label: 'Delete', action: 'delete', danger: true, run: () => ran.push('delete') }] });
+    doc.body.append(b.el);
+    eq(shownMore(b).length, 0, `${w}: no ⋯`);
+    const btn = loneBtn(b);
+    assert(btn, `${w}: a button shows`);
+    eq([btn.textContent, btn.dataset.action, btn.classList.contains('danger')], ['Delete', 'delete', true]);
+    assert(lastEl(b.el.querySelector('.kit-band-line')).contains(btn), `${w}: it ends the title line`);
+    btn.click();
+    eq(ran, ['delete'], `${w}: a press runs it`);
+    b.setMenu([{ label: 'Save layout', disabled: true, run: () => ran.push('save') }]);
+    loneBtn(b).click();
+    eq([loneBtn(b).disabled, ran.length], [true, 1], `${w}: disabled, it never runs`);
+  }
+});
+
+test('dom: band with one fold entry on a phone shows its item as a button, and no ⋯', async () => {
+  const doc = await bandWindow(390);
+  const ran = [];
+  const node = h('button', { class: 'kit-btn danger', type: 'button' }, 'End picked (2)…');
+  const b = band({ title: 'Sessions', search: { placeholder: 'Search' }, fold: [{ node, at: 'end', item: { label: 'End picked (2)…', action: 'end', danger: true, run: () => ran.push('end') } }] });
+  doc.body.append(b.el);
+  eq(shown(node), false, 'the node is hidden');
+  eq(shownMore(b).length, 0, 'no ⋯');
+  const btn = loneBtn(b);
+  eq([btn.textContent, btn.classList.contains('danger')], ['End picked (2)…', true]);
+  btn.click();
+  eq(ran, ['end']);
+});
+
+test('dom: band with two entries keeps the ⋯; one menu item beside a fold is a button until the band folds', async () => {
+  const doc = await bandWindow(1280);
+  const b = band({ title: 'A plan', menu: PARK });
+  doc.body.append(b.el);
+  eq(shownMore(b).length, 1, 'two menu items: a ⋯');
+  assert(!loneBtn(b), 'and no button');
+  const phone = await bandWindow(390);
+  const node = h('button', { class: 'kit-ctl', type: 'button' }, 'History');
+  const items = () => [...p.el.querySelectorAll('[role="menuitem"]')].filter(i => phone.defaultView.getComputedStyle(i).display !== 'none').map(i => i.dataset.action);
+  const p = band({ title: 'A doc', fold: [{ node, at: 'end', item: { label: 'History', action: 'history', run() {} } }], menu: [{ label: 'Delete', action: 'delete', run() {} }] });
+  phone.body.append(p.el);
+  eq(shownMore(p).length, 1, 'a fold entry and a menu item on a phone: a ⋯');
+  assert(!loneBtn(p), 'and no button');
+  eq(items(), ['history', 'delete'], 'holding both');
+  const wide = await bandWindow(1280);
+  const w = band({ title: 'A doc', fold: [{ node: h('button', { class: 'kit-ctl', type: 'button' }, 'History'), at: 'end', item: { label: 'History', run() {} } }], menu: [{ label: 'Delete', action: 'delete', run() {} }] });
+  wide.body.append(w.el);
+  eq(shownMore(w).length, 0, 'on a wide page the ⋯ would hold Delete alone');
+  eq(loneBtn(w).textContent, 'Delete', 'so Delete is a button');
+});
+
+test('dom: band with a search and one fold entry: at 320px the title stays whole and the entry is in the ⋯; on a wide page its node shows and no ⋯', async () => {
+  const doc = await bandWindow(320);
+  const ran = [];
+  const make = () => band({ title: 'Sessions', search: { placeholder: 'Search' }, fold: [{ node: h('button', { class: 'kit-btn danger', type: 'button' }, 'Remove picked (2)…'), at: 'end', item: { label: 'Remove picked (2)…', action: 'remove', danger: true, run: () => ran.push('remove') } }] });
+  const b = make();
+  doc.body.append(b.el);
+  await new Promise(r => setTimeout(r, 50));
+  const t = b.el.querySelector('.kit-band-title');
+  assert(t.clientWidth >= t.scrollWidth, `the title is whole (${t.clientWidth} of ${t.scrollWidth})`);
+  assert(!loneBtn(b), 'no lone button');
+  const more = shownMore(b);
+  eq(more.length, 1, 'a ⋯');
+  more[0].click();
+  const item = [...b.el.querySelectorAll('[role="menuitem"]')].find(i => i.dataset.action === 'remove');
+  assert(item && item.getBoundingClientRect().width > 0, 'the entry is in it');
+  item.click();
+  eq(ran, ['remove']);
+  const wide = await bandWindow(1280);
+  const w = make();
+  wide.body.append(w.el);
+  await new Promise(r => setTimeout(r, 50));
+  assert(shown(w.el.querySelector('.kit-band-fold-end > button')), 'its node, a button, shows');
+  eq(shownMore(w).length, 0, 'no ⋯');
+});
+
+test('dom: band with a beside fold and one menu item on a phone keeps the ⋯ at the title line\'s end', async () => {
+  const doc = await bandWindow(390);
+  const b = band({ title: 'A plan', fold: [{ node: h('span', { class: 'kit-pill' }, 'opus'), item: { label: 'Model', action: 'model', run() {} } }], menu: [{ label: 'Delete', action: 'delete', run() {} }] });
+  doc.body.append(b.el);
+  const more = shownMore(b);
+  eq(more.length, 1, 'a ⋯');
+  const right = more[0].getBoundingClientRect().right;
+  assert(Math.abs(right - contentRight(b)) < 1, `the ⋯ ends at the line's end (${right} vs ${contentRight(b)})`);
 });
 
 test('dom: band on a phone stays 104px, its second line one line, the fold in the one ⋯', async () => {
@@ -1477,7 +1570,7 @@ function titleLast(b, beside, what) {
     `${what}: the title is cut (${t.clientWidth} of ${t.scrollWidth}) while the search is ${sw}px and beside ${beside && beside.getBoundingClientRect().width}px`);
 }
 
-test('dom: band on a phone: a 30-character title stays whole, beside gives way, the search keeps 96px, an end fold goes in the ⋯', async () => {
+test('dom: band on a phone: a 30-character title stays whole, beside gives way, the search keeps 96px, a lone end fold is its item\'s button', async () => {
   const doc = await bandWindow(390);
   eq(TITLE30.length, 30);
   const hist = h('button', { class: 'kit-ctl', type: 'button' }, 'History');
@@ -1490,7 +1583,7 @@ test('dom: band on a phone: a 30-character title stays whole, beside gives way, 
   doc.body.append(b.el);
   titleLast(b, beside, '390');
   eq(cs(beside).textOverflow, 'ellipsis', 'beside gives way with an ellipsis');
-  assert(!shown(hist) && shown(b.el.querySelector('.kit-band-more .kit-row-more')), 'the end fold is in the ⋯');
+  assert(!shown(hist) && loneBtn(b)?.textContent === 'History', 'the end fold is its item\'s button, a ⋯ holding one entry');
   insideBand(b, '390');
   eq(b.el.getBoundingClientRect().height, 104);
 });
@@ -1557,7 +1650,7 @@ test('dom: band with an end fold first keeps the search and ⋯ at the right edg
   for (const w of [390, 1655]) {
     const doc = await bandWindow(w);
     const b = band({
-      title: 'Doc', search: { placeholder: 'Search' }, menu: [{ label: 'Delete', run() {} }],
+      title: 'Doc', search: { placeholder: 'Search' }, menu: PARK,
       fold: [{ node: h('button', { class: 'kit-ctl', type: 'button' }, 'History'), item: { label: 'History', run() {} }, at: 'end' }],
     });
     doc.body.append(b.el);
@@ -1770,7 +1863,7 @@ test('dom: band setters keep an end fold in its place', () => {
 
 test('dom: the band\'s ⋯ has the kit\'s bordered control look', async () => {
   const doc = await bandWindow(1655);
-  const b = band({ title: 'A plan', menu: [{ label: 'Delete', run() {} }] });
+  const b = band({ title: 'A plan', menu: PARK });
   doc.body.append(b.el);
   const st = doc.defaultView.getComputedStyle(b.el.querySelector('.kit-band-more .kit-row-more'));
   const ctl = doc.body.appendChild(h('button', { class: 'kit-ctl', type: 'button' }, 'x'));

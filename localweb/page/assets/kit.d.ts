@@ -283,6 +283,8 @@ export interface BandHandle {
   setBeside(nodes?: Array<Node | string> | null): void;
   /** Replaces the fold (see BandFold); the ⋯ follows. */
   setFold(fold?: BandFold[] | null): void;
+  /** Replaces a list's picked actions: fold entries drawn after the page's own (setFold), each setter leaving the other's alone. sortedList's pick actions set them; a page does not. */
+  setPicked(fold?: BandFold[] | null): void;
   /** Replaces the nodes at the title line's right end (the page's actions), before the search and the ⋯. */
   setEnd(nodes?: Array<Node | string> | null): void;
   /** Draws the search field at the title line's end, or takes it away with null. */
@@ -327,7 +329,14 @@ export interface BandFold {
  * sort (a list's sort: pass the band to sortedList). The second line is one
  * line at every width: a track or pills too long scroll sideways. The ⋯ holds
  * the fold's items (on a phone, or while the band is folded) and menu (the tool's, at every width);
- * it is drawn only when there is something for it, so a page never has two.
+ * it is drawn only when it would hold two or more entries, so a page never has two. Where it would
+ * hold one (a single menu item, or on a phone or folded a single fold item), that entry is drawn
+ * as its own button.kit-btn at the line's end instead (rowMenu's one-item rule), with its label,
+ * danger and disabled: one menu item beside fold items is a button on a wide page and joins them
+ * in the ⋯ on a phone. A lone fold item is its button on a phone only while it fits: once the band
+ * folds for room (kit-band-folded) it goes into a ⋯, so the title stays whole. A lone menu item with
+ * no fold items stays a button at every width. Two forms of the ⋯ for different widths share one
+ * div.kit-band-mores, so the one showing always ends the title line.
  * No place given, no empty container. The title stays whole while the rest of
  * its line gives way: the last thing beside it shrinks first, with an ellipsis
  * (a long email on a phone), then the search down to 96px, then the fold
@@ -1270,13 +1279,33 @@ export interface SortedGroups<T> {
 }
 
 /**
- * sortedList's pick: tick boxes bound to a selection store. Each row (the element row(item) returns) gets class kit-pickrow, class sel while ticked, and starts with span.kit-box (role="checkbox", aria-checked "true" or "false"); each group's heading gets a span.kit-box between its grip and its fold, and with no groups the card opens with div.kit-group-line holding the box and then title's heading, if any. A head's box reads "true" when every row under it is ticked, "mixed" when only some are, else "false", and a press ticks every row under it, or unticks them all when all are (a folded group's too). A press on a box goes no further: it neither opens a row nor folds a group. Shift-click on a row's box sets the rows showing from the store's anchor to it (Selection.range; a folded group's rows are left out), a plain press toggles it. Ticks are kept by id across presses and set, and after each draw an id no item drawn has (gone from set's items, or filtered out by the page) is deselected. The kit adds no actions: the page reads selection.ids() and puts its actions in the band.
+ * sortedList's pick: tick boxes bound to a selection store. Each row (the element row(item) returns) gets class kit-pickrow, class sel while ticked, and starts with span.kit-box (role="checkbox", aria-checked "true" or "false"); each group's heading gets a span.kit-box between its grip and its fold, and with no groups the card opens with div.kit-group-line holding the box and then title's heading, if any. A head's box reads "true" when every row under it is ticked, "mixed" when only some are, else "false", and a press ticks every row under it, or unticks them all when all are (a folded group's too). A press on a box goes no further: it neither opens a row nor folds a group. Shift-click on a row's box sets the rows showing from the store's anchor to it (Selection.range; a folded group's rows are left out), a plain press toggles it. Ticks are kept by id across presses and set, and after each draw an id no item drawn has (gone from set's items, or filtered out by the page) is deselected. actions (SortedPickAction) puts the actions for the ticked rows in the list's band; without them, or without a band, the kit adds no actions.
  */
 export interface SortedPick<T> {
   /** The store the boxes read and write (createSelection); the page keeps it, and its changes from anywhere repaint the boxes. */
   selection: Selection;
   /** The item's id in the store. */
   id(item: T): string;
+  /** The actions for the ticked rows, in order: with a band, each is a fold entry at the end of its title line (band.setPicked, at: 'end'), a button.kit-btn (danger, else fill when asked) with data-action, and on a phone its item first in the band's ⋯. Each reads `<label> (n)`, with … after a danger one, n the ticked rows showing (after the page's filters, and not in a folded group), and is disabled at 0; the labels follow every tick, set and group fold. */
+  actions?: SortedPickAction<T>[];
+  /** What a row is, for a danger action's sheet: one word given ('session', plural with s), or [one, many]. Default 'item'. */
+  noun?: string | [string, string];
+}
+
+/** One of sortedList's pick actions. A press runs run(ids) with the ids ticked and showing. A danger one asks first in the kit's confirm sheet, titled `<label> <n> <noun>?` with a trailing " picked" dropped from label (Remove picked asks "Remove 3 sessions?"), its action reading `<label> <n> <noun>`, its body confirm(ids) when given; the action runs run on the ids it named that are still ticked and showing, and Cancel runs nothing. A run that returns a promise holds the sheet open until it settles; a rejection shows its reason there. */
+export interface SortedPickAction<T = unknown> {
+  /** The words before the count: Remove picked. */
+  label: string;
+  /** data-action on its button and its ⋯ item. */
+  action?: string;
+  run(ids: string[]): void | Promise<unknown>;
+  danger?: boolean;
+  /** The main action, drawn filled (a danger one is never filled). */
+  fill?: boolean;
+  /** A danger action's sheet body: what it does to these rows. */
+  confirm?(ids: string[]): string | Node;
+  /** Which rows the action is for (Restore picked: the stopped ones). Given, its count, its enabled state, the ids run gets and those a danger sheet names cover only the ticked rows showing whose item it is true for; left out, every ticked row showing. */
+  applies?(item: T): boolean;
 }
 
 /**
@@ -1345,8 +1374,17 @@ export interface RowMenuHeading {
 /** An item of a row's menu: a button, a link, a separator or a heading. */
 export type RowMenuItem = RowMenuButton | RowMenuLink | RowMenuSeparator | RowMenuHeading;
 
-/** A row's ⋯ button and its menu (.kit-row-menu): a press opens it, and a press on an item, outside it or Esc closes it; a press on a disabled item or a heading leaves it open. An item's detail is a muted line under its label, and a menu holding any caps its width (min(340px, 100vw - 16px)) so the lines wrap. The menu (.kit-row-pop, hidden while closed) stays inside the wrapper in the page's markup and shows in the top layer (the popover attribute), placed from the ⋯ button by placePop: on the button's right edge 4px below it, on its left edge when the right would run past the window, above it when there is more room above, never taller than the room (it scrolls inside itself), and kept at the button while the page scrolls or the window is resized. Opening or closing it moves nothing: the page grows no longer and does not scroll. It draws above everything in the page, a sheet included; a walk's ring and note (spotlight) and the tour stay above it. Its width is what it had inside the wrapper (140px at least, no wider than the wrapper unless a word needs it). rowMenu sets top, left, right, bottom, width, max-width and max-height on the menu's own style, so a page's CSS for those on .kit-row-pop no longer places or sizes it; min-width still applies. One is open on the page at a time: opening another closes it. label is the button's aria-label; onMenu hears it open and close. open draws it already open, as the one open menu on the page (closing any other), without scrolling it into view or taking focus, for a caller that redraws its rows and keeps which menu is open from onMenu; onMenu does not hear that opening, only the closing. A menu drawn open before it is in the page has hidden off at once and shows at its button once it is in the page, before the page is next drawn; a focus the caller gives one of its items as soon as the row is in (a queued microtask) lands. An open menu taken off the page and not put back in the same change closes without telling onMenu. buttonClass replaces kit-row-more on the ⋯ button (kit-ctl for a header's bordered look). */
-export function rowMenu(o: { label: string; items: RowMenuItem[]; onMenu?(open: boolean): void; open?: boolean; buttonClass?: string }): HTMLElement;
+/** A row's ⋯ button and its menu (.kit-row-menu): a press opens it, and a press on an item, outside it or Esc closes it; a press on a disabled item or a heading leaves it open. An item's detail is a muted line under its label, and a menu holding any caps its width (min(340px, 100vw - 16px)) so the lines wrap. The menu (.kit-row-pop, hidden while closed) stays inside the wrapper in the page's markup and shows in the top layer (the popover attribute), placed from the ⋯ button by placePop: on the button's right edge 4px below it, on its left edge when the right would run past the window, above it when there is more room above, never taller than the room (it scrolls inside itself), and kept at the button while the page scrolls or the window is resized. Opening or closing it moves nothing: the page grows no longer and does not scroll. It draws above everything in the page, a sheet included; a walk's ring and note (spotlight) and the tour stay above it. Its width is what it had inside the wrapper (140px at least, no wider than the wrapper unless a word needs it). rowMenu sets top, left, right, bottom, width, max-width and max-height on the menu's own style, so a page's CSS for those on .kit-row-pop no longer places or sizes it; min-width still applies. One is open on the page at a time: opening another closes it. label is the button's aria-label; onMenu hears it open and close. open draws it already open, as the one open menu on the page (closing any other), without scrolling it into view or taking focus, for a caller that redraws its rows and keeps which menu is open from onMenu; onMenu does not hear that opening, only the closing. A menu drawn open before it is in the page has hidden off at once and shows at its button once it is in the page, before the page is next drawn; a focus the caller gives one of its items as soon as the row is in (a queued microtask) lands. An open menu taken off the page and not put back in the same change closes without telling onMenu. buttonClass replaces kit-row-more on the ⋯ button (kit-ctl for a header's bordered look). With one item (headings and lines aside) a ⋯ would hide a single thing, so rowMenu draws that item as its button instead: div.kit-row-menu holding button.kit-btn (danger and disabled as the item is, data-action and data-walk kept; a.kit-btn for an item with href) whose press runs it, with no ⋯ and no menu (label, onMenu, open and buttonClass then do nothing); its detail becomes the button's title and its accessible description (aria-describedby names a hidden span.kit-row-detail after it). keepMenu draws the ⋯ even for one item. */
+export function rowMenu(o: { label: string; items: RowMenuItem[]; onMenu?(open: boolean): void; open?: boolean; buttonClass?: string; keepMenu?: boolean }): HTMLElement;
+
+/** A row's actions in fixed columns (div.kit-row-slots): one span.kit-slot per slot, in order, each widths[i] wide (a number is px, a string any CSS width; 96px when left out), 8px apart, what it holds filling it (a kit-btn, a comboButton, a pickField). A slot given null stays empty and keeps its width, so the buttons line up across rows and don't move when a row's state changes. On a phone (640px or less) the first slot takes its own line and the rest share the next in equal columns; an empty first slot takes no line. The widths ride on the element as --row-slots (and --row-slots-rest, the slots after the first). Put the main action first and filled, the danger action last. */
+export function rowSlots(slots: Array<Node | null>, widths?: Array<number | string>): HTMLElement;
+
+/** One way of a comboButton: a rowMenu item, usually { label, run, danger? }. */
+export type ComboWay = RowMenuItem;
+
+/** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. */
+export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[] }): HTMLElement;
 
 // ---- needs.js
 

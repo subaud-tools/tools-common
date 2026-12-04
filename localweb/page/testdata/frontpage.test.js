@@ -1,7 +1,7 @@
 import { test, eq, assert, fixture, focusEl } from './harness.js';
-import { filterRow, statusPills, groupList, rowMenu, sortSwitch, sortedList } from '/_kit/frontpage.js';
+import { filterRow, statusPills, groupList, rowMenu, sortSwitch, sortedList, rowSlots, comboButton } from '/_kit/frontpage.js';
 import { indexRow } from '/_kit/index.js';
-import { pickField, band } from '/_kit/dom.js';
+import { h, pickField, band } from '/_kit/dom.js';
 import { createSelection } from '/_kit/selection.js';
 
 const projects = [{ value: 'diazo', label: 'diazo', count: 3 }, { value: 'sift', label: 'sift', count: 2 }];
@@ -249,8 +249,31 @@ test('rowMenu: opening a second menu closes the first', () => {
   parts(b).btn.click();
 });
 
+test('rowMenu: one item is that item\'s button, whose press runs it, and no ⋯', () => {
+  const got = [];
+  const el = rowMenu({ label: 'More for a', items: [{ heading: 'Session' }, { label: 'Remove…', action: 'remove', danger: true, run: () => got.push('remove') }] });
+  fixture().append(el);
+  assert(!el.querySelector('.kit-row-more, .kit-row-pop'), 'no ⋯ and no menu');
+  const btn = el.querySelector('button');
+  eq([btn.className, btn.textContent, btn.dataset.action], ['kit-btn danger', 'Remove…', 'remove']);
+  btn.click();
+  eq(got, ['remove']);
+});
+
+test('rowMenu: one item keeps its detail as the button\'s title and description, and its disabled', () => {
+  const got = [];
+  const el = rowMenu({ label: 'More', items: [{ label: 'Clear Later', action: 'clear', walk: 'w9', detail: 'Nothing in Later to clear', disabled: true, run: () => got.push('clear') }] });
+  fixture().append(el);
+  const btn = el.querySelector('button');
+  eq([btn.title, btn.disabled, btn.dataset.action, btn.dataset.walk], ['Nothing in Later to clear', true, 'clear', 'w9']);
+  const ids = (btn.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+  eq(ids.map(i => document.getElementById(i)?.textContent), ['Nothing in Later to clear'], 'described by the detail');
+  btn.click();
+  eq(got, [], 'disabled never runs');
+});
+
 test('rowMenu: an item with href is a menuitem link that keeps its hooks', () => {
-  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '/p/1/record', action: 'record', walk: 'w2' }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '/p/1/record', action: 'record', walk: 'w2' }, { label: 'Rename', run() {} }] });
   const a = parts(el).pop.querySelector('a');
   eq([a.textContent, a.getAttribute('role'), a.getAttribute('href'), a.dataset.action, a.dataset.walk], ['Record', 'menuitem', '/p/1/record', 'record', 'w2']);
 });
@@ -278,7 +301,7 @@ test('rowMenu: a separator is a line between the items', () => {
 
 test('rowMenu: a disabled item is greyed out and never runs', () => {
   const got = [];
-  const el = rowMenu({ label: 'More', items: [{ label: 'Remove all', run: () => got.push('remove'), disabled: true }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Remove all', run: () => got.push('remove'), disabled: true }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
@@ -297,7 +320,7 @@ test('rowMenu: a disabled item is greyed out and never runs', () => {
 
 test('rowMenu: open draws it open, without onMenu, and Esc still closes it', () => {
   const heard = [];
-  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }], onMenu: o => heard.push(o) });
+  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }], onMenu: o => heard.push(o) });
   fixture().append(el);
   const { btn, pop } = parts(el);
   assert(!pop.hidden, 'open');
@@ -313,7 +336,7 @@ test('rowMenu: open closes the menu already open, and a second opening closes it
   const a = menu();
   fixture().append(a);
   parts(a).btn.click();
-  const b = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }] });
+  const b = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   fixture().append(b);
   assert(parts(a).pop.hidden, 'the open one closed');
   assert(!parts(b).pop.hidden, 'drawn open');
@@ -328,7 +351,7 @@ test('rowMenu: open closes the menu already open, and a second opening closes it
 test('rowMenu: a caller keeping open from onMenu keeps it open through redraws', () => {
   let isOpen = false;
   const draw = () => {
-    const el = rowMenu({ label: 'More', open: isOpen, items: [{ label: 'A', run() {} }], onMenu: o => { isOpen = o; } });
+    const el = rowMenu({ label: 'More', open: isOpen, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }], onMenu: o => { isOpen = o; } });
     fixture().replaceChildren(el);
     return el;
   };
@@ -344,7 +367,7 @@ test('rowMenu: a caller keeping open from onMenu keeps it open through redraws',
 });
 
 test('rowMenu: open is closed by a press outside', () => {
-  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }] });
+  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   const out = document.createElement('button');
   fixture().append(el, out);
   assert(!el.querySelector('.kit-row-pop').hidden, 'drawn open');
@@ -353,7 +376,7 @@ test('rowMenu: open is closed by a press outside', () => {
 });
 
 test('rowMenu: buttonClass replaces the ⋯ button\'s class', () => {
-  const el = rowMenu({ label: 'More', buttonClass: 'kit-ctl dz-band-more', items: [{ label: 'A', run() {} }] });
+  const el = rowMenu({ label: 'More', buttonClass: 'kit-ctl dz-band-more', items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   const btn = el.querySelector('button[aria-haspopup="menu"]');
   eq(btn.className, 'kit-ctl dz-band-more');
   eq(el.querySelector('.kit-row-more'), null);
@@ -369,7 +392,7 @@ const mutedOf = el => {
 test('rowMenu: an item with detail shows its label and the muted detail line, and a press still runs it', () => {
   const got = [];
   const line = 'Save it as an idea for later, to come back to once the work it waits on has landed.';
-  const el = rowMenu({ label: 'More', items: [{ label: 'Move to planned', detail: line, run: () => got.push('planned'), action: 'planned' }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Move to planned', detail: line, run: () => got.push('planned'), action: 'planned' }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
@@ -386,7 +409,7 @@ test('rowMenu: an item with detail shows its label and the muted detail line, an
 
 test('rowMenu: a link item with detail shows its label and the detail line, and a press still runs it', () => {
   const got = [];
-  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '#r', detail: 'Open its record.', run: () => got.push('record') }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '#r', detail: 'Open its record.', run: () => got.push('record') }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
@@ -399,13 +422,13 @@ test('rowMenu: a link item with detail shows its label and the detail line, and 
 
 test('rowMenu: a heading is a muted label, not a menuitem, never focused, and a press on it leaves the menu open', () => {
   const got = [];
-  const el = rowMenu({ label: 'More', items: [{ heading: 'Start fresh as' }, { label: 'System', run: () => got.push('system') }] });
+  const el = rowMenu({ label: 'More', items: [{ heading: 'Start fresh as' }, { label: 'System', run: () => got.push('system') }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
   const head = pop.querySelector('.kit-row-head');
   eq([head.tagName, head.getAttribute('role'), head.textContent, head.tabIndex], ['DIV', 'presentation', 'Start fresh as', -1]);
-  eq([...pop.querySelectorAll('[role="menuitem"]')].map(m => m.textContent), ['System']);
+  eq([...pop.querySelectorAll('[role="menuitem"]')].map(m => m.textContent), ['System', 'Rename']);
   head.focus();
   assert(document.activeElement !== head, 'not focusable');
   const s = getComputedStyle(head), b = getComputedStyle(pop.querySelector('button'));
@@ -596,7 +619,7 @@ test('rowMenu: opening a pickField closes an open row menu, and the other way ro
 });
 
 test('rowMenu: open, drawn before it is in the page, shows at its button once it is', async () => {
-  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }] });
+  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   const { btn, pop } = parts(el);
   assert(!pop.hidden, 'open before it is in the page');
   const row = line('Row', el);
@@ -1300,6 +1323,99 @@ test('sortedList pick: a ticked box is filled, a part-ticked one shows a dash, a
   pfresh();
 });
 
+// sortedList's pick actions: the actions for ticked rows, at the end of the band's title line.
+const actionsOf = (log = []) => [
+  { label: 'Restore picked', action: 'restore-picked', run: ids => log.push(['restore', ids]) },
+  { label: 'Remove picked', action: 'remove-picked', danger: true, confirm: ids => `${ids.join(', ')}.`, run: ids => log.push(['remove', ids]) },
+];
+const endFolds = b => [...b.el.querySelectorAll('.kit-band-fold-end > button')];
+
+test('sortedList pick actions: two actions land as two end fold entries in order, each with its ⋯ item, and a press runs it', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, actions: actionsOf(log) } });
+  eq(endFolds(b).map(x => [x.textContent, x.dataset.action]), [['Restore picked (0)', 'restore-picked'], ['Remove picked (0)…', 'remove-picked']]);
+  eq([...b.el.querySelectorAll('.kit-row-pop .kit-band-fold-item')].map(x => x.textContent), ['Restore picked (0)', 'Remove picked (0)…'], 'the ⋯ items, for a phone');
+  selection.all(['a', 'c']);
+  endFolds(b)[0].click();
+  eq(log.map(([w, ids]) => [w, [...ids].sort()]), [['restore', ['a', 'c']]]);
+  pfresh();
+});
+
+test('sortedList pick actions: the counts follow the ticks, a group fold and a filter, and both are disabled at 0', () => {
+  pfresh();
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), band: b, pick: { selection, id: p => p.name, actions: actionsOf() } });
+  const state = () => endFolds(b).map(x => [x.textContent, x.disabled]);
+  eq(state(), [['Restore picked (0)', true], ['Remove picked (0)…', true]], 'disabled at 0');
+  eq([...b.el.querySelectorAll('.kit-row-pop .kit-band-fold-item')].map(x => x.disabled), [true, true], 'the ⋯ items too');
+  selection.all(['a', 'b', 'c']);
+  eq(state(), [['Restore picked (3)', false], ['Remove picked (3)…', false]], 'ticks');
+  list.el.querySelector('[data-group="agent"] .kit-group-head').click();
+  eq(state()[0], ['Restore picked (1)', false], 'a folded group\'s ticks are not counted');
+  list.el.querySelector('[data-group="agent"] .kit-group-head').click();
+  eq(state()[0], ['Restore picked (3)', false], 'unfolded, they are again');
+  list.set(plans.filter(p => p.name !== 'c'));
+  eq(state()[1], ['Remove picked (2)…', false], 'a filter drops a row');
+  selection.clear();
+  eq(state(), [['Restore picked (0)', true], ['Remove picked (0)…', true]]);
+  pfresh();
+});
+
+test('sortedList pick actions: a danger press opens the confirm sheet, and Cancel runs nothing', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, noun: 'plan', actions: actionsOf(log) } });
+  selection.all(['a', 'd']);
+  endFolds(b)[1].click();
+  const sheet = document.querySelector('.kit-sheet');
+  assert(sheet, 'the sheet opens');
+  eq(sheet.querySelector('.kit-sheet-head').textContent, 'Remove 2 plans?');
+  eq(sheet.querySelector('.kit-sheet-body').textContent, 'd, a.');
+  eq([...sheet.querySelectorAll('.kit-btns .kit-btn')].map(x => x.textContent), ['Remove', 'Cancel'], 'the button is the label without picked');
+  [...sheet.querySelectorAll('.kit-btns .kit-btn')][1].click();
+  assert(!document.querySelector('.kit-sheet'), 'Cancel closes it');
+  eq(log, [], 'and runs nothing');
+  pfresh();
+});
+
+test('sortedList pick actions: an action with applies counts and runs only the ticked rows it applies to', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  const actions = [
+    { label: 'Restore picked', action: 'restore-picked', applies: p => p.status === 'agent', run: ids => log.push(['restore', [...ids].sort()]) },
+    { label: 'Remove picked', action: 'remove-picked', run: ids => log.push(['remove', [...ids].sort()]) },
+  ];
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, actions } });
+  selection.all(['c', 'd']);
+  eq(endFolds(b).map(x => [x.textContent, x.disabled]), [['Restore picked (0)', true], ['Remove picked (2)', false]], 'none of c, d is with the agent');
+  selection.all(['a', 'b']);
+  eq(endFolds(b).map(x => x.textContent), ['Restore picked (2)', 'Remove picked (4)']);
+  endFolds(b)[0].click();
+  endFolds(b)[1].click();
+  eq(log, [['restore', ['a', 'b']], ['remove', ['a', 'b', 'c', 'd']]]);
+  pfresh();
+});
+
+test('sortedList pick actions: with no actions the band is unchanged', () => {
+  pfresh();
+  const plain = band({ title: 'Plans' });
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: plain });
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name } });
+  selection.all(['a']);
+  eq(b.el.querySelector('.kit-band-line').outerHTML, plain.el.querySelector('.kit-band-line').outerHTML);
+  pfresh();
+});
+
 // sortedList's groupings: a group switch before the sort, remembered per list.
 const groupingsOf = () => [
   { value: 'status', label: 'status', groups: byStatus() },
@@ -1436,4 +1552,65 @@ test('sortedList groupings: pick keeps its ticks across a regroup', () => {
   eq(boxOf(list.el, 'a').getAttribute('aria-checked'), 'true');
   eq(list.el.querySelector('.kit-card > .kit-group-line > .kit-box').getAttribute('aria-checked'), 'mixed');
   ofresh();
+});
+
+// rowSlots: a row's actions in fixed columns; comboButton: one action done in several ways.
+const btnOf = text => h('button', { class: 'kit-btn', type: 'button' }, text);
+
+test('rowSlots: rows whose slots hold different things have their slot boxes at the same x and width', () => {
+  const fx = fixture();
+  const widths = [120, 96, 96];
+  const rows = [
+    rowSlots([btnOf('Opus 5.5'), comboButton({ label: 'Open', fill: true, run() {}, more: [{ label: 'Open in Chrome', run() {} }, { label: 'Open in Ghostty', run() {} }] }), btnOf('Remove…')], widths),
+    rowSlots([null, btnOf('Restore'), btnOf('Remove…')], widths),
+    rowSlots([btnOf('A much longer model name'), btnOf('Open'), null], widths),
+  ];
+  fx.append(...rows);
+  const boxes = rows.map(r => [...r.querySelectorAll(':scope > .kit-slot')].map(sl => { const b = sl.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; }));
+  eq(rows.map(r => r.className), ['kit-row-slots', 'kit-row-slots', 'kit-row-slots']);
+  eq(boxes[1], boxes[0], 'an empty first slot keeps its width');
+  eq(boxes[2], boxes[0], 'an empty last slot and a long label too');
+  eq(boxes[0].map(b => b[1]), widths);
+});
+
+test('rowSlots: at 390px an empty first slot takes no height, and the rest share one line', async () => {
+  const doc = await sortWindow(390);
+  const full = rowSlots([btnOf('Opus 5.5'), btnOf('Open'), btnOf('Remove…')], [120, 96, 96]);
+  const empty = rowSlots([null, btnOf('Restore'), btnOf('Remove…')], [120, 96, 96]);
+  doc.body.append(full, empty);
+  const [first, ...rest] = [...empty.children];
+  eq(first.getBoundingClientRect().height, 0, 'the empty first slot');
+  eq(new Set(rest.map(sl => Math.round(sl.getBoundingClientRect().top))).size, 1, 'the rest on one line');
+  eq(Math.round(empty.getBoundingClientRect().height), Math.round(rest[0].getBoundingClientRect().height), 'the row is that one line high');
+  const [f0, f1, f2] = [...full.children].map(sl => sl.getBoundingClientRect());
+  assert(f1.top >= f0.bottom && f1.top === f2.top, 'a full first slot takes its own line, the rest the next');
+});
+
+test('comboButton: the main press runs run; its ▾ opens a menu with each entry; an entry press runs it and closes the menu', () => {
+  const got = [];
+  const el = comboButton({ label: 'Open', fill: true, run: () => got.push('open'), more: [{ label: 'Open in Chrome', run: () => got.push('chrome') }, { label: 'Open in Ghostty', run: () => got.push('ghostty') }] });
+  fixture().append(el);
+  assert(el.classList.contains('kit-combo'), 'div.kit-combo');
+  const [main, more] = el.querySelectorAll(':scope > button');
+  eq([main.className, main.textContent, more.textContent], ['kit-btn fill', 'Open', '▾']);
+  main.click();
+  eq(got, ['open']);
+  const pop = el.querySelector('.kit-row-pop');
+  assert(pop.hidden, 'the menu starts closed');
+  more.click();
+  assert(!pop.hidden, 'the ▾ opens it');
+  eq([...pop.querySelectorAll('[role="menuitem"]')].map(b => b.textContent), ['Open in Chrome', 'Open in Ghostty']);
+  pop.querySelectorAll('[role="menuitem"]')[1].click();
+  eq(got, ['open', 'ghostty']);
+  assert(pop.hidden, 'and closes it');
+});
+
+test('comboButton: with no more it is the main button alone, with no ▾', () => {
+  const got = [];
+  const el = comboButton({ label: 'Remove…', danger: true, run: () => got.push('remove'), more: [] });
+  fixture().append(el);
+  eq([...el.querySelectorAll('button')].map(b => [b.className, b.textContent]), [['kit-btn danger', 'Remove…']]);
+  assert(!el.querySelector('.kit-row-pop'), 'no menu');
+  el.querySelector('button').click();
+  eq(got, ['remove']);
 });

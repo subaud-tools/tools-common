@@ -113,7 +113,9 @@
     <div class="kit-band-line">
       <h1 class="kit-band-title">Front page</h1>
       <div class="kit-band-end">
+        <span class="kit-band-fold kit-band-fold-end"><button class="kit-btn fill mk-place" type="button" disabled>picked action (0)</button><button class="kit-btn danger mk-place" type="button" disabled>danger picked (0)…</button></span>
         <input class="kit-input kit-band-search mk-place" type="search" name="search" placeholder="search: always a field" aria-label="search: always a field">
+        <div class="kit-band-more kit-band-phone"><div class="kit-row-menu"><button class="kit-row-more" type="button" aria-label="More: the picked actions on a phone" aria-haspopup="menu" aria-expanded="false">⋯</button></div></div>
       </div>
     </div>
     <div class="kit-band-under">
@@ -139,7 +141,14 @@
     </div>
   </aside>
   <main class="kit-read kit-col kit-mid" aria-label="Middle column">
-    <section class="kit-card"><div class="mk-place">middle: the list's first card, 24px under the band; up to 1100px, left-aligned; no right column, so the middle runs to the window's edge</div></section>
+    <section class="kit-card"><div class="mk-place">middle: the list's first card, 24px under the band; up to 1100px, left-aligned; no right column, so the middle runs to the window's edge</div>
+      <ul class="kit-group-rows">
+        <li class="kit-pickrow"><span class="kit-box" role="checkbox" aria-checked="false"></span><span class="mk-place">a row; its actions in fixed slots (rowSlots): main first and filled, danger last</span>
+          <div class="kit-row-slots" style="--row-slots: 96px 96px 96px; --row-slots-rest: 2"><span class="kit-slot"><button class="kit-btn" type="button">Other</button></span><span class="kit-slot"><div class="kit-combo kit-row-menu"><button class="kit-btn fill" type="button">Main</button><button class="kit-btn kit-combo-more fill" type="button" aria-label="More ways: Main" aria-haspopup="menu" aria-expanded="false">▾</button></div></span><span class="kit-slot"><button class="kit-btn danger" type="button">Remove…</button></span></div></li>
+        <li class="kit-pickrow"><span class="kit-box" role="checkbox" aria-checked="false"></span><span class="mk-place">an empty slot keeps its width (comboButton: one action, several ways)</span>
+          <div class="kit-row-slots" style="--row-slots: 96px 96px 96px; --row-slots-rest: 2"><span class="kit-slot"></span><span class="kit-slot"><button class="kit-btn fill" type="button">Main</button></span><span class="kit-slot"><button class="kit-btn danger" type="button">Remove…</button></span></div></li>
+      </ul>
+    </section>
     <section class="kit-card"><div class="mk-place">middle: the next group</div></section>
   </main>
 </div>
