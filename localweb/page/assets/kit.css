@@ -1626,6 +1626,14 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: 13px; }
 @media (max-width: 520px) { .kit-diff.numbered .kit-dl { grid-template-columns: 2.4em 2.4em 1.4em minmax(0, 1fr); } }
 
+/* the copy box (dom.js copyBox): a command to run, whole in the mono face and
+   wrapping rather than hidden, with its Copy button at the right; done while
+   the button reads ✓ Copied. */
+.kit-copy { display: flex; align-items: center; gap: 10px; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-panel); padding: 6px 6px 6px 14px; }
+.kit-copy code { flex: 1 1 auto; min-width: 0; font: 14px var(--kit-mono); overflow-wrap: anywhere; }
+.kit-copy .kit-btn { flex: 0 0 auto; }
+.kit-copy.done .kit-btn { background: var(--kit-card); color: var(--kit-ok); border-color: var(--kit-ok); }
+
 /* mockup.js's walkthrough, for mockups only: a page of section[data-step]
    shows one step at a time (kit-walk-on) above a fixed bar that reads plainly
    as mockup chrome, not the tool: dark and mono at every theme. Each step's

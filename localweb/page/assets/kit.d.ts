@@ -692,6 +692,12 @@ export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'dec
 /** A message's state pill (its label from msgstate.js) with the line under it; no line, no line element. */
 export function messagePill(state: MessageState, line?: string): HTMLSpanElement;
 
+/**
+ * A command to run (div.kit-copy): the text whole in a code, in the mono face and wrapping rather than hidden, then a Copy button (button.kit-btn.fill) named by label (default "Copy the command").
+ * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
+ */
+export function copyBox(o: { text: string; label?: string }): HTMLDivElement;
+
 // ---- msgstate.js (generated from tools-common/msgstate)
 
 /** Every state in order, with the words its pill shows. */
