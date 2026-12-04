@@ -444,7 +444,9 @@ function barMore(parts) {
 // alone shrinks last. setPicked holds a list's picked actions (sortedList's
 // pick actions set them): fold entries after the page's own, kept apart so
 // neither setter replaces the other's. The band draws one ⋯ (rowMenu), only while there is
-// something to put in it. Each setter changes its own part in place; an
+// something to put in it, and only for two or more entries: one entry
+// (a single menu item, or on a phone a single fold item) is drawn as its own
+// button at the line's end instead. Each setter changes its own part in place; an
 // empty place draws nothing.
 export function band(o) {
   const title = h('h1', { class: 'kit-band-title' }, o.title);
@@ -475,21 +477,28 @@ export function band(o) {
       foldEl.replaceChildren(...folds);
       if (foldEl.parentNode !== line) line.insertBefore(foldEl, endEl.parentNode === line ? endEl : null);
     } else foldEl.remove();
-    const items = fold.filter(f => f.item);
-    let more = null;
-    if (items.length || s.menu.length) {
-      const m = rowMenu({ label: 'More', buttonClass: 'kit-row-more', items: [...items.map(f => f.item), ...s.menu] });
+    // The ⋯ holds the menu on a wide page, and the fold's items first, then
+    // the menu, on a phone or while the band is folded. Where it would hold
+    // one entry, that entry is drawn as its button instead (rowMenu does).
+    const items = fold.filter(f => f.item).map(f => f.item);
+    const more = [];
+    const moreEl = (xs, cls) => {
+      const m = h('div', { class: `kit-band-more${cls}` }, rowMenu({ label: 'More', buttonClass: 'kit-row-more', items: xs }));
       // the fold's items show only on a phone, where their nodes are hidden
-      m.querySelectorAll('.kit-row-pop > *').forEach((it, i) => { if (i < items.length) it.classList.add('kit-band-fold-item'); });
-      more = h('div', { class: `kit-band-more${s.menu.length ? '' : ' kit-band-phone'}` }, m);
-    }
+      m.querySelectorAll('.kit-row-pop > *').forEach((it, i) => { if (xs !== s.menu && i < items.length) it.classList.add('kit-band-fold-item'); });
+      return m;
+    };
+    if (!items.length && s.menu.length) more.push(moreEl(s.menu, ''));
+    else if (items.length && !s.menu.length) more.push(moreEl(items, ' kit-band-phone'));
+    else if (items.length && s.menu.length === 1) more.push(moreEl(s.menu, ' kit-band-wide'), moreEl([...items, ...s.menu], ' kit-band-phone'));
+    else if (items.length) more.push(moreEl([...items, ...s.menu], ''));
     for (const c of [...endEl.childNodes]) if (c !== field) c.remove();
     if (field && field.parentNode !== endEl) endEl.append(field);
     foldEndEl.replaceChildren(...endFolds);
     const lead = [...(endFolds.length ? [foldEndEl] : []), ...s.end];
     if (field) field.before(...lead);
     else endEl.append(...lead);
-    if (more) endEl.append(more);
+    endEl.append(...more);
     if (!endEl.childNodes.length) endEl.remove();
     else if (endEl.parentNode !== line) line.append(endEl);
     watch();

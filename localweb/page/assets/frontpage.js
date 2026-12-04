@@ -506,18 +506,37 @@ export function groupList({ groups, folded, onFold }) {
 // caller asked for it), only the closing; the menu it replaces closes without
 // telling onMenu, so a caller keeping open from onMenu keeps it through every
 // redraw. buttonClass replaces kit-row-more
-// on the ⋯ button.
-export function rowMenu({ label, items, onMenu, open = false, buttonClass = 'kit-row-more' }) {
+// on the ⋯ button. A menu with one item (headings and lines aside) hides a
+// single thing, so it is drawn as that item's button instead (a kit-btn,
+// danger and disabled as the item is, its href a link) in the same
+// div.kit-row-menu, with no ⋯.
+export function rowMenu(o) {
+  const real = o.items.filter(it => !it.separator && it.heading === undefined);
+  if (real.length === 1) return h('div', { class: 'kit-row-menu' }, itemButton(real[0]));
+  return menuButton(o);
+}
+
+// itemButton is one menu item drawn as a button.kit-btn (a.kit-btn with href).
+function itemButton(it) {
+  const hooks = { class: `kit-btn${it.danger ? ' danger' : ''}`, 'data-action': it.action, 'data-walk': it.walk };
+  if (it.href !== undefined) return h('a', { ...hooks, href: it.href, onclick: () => it.run?.() }, it.label);
+  return h('button', { ...hooks, type: 'button', disabled: it.disabled || undefined, onclick: e => e.currentTarget.disabled || it.run() }, it.label);
+}
+
+// menuButton is rowMenu's ⋯ and its menu, whatever it holds. glyph replaces
+// the ⋯, lead goes before the button in the wrapper and wrapClass is added to
+// it (comboButton's ▾).
+function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row-more', glyph = '⋯', lead = [], wrapClass = '' }) {
   const btn = h('button', {
     class: buttonClass,
     type: 'button',
     'aria-label': label,
     'aria-haspopup': 'menu',
     'aria-expanded': 'false',
-  }, '⋯');
+  }, glyph);
   const pop = h('div', { class: 'kit-row-pop', role: 'menu', popover: 'manual' }, items.map(menuItem));
   pop.hidden = true;
-  const wrap = h('div', { class: 'kit-row-menu' }, btn, pop);
+  const wrap = h('div', { class: `kit-row-menu${wrapClass ? ` ${wrapClass}` : ''}` }, lead, btn, pop);
   // The menu's width is what it was when it hung inside the wrapper: its
   // widest line, but no wider than the wrapper unless a word needs it. A menu
   // with details has its own width (kit.css).

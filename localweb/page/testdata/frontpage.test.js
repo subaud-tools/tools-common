@@ -249,8 +249,19 @@ test('rowMenu: opening a second menu closes the first', () => {
   parts(b).btn.click();
 });
 
+test('rowMenu: one item is that item\'s button, whose press runs it, and no ⋯', () => {
+  const got = [];
+  const el = rowMenu({ label: 'More for a', items: [{ heading: 'Session' }, { label: 'Remove…', action: 'remove', danger: true, run: () => got.push('remove') }] });
+  fixture().append(el);
+  assert(!el.querySelector('.kit-row-more, .kit-row-pop'), 'no ⋯ and no menu');
+  const btn = el.querySelector('button');
+  eq([btn.className, btn.textContent, btn.dataset.action], ['kit-btn danger', 'Remove…', 'remove']);
+  btn.click();
+  eq(got, ['remove']);
+});
+
 test('rowMenu: an item with href is a menuitem link that keeps its hooks', () => {
-  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '/p/1/record', action: 'record', walk: 'w2' }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '/p/1/record', action: 'record', walk: 'w2' }, { label: 'Rename', run() {} }] });
   const a = parts(el).pop.querySelector('a');
   eq([a.textContent, a.getAttribute('role'), a.getAttribute('href'), a.dataset.action, a.dataset.walk], ['Record', 'menuitem', '/p/1/record', 'record', 'w2']);
 });
@@ -278,7 +289,7 @@ test('rowMenu: a separator is a line between the items', () => {
 
 test('rowMenu: a disabled item is greyed out and never runs', () => {
   const got = [];
-  const el = rowMenu({ label: 'More', items: [{ label: 'Remove all', run: () => got.push('remove'), disabled: true }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Remove all', run: () => got.push('remove'), disabled: true }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
@@ -297,7 +308,7 @@ test('rowMenu: a disabled item is greyed out and never runs', () => {
 
 test('rowMenu: open draws it open, without onMenu, and Esc still closes it', () => {
   const heard = [];
-  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }], onMenu: o => heard.push(o) });
+  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }], onMenu: o => heard.push(o) });
   fixture().append(el);
   const { btn, pop } = parts(el);
   assert(!pop.hidden, 'open');
@@ -313,7 +324,7 @@ test('rowMenu: open closes the menu already open, and a second opening closes it
   const a = menu();
   fixture().append(a);
   parts(a).btn.click();
-  const b = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }] });
+  const b = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   fixture().append(b);
   assert(parts(a).pop.hidden, 'the open one closed');
   assert(!parts(b).pop.hidden, 'drawn open');
@@ -328,7 +339,7 @@ test('rowMenu: open closes the menu already open, and a second opening closes it
 test('rowMenu: a caller keeping open from onMenu keeps it open through redraws', () => {
   let isOpen = false;
   const draw = () => {
-    const el = rowMenu({ label: 'More', open: isOpen, items: [{ label: 'A', run() {} }], onMenu: o => { isOpen = o; } });
+    const el = rowMenu({ label: 'More', open: isOpen, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }], onMenu: o => { isOpen = o; } });
     fixture().replaceChildren(el);
     return el;
   };
@@ -344,7 +355,7 @@ test('rowMenu: a caller keeping open from onMenu keeps it open through redraws',
 });
 
 test('rowMenu: open is closed by a press outside', () => {
-  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }] });
+  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   const out = document.createElement('button');
   fixture().append(el, out);
   assert(!el.querySelector('.kit-row-pop').hidden, 'drawn open');
@@ -353,7 +364,7 @@ test('rowMenu: open is closed by a press outside', () => {
 });
 
 test('rowMenu: buttonClass replaces the ⋯ button\'s class', () => {
-  const el = rowMenu({ label: 'More', buttonClass: 'kit-ctl dz-band-more', items: [{ label: 'A', run() {} }] });
+  const el = rowMenu({ label: 'More', buttonClass: 'kit-ctl dz-band-more', items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   const btn = el.querySelector('button[aria-haspopup="menu"]');
   eq(btn.className, 'kit-ctl dz-band-more');
   eq(el.querySelector('.kit-row-more'), null);
@@ -369,7 +380,7 @@ const mutedOf = el => {
 test('rowMenu: an item with detail shows its label and the muted detail line, and a press still runs it', () => {
   const got = [];
   const line = 'Save it as an idea for later, to come back to once the work it waits on has landed.';
-  const el = rowMenu({ label: 'More', items: [{ label: 'Move to planned', detail: line, run: () => got.push('planned'), action: 'planned' }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Move to planned', detail: line, run: () => got.push('planned'), action: 'planned' }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
@@ -386,7 +397,7 @@ test('rowMenu: an item with detail shows its label and the muted detail line, an
 
 test('rowMenu: a link item with detail shows its label and the detail line, and a press still runs it', () => {
   const got = [];
-  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '#r', detail: 'Open its record.', run: () => got.push('record') }] });
+  const el = rowMenu({ label: 'More', items: [{ label: 'Record', href: '#r', detail: 'Open its record.', run: () => got.push('record') }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
@@ -399,13 +410,13 @@ test('rowMenu: a link item with detail shows its label and the detail line, and 
 
 test('rowMenu: a heading is a muted label, not a menuitem, never focused, and a press on it leaves the menu open', () => {
   const got = [];
-  const el = rowMenu({ label: 'More', items: [{ heading: 'Start fresh as' }, { label: 'System', run: () => got.push('system') }] });
+  const el = rowMenu({ label: 'More', items: [{ heading: 'Start fresh as' }, { label: 'System', run: () => got.push('system') }, { label: 'Rename', run() {} }] });
   fixture().append(el);
   const { btn, pop } = parts(el);
   btn.click();
   const head = pop.querySelector('.kit-row-head');
   eq([head.tagName, head.getAttribute('role'), head.textContent, head.tabIndex], ['DIV', 'presentation', 'Start fresh as', -1]);
-  eq([...pop.querySelectorAll('[role="menuitem"]')].map(m => m.textContent), ['System']);
+  eq([...pop.querySelectorAll('[role="menuitem"]')].map(m => m.textContent), ['System', 'Rename']);
   head.focus();
   assert(document.activeElement !== head, 'not focusable');
   const s = getComputedStyle(head), b = getComputedStyle(pop.querySelector('button'));
@@ -596,7 +607,7 @@ test('rowMenu: opening a pickField closes an open row menu, and the other way ro
 });
 
 test('rowMenu: open, drawn before it is in the page, shows at its button once it is', async () => {
-  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }] });
+  const el = rowMenu({ label: 'More', open: true, items: [{ label: 'A', run() {} }, { label: 'B', run() {} }] });
   const { btn, pop } = parts(el);
   assert(!pop.hidden, 'open before it is in the page');
   const row = line('Row', el);
