@@ -198,3 +198,34 @@ test('mockup: each step clears the bar at its foot', async () => {
   const pad = parseFloat(getComputedStyle(s).paddingBottom);
   assert(pad >= bar(d).getBoundingClientRect().height, `padding ${pad} under a bar ${bar(d).getBoundingClientRect().height} high`);
 });
+
+// The starter's ?page=wizard, as a mockup author opens it: three steps, one
+// shown at a time, each band 104px with the card 24px under it, at desktop
+// and phone width with nothing scrolling sideways.
+for (const width of [1280, 390]) {
+  test(`mockup: the starter's wizard page at ${width}, three steps under one band`, async () => {
+    const f = document.createElement('iframe');
+    f.style.cssText = `width:${width}px;height:800px;border:0;display:block`;
+    f.src = '/_kit/layout/?page=wizard';
+    const loaded = new Promise(r => { f.onload = r; });
+    fixture().append(f);
+    await loaded;
+    await frames();
+    const d = f.contentDocument, w = f.contentWindow;
+    eq(d.querySelectorAll('#item, #front, #walk').length, 0, 'only the wizard page');
+    eq(shown(d), ['pick']);
+    const ids = [...d.querySelectorAll('section[data-step]')].map(s => s.dataset.step);
+    eq(ids.length, 3);
+    for (const id of ids) {
+      d.querySelector('select').value = String(ids.indexOf(id));
+      d.querySelector('select').dispatchEvent(new w.Event('change', { bubbles: true }));
+      await frames();
+      const s = d.querySelector('section.kit-walk-on');
+      const band = s.querySelector('.kit-band').getBoundingClientRect();
+      eq(band.height, 104, `the band on ${id}`);
+      eq(s.querySelector('.kit-wiz').getBoundingClientRect().top - band.bottom, 24, `the card under the band on ${id}`);
+      eq(d.documentElement.scrollWidth, width, `nothing scrolls sideways on ${id}`);
+      eq(s.querySelector('.kit-meta').textContent, `step ${ids.indexOf(id) + 1} of 3`);
+    }
+  });
+}

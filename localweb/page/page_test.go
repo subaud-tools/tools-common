@@ -2,6 +2,7 @@ package page
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -15,7 +16,7 @@ import (
 )
 
 // manifest is every file the kit ships; each task that adds an asset adds it here.
-var manifest = []string{"kit.css", "kit.js", "kit.d.ts", "boot.js", "theme.js", "keys.js", "api.js", "live.js", "dom.js", "selection.js", "sheet.js", "share.js", "share.css", "msgstate.js", "tip.js", "frame.js", "index.js", "thread.js", "track.js", "drafts.js", "elsewhere.js", "frontpage.js", "tabs.js", "draftlist.js", "remembered.js", "prose.js", "decision.js", "record.js", "tour.js", "spotlight.js", "guide.js", "mockup.js", "guide/index.html", "layout/index.html", "vendor/marked.esm.js", "vendor/LICENSE.marked"}
+var manifest = []string{"kit.css", "kit.js", "kit.d.ts", "boot.js", "theme.js", "keys.js", "api.js", "live.js", "dom.js", "selection.js", "sheet.js", "share.js", "share.css", "msgstate.js", "tip.js", "frame.js", "index.js", "thread.js", "track.js", "tiles.js", "wizard.js", "drafts.js", "elsewhere.js", "frontpage.js", "tabs.js", "draftlist.js", "remembered.js", "prose.js", "decision.js", "record.js", "tour.js", "spotlight.js", "guide.js", "mockup.js", "guide/index.html", "layout/index.html", "vendor/marked.esm.js", "vendor/LICENSE.marked"}
 
 func TestFSEmbedsAssets(t *testing.T) {
 	for _, name := range manifest {
@@ -192,10 +193,59 @@ func TestLayoutStarterWalk(t *testing.T) {
 			t.Errorf("the walk page has no %s", want)
 		}
 	}
-	page := regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(body, "") // not the comment's example
+	page := starterPage(t, body, "walk")
 	steps := regexp.MustCompile(`<section data-step="([a-z-]+)" data-title="[^"]+"`).FindAllStringSubmatch(page, -1)
 	if len(steps) != 3 {
 		t.Fatalf("the walk page has %d titled steps, want 3", len(steps))
+	}
+	for _, m := range regexp.MustCompile(`data-go="([a-z-]+)"`).FindAllStringSubmatch(page, -1) {
+		if !strings.Contains(page, `data-step="`+m[1]+`"`) {
+			t.Errorf("data-go=%q names no step", m[1])
+		}
+	}
+}
+
+// starterPage is one page of the starter: its div from id="name" to the
+// </div> that closes it at the start of a line, the comments taken out.
+func starterPage(t *testing.T, body, name string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)<div[^>]* id="` + name + `".*?\n</div>\n`).FindString(body)
+	if m == "" {
+		t.Fatalf("the starter has no page %s", name)
+	}
+	return regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(m, "")
+}
+
+// The starter's ?page=wizard is the kit wizard as a three-step walkthrough:
+// each step the band with "step N of 3" and the track, and one card holding
+// the step's label, the question, the why, choice tiles or a body (a copy
+// box), and the foot; its presses go to the steps they name.
+func TestLayoutStarterWizard(t *testing.T) {
+	srv := httptest.NewServer(http.FileServerFS(With(nil)))
+	defer srv.Close()
+	code, body, _ := get(t, srv.URL+"/_kit/layout/?page=wizard")
+	if code != 200 {
+		t.Fatalf("/_kit/layout/?page=wizard: %d", code)
+	}
+	if !strings.Contains(body, `location.search = '?page=wizard'`) {
+		t.Error("the other pages' bars do not go to the wizard page")
+	}
+	page := starterPage(t, body, "wizard")
+	steps := regexp.MustCompile(`<section data-step="([a-z-]+)" data-title="[^"]+"`).FindAllStringSubmatch(page, -1)
+	if len(steps) != 3 {
+		t.Fatalf("the wizard page has %d titled steps, want 3", len(steps))
+	}
+	for i := 1; i <= 3; i++ {
+		if !strings.Contains(page, fmt.Sprintf(`<span class="kit-meta">step %d of 3</span>`, i)) {
+			t.Errorf("no step %d of 3 beside the title", i)
+		}
+	}
+	for _, want := range []string{`class="kit-card kit-wiz"`, `class="kit-wiz-step"`, `class="kit-wiz-q`, `class="kit-wiz-why`, `class="kit-wiz-body"`, `class="kit-wiz-foot"`, `class="kit-wiz-hint`,
+		`class="kit-tiles" role="radiogroup"`, `class="kit-tiles" role="group"`, `role="radio" aria-checked=`, `role="checkbox" aria-checked="true"`, `class="kit-tile on"`,
+		`class="kit-copy"`, `class="kit-btn fill"`, `aria-current="step"`, `class="kit-stage done plain"`, ">Cancel<", ">Back<", ">Skip<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the wizard page has no %s", want)
+		}
 	}
 	for _, m := range regexp.MustCompile(`data-go="([a-z-]+)"`).FindAllStringSubmatch(page, -1) {
 		if !strings.Contains(page, `data-step="`+m[1]+`"`) {
