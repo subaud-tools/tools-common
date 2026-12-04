@@ -1497,3 +1497,67 @@ export function copyBox(o) {
   const el = h('div', { class: 'kit-copy' }, code, btn, desc, live);
   return el;
 }
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+// icon draws a 14px stroked SVG, hidden from screen readers, from its shapes:
+// [tag, attributes] pairs.
+function icon(shapes) {
+  const svg = document.createElementNS(SVG, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  for (const [tag, attrs] of shapes) {
+    const s = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries({ fill: 'none', stroke: 'currentColor', ...attrs })) s.setAttribute(k, v);
+    svg.append(s);
+  }
+  return svg;
+}
+
+const copyIcon = () => icon([
+  ['rect', { x: '5', y: '5', width: '8.5', height: '8.5', rx: '1.5', 'stroke-width': '1.4' }],
+  ['path', { d: 'M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2', 'stroke-width': '1.4' }],
+]);
+const checkIcon = () => icon([
+  ['path', { d: 'M3 8.5l3.2 3L13 4.5', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+]);
+
+// copiedLive is the one polite region every copyButton says Copied in, kept
+// in the body: a button's own children are not read as a live region.
+function copiedLive(doc) {
+  let live = doc.querySelector('body > .kit-copy-live');
+  if (!live) {
+    live = h('span', { class: 'kit-label-hidden kit-copy-live', role: 'status', 'aria-live': 'polite' });
+    doc.body.append(live);
+  }
+  return live;
+}
+
+// copyButton is an icon-only copy button (two overlapping squares, no words),
+// named by label (default Copy) as its aria-label and title. A press writes
+// text to the clipboard the way copyBox does and, once written, shows a check
+// with the button marked done for 1.5 seconds while a polite live region says
+// Copied. Where the clipboard is refused or missing nothing changes.
+export function copyButton(o) {
+  const label = o.label || 'Copy';
+  let timer = null;
+  const reset = () => {
+    timer = null;
+    btn.classList.remove('done');
+    btn.replaceChildren(copyIcon());
+    const live = btn.ownerDocument.querySelector('body > .kit-copy-live');
+    if (live) live.textContent = '';
+  };
+  const copy = () => {
+    const clip = navigator.clipboard;
+    if (!clip?.writeText) return;
+    clip.writeText(o.text).then(() => {
+      btn.classList.add('done');
+      btn.replaceChildren(checkIcon());
+      copiedLive(btn.ownerDocument).textContent = 'Copied';
+      clearTimeout(timer);
+      timer = setTimeout(reset, 1500);
+    }, () => {});
+  };
+  const btn = h('button', { class: 'kit-copy-btn', type: 'button', 'aria-label': label, title: label, onclick: copy }, copyIcon());
+  return btn;
+}

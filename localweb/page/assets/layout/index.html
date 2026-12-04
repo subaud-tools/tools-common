@@ -221,7 +221,7 @@
 </section>
 </div>
 
-<!-- The kit wizard (wizard.js): several questions one after another, one to a screen, here as a walkthrough of its three steps. The band holds the title, "step N of M" and the track; the one card holds the step's label, the question, the why, choice tiles (tiles.js) or a body, and the foot: Next (only when given), Back (Cancel on the first step), Skip and a hint. A command to run is a copy box (dom.js copyBox). -->
+<!-- The kit wizard (wizard.js): several questions one after another, one to a screen, here as a walkthrough of its three steps. The band holds the title, "step N of M" and the track; the one card holds the step's label, the question, the why, choice tiles (tiles.js) or a body, and the foot: Next (only when given), Back (Cancel on the first step), Skip and a hint. A command to run is a copy box (dom.js copyBox); a value to copy beside other text takes the copy icon (dom.js copyButton). -->
 <div id="wizard" aria-label="Wizard">
 <section data-step="pick" data-title="A pick among a few: choice tiles" data-where="Your device">
   <div class="kit-app">
@@ -266,6 +266,8 @@
         <div class="kit-wiz-body">
           <p class="mk-place">body: the step's own parts, a field or a list; a command to run is a copy box</p>
           <div class="kit-copy"><code>pbcopy &lt; ~/.aws/config</code><button class="kit-btn fill" type="button" aria-label="Copy the command">Copy</button></div>
+          <p class="mk-place">a value to copy beside other text (a path) takes the copy icon (dom.js copyButton): no words, its label as aria-label and title</p>
+          <div style="display: flex; align-items: center; gap: 6px"><code>~/.aws/config</code><button class="kit-copy-btn" type="button" aria-label="Copy the path" title="Copy the path"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button></div>
         </div>
         <div class="kit-wiz-foot"><button class="kit-btn fill" type="button" data-go="several">Next</button><button class="kit-btn" type="button" data-go="pick">Back</button><button class="kit-btn" type="button" data-go="several">Skip</button></div>
       </section>

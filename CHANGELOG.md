@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.152.0
+
+### Added
+- `copyButton({ text, label })` in `dom.js`: an icon-only copy button (`button.kit-copy-btn`, 24px square), an inline SVG of two overlapping squares and no words, named by `label` (default Copy) as its `aria-label` and `title`. A press writes `text` to the clipboard and, once written, shows a check with the button marked `done` for 1.5 seconds while one polite live region in the body (`kit-copy-live`) says Copied. Muted at rest, darker with a border on hover and keyboard focus. Where the clipboard is refused or missing, nothing changes. The demo and the mockup starter's wizard page show it; PAGE-STANDARD.md gains its row.
+
 ## 0.151.0
 
 ### Added
