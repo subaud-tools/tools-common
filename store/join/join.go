@@ -75,7 +75,8 @@ type Options struct {
 // A copy at localPath that follows a join, where tools-common kept the
 // one join's copy before a machine could join several, moves to that
 // join's path the first time either opens; one whose join's path is taken
-// already is set aside.
+// already is set aside. A copy at localPath that follows no current join
+// is refused, naming its workspace, never opened as the plain database.
 //
 // On a join's first open with opts.Belongs, and again on the first open
 // after its folder changed (the folder last brought in is kept beside the
@@ -321,8 +322,8 @@ func moveOldCopy(ctx context.Context, tool wire.Tool, localPath, cp string, f lo
 
 // clearOldCopy, before the plain local database at localPath opens, moves
 // a copy there that follows one of js to that join's path, or sets it
-// aside when that path is taken, so a copy is never opened as the plain
-// database.
+// aside when that path is taken, and refuses one that follows no join, so
+// a copy is never opened as the plain database.
 func clearOldCopy(ctx context.Context, tool wire.Tool, localPath string, js billet.Joins, opts Options) error {
 	if ok, err := exists(localPath); err != nil || !ok {
 		return err
@@ -346,7 +347,7 @@ func clearOldCopy(ctx context.Context, tool wire.Tool, localPath string, js bill
 		}
 		return moveDB(localPath, cp)
 	}
-	return nil
+	return fmt.Errorf("%s is a copy of billet workspace %s (%s), which this machine follows no longer: it won't open as %s's local database, since what %s wrote there would never reach billet; join %s again, or move %s aside", localPath, at.record.Workspace, at.record.Address, tool, tool, at.record.Workspace, localPath)
 }
 
 // bringIn copies into remote the items of the plain local database at

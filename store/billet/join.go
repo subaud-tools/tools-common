@@ -126,7 +126,8 @@ func joinPath() string { return filepath.Join(tools.ConfigDir("billet"), "join.j
 // LoadJoins reads the machine's joins; none when there is no join.json.
 // The single form billet wrote before reads as one join whose folder is
 // ~/<workspace>, or "/" when it names billet-agent's socket (a workspace
-// machine).
+// machine). A join, in either form, with no address or no workspace is
+// refused, as is one in the list with no folder.
 func LoadJoins() (Joins, error) {
 	b, err := os.ReadFile(joinPath())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -145,6 +146,9 @@ func LoadJoins() (Joins, error) {
 			return nil, fmt.Errorf("read %s: %w", joinPath(), err)
 		}
 		for _, j := range f.Joins {
+			if err := named(j.Address, j.Workspace); err != nil {
+				return nil, err
+			}
 			if j.Folder == "" {
 				return nil, fmt.Errorf("read %s: the join of workspace %q has no folder: join it again with billet join %s --folder <dir>", joinPath(), j.Workspace, j.Workspace)
 			}
@@ -155,8 +159,8 @@ func LoadJoins() (Joins, error) {
 	if err := json.Unmarshal(b, &o); err != nil {
 		return nil, fmt.Errorf("read %s: %w", joinPath(), err)
 	}
-	if o.Address == "" && o.Workspace == "" {
-		return nil, nil
+	if err := named(o.Address, o.Workspace); err != nil {
+		return nil, err
 	}
 	folder := "/"
 	if o.Agent == "" {
@@ -170,6 +174,17 @@ func LoadJoins() (Joins, error) {
 		Address: o.Address, Workspace: o.Workspace, Folder: folder, Agent: o.Agent,
 		Ejecting: o.Ejecting, ToCopy: o.ToCopy, Joined: o.Joined,
 	}}, nil
+}
+
+// named refuses a join with no deployment or no workspace: an old store
+// that rewrote join.json's new form leaves exactly that, and opening it as
+// a join, or as none, would put the tool's writes where billet never gets
+// them.
+func named(address, workspace string) error {
+	if address == "" || workspace == "" {
+		return fmt.Errorf("read %s: a join names no workspace (address %q, workspace %q): join it again with billet join <workspace>", joinPath(), address, workspace)
+	}
+	return nil
 }
 
 // SaveJoins writes the machine's joins, readable by this user alone.

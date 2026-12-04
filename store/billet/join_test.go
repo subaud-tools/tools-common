@@ -215,3 +215,24 @@ func TestAJoinWithNoFolderIsRefused(t *testing.T) {
 		t.Fatalf("LoadJoins = %+v, %v; want a refusal naming tools", js, err)
 	}
 }
+
+// A join that names no workspace or no deployment, in either form, is
+// refused naming join.json: the exact file an old muster wrote over the
+// new form on two billet machines among them.
+func TestAJoinWithNoWorkspaceIsRefused(t *testing.T) {
+	for name, body := range map[string]string{
+		"old form, as seen": `{"address":"","workspace":"","joined":["muster"]}`,
+		"old, no address":   `{"address":"","workspace":"acme"}`,
+		"new, no workspace": `{"joins":[{"address":"https://billet.example","workspace":"","folder":"/"}]}`,
+		"new, no address":   `{"joins":[{"address":"","workspace":"acme","folder":"/"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			configured(t)
+			writeJoinJSON(t, body)
+			js, err := billet.LoadJoins()
+			if err == nil || !strings.Contains(err.Error(), "join.json") || !strings.Contains(err.Error(), "names no workspace") {
+				t.Fatalf("LoadJoins = %+v, %v; want a refusal naming join.json that says it names no workspace", js, err)
+			}
+		})
+	}
+}
