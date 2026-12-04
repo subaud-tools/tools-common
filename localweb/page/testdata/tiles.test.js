@@ -14,7 +14,7 @@ function make(o = {}) {
   fixture().append(t.el);
   return { t, picks };
 }
-const tiles = t => [...t.el.querySelectorAll('.kit-tile')];
+const tiles = t => [...t.el.querySelectorAll('.kit-choice')];
 const tile = (t, v) => tiles(t).find(x => x.dataset.value === v);
 const checked = t => tiles(t).map(x => x.getAttribute('aria-checked'));
 const key = (el, k) => {
@@ -25,7 +25,7 @@ const key = (el, k) => {
 
 test('choiceTiles: a radiogroup named by label, each tile a radio button with its tag, title and line', () => {
   const { t } = make();
-  eq([t.el.className, t.el.getAttribute('role'), t.el.getAttribute('aria-label')], ['kit-tiles', 'radiogroup', 'How big a machine?']);
+  eq([t.el.className, t.el.getAttribute('role'), t.el.getAttribute('aria-label')], ['kit-choices', 'radiogroup', 'How big a machine?']);
   eq(tiles(t).map(x => [x.tagName, x.type, x.getAttribute('role')]), SIZES.map(() => ['BUTTON', 'button', 'radio']));
   const c = tile(t, 'c9g.xlarge');
   eq([...c.children].map(x => [x.tagName, x.textContent]), [['SMALL', 'recommended'], ['B', 'c9g.xlarge'], ['SPAN', '4 vCPU · 8 GiB. Gates run faster.']]);

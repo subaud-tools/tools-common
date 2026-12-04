@@ -241,7 +241,7 @@ func TestLayoutStarterWizard(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`class="kit-card kit-wiz"`, `class="kit-wiz-step"`, `class="kit-wiz-q`, `class="kit-wiz-why`, `class="kit-wiz-body"`, `class="kit-wiz-foot"`, `class="kit-wiz-hint`,
-		`class="kit-tiles" role="radiogroup"`, `class="kit-tiles" role="group"`, `role="radio" aria-checked=`, `role="checkbox" aria-checked="true"`, `class="kit-tile on"`,
+		`class="kit-choices" role="radiogroup"`, `class="kit-choices" role="group"`, `role="radio" aria-checked=`, `role="checkbox" aria-checked="true"`, `class="kit-choice on"`,
 		`class="kit-copy"`, `class="kit-btn fill"`, `aria-current="step"`, `class="kit-stage done plain"`, ">Cancel<", ">Back<", ">Skip<"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the wizard page has no %s", want)

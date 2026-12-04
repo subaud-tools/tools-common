@@ -2008,8 +2008,8 @@ export interface ChoiceTiles {
 }
 
 /**
- * Choice tiles (div.kit-tiles, role radiogroup, or group when multi, named by label): a pick among a few options as a grid, as many to a row as fit at 220px or more and one column on a phone.
- * Each tile is a button.kit-tile with data-value, role radio (checkbox when multi) and aria-checked, holding small (the tag), b (the title) and span (the line); on, it is .on, with the signal's border and ground and a ✓.
+ * Choice tiles (div.kit-choices, role radiogroup, or group when multi, named by label): a pick among a few options as a grid, as many to a row as fit at 220px or more and one column on a phone.
+ * Each tile is a button.kit-choice with data-value, role radio (checkbox when multi) and aria-checked, holding small (the tag), b (the title) and span (the line); on, it is .on, with the signal's border and ground and a ✓.
  * One tile takes the Tab stop (the first on, else the first); the arrow keys move the focus and the Tab stop between tiles, wrapping, Home and End to the ends, picking nothing; Enter or Space picks the focused tile. The tiles keep the picks; the page reads them with chosen() or onPick.
  */
 export function choiceTiles(o: ChoiceTilesOptions): ChoiceTiles;
@@ -2067,6 +2067,6 @@ export interface Wizard {
 
 /**
  * The kit wizard: a flow that asks several things one after another, one question to a screen, built on band, stageTrack, frame and choiceTiles.
- * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after). The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-tiles), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
+ * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after). The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
  */
 export function wizard(o: WizardStep & { title: string; steps: WizardStepKey[] }): Wizard;

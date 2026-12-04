@@ -53,9 +53,9 @@ test('wizard: body goes in kit-wiz-body, tiles before it', () => {
   const field = h('input', { class: 'kit-input' });
   const w = make({ at: 'name', question: 'What should it be called?', body: [field], tiles: { tiles: SIZES } });
   const kids = [...card(w).children].map(x => x.className);
-  eq(kids, ['kit-wiz-step', 'kit-wiz-q', 'kit-tiles', 'kit-wiz-body', 'kit-wiz-foot']);
+  eq(kids, ['kit-wiz-step', 'kit-wiz-q', 'kit-choices', 'kit-wiz-body', 'kit-wiz-foot']);
   assert(card(w).querySelector('.kit-wiz-body').firstElementChild === field, 'the body as given');
-  eq(card(w).querySelector('.kit-tiles').getAttribute('aria-label'), 'What should it be called?', 'the tiles named by the question');
+  eq(card(w).querySelector('.kit-choices').getAttribute('aria-label'), 'What should it be called?', 'the tiles named by the question');
 });
 
 test('wizard: Next only when given, first in the foot, filled, with its label', () => {
@@ -96,13 +96,13 @@ test('wizard: Skip after Back, then the hint; the foot is Next, Back, Skip, hint
 test('wizard: a single-pick tile press reaches the page\'s handler', () => {
   const picks = [];
   const w = make({ at: 'size', question: 'How big a machine?', tiles: { tiles: SIZES, onPick: v => picks.push(v) } });
-  const t = [...card(w).querySelectorAll('.kit-tile')];
+  const t = [...card(w).querySelectorAll('.kit-choice')];
   eq(t.map(x => x.getAttribute('role')), ['radio', 'radio']);
   t[1].click();
   eq(picks, ['c9g.xlarge']);
   const m = make({ at: 'aws', question: 'Which?', tiles: { tiles: SIZES, multi: true, chosen: ['t4g.large'] } });
-  eq(m.el.querySelector('.kit-tiles').getAttribute('role'), 'group');
-  eq([...m.el.querySelectorAll('.kit-tile')].map(x => x.getAttribute('aria-checked')), ['true', 'false']);
+  eq(m.el.querySelector('.kit-choices').getAttribute('role'), 'group');
+  eq([...m.el.querySelectorAll('.kit-choice')].map(x => x.getAttribute('aria-checked')), ['true', 'false']);
 });
 
 test('wizard: show() replaces the card and moves the track, the band kept', () => {

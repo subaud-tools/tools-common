@@ -58,12 +58,12 @@ export function choiceTiles(o) {
   };
   for (const t of o.tiles) {
     els.push(h('button', {
-      class: 'kit-tile', type: 'button', role: multi ? 'checkbox' : 'radio', dataset: { value: t.value },
+      class: 'kit-choice', type: 'button', role: multi ? 'checkbox' : 'radio', dataset: { value: t.value },
       onclick: () => pick(t.value), onkeydown: keydown, onkeyup: keyup,
     }, t.tag ? h('small', null, t.tag) : null, h('b', null, t.title), t.line ? h('span', null, t.line) : null));
   }
   draw();
   stop(els.find(x => picked.has(x.dataset.value)) || els[0]);
-  const el = h('div', { class: 'kit-tiles', role: multi ? 'group' : 'radiogroup', 'aria-label': o.label }, els);
+  const el = h('div', { class: 'kit-choices', role: multi ? 'group' : 'radiogroup', 'aria-label': o.label }, els);
   return { el, chosen };
 }
