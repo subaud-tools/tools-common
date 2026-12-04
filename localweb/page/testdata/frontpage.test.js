@@ -757,9 +757,9 @@ const grouped = (o = {}) => sortedList({ name: 'kitgroups', orders: docOrders, i
 const groupKeys = el => [...el.querySelectorAll('section.kit-group')].map(s => s.dataset.group);
 const headsOf = el => [...el.querySelectorAll('.kit-group-head')].map(b => b.textContent);
 const rowsIn = (el, key) => [...el.querySelector(`[data-group="${key}"]`).querySelectorAll('.kit-group-rows .kit-index-title')].map(t => t.textContent);
-const menuOf = (el, key) => el.querySelector(`[data-group="${key}"] .kit-row-menu`);
+const menuOf = (el, key) => el.querySelector(`[data-group="${key}"] .kit-group-line > .kit-row-menu`);
 const press = (el, key, action) => {
-  menuOf(el, key).querySelector('.kit-row-more').click();
+  menuOf(el, key).querySelector('.kit-group-grip').click();
   document.querySelector(`.kit-row-pop:not([hidden]) [data-action="${action}"]`).click();
 };
 
@@ -772,9 +772,10 @@ test('sortedList groups: the switch, then one folding card per group with rows, 
   eq(el.querySelector('section').className.split(' ').slice(0, 2), ['kit-card', 'kit-group']);
   eq(headsOf(el), ['Needs you · 1', 'With the agent · 2', 'Parked · 1', 'Completed']);
   const line = el.querySelector('[data-group="agent"] .kit-group-line');
-  eq([...line.children].map(c => c.className), ['kit-group-grip', 'kit-label kit-group-head', 'kit-row-menu']);
-  const grip = line.children[0];
-  eq([grip.textContent, grip.getAttribute('draggable')], ['⠿', 'true']);
+  eq([...line.children].map(c => c.className), ['kit-row-menu kit-group-grip-menu', 'kit-label kit-group-head'], 'the ⠿ and the fold, no ⋯');
+  const grip = line.children[0].querySelector('.kit-group-grip');
+  eq([grip.tagName, grip.textContent, grip.getAttribute('draggable'), grip.getAttribute('aria-haspopup'), grip.getAttribute('aria-label')], ['BUTTON', '⠿', 'true', 'menu', 'Move With the agent']);
+  assert(!el.querySelector('.kit-group-more'), 'no group ⋯');
   gfresh();
 });
 
@@ -798,11 +799,11 @@ test('sortedList groups: rows inside each group are sorted by the chosen order',
   gfresh();
 });
 
-test('sortedList groups: the ⋯ holds Move up, Move down, Move to top and Reset order, each saying where it goes', () => {
+test('sortedList groups: pressing the ⠿ opens Move up, Move down, Move to top and Reset order, each saying where it goes', () => {
   gfresh();
   const { el } = grouped();
   fixture().append(el);
-  menuOf(el, 'agent').querySelector('.kit-row-more').click();
+  menuOf(el, 'agent').querySelector('.kit-group-grip').click();
   const items = [...document.querySelectorAll('.kit-row-pop:not([hidden]) [role="menuitem"]')];
   eq(items.map(i => [i.dataset.action, i.firstChild.textContent, i.querySelector('.kit-row-detail').textContent]), [
     ['up', 'Move up', 'Puts With the agent above Needs you'],
@@ -1212,7 +1213,7 @@ test('sortedList pick: one box per row and per group head, the head\'s between t
   eq(el.querySelectorAll('.kit-group-rows > li > .kit-box').length, plans.length);
   eq(el.querySelectorAll('.kit-group-line > .kit-box').length, 4);
   const line = el.querySelector('[data-group="agent"] .kit-group-line');
-  eq([...line.children].map(c => c.className), ['kit-group-grip', 'kit-box', 'kit-label kit-group-head', 'kit-row-menu']);
+  eq([...line.children].map(c => c.className), ['kit-row-menu kit-group-grip-menu', 'kit-box', 'kit-label kit-group-head']);
   const box = boxOf(el, 'a');
   eq([box.tagName, box.getAttribute('role'), box.getAttribute('aria-checked')], ['SPAN', 'checkbox', 'false']);
   assert(box.parentElement.firstElementChild === box, 'the box starts the row');
