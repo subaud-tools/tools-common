@@ -650,6 +650,41 @@ func TestStatusErrorNamesTheTool(t *testing.T) {
 	}
 }
 
+// bigServe answers every call with one JSON string of n bytes' worth.
+func bigServe(t *testing.T, n int) *Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`"` + strings.Repeat("a", n-2) + `"`))
+	}))
+	t.Cleanup(srv.Close)
+	cl := NewClient(Live{Tool: "diazo"}, nil)
+	cl.Find = func() (Entry, error) { return Entry{Base: srv.URL, Token: "t", PID: 1}, nil }
+	return cl
+}
+
+// An answer over Do's 8 MB is read whole through DoLimit with a higher limit.
+func TestDoLimitReadsAnAnswerOverEightMB(t *testing.T) {
+	n := 9<<20 + 7
+	var out string
+	code, err := bigServe(t, n).DoLimit(context.Background(), "GET", "/api/x", nil, &out, 256<<20)
+	if err != nil || code != http.StatusOK || len(out) != n-2 {
+		t.Fatalf("%d %v, read %d of %d", code, err, len(out), n-2)
+	}
+}
+
+// An answer over the limit fails, naming the limit, and is never decoded.
+func TestAnAnswerOverTheLimitFailsNamingIt(t *testing.T) {
+	out := "untouched"
+	_, err := bigServe(t, 3<<20+1).DoLimit(context.Background(), "GET", "/api/x", nil, &out, 3<<20)
+	if err == nil || err.Error() != "diazo serve: answer over 3 MB" || out != "untouched" {
+		t.Fatalf("err %v, out %.20q", err, out)
+	}
+	if _, err := bigServe(t, 8<<20+1).Do(context.Background(), "GET", "/api/x", nil, nil); err == nil || err.Error() != "diazo serve: answer over 8 MB" {
+		t.Fatalf("Do: %v", err)
+	}
+}
+
 func TestFreshRestartsOnlyAStaleServe(t *testing.T) {
 	running := Entry{PID: 1, Stale: true}
 	var stopped, started int
