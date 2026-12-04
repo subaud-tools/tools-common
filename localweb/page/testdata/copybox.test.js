@@ -75,6 +75,17 @@ test('copyBox: a long command wraps inside the box rather than hiding', () => {
   }
 });
 
+test('copyBox: a two-line command shows on two lines, its break kept', () => {
+  const el = copyBox({ text: 'cd ~/tools\njust verify' });
+  fixture().append(el);
+  const { code } = parts(el);
+  const one = copyBox({ text: 'cd ~/tools' });
+  fixture().append(el, one);
+  const h1 = parts(one).code.getBoundingClientRect().height, h2 = code.getBoundingClientRect().height;
+  assert(Math.abs(h2 - 2 * h1) < 1, `two lines: ${h2} against one line's ${h1}`);
+  eq(code.textContent, 'cd ~/tools\njust verify');
+});
+
 test('copyBox: Copy writes the command to the clipboard and reads ✓ Copied', async () => {
   await clipboard(false, async wrote => {
     const el = copyBox({ text: CMD });

@@ -1652,11 +1652,11 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-choice.on { border: 2px solid var(--kit-signal); padding: 13px 15px; background: var(--kit-signal-soft); }
 .kit-choice.on::after { content: "✓"; position: absolute; top: 10px; right: 12px; color: var(--kit-signal); font-weight: 700; }
 
-/* the copy box (dom.js copyBox): a command to run, whole in the mono face and
-   wrapping rather than hidden, with its Copy button at the right; done while
-   the button reads ✓ Copied. */
+/* the copy box (dom.js copyBox): a command to run, whole in the mono face,
+   wrapping rather than hidden and keeping its line breaks, with its Copy
+   button at the right; done while the button reads ✓ Copied. */
 .kit-copy { display: flex; align-items: center; gap: 10px; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-panel); padding: 6px 6px 6px 14px; }
-.kit-copy code { flex: 1 1 auto; min-width: 0; font: 14px var(--kit-mono); overflow-wrap: anywhere; }
+.kit-copy code { flex: 1 1 auto; min-width: 0; font: 14px var(--kit-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .kit-copy .kit-btn { flex: 0 0 auto; }
 .kit-copy.done .kit-btn { background: var(--kit-card); color: var(--kit-ok); border-color: var(--kit-ok); }
 
