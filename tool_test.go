@@ -8,11 +8,11 @@ func TestCastNames(t *testing.T) {
 	}
 }
 
-func TestCastSocketProject(t *testing.T) {
+func TestCastSocketWorkspace(t *testing.T) {
 	for _, c := range []struct {
-		in      string
-		project string
-		ok      bool
+		in        string
+		workspace string
+		ok        bool
 	}{
 		{"cast-tools-common", "tools-common", true},
 		{"proj-tools-common", "tools-common", true},
@@ -24,9 +24,9 @@ func TestCastSocketProject(t *testing.T) {
 		{"forecast-x", "", false},
 		{"", "", false},
 	} {
-		p, ok := CastSocketProject(c.in)
-		if p != c.project || ok != c.ok {
-			t.Errorf("CastSocketProject(%q) = %q, %v; want %q, %v", c.in, p, ok, c.project, c.ok)
+		p, ok := CastSocketWorkspace(c.in)
+		if p != c.workspace || ok != c.ok {
+			t.Errorf("CastSocketWorkspace(%q) = %q, %v; want %q, %v", c.in, p, ok, c.workspace, c.ok)
 		}
 	}
 }

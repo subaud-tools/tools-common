@@ -4,8 +4,9 @@
 //
 //   - a bare path: a root, whose every folder is a workspace named by its
 //     base name;
-//   - workspace:<path> or project:<path> (the older word, read the same):
-//     the folder itself is a workspace, named by its base name.
+//   - workspace:<path>: the folder itself is a workspace, named by its base
+//     name. A line written with the older word before the colon is read the
+//     same, so cast can find it and rewrite it as workspace:.
 //
 // Blank lines and lines starting with # are skipped; a leading ~ is the
 // home folder and $VAR is expanded.
@@ -24,7 +25,7 @@ import (
 
 // ErrNoRoots is Load's error when the roots file is missing or names no
 // folder that exists.
-var ErrNoRoots = errors.New("no project roots configured")
+var ErrNoRoots = errors.New("no workspace roots configured")
 
 // Kind is what a roots line names.
 type Kind string
@@ -32,12 +33,14 @@ type Kind string
 const (
 	// KindRoot is a bare path: a folder whose folders are workspaces.
 	KindRoot Kind = "root"
-	// KindWorkspace is a workspace: or project: line: the folder itself.
+	// KindWorkspace is a workspace: line (or one in the older word): the
+	// folder itself.
 	KindWorkspace Kind = "workspace"
 )
 
-// Prefixes are the line prefixes that name one workspace folder, the new
-// word first.
+// Prefixes are the line prefixes that name one workspace folder: workspace:
+// first, then the older word, still read so a roots file written before can
+// be rewritten.
 var Prefixes = []string{"workspace:", "project:"}
 
 // Line is one roots line as written: Path is not expanded.

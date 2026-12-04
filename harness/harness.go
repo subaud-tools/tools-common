@@ -127,7 +127,7 @@ func (c Capture) Alias() string {
 // directory name, so every worktree of one repo shares its project — the
 // same grouping the per-project tmux sockets (tools.CastSocketPrefix, or
 // tools.LegacySocketPrefix for sessions started before the rename, then
-// "<project>"; see tools.CastSocketProject) give
+// "<workspace>"; see tools.CastSocketWorkspace) give
 // pane-anchored agents. "" when CWD is not inside a git checkout.
 func (c Capture) Project() string {
 	dir := c.CWD
