@@ -98,19 +98,27 @@ test('choiceTiles: the arrow keys move between tiles, wrapping, and Home and End
   eq(checked(t), ['false', 'false', 'false', 'false']);
 });
 
-test('choiceTiles: Enter or Space picks the focused tile, once', () => {
+// The runner can send only synthetic keys, which never activate a button, so
+// a keydown handler plus the button's own click on Enter (or on Space's keyup)
+// can't be caught here. The tiles pick only on click, and leave Enter and
+// Space to the button, whose activation is one click: one press, one pick.
+test('choiceTiles: Enter and Space are the button\'s own, so a press picks once, by its click', () => {
   const { t, picks } = make();
   focusEl(tiles(t)[1]);
-  assert(key(tiles(t)[1], 'Enter').defaultPrevented, 'Enter is taken, so the button does not click as well');
-  eq(picks, [['c9g.xlarge', ['c9g.xlarge']]]);
-  key(tiles(t)[1], 'ArrowRight');
-  assert(key(document.activeElement, ' ').defaultPrevented, 'Space is taken');
-  eq(picks.map(p => p[0]), ['c9g.xlarge', 'm9g.xlarge']);
+  for (const k of ['Enter', ' ']) {
+    assert(!key(tiles(t)[1], k).defaultPrevented, `${JSON.stringify(k)} is left to the button`);
+    const up = new KeyboardEvent('keyup', { key: k, bubbles: true, cancelable: true });
+    tiles(t)[1].dispatchEvent(up);
+    assert(!up.defaultPrevented, `${JSON.stringify(k)}'s keyup is left to the button`);
+  }
+  eq(picks, [], 'a key alone picks nothing: the button\'s click does');
+  let clicks = 0;
+  t.el.addEventListener('click', () => clicks++);
+  tiles(t)[1].click();
+  tiles(t)[2].click();
+  tiles(t)[2].click();
+  eq([clicks, picks.length], [3, 3], 'one pick per click');
   eq(checked(t), ['false', 'false', 'true', 'false']);
-  const up = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
-  document.activeElement.dispatchEvent(up);
-  assert(up.defaultPrevented, 'Space\'s keyup is taken too');
-  eq(picks.length, 2);
 });
 
 // A page of the tiles in its own window, w wide, so the kit's phone widths

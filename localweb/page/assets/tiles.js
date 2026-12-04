@@ -1,7 +1,7 @@
 // tiles.js: choice tiles, a pick among a few options drawn as a grid of
 // tiles, each its title, a line under it and an optional tag. One pick (radio
-// buttons) or several (checkboxes); arrows move between them, Enter or Space
-// picks.
+// buttons) or several (checkboxes); arrows move between them, and Enter or
+// Space picks through the button's own click, so one press is one pick.
 import { h } from './dom.js';
 
 const NEXT = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
@@ -43,23 +43,15 @@ export function choiceTiles(o) {
     if (e.key in NEXT) to = (i + NEXT[e.key] + els.length) % els.length;
     else if (e.key === 'Home') to = 0;
     else if (e.key === 'End') to = els.length - 1;
-    else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      pick(e.currentTarget.dataset.value);
-      return;
-    } else return;
+    else return;
     e.preventDefault();
     stop(els[to]);
     els[to].focus();
   };
-  // The button would click on Space's keyup as well: keydown has picked.
-  const keyup = e => {
-    if (e.key === ' ') e.preventDefault();
-  };
   for (const t of o.tiles) {
     els.push(h('button', {
       class: 'kit-choice', type: 'button', role: multi ? 'checkbox' : 'radio', dataset: { value: t.value },
-      onclick: () => pick(t.value), onkeydown: keydown, onkeyup: keyup,
+      onclick: () => pick(t.value), onkeydown: keydown,
     }, t.tag ? h('small', null, t.tag) : null, h('b', null, t.title), t.line ? h('span', null, t.line) : null));
   }
   draw();
