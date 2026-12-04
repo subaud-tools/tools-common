@@ -921,6 +921,11 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
   background: none; border: 0; padding: 8px; cursor: pointer; color: var(--kit-fg); font: inherit;
 }
 .kit-index-main:hover { background: var(--kit-card); border-radius: 6px; }
+/* the left column's foot (frame.js settings): the ⚙ Settings row under a
+   rule, after everything the page draws in the column; a link row reads as
+   the button rows above it */
+.kit-settings-foot { margin: 24px 12px 0; padding: 12px 0 8px; border-top: 1px solid var(--kit-line); }
+a.kit-index-main { text-decoration: none; }
 .kit-index-title {
   font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
