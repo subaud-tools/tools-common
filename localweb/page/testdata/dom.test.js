@@ -1482,7 +1482,7 @@ test('dom: the hosted bar: the brand links home, its ▾ holds the lists, then t
       ['item', 'Plans', '/', null, null, null],
       ['item', 'Later', '/?later', null, null, null],
       ['sep'],
-      ['head', 'luminarymeridian workspace'],
+      ['item', 'luminarymeridian workspace', 'https://billet.subaud.io/?w=luminarymeridian', '_top', null, null],
       ['item', '⌂ Workspace tools', LAUNCHER, '_top', null, null],
       tool('diazo', true), tool('cast'), tool('galley'), tool('muda'), tool('casebook'),
     ]);
@@ -1495,7 +1495,7 @@ test('dom: the hosted bar on the launcher marks ⌂ here, and a place with no la
   try {
     await on.place;
     const lines = brandMenu(on);
-    eq(lines[0], ['head', 'luminarymeridian workspace'], 'no lists: the workspace first, no line before it');
+    eq(lines[0], ['item', 'luminarymeridian workspace', 'https://billet.subaud.io/?w=luminarymeridian', '_top', null, null], 'no lists: the workspace first, a link to its start page, no line before it');
     eq(lines[1], ['item', '⌂ Workspace tools', LAUNCHER, '_top', 'page', 'here']);
     eq(lines.slice(2).map(l => l[4]), [null, null, null, null, null], 'no tool is here');
   } finally { fixture().replaceChildren(); }
@@ -1503,7 +1503,7 @@ test('dom: the hosted bar on the launcher marks ⌂ here, and a place with no la
   fixture().append(b.el);
   try {
     await b.place;
-    eq(brandMenu(b), [['head', 'luminarymeridian workspace'], tool('diazo', true), tool('cast'), tool('galley')]);
+    eq(brandMenu(b), [['item', 'luminarymeridian workspace', 'https://billet.subaud.io/?w=luminarymeridian', '_top', null, null], tool('diazo', true), tool('cast'), tool('galley')]);
   } finally { fixture().replaceChildren(); }
 });
 
