@@ -119,15 +119,13 @@ func (p *PendingSignIn) Finish(ctx context.Context, code string) (Session, error
 	if err != nil || t.Access == "" || t.Refresh == "" {
 		return Session{}, tools.Exitf(1, "the code was not accepted: %v", err)
 	}
-	all, err := loadSessions()
-	if err != nil {
-		return Session{}, err
-	}
 	s := Session{Email: p.Email, Region: p.region, ClientID: p.clientID,
 		Access: t.Access, Refresh: t.Refresh, Expires: expiry(t.ExpiresIn), Ends: time.Now().Add(signInLife)}
-	all.Sessions[p.Address] = s
-	all.Default = p.Address
-	if err := saveSessions(all); err != nil {
+	if err := updateSessions(func(all *sessionFile) error {
+		all.Sessions[p.Address] = s
+		all.Default = p.Address
+		return nil
+	}); err != nil {
 		return Session{}, err
 	}
 	return s, nil
@@ -150,11 +148,13 @@ func (a *Auth) SignOut(ctx context.Context, address string) (key string, revoked
 		return key, false, tools.Exitf(1, "not signed in to %s", orUnknown(key))
 	}
 	revokeErr := a.cognito().Revoke(ctx, s.Region, s.ClientID, s.Refresh)
-	delete(all.Sessions, key)
-	if all.Default == key {
-		all.Default = ""
-	}
-	if err := saveSessions(all); err != nil {
+	if err := updateSessions(func(all *sessionFile) error {
+		delete(all.Sessions, key)
+		if all.Default == key {
+			all.Default = ""
+		}
+		return nil
+	}); err != nil {
 		return key, false, err
 	}
 	return key, revokeErr == nil, nil
@@ -200,12 +200,20 @@ func (a *Auth) fresh(ctx context.Context, address string) (string, Session, erro
 	if err != nil || t.Access == "" {
 		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
 	}
+	used := s.Refresh
 	s.Access, s.Expires = t.Access, expiry(t.ExpiresIn)
 	if t.Refresh != "" {
 		s.Refresh = t.Refresh
 	}
-	all.Sessions[key] = s
-	if err := saveSessions(all); err != nil {
+	// session.json may have changed while Cognito answered: keep what
+	// changed, and store the new tokens only if the sign-in is still the
+	// one refreshed (not signed out, nor signed in again).
+	if err := updateSessions(func(all *sessionFile) error {
+		if cur, ok := all.Sessions[key]; ok && cur.Refresh == used {
+			all.Sessions[key] = s
+		}
+		return nil
+	}); err != nil {
 		return key, Session{}, err
 	}
 	return key, s, nil

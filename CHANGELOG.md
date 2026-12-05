@@ -4,6 +4,15 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.14.0
+
+### Added
+- `store/billet`: `(*Auth).SignIns() ([]SignIn, error)` lists every sign-in in session.json, by address, each with its email, when it ends and whether it is the default, as stored: nothing is refreshed and nothing is called. A sign-in that has ended is still listed.
+- `store/billet`: `(*Auth).SetDefault(address)` makes address the one used when given none; an address with no sign-in is refused with `not signed in to <address>` and session.json is left as it is.
+
+### Changed
+- `store/billet`: every write of session.json (a finished sign-in, a sign-out, a refresh's new tokens, a default set) now reads and writes it under a lock (`session.json.lock`, as join.json has), so none loses another's change. A refresh stores its new tokens over the sign-in as it is then, and not at all once that sign-in was signed out or signed in again while Cognito answered.
+
 ## store 0.13.0
 
 ### Added
