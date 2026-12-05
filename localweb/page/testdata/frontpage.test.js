@@ -856,9 +856,9 @@ test('sortedList groups: Reset order goes back to the order given and forgets th
   gfresh();
 });
 
-test('sortedList groups: a drag by the grip moves a group before or after the one it is dropped on', () => {
+const dragMoves = (o = {}) => {
   gfresh();
-  const list = grouped();
+  const list = grouped(o);
   fixture().append(list.el);
   const drag = (from, to, half) => {
     const dt = new DataTransfer();
@@ -877,6 +877,41 @@ test('sortedList groups: a drag by the grip moves a group before or after the on
   eq(groupKeys(list.el), ['agent', 'parked', 'done', 'needs']);
   list.set(plans);
   eq(groupKeys(list.el), ['agent', 'parked', 'done', 'needs']);
+  gfresh();
+};
+
+test('sortedList groups: a drag by the grip moves a group before or after the one it is dropped on', () => dragMoves());
+
+test('sortedList groups: with menu, a drag by the grip still moves a group', () => dragMoves({ groups: byStatus({ menu: () => [{ label: 'Edit', action: 'edit', run: () => {} }] }) }));
+
+test('sortedList groups: with menu, the grip only drags and a ⋯ at the end of the heading holds the Move items, a line, then the page\'s items', () => {
+  gfresh();
+  const ran = [];
+  const menu = key => [
+    { label: 'Add a profile', action: 'add', run: () => ran.push(['add', key]) },
+    { label: 'Delete', action: 'delete', danger: true, run: () => ran.push(['delete', key]) },
+  ];
+  const { el } = grouped({ groups: byStatus({ menu }) });
+  fixture().append(el);
+  const line = el.querySelector('[data-group="agent"] .kit-group-line');
+  eq([...line.children].map(c => c.className), ['kit-group-grip', 'kit-label kit-group-head', 'kit-row-menu'], 'grip, fold, ⋯');
+  const grip = line.children[0];
+  eq([grip.tagName, grip.textContent, grip.draggable, grip.getAttribute('aria-haspopup'), grip.title, grip.getAttribute('aria-hidden')], ['SPAN', '⠿', true, null, 'Drag to move', 'true']);
+  const more = line.children[2].querySelector('button');
+  eq([more.className, more.textContent, more.getAttribute('aria-label')], ['kit-row-more kit-group-more', '⋯', 'More for With the agent']);
+  more.click();
+  const pop = document.querySelector('.kit-row-pop:not([hidden])');
+  eq([...pop.children].map(c => c.getAttribute('role') === 'separator' || c.classList.contains('kit-row-sep') ? '—' : c.dataset.action), ['up', 'down', 'top', 'reset', '—', 'add', 'delete']);
+  pop.querySelector('[data-action="add"]').click();
+  eq(ran, [['add', 'agent']]);
+  gfresh();
+});
+
+test('sortedList groups: menu is given each group\'s key and the items in it', () => {
+  gfresh();
+  const seen = {};
+  grouped({ groups: byStatus({ menu: (key, rows) => { seen[key] = rows.map(p => p.name).sort(); return []; } }) });
+  eq(seen, { needs: ['c'], agent: ['a', 'b'], parked: ['e'], done: ['d'] });
   gfresh();
 });
 

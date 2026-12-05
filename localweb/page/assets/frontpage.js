@@ -373,7 +373,10 @@ let dragging = null;
 // uncounted): the grip is dragged to move the group, or pressed for its menu
 // (Move up, Move down, Move to top, Reset order); the folds are kept under
 // <name>.folded.<key> ('1' folded, '' open), groups.folded starting folded
-// while none is kept. Every group is drawn alike.
+// while none is kept. Every group is drawn alike. A grouping with menu(key,
+// rows) gives each group the page's own items: the grip is then only dragged
+// (a span, as boxGrid's), and a ⋯ at the heading's end holds the Move items,
+// a line, then the page's items.
 function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold }) {
   const orderKey = `${name}.order.${groups.name}`;
   const byKey = new Map();
@@ -411,23 +414,28 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
     const next = shown[i + 1];
     const head = h('button', { class: 'kit-label kit-group-head', type: 'button' },
       uncounted.includes(k) ? label : `${label} · ${rows.length}`);
-    const menu = rowMenu({
-      label: `Move ${label}`,
-      buttonClass: 'kit-group-grip',
-      glyph: '⠿',
-      wrapClass: 'kit-group-grip-menu',
-      items: [
-        { label: 'Move up', action: 'up', disabled: !prev, detail: prev ? `Puts ${label} above ${labelOf(prev)}` : 'It is the first group', run: () => place(k, prev, false) },
-        { label: 'Move down', action: 'down', disabled: !next, detail: next ? `Puts it below ${labelOf(next)}` : 'It is the last group', run: () => place(k, next, true) },
-        { label: 'Move to top', action: 'top', disabled: !prev, detail: 'Makes it the first group', run: () => keep([k, ...full.filter(x => x !== k)]) },
-        { label: 'Reset order', action: 'reset', detail: `Back to ${labelOf(fallback.find(x => byKey.has(x)))} first`, run: () => { remembered.remove(orderKey); redraw(); } },
-      ],
-    });
-    const grip = menu.querySelector('.kit-group-grip');
-    grip.draggable = true;
-    grip.title = 'Drag, or press for Move up and Move down';
+    const moves = [
+      { label: 'Move up', action: 'up', disabled: !prev, detail: prev ? `Puts ${label} above ${labelOf(prev)}` : 'It is the first group', run: () => place(k, prev, false) },
+      { label: 'Move down', action: 'down', disabled: !next, detail: next ? `Puts it below ${labelOf(next)}` : 'It is the last group', run: () => place(k, next, true) },
+      { label: 'Move to top', action: 'top', disabled: !prev, detail: 'Makes it the first group', run: () => keep([k, ...full.filter(x => x !== k)]) },
+      { label: 'Reset order', action: 'reset', detail: `Back to ${labelOf(fallback.find(x => byKey.has(x)))} first`, run: () => { remembered.remove(orderKey); redraw(); } },
+    ];
+    let lead, grip, more = null;
+    if (groups.menu) {
+      grip = lead = h('span', { class: 'kit-group-grip', draggable: 'true', title: 'Drag to move', 'aria-hidden': 'true' }, '⠿');
+      more = rowMenu({
+        label: `More for ${label}`,
+        buttonClass: 'kit-row-more kit-group-more',
+        items: [...moves, { separator: true }, ...groups.menu(k, inGroup)],
+      });
+    } else {
+      lead = rowMenu({ label: `Move ${label}`, buttonClass: 'kit-group-grip', glyph: '⠿', wrapClass: 'kit-group-grip-menu', items: moves });
+      grip = lead.querySelector('.kit-group-grip');
+      grip.draggable = true;
+      grip.title = 'Drag, or press for Move up and Move down';
+    }
     const sec = h('section', { class: 'kit-card kit-group', 'data-group': k },
-      h('div', { class: 'kit-group-line' }, menu, headBox ? headBox(inGroup) : null, head),
+      h('div', { class: 'kit-group-line' }, lead, headBox ? headBox(inGroup) : null, head, more),
       h('ul', { class: 'kit-group-rows' }, rows));
     const foldKey = `${name}.folded.${k}`;
     const set = on => {
