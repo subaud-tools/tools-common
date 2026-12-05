@@ -1274,10 +1274,10 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-group-line { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
 .kit-group.kit-folded > .kit-group-line { display: flex; margin-bottom: 0; }
 .kit-group-line > .kit-group-head { flex: 1 1 auto; min-width: 0; margin: 0; }
-.kit-sorted .kit-group-line > .kit-group-head { cursor: pointer; }
-.kit-sorted .kit-group-line > .kit-group-head::before { content: '▾ '; }
+.kit-sorted .kit-group > .kit-group-line > .kit-group-head { cursor: pointer; }
+.kit-sorted .kit-group > .kit-group-line > .kit-group-head::before { content: '▾ '; }
 .kit-sorted .kit-group.kit-folded > .kit-group-line > .kit-group-head::before { content: '▸ '; }
-.kit-sorted .kit-group-line > .kit-group-head:hover { color: var(--kit-signal); }
+.kit-sorted .kit-group > .kit-group-line > .kit-group-head:hover { color: var(--kit-signal); }
 .kit-group-grip { color: var(--kit-muted); cursor: grab; letter-spacing: -2px; user-select: none; }
 /* a sorted list's group grip is a button: dragged it moves the group,
    pressed it opens the group's Move menu (frontpage.js sortedGroups) */
@@ -1287,15 +1287,29 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-group-line > .kit-row-menu:last-child:not(:first-child) { margin-left: auto; }
 /* a sorted list's tick boxes (sortedList's pick): one at the start of each
    row and on each group's head (or the card's, with no groups); a ticked
-   box is filled, a part-ticked one shows a dash, a ticked row is tinted */
-.kit-pickrow { position: relative; padding-left: 26px; }
-.kit-pickrow > .kit-box { position: absolute; left: 0; top: 13px; margin: 0; cursor: pointer; }
+   box is filled, a part-ticked one shows a dash, a ticked row is tinted.
+   A row's box sits over the row (z-index), so it takes the click even when
+   the row's content is a link stretched over the whole row. */
+.kit-pickrow { position: relative; }
+.kit-sorted:not(.kit-pick-ondemand) .kit-pickrow { padding-left: 26px; }
+.kit-pickrow > .kit-box { position: absolute; z-index: 1; left: 0; top: 13px; margin: 0; cursor: pointer; }
 .kit-pickrow.sel { background: color-mix(in srgb, var(--kit-signal) 8%, transparent); }
 .kit-group-line > .kit-box { margin: 0 4px 0 0; flex: none; cursor: pointer; }
-/* a pick on demand (kit-pick-ondemand) shows its boxes only while picking:
-   each row then hangs its box 12px into the card's padding, so it moves
-   right by the box's width alone, and back when the boxes go */
-.kit-pick-ondemand .kit-pickrow, .kit-pick-ondemand .kit-cols-head.kit-cols-pick { margin-left: -12px; }
+/* a pick on demand (kit-pick-ondemand) shows its boxes only while picking,
+   and they move nothing: each row's box, the header's and each head's hang
+   in the card's 16px left padding (1px from its edge, left of a group's
+   grip), out of the flow, and a ticked row's tint runs across the padding
+   to the card's edges */
+.kit-pick-ondemand .kit-pickrow > .kit-box,
+.kit-pick-ondemand .kit-pickrow > .kit-cols-box,
+.kit-pick-ondemand .kit-cols-head > .kit-cols-box { left: -15px; }
+/* the kit's index row has a 3px left border, inside which left is measured */
+.kit-pick-ondemand .kit-index-row.kit-pickrow > .kit-box { left: -18px; }
+.kit-pick-ondemand .kit-group-line { position: relative; }
+.kit-pick-ondemand .kit-group-line > .kit-box { position: absolute; z-index: 1; left: -15px; top: 50%; margin: -7px 0 0; }
+.kit-pick-ondemand .kit-pickrow.sel {
+  box-shadow: -16px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent), 16px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent);
+}
 .kit-box[aria-checked="true"] { background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }
 .kit-group.kit-drop-before { box-shadow: 0 -2px 0 var(--kit-signal); }
@@ -1317,14 +1331,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-sorted.kit-cols-list > .kit-card > .kit-group-rows.kit-cols { display: grid; grid-template-columns: subgrid; }
 .kit-group-rows.kit-cols > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .kit-cols-head { position: relative; padding: 0 0 6px; }
-.kit-cols-head.kit-cols-pick { padding-left: 26px; }
+.kit-sorted:not(.kit-pick-ondemand) .kit-cols-head.kit-cols-pick { padding-left: 26px; }
 .kit-col-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); text-align: left; }
 .kit-col-sort { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .kit-col-sort:hover { color: var(--kit-signal); }
 .kit-col-sort.on { color: var(--kit-fg); }
 .kit-group-rows.kit-cols > .kit-cols-row { padding-top: 8px; padding-bottom: 8px; border-top: 1px solid var(--kit-line); font-size: 13.5px; }
 .kit-cols-row > * { min-width: 0; }
-.kit-cols-box { position: absolute; left: 0; top: 50%; width: 14px; height: 14px; margin-top: -7px; }
+.kit-cols-box { position: absolute; z-index: 1; left: 0; top: 50%; width: 14px; height: 14px; margin-top: -7px; }
 .kit-cols-head > .kit-cols-box { top: 0; margin-top: 0; }
 .kit-cols-box > .kit-box { display: block; margin: 0; cursor: pointer; }
 @media (width <= 640px) {
