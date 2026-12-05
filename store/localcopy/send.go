@@ -21,7 +21,7 @@ func (s *Store) sender() {
 	defer close(s.sent)
 	backoff := s.opts.MinRetry
 	for s.ctx.Err() == nil {
-		s.step(sender, "reading the next change to send", s.at())
+		s.stepAt(sender, "reading the next change to send")
 		s.mu.RLock()
 		f, ok, err := s.cur.Next(s.ctx)
 		s.mu.RUnlock()
@@ -38,7 +38,7 @@ func (s *Store) sender() {
 			}
 			continue
 		}
-		s.step(sender, fmt.Sprintf("sending change %d to billet and waiting on its answer", f.ID), s.at())
+		s.stepAt(sender, "sending change %d to billet and waiting on its answer", f.ID)
 		err = s.forward(f)
 		s.idle(sender)
 		if err != nil {

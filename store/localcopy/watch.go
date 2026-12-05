@@ -51,11 +51,35 @@ func (t *tracker) get(worker int) step {
 	return t.steps[worker]
 }
 
-// step records that worker began name at cursor.
-func (s *Store) step(worker int, name string, cursor int64) { s.steps.set(worker, name, cursor) }
+// step records that worker began the step format and args name, at cursor.
+// Without a Logf there is no watcher, and it does nothing: no name is made
+// and no lock taken on the follower's or sender's way.
+func (s *Store) step(worker int, cursor int64, format string, args ...any) {
+	if s.opts.Logf == nil {
+		return
+	}
+	name := format
+	if len(args) > 0 {
+		name = fmt.Sprintf(format, args...)
+	}
+	s.steps.set(worker, name, cursor)
+}
+
+// stepAt is step at the copy's cursor, read (under state) only when there
+// is a watcher.
+func (s *Store) stepAt(worker int, format string, args ...any) {
+	if s.opts.Logf == nil {
+		return
+	}
+	s.step(worker, s.at(), format, args...)
+}
 
 // idle records that worker is waiting on nothing of its own.
-func (s *Store) idle(worker int) { s.steps.set(worker, "", 0) }
+func (s *Store) idle(worker int) {
+	if s.opts.Logf != nil {
+		s.steps.set(worker, "", 0)
+	}
+}
 
 // watch checks each worker's step every opts.StepCheck until the store
 // closes. A step that has run past opts.StepLimit is logged with its start

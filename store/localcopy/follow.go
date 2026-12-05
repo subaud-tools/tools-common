@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -32,7 +31,7 @@ func (s *Store) run(refill bool) {
 		if refill {
 			at := s.at()
 			s.logf("refill started at cursor %d: filling a fresh copy beside the copy from billet's snapshot", at)
-			s.step(follower, "refilling: opening a fresh copy", at)
+			s.step(follower, at, "refilling: opening a fresh copy")
 			fresh, err := s.fresh()
 			s.idle(follower)
 			if err != nil {
@@ -41,7 +40,7 @@ func (s *Store) run(refill bool) {
 			}
 			target = fresh
 		} else {
-			s.step(follower, "reading the copy's cursor", s.at())
+			s.stepAt(follower, "reading the copy's cursor")
 			s.mu.RLock()
 			target = s.cur
 			at, err := target.Cursor(s.ctx)
@@ -103,7 +102,7 @@ func (s *Store) pause(backoff *time.Duration) {
 // snapshot; until then the copy the tool reads doesn't move. applied says a
 // batch landed; swapped that the fresh copy was swapped in.
 func (s *Store) session(target *local.Store, cursor int64, refilling bool) (applied, swapped bool, err error) {
-	s.step(follower, "connecting to billet's feed and reading its first page", cursor)
+	s.step(follower, cursor, "connecting to billet's feed and reading its first page")
 	f, err := s.remote.Changes(s.ctx, cursor)
 	s.idle(follower)
 	if err != nil {
@@ -127,7 +126,7 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			if !b.Snapshot {
 				continue
 			}
-			s.step(follower, "swapping the fresh copy in", cursor)
+			s.step(follower, cursor, "swapping the fresh copy in")
 			next, err := s.swap(target)
 			s.idle(follower)
 			if err == nil {
@@ -176,7 +175,7 @@ func (s *Store) apply(target *local.Store, b wire.Batch, cursor int64) (int64, e
 		if err != nil {
 			return 0, err
 		}
-		s.step(follower, fmt.Sprintf("applying batch %d", b.Seq), cursor)
+		s.step(follower, cursor, "applying batch %d", b.Seq)
 		return target.Apply(s.ctx, b, files)
 	}
 	var last int64
@@ -187,7 +186,7 @@ func (s *Store) apply(target *local.Store, b wire.Batch, cursor int64) (int64, e
 		if err != nil {
 			return 0, err
 		}
-		s.step(follower, fmt.Sprintf("applying batch %d: the snapshot's items %d to %d of %d", b.Seq, i+1, end, len(b.Changes)), cursor)
+		s.step(follower, cursor, "applying batch %d: the snapshot's items %d to %d of %d", b.Seq, i+1, end, len(b.Changes))
 		seq, err := target.Apply(s.ctx, part, files)
 		if err != nil {
 			return 0, err
@@ -226,7 +225,7 @@ func (s *Store) fetch(target *local.Store, changes []wire.Change, bseq, cursor i
 			continue
 		}
 		backoff := s.opts.MinRetry
-		s.step(follower, fmt.Sprintf("fetching file %s for batch %d", path, bseq), cursor)
+		s.step(follower, cursor, "fetching file %s for batch %d", path, bseq)
 		for {
 			data, _, err := s.remote.GetFile(s.ctx, path)
 			if err == nil {
