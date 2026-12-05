@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -88,6 +89,67 @@ type SharedChannel struct {
 	// channel stops accepting, lets each session's call in flight finish,
 	// and exits. "": not watched.
 	Exe string
+	// HoldFor is how long, at most, a session that Hold holds keeps its
+	// connection once Exe is replaced: until each of its holds is released
+	// or HoldFor has passed, whichever comes first. 0: a hold keeps nothing.
+	HoldFor time.Duration
+}
+
+// holds are one connection's holds on a drain.
+type holds struct {
+	mu       sync.Mutex
+	n        int
+	draining bool
+	free     chan struct{} // closed once draining with no hold left
+}
+
+type holdsKey struct{}
+
+// Hold keeps the connection ctx's session runs on open, both ways, through a
+// shared channel's drain after its binary is replaced, until release is
+// called (or the channel's HoldFor passes): what a session takes for work
+// that outlives a call, such as a job whose progress it sends. ok is false
+// once the drain began: start no such work. Outside a SharedChannel with a
+// HoldFor, release does nothing and ok is true.
+func Hold(ctx context.Context) (release func(), ok bool) {
+	h, _ := ctx.Value(holdsKey{}).(*holds)
+	if h == nil {
+		return func() {}, true
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.draining {
+		return func() {}, false
+	}
+	h.n++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			h.mu.Lock()
+			h.n--
+			h.freed()
+			h.mu.Unlock()
+		})
+	}, true
+}
+
+// drain refuses new holds and returns a channel closed once none is left.
+func (h *holds) drain() <-chan struct{} {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.draining = true
+	h.freed()
+	return h.free
+}
+
+func (h *holds) freed() {
+	if h.draining && h.n == 0 {
+		select {
+		case <-h.free:
+		default:
+			close(h.free)
+		}
+	}
 }
 
 // sharedEnv is what a session's environment says about it: the shared
@@ -255,23 +317,27 @@ func (s SharedChannel) Foreground(ctx context.Context) error {
 // Serve runs a session for each connection on ln until ctx ends or s.Exe is
 // replaced. Either way it stops accepting (closing ln, which removes the
 // socket), ends each connection's input so the session finishes the call in
-// flight and returns, and waits for them.
+// flight and returns, and waits for them. Once s.Exe is replaced, a
+// connection whose session holds it (Hold) keeps its input until its holds
+// are released or s.HoldFor has passed.
 func (s SharedChannel) Serve(ctx context.Context, ln net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := make(chan struct{})
+	var drained atomic.Bool // the binary was replaced, and holds keep sessions
 	go func() {
 		select {
 		case <-ctx.Done():
 		case <-s.replaced(ctx):
-			s.logf("a new %s binary is installed; finishing the sessions' calls and exiting", s.Tool)
+			drained.Store(s.HoldFor > 0)
+			s.logf("a new %s binary is installed; finishing the sessions' calls and held work, and exiting", s.Tool)
 		}
 		close(stop)
 		_ = ln.Close()
 	}()
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	conns := map[net.Conn]struct{}{}
+	conns := map[net.Conn]*holds{}
 	var acceptErr error
 	for {
 		conn, err := ln.Accept()
@@ -283,29 +349,54 @@ func (s SharedChannel) Serve(ctx context.Context, ln net.Listener) error {
 			}
 			break
 		}
+		h := &holds{free: make(chan struct{})}
 		mu.Lock()
-		conns[conn] = struct{}{}
+		conns[conn] = h
 		mu.Unlock()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.session(ctx, conn)
+			sctx := ctx
+			if s.HoldFor > 0 {
+				sctx = context.WithValue(ctx, holdsKey{}, h)
+			}
+			s.session(sctx, conn)
 			mu.Lock()
 			delete(conns, conn)
 			mu.Unlock()
 		}()
 	}
+	held := make(chan struct{}) // closed once HoldFor has passed
+	defer time.AfterFunc(s.HoldFor, func() { close(held) }).Stop()
 	mu.Lock()
-	for conn := range conns {
-		if cr, ok := conn.(interface{ CloseRead() error }); ok {
-			_ = cr.CloseRead()
-		} else {
-			_ = conn.Close()
+	for conn, h := range conns {
+		if !drained.Load() {
+			endInput(conn)
+			continue
 		}
+		free := h.drain()
+		go func() {
+			select {
+			case <-free:
+			case <-held:
+			case <-ctx.Done():
+			}
+			endInput(conn)
+		}()
 	}
 	mu.Unlock()
 	wg.Wait()
 	return acceptErr
+}
+
+// endInput ends conn's input, so its session finishes the call in flight and
+// returns.
+func endInput(conn net.Conn) {
+	if cr, ok := conn.(interface{ CloseRead() error }); ok {
+		_ = cr.CloseRead()
+	} else {
+		_ = conn.Close()
+	}
 }
 
 // replaced closes once s.Exe is replaced by an install, by the check serve's
