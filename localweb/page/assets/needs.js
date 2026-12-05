@@ -6,16 +6,23 @@ import { h } from './dom.js';
 
 const words = n => `${n} ${n === 1 ? 'needs' : 'need'} you`;
 
-const same = (a, b) => JSON.stringify(a.map(({ id, label, detail }) => [id, label, detail]))
-  === JSON.stringify(b.map(({ id, label, detail }) => [id, label, detail]));
+const same = (a, b) => JSON.stringify(a.map(({ id, label, detail, withAgent }) => [id, label, detail, !!withAgent]))
+  === JSON.stringify(b.map(({ id, label, detail, withAgent }) => [id, label, detail, !!withAgent]));
 
-// needsPill takes items ({ id, label, detail }) in the order to answer them and
-// open, which hears the id to open. It returns { el, set }: one item opens on a
+// An item withAgent is one the agent is working on (a note of the reader's on
+// it holds it: msgstate's holds): it waits on the agent, not the reader, so the
+// pill and the next line leave it out until the flag clears.
+const mine = list => list.filter(it => !it.withAgent);
+
+// needsPill takes items ({ id, label, detail, withAgent }) in the order to
+// answer them and open, which hears the id to open; items withAgent are left
+// out. It returns { el, set }: one item opens on a
 // press, several open a menu naming each, none hides it. Mount el again on a
 // redraw and call set with the items: the same items leave an open menu alone,
 // so a live update takes nothing from under the pointer.
 export function needsPill({ items, open }) {
   const el = h('button', { class: 'kit-needs', type: 'button' });
+  let given = [];
   let now = [];
   let menu = null;
 
@@ -51,8 +58,9 @@ export function needsPill({ items, open }) {
   });
 
   function set(next) {
-    if (same(now, next) && el.textContent) return;
-    now = next.slice();
+    if (same(given, next) && el.textContent) return;
+    given = next.slice();
+    now = mine(given);
     const several = now.length > 1;
     el.hidden = !now.length;
     el.textContent = `${words(now.length)} ${several ? '▾' : '→'}`;
@@ -71,10 +79,15 @@ export function needsPill({ items, open }) {
 }
 
 // nextLine is what follows an answer: how many are left, and a button naming
-// next ({ id, label }) that calls open. With none left it says so, with no
-// button. done names what the answer did ('Sent' unless given: a page whose
-// answers wait as drafts says so). It never moves the page itself.
-export function nextLine({ left, next, open, done = 'Sent' }) {
+// next ({ id, label }) that calls open. Given items (the pill's list), it
+// counts left itself, leaving out items withAgent, and a next withAgent gives
+// way to the first item left. With none left it says so, with no button. done
+// names what the answer did ('Sent' unless given: a page whose answers wait as
+// drafts says so). It never moves the page itself.
+export function nextLine({ left, items, next, open, done = 'Sent' }) {
+  const live = items ? mine(items) : null;
+  if (live) left = live.length;
+  if (next?.withAgent) next = live?.[0] ?? null;
   return h('div', { class: 'kit-next', role: 'status' },
     h('span', { class: 'kit-next-words' }, left > 0 ? `✓ ${done}. ${left} more ${left === 1 ? 'needs' : 'need'} you.` : `✓ ${done}. Nothing else needs you.`),
     left > 0 && next

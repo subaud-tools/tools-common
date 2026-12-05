@@ -1426,21 +1426,23 @@ export interface NeedsItem {
   label: string;
   /** A second line in the menu. */
   detail?: string;
+  /** The agent is working on a note of the reader's on it (msgstate's holds): the pill and nextLine leave it out until it clears. */
+  withAgent?: boolean;
 }
 
 export interface NeedsPill {
   el: HTMLButtonElement;
-  /** The list now. Items that haven't changed leave an open menu and its rows alone. */
+  /** The list now. Items that haven't changed (withAgent included) leave an open menu and its rows alone. */
   set(items: NeedsItem[]): void;
   /** Closes the menu. A page that takes el out for good calls this. */
   close(): void;
 }
 
-/** The count of what needs the reader, as a button: one item opens on a press, several open a menu naming each in the order given, none hides it. open hears the item's id. */
+/** The count of what needs the reader, as a button: one item opens on a press, several open a menu naming each in the order given, none hides it. Items withAgent are left out of the count and the menu. open hears the item's id. */
 export function needsPill(o: { items: NeedsItem[]; open(id: string): void }): NeedsPill;
 
-/** The line after an answer: how many are left and a button naming next, which calls open. With none left it says so, with no button. It never moves the page. */
-export function nextLine(o: { left: number; next?: NeedsItem | null; open(id: string): void; done?: string }): HTMLElement;
+/** The line after an answer: how many are left and a button naming next, which calls open. Given items (the pill's list), it counts left itself, leaving out items withAgent, and a next withAgent gives way to the first item left; left is then ignored. With none left it says so, with no button. It never moves the page. */
+export function nextLine(o: { left?: number; items?: NeedsItem[]; next?: NeedsItem | null; open(id: string): void; done?: string }): HTMLElement;
 
 /** Shows el with its answer control on screen: the element marked data-answer, else a text box in it. On an el too tall for the screen the control wins. A text box is focused. */
 export function arrive(el: Element): void;
