@@ -727,6 +727,10 @@ export function copyButton(o: { text: string; label?: string }): HTMLButtonEleme
 
 /** Every state in order, with the words its pill shows. */
 export const MESSAGE_STATES: ReadonlyArray<{ state: MessageState; label: string }>;
+/** The states in which a note holds its thing with the agent (msgstate's Holds): sent, with_agent, working. */
+export const HOLDING_STATES: ReadonlyArray<MessageState>;
+/** Whether a note in this state holds its thing with the agent: it leaves Needs you and its approve greys out; no_reply gives it back. */
+export function holds(s: MessageState | string): boolean;
 
 // ---- enter.js
 
