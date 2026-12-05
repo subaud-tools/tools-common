@@ -134,6 +134,7 @@ func Hold(ctx context.Context) (release func(), ok bool) {
 }
 
 // drain refuses new holds and returns a channel closed once none is left.
+// Calling it again changes nothing.
 func (h *holds) drain() <-chan struct{} {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -325,19 +326,28 @@ func (s SharedChannel) Serve(ctx context.Context, ln net.Listener) error {
 	defer cancel()
 	stop := make(chan struct{})
 	var drained atomic.Bool // the binary was replaced, and holds keep sessions
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	conns := map[net.Conn]*holds{}
 	go func() {
 		select {
 		case <-ctx.Done():
 		case <-s.replaced(ctx):
-			drained.Store(s.HoldFor > 0)
-			s.logf("a new %s binary is installed; finishing the sessions' calls and held work, and exiting", s.Tool)
+			if s.HoldFor > 0 {
+				drained.Store(true)
+				mu.Lock()
+				for _, h := range conns { // no new hold from here on
+					h.drain()
+				}
+				mu.Unlock()
+				s.logf("a new %s binary is installed; finishing the sessions' calls and held work, and exiting", s.Tool)
+			} else {
+				s.logf("a new %s binary is installed; finishing the sessions' calls and exiting", s.Tool)
+			}
 		}
 		close(stop)
 		_ = ln.Close()
 	}()
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	conns := map[net.Conn]*holds{}
 	var acceptErr error
 	for {
 		conn, err := ln.Accept()

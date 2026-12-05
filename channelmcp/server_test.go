@@ -2,7 +2,9 @@ package channelmcp
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -222,5 +224,41 @@ func TestNotifyBeforeRunDeliversAfterRunAttaches(t *testing.T) {
 	}
 	if err := <-notified; err != nil {
 		t.Fatalf("Notify returned %v", err)
+	}
+}
+
+// Flush returns only once every notification queued before it has reached
+// the writer, and after Close it returns at once.
+func TestFlushWaitsForQueuedNotificationsToBeWritten(t *testing.T) {
+	clientOut, serverIn := io.Pipe()
+	serverOut, clientIn := io.Pipe() // unbuffered: a write waits for our read
+	t.Cleanup(func() { _ = serverIn.Close() })
+	s := New(Handler{Name: "t", Version: "0"})
+	go func() { _ = s.Run(clientOut, clientIn) }()
+	if err := s.Notify("last report", nil); err != nil {
+		t.Fatal(err)
+	}
+	flushed := make(chan error, 1)
+	go func() { flushed <- s.Flush(context.Background()) }()
+	select {
+	case err := <-flushed:
+		t.Fatalf("Flush returned %v before the notification was written", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	sc := bufio.NewScanner(serverOut)
+	if !sc.Scan() || !strings.Contains(sc.Text(), "last report") {
+		t.Fatalf("first line %q", sc.Text())
+	}
+	select {
+	case err := <-flushed:
+		if err != nil {
+			t.Fatalf("Flush: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Flush didn't return once the notification was written")
+	}
+	s.Close()
+	if err := s.Flush(context.Background()); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Flush after Close: %v", err)
 	}
 }

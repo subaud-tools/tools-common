@@ -8,6 +8,7 @@ tags and PRs.
 
 ### Added
 - `pageserve`: `SharedChannel.HoldFor` and `pageserve.Hold(ctx)`, so a session's work outlives a new binary. Once `Exe` is replaced, a connection whose session took a hold (`release, ok := pageserve.Hold(ctx)` on the ctx its `SessionRunner` got) keeps its input, both ways, until each of its holds is released or `HoldFor` has passed since the drain began; the shared channel still stops accepting at once, and exits once every session has returned. After the drain began `Hold` returns `ok` false: start no such work. With `HoldFor` 0 (every tool until it sets one), or outside a shared channel, `Hold` holds nothing and the drain is as before: each connection's input ends at once. imprint holds its session for each running job, so an `npm publish` waiting on the browser or a 60-minute registry watch keeps reporting to its session through an install.
+- `channelmcp`: `(*Server).Flush(ctx)` waits until every notification queued before it has been written, or ctx ends, or the Server is closed (`ErrClosed`). `Notify` only queues, and `Close` drops what isn't written yet, so a session whose last report must go out (imprint's job before it releases its hold) flushes first. `Close` is unchanged for a session that has gone away.
 
 ## 0.162.1
 
