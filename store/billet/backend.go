@@ -43,6 +43,10 @@ type Store struct {
 	logf      atomic.Pointer[func(string, ...any)] // nil writes nothing
 	stepf     atomic.Pointer[func(string, int64)]  // nil reports nothing
 
+	// When a feed of the store's last connected, last read a frame of any
+	// type, and last got a push of changes, in Unix nanoseconds (FeedHeard).
+	connected, heard, pushed atomic.Int64
+
 	mu    sync.Mutex
 	feeds map[*feed]struct{}
 }
@@ -100,6 +104,20 @@ func (s *Store) SetStep(fn func(step string, cursor int64)) {
 		return
 	}
 	s.stepf.Store(&fn)
+}
+
+// FeedHeard says when a feed of the store last connected (or reconnected),
+// last read a frame of any type (a pong among them) and last got a push of
+// changes from billet; the zero time for never. store/localcopy's watcher
+// writes them when billet has answered a change its copy never got.
+func (s *Store) FeedHeard() (connected, lastFrame, lastPush time.Time) {
+	at := func(n int64) time.Time {
+		if n == 0 {
+			return time.Time{}
+		}
+		return time.Unix(0, n)
+	}
+	return at(s.connected.Load()), at(s.heard.Load()), at(s.pushed.Load())
 }
 
 // step reports the step a feed is in, at cursor, when the store has a

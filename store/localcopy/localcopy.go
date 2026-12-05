@@ -150,6 +150,7 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 		sent: make(chan struct{}), delivered: make(chan struct{}), wake: make(chan struct{}, 1), watched: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	if opts.Logf != nil {
+		s.steps.moved(cursor)
 		remote.SetLogf(opts.Logf)
 		remote.SetStep(func(name string, cursor int64) { s.steps.set(feeder, name, cursor) })
 		go s.watch()

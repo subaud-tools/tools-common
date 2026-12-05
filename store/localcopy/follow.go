@@ -154,6 +154,9 @@ func (s *Store) advance(b wire.Batch, seq int64) {
 	s.state.Lock()
 	defer s.state.Unlock()
 	s.cursor = b.Seq
+	if s.opts.Logf != nil {
+		s.steps.moved(b.Seq)
+	}
 	if s.waiters > 0 && seq > 0 {
 		s.log = append(s.log, landing{bseq: b.Seq, seq: seq})
 	}
