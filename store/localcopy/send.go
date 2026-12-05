@@ -27,7 +27,7 @@ func (s *Store) sender() {
 		s.mu.RUnlock()
 		s.idle(sender)
 		if err != nil {
-			s.retry(&backoff, "sender: read the next change to send: %v", err)
+			s.retry(&backoff, "sender: read the next change to send at cursor %d: %v", s.at(), err)
 			continue
 		}
 		if !ok {
@@ -45,7 +45,7 @@ func (s *Store) sender() {
 			if s.ctx.Err() != nil {
 				return
 			}
-			s.retry(&backoff, "sender: change %d not sent to billet: %v", f.ID, err)
+			s.retry(&backoff, "sender: change %d not sent to billet at cursor %d: %v", f.ID, s.at(), err)
 			continue
 		}
 		backoff = s.opts.MinRetry
@@ -134,7 +134,7 @@ func (s *Store) target(f local.Forward, we *wire.Error) (int64, error) {
 		if s.ctx.Err() != nil {
 			return 0, s.ctx.Err()
 		}
-		s.retry(&backoff, "sender: read %s, which refused change %d: %v", k, f.ID, err)
+		s.retry(&backoff, "sender: read %s, which refused change %d, at cursor %d: %v", k, f.ID, s.at(), err)
 	}
 }
 

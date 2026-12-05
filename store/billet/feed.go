@@ -152,13 +152,18 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 // within one snapshot.
 func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 	fctx, cancel := context.WithCancel(ctx)
+	s.step(after, "feed: connecting to the state websocket")
 	so, err := s.connect(fctx)
 	if err != nil {
+		s.step(after, "")
 		cancel()
 		return nil, err
 	}
+	s.step(after, "feed: catching up: reading the first page of changes after cursor %d", after)
 	var first wire.ChangesResponse
-	if err := s.call(fctx, wire.OpChanges, wire.ChangesRequest{After: after}, &first); err != nil {
+	err = s.call(fctx, wire.OpChanges, wire.ChangesRequest{After: after}, &first)
+	s.step(after, "")
+	if err != nil {
 		so.close()
 		cancel()
 		return nil, err
@@ -205,6 +210,7 @@ func retryable(err error) bool {
 
 func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse, cursor int64) {
 	defer close(f.out)
+	defer func() { f.s.step(cursor, "") }()
 	defer func() {
 		f.s.mu.Lock()
 		delete(f.s.feeds, f)
@@ -237,6 +243,7 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 				f.end(err)
 				return
 			}
+			f.s.step(cursor, "") // waiting to reconnect is not stuck
 			if dropped {
 				f.s.log("feed dropped at cursor %d: %v; reconnecting in %s", cursor, err, backoff)
 			} else {
@@ -248,6 +255,7 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 				continue
 			}
 			backoff = min(2*backoff, opts.MaxBackoff)
+			f.s.step(cursor, "feed: connecting to the state websocket")
 			if so, err = f.s.connect(ctx); err == nil {
 				f.s.log("feed reconnected at cursor %d", cursor)
 				break
@@ -283,6 +291,7 @@ func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor 
 	for {
 		if page == nil {
 			page = &wire.ChangesResponse{}
+			f.s.step(*cursor, "feed: catching up: reading the changes after cursor %d", *cursor)
 			if err := f.s.call(ctx, wire.OpChanges, wire.ChangesRequest{After: *cursor}, page); err != nil {
 				if errors.Is(err, store.ErrReload) {
 					return endFeed{err}
@@ -310,9 +319,10 @@ func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor 
 func (f *feed) snapshot(ctx context.Context, first *wire.ChangesResponse, cursor *int64) error {
 	snap := wire.Batch{Snapshot: true, Changes: []wire.Change{}}
 	page, token := first, ""
-	for {
+	for n := 1; ; n++ {
 		if page == nil {
 			page = &wire.ChangesResponse{}
+			f.s.step(*cursor, "feed: catching up: reading the snapshot's page %d", n)
 			if err := f.s.call(ctx, wire.OpChanges, wire.ChangesRequest{Page: token}, page); err != nil {
 				if errors.Is(err, store.ErrReload) {
 					return endFeed{err}
@@ -337,6 +347,7 @@ func (f *feed) snapshot(ctx context.Context, first *wire.ChangesResponse, cursor
 		*cursor = snap.Seq
 		return nil
 	}
+	f.s.step(*cursor, "feed: handing the snapshot of %d items at %d to the copy", len(snap.Changes), snap.Seq)
 	select {
 	case f.out <- snap:
 		f.snapped = true
@@ -363,6 +374,7 @@ func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesRespo
 	var pongDue <-chan time.Time
 	var pinged int64
 	for {
+		f.s.step(*cursor, "") // waiting for billet's pushes is not stuck
 		select {
 		case p, ok := <-so.frames:
 			if !ok {
@@ -431,6 +443,7 @@ func (f *feed) deliver(ctx context.Context, b wire.Batch, cursor *int64) error {
 			changes = append(changes, c)
 			continue
 		}
+		f.s.step(*cursor, "feed: reading key-only change %s of batch %d", c.Item.Key, b.Seq)
 		it, err := f.s.Get(ctx, c.Item.Key)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
@@ -447,6 +460,7 @@ func (f *feed) deliver(ctx context.Context, b wire.Batch, cursor *int64) error {
 		return nil
 	}
 	b.Changes = changes
+	f.s.step(*cursor, "feed: handing batch %d to the copy", b.Seq)
 	select {
 	case f.out <- b:
 		*cursor = b.Seq

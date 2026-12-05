@@ -43,7 +43,8 @@ type Options struct {
 	// printed file's bytes not read, a change not sent to billet, each with
 	// the error and the next wait. Open hands it on to the billet Store the
 	// copy follows (billet.Store.SetLogf). With it, a watcher names a step of
-	// the follower's or the sender's that has run past StepLimit and writes
+	// the follower's, billet's feed's (billet.Store.SetStep) or the
+	// sender's that has run past StepLimit and writes
 	// the process's goroutine dump through it, once per stall. nil writes
 	// nothing and runs no watcher.
 	Logf func(format string, args ...any)
@@ -150,6 +151,7 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	if opts.Logf != nil {
 		remote.SetLogf(opts.Logf)
+		remote.SetStep(func(name string, cursor int64) { s.steps.set(feeder, name, cursor) })
 		go s.watch()
 	} else {
 		close(s.watched)

@@ -4,18 +4,21 @@ import (
 	"bytes"
 	"fmt"
 	"runtime/pprof"
+	"strings"
 	"sync"
 	"time"
 )
 
-// Who holds a step: the follower or the sender.
+// Who holds a step: the follower, billet's feed it reads (which reports
+// through billet.Store.SetStep), or the sender.
 const (
 	follower = iota
+	feeder
 	sender
 	workers
 )
 
-var workerName = [workers]string{"follower", "sender"}
+var workerName = [workers]string{"follower", "feed", "sender"}
 
 // step is what one worker is doing: since when, at which cursor. An empty
 // name is waiting on nothing of its own (the feed's next batch, the next
@@ -56,9 +59,11 @@ func (s *Store) idle(worker int) { s.steps.set(worker, "", 0) }
 
 // watch checks each worker's step every opts.StepCheck until the store
 // closes. A step that has run past opts.StepLimit is logged with its start
-// and cursor, followed by the whole process's goroutine dump: once per
-// stall, so again only after that worker's step has moved and stuck once
-// more. It neither cancels nor restarts anything.
+// and cursor, once per stall: again only after that worker's step has moved
+// and stuck once more. The whole process's goroutine dump follows, once for
+// the stall: a worker stuck behind one already reported and still stuck (the
+// feed waiting to hand a batch to a stuck follower) gets its line and no
+// second dump. It neither cancels nor restarts anything.
 func (s *Store) watch() {
 	defer close(s.watched)
 	tick := time.NewTicker(s.opts.StepCheck)
@@ -70,18 +75,31 @@ func (s *Store) watch() {
 		case <-s.ctx.Done():
 			return
 		}
+		var steps [workers]step
 		for w := range workers {
-			st := s.steps.get(w)
-			if st.name == "" || st.gen == told[w] || time.Since(st.start) < s.opts.StepLimit {
+			steps[w] = s.steps.get(w)
+		}
+		var stuck []string
+		ongoing := false // a stall reported before is still on
+		for w, st := range steps {
+			if st.name == "" || time.Since(st.start) < s.opts.StepLimit {
+				continue
+			}
+			if st.gen == told[w] {
+				ongoing = true
 				continue
 			}
 			told[w] = st.gen
+			stuck = append(stuck, workerName[w])
 			s.logf("%s stuck for %s: %s, since %s, at cursor %d", workerName[w], time.Since(st.start).Round(time.Millisecond),
 				st.name, st.start.Format(time.RFC3339), st.cursor)
-			var dump bytes.Buffer
-			_ = pprof.Lookup("goroutine").WriteTo(&dump, 2)
-			s.logf("goroutine dump for the stuck %s:\n%s", workerName[w], dump.String())
 		}
+		if len(stuck) == 0 || ongoing {
+			continue
+		}
+		var dump bytes.Buffer
+		_ = pprof.Lookup("goroutine").WriteTo(&dump, 2)
+		s.logf("goroutine dump for the stuck %s:\n%s", strings.Join(stuck, " and "), dump.String())
 	}
 }
 

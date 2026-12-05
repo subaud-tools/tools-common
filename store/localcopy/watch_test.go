@@ -43,12 +43,10 @@ func (l *logged) count(s string) int {
 	return n
 }
 
-// An apply held past the limit writes the step it is stuck in and one
-// goroutine dump, however long it stays stuck.
-func TestAStuckApplyIsNamedWithOneDump(t *testing.T) {
-	srv := storetest.NewServer(t)
-	path := filepath.Join(t.TempDir(), "diazo.db")
-	var log logged
+// watched opens a filled copy at path on srv whose watcher reports a step
+// past 300ms into log.
+func watched(t *testing.T, srv *storetest.Server, path string, log *logged) *localcopy.Store {
+	t.Helper()
 	st, err := localcopy.Open(context.Background(), path, wire.Diazo, remote(t, srv),
 		local.Follow{Address: srv.URL, Workspace: "ws"},
 		localcopy.Options{MinRetry: 20 * time.Millisecond, MaxRetry: 200 * time.Millisecond,
@@ -62,6 +60,45 @@ func TestAStuckApplyIsNamedWithOneDump(t *testing.T) {
 	if err := st.Fill(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
+	return st
+}
+
+// A catch-up page billet's feed waits on past the limit is named as the
+// feed's step, with one goroutine dump.
+func TestAStuckCatchUpIsNamedWithOneDump(t *testing.T) {
+	srv := storetest.NewServer(t)
+	var once sync.Once
+	release := make(chan struct{})
+	unhang := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(unhang) // before the server closes: cleanups run last first
+	var log logged
+	st := watched(t, srv, filepath.Join(t.TempDir(), "diazo.db"), &log)
+	srv.OnChanges(func(int64) error { <-release; return nil })
+	srv.DropSockets() // the reconnect's catch-up hangs on its page
+	wait(t, "the stuck catch-up's line", func() bool { return log.count("catching up") > 0 && log.count("goroutine dump") > 0 })
+	time.Sleep(time.Second) // stuck for several more checks
+	srv.OnChanges(nil)
+	unhang()
+	ctx := context.Background()
+	if _, err := remote(t, srv).Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("a"), Data: json.RawMessage(`1`)}}}}); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, "the copy to catch up", func() bool { _, err := st.Get(ctx, key("a")); return err == nil })
+	time.Sleep(200 * time.Millisecond)
+	if n := log.count("goroutine dump"); n != 1 {
+		t.Fatalf("%d goroutine dumps, want 1", n)
+	}
+}
+
+// An apply held past the limit writes the step it is stuck in and one
+// goroutine dump, however long it stays stuck.
+func TestAStuckApplyIsNamedWithOneDump(t *testing.T) {
+	srv := storetest.NewServer(t)
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	var log logged
+	st := watched(t, srv, path, &log)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 
 	// Another connection holds the copy's write lock, so the next apply
 	// waits on it (SQLite's busy timeout is 5 seconds).
@@ -81,17 +118,20 @@ func TestAStuckApplyIsNamedWithOneDump(t *testing.T) {
 			return nil
 		})
 	}()
+	var once sync.Once
+	unlock := func() { once.Do(func() { close(release) }) }
 	select {
 	case <-locked:
 	case err := <-held:
 		t.Fatalf("hold the copy's lock: %v", err)
 	}
+	defer unlock() // a failing check never leaves the lock held
 	if _, err := remote(t, srv).Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("a"), Data: json.RawMessage(`1`)}}}}); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, "the stuck step's line", func() bool { return log.count("applying batch") > 0 && log.count("goroutine dump") > 0 })
 	time.Sleep(time.Second) // stuck for several more checks
-	close(release)
+	unlock()
 	if err := <-held; err != nil {
 		t.Fatal(err)
 	}

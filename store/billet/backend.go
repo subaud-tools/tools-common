@@ -41,6 +41,7 @@ type Store struct {
 	tool      wire.Tool
 	opts      StoreOptions
 	logf      atomic.Pointer[func(string, ...any)] // nil writes nothing
+	stepf     atomic.Pointer[func(string, int64)]  // nil reports nothing
 
 	mu    sync.Mutex
 	feeds map[*feed]struct{}
@@ -86,6 +87,33 @@ func (s *Store) SetLogf(fn func(format string, args ...any)) {
 		return
 	}
 	s.logf.Store(&fn)
+}
+
+// SetStep sets where the store's feeds report the step they are in and the
+// cursor they are at, from the next step on: before each connect, page call,
+// get of a key-only change and hand-off of a batch, and "" while a feed waits
+// for billet's pushes or to reconnect, which is never stuck. nil reports
+// nothing. store/localcopy's watcher names a step that runs too long with it.
+func (s *Store) SetStep(fn func(step string, cursor int64)) {
+	if fn == nil {
+		s.stepf.Store(nil)
+		return
+	}
+	s.stepf.Store(&fn)
+}
+
+// step reports the step a feed is in, at cursor, when the store has a
+// SetStep: format and args make its name, "" for none.
+func (s *Store) step(cursor int64, format string, args ...any) {
+	fn := s.stepf.Load()
+	if fn == nil {
+		return
+	}
+	name := format
+	if len(args) > 0 {
+		name = fmt.Sprintf(format, args...)
+	}
+	(*fn)(name, cursor)
 }
 
 // log writes one line through the store's Logf, when it has one.
