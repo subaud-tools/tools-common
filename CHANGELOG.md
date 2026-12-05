@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.160.0
+
+### Added
+- `msgstate`'s `State.Holds()`: true for `sent`, `with_agent` and `working`, the states in which a note of the user's holds its thing with the agent (it leaves Needs you and its approve greys out); `answered`, `declined`, `failed` and `no_reply` give it back. The generated `msgstate.js` adds `HOLDING_STATES` and `holds(s)`, pinned to Go by the same drift test.
+- `NeedsItem.withAgent`: `needsPill` leaves such items out of its count and menu (hiding when none are left, and redrawing an open menu when an item's flag changes), and `nextLine` takes `items` to count what is left itself, leaving them out too; a `next` with the agent gives way to the first item left. `left` still works as before.
+- `approveButton({ label, run, held })`, returning `{ el, set(held) }`: one approve control (`div.kit-approve` holding `button.kit-btn.fill`). Held (`{ line }`), the button is disabled and `aria-disabled`, and `p.kit-msg-line` under it reads "<label> waits while the agent works on your note: <line>. You can still add a note."; `set(null)` makes it live and removes the line.
+- PAGE-STANDARD.md: the row for all three.
+
 ## 0.158.0
 
 ### Added
