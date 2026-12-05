@@ -1,13 +1,33 @@
 <!doctype html>
 <meta charset="utf-8">
 <link rel="stylesheet" href="/_kit/kit.css">
+<style>html, body { height: 100%; margin: 0; } .rows4 { grid-template-rows: auto auto auto minmax(0, 1fr); }</style>
 <body>
 <!-- dom.test.js frames this page: the kit's bar drawn inside a frame, from
-     the guide answer in ?guide= (a data: URL). -->
+     the guide answer in ?guide= (a data: URL), at the top of a .kit-app grid
+     as a page lays it out: with ?rows=4, diazo's (bar, band, a strip, the
+     columns), else the kit's own (bar, the columns). -->
 <script type="module">
 import { bar } from '/_kit/dom.js';
-const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: new URLSearchParams(location.search).get('guide') });
-document.body.append(b.el);
+const q = new URLSearchParams(location.search);
+const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: q.get('guide') });
+const app = document.createElement('div');
+app.className = q.get('rows') === '4' ? 'kit-app rows4' : 'kit-app';
+app.append(b.el);
+if (q.get('rows') === '4') {
+  const band = document.createElement('div');
+  band.id = 'first';
+  band.style.cssText = 'grid-column: 1 / -1; height: 40px';
+  const strip = document.createElement('div');
+  strip.style.cssText = 'grid-column: 1 / -1';
+  app.append(band, strip);
+}
+const col = document.createElement('div');
+col.id = 'col';
+col.className = 'kit-read';
+col.style.gridColumn = '1 / -1';
+app.append(col);
+document.body.append(app);
 await b.place;
 window.barDone = true;
 </script>

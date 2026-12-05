@@ -1474,6 +1474,7 @@ test('dom: the hosted bar: the brand links home, its ▾ holds the lists, then t
   try {
     await b.place;
     const brand = b.el.querySelector('.kit-brand');
+    assert(!b.el.hidden, 'outside a frame the bar shows');
     eq([brand.tagName, brand.getAttribute('href'), brand.hidden, brand.textContent], ['A', '/', false, 'diazo'], 'the brand is one click home, and stays');
     assert(brand.nextElementSibling.matches('.kit-bar-brand-menu') && brandMore(b), 'its ▾ right after it');
     eq([brandMore(b).textContent, brandMore(b).getAttribute('aria-haspopup')], ['▾', 'menu']);
@@ -1508,23 +1509,37 @@ test('dom: the hosted bar on the launcher marks ⌂ here, and a place with no la
 });
 
 // Inside cast's split page a tool's page is a frame, and the split's own bar
-// carries the workspace and its tools: the framed bar's ▾ leaves them out
-// (with no lists of its own it draws no ▾), and its brand shows.
-test('dom: inside a frame the hosted bar leaves the workspace\'s tools out of its ▾', async () => {
+// is the only bar: the framed bar is hidden whole, and the page's grid keeps
+// no empty row for it, in the kit's layout (bar, columns) and in a tool's own
+// rows after the bar (diazo's: bar, band, a strip, columns).
+const framedBar = async (rows) => {
   const win = document.createElement('iframe');
-  win.style.cssText = 'width:1280px; height:200px; border:0; display:block';
-  win.src = '/framedbar.html?' + new URLSearchParams({ guide: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }) });
+  win.style.cssText = 'width:1280px; height:300px; border:0; display:block';
+  win.src = '/framedbar.html?' + new URLSearchParams({ guide: guideAt({ tool: 'diazo', tools: [], place: PLACE5('diazo') }), rows });
   fixture().append(win);
+  const end = Date.now() + 3000;
+  while (!win.contentWindow?.barDone) {
+    assert(Date.now() < end, 'the framed bar never drew its place');
+    await new Promise(r => setTimeout(r, 20));
+  }
+  return win.contentDocument;
+};
+
+test('dom: inside a frame the bar is hidden and leaves no row', async () => {
   try {
-    const end = Date.now() + 3000;
-    while (!win.contentWindow?.barDone) {
-      assert(Date.now() < end, 'the framed bar never drew its place');
-      await new Promise(r => setTimeout(r, 20));
-    }
-    const el = win.contentDocument.querySelector('.kit-bar');
-    eq(el.querySelectorAll(NOT_ON_BAR).length, 0, 'no workspace, ⌂ or switch');
-    assert(!el.querySelector('.kit-bar-brand-more'), 'no ▾');
-    assert(!el.querySelector('.kit-brand').hidden, 'the brand shows');
+    const doc = await framedBar('');
+    const el = doc.querySelector('.kit-bar');
+    assert(el.hidden, 'the framed header is hidden');
+    eq(el.getBoundingClientRect().height, 0, 'it takes no height');
+    assert(!el.querySelector('.kit-bar-brand-more'), 'no ▾ either');
+    const col = doc.getElementById('col').getBoundingClientRect();
+    eq([col.top, col.height], [0, 300], 'the columns start at the top and fill the frame');
+  } finally { fixture().replaceChildren(); }
+  try {
+    const doc = await framedBar('4');
+    eq(doc.getElementById('first').getBoundingClientRect().top, 0, 'the band is first');
+    const col = doc.getElementById('col').getBoundingClientRect();
+    eq([col.top, col.height], [40, 260], 'the columns under it fill the rest');
   } finally { fixture().replaceChildren(); }
 });
 
