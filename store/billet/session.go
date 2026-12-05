@@ -16,7 +16,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	tools "github.com/subaud-tools/tools-common"
@@ -81,6 +83,86 @@ func saveSessions(s sessionFile) error {
 		return err
 	}
 	return tools.WriteFileAtomic(sessionsPath(), append(b, '\n'), 0o600)
+}
+
+// lockSessions holds session.json's lock file until the returned func is
+// called. Every write of session.json takes it around its read and write,
+// so none loses another's change (a default set, a rotated refresh token).
+func lockSessions() (func(), error) {
+	if err := tools.EnsureDir(tools.ConfigDir("billet")); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(sessionsPath()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
+}
+
+// updateSessions reads session.json, lets fn change it and writes it, all
+// under the lock. An error from fn writes nothing.
+func updateSessions(fn func(*sessionFile) error) error {
+	unlock, err := lockSessions()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	all, err := loadSessions()
+	if err != nil {
+		return err
+	}
+	if err := fn(&all); err != nil {
+		return err
+	}
+	return saveSessions(all)
+}
+
+// SignIn is one of this machine's sign-ins as session.json has it.
+type SignIn struct {
+	// Address is the deployment's address as stored: without https:// or
+	// a trailing slash.
+	Address string
+	// Email is who signed in.
+	Email string
+	// Ends is when the sign-in ends; one that has passed is still listed.
+	Ends time.Time
+	// Default says the address is the one used when given none.
+	Default bool
+}
+
+// SignIns is every sign-in in session.json, by address, as it is stored:
+// nothing is refreshed and nothing is called.
+func (a *Auth) SignIns() ([]SignIn, error) {
+	all, err := loadSessions()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SignIn, 0, len(all.Sessions))
+	for key, s := range all.Sessions {
+		out = append(out, SignIn{Address: key, Email: s.Email, Ends: s.Ends, Default: key == all.Default})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Address < out[j].Address })
+	return out, nil
+}
+
+// SetDefault makes address the one used when given none. An address with
+// no sign-in is refused, and session.json is left as it is.
+func (a *Auth) SetDefault(address string) error {
+	key := addressKey(address)
+	return updateSessions(func(all *sessionFile) error {
+		if _, ok := all.Sessions[key]; !ok {
+			return tools.Exitf(1, "not signed in to %s", orUnknown(key))
+		}
+		all.Default = key
+		return nil
+	})
 }
 
 // addressKey is how an address is stored: without https:// or a trailing

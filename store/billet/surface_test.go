@@ -14,13 +14,13 @@ import (
 // more: once store/vX is tagged, every exported name is API.
 func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 	want := []string{
-		"Auth", "Auth.Person", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
+		"Auth", "Auth.Person", "Auth.SetDefault", "Auth.SignIns", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
 		"BusyRefusal", "BusyRefusal.Error", "ChangeJoins",
 		"Client", "Client.Address", "Client.Call",
 		"Cognito", "DoneEjecting", "ErrSignIn", "Join", "Joins", "Joins.For", "Joins.Overlaps", "LoadJoins", "Machine", "Open",
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
-		"SaveJoins", "SaveJoinsAt", "Session", "Signer",
+		"SaveJoins", "SaveJoinsAt", "Session", "SignIn", "Signer",
 		"Store", "Store.Changes", "Store.ChangesAfter", "Store.Close", "Store.Each", "Store.FeedHeard", "Store.Get", "Store.GetFile", "Store.OnRefused", "Store.PutFile", "Store.Query", "Store.Send", "Store.SendFile", "Store.SetLogf", "Store.SetStep", "Store.Waiting", "Store.Write", "StoreOptions",
 		"Tokens", "ViaAgent",
 	}

@@ -24,6 +24,7 @@ type fakeCognito struct {
 	refreshOut Tokens
 	refuse     bool
 	slow       time.Duration // how long a refresh takes
+	during     func()        // runs inside a refresh, while it waits on Cognito
 }
 
 func (f *fakeCognito) record(call string) {
@@ -45,6 +46,9 @@ func (f *fakeCognito) AnswerEmailOTP(_ context.Context, region, clientID, userna
 func (f *fakeCognito) Refresh(_ context.Context, region, clientID, refresh string) (Tokens, error) {
 	f.record("refresh " + region + " " + clientID + " " + refresh)
 	time.Sleep(f.slow)
+	if f.during != nil {
+		f.during()
+	}
 	if f.refuse {
 		return Tokens{}, errors.New("NotAuthorizedException: Refresh Token has expired")
 	}
