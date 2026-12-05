@@ -241,31 +241,7 @@ func connectRetrying(t *testing.T, ch *Channel, retry time.Duration) *mcpClient 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { _ = ch.Run(ctx, inR, outW); close(done) }()
-	go func() {
-		sc := bufio.NewScanner(outR)
-		sc.Buffer(make([]byte, 1<<20), 1<<24)
-		for sc.Scan() {
-			var m rpc
-			if json.Unmarshal(sc.Bytes(), &m) != nil {
-				t.Errorf("not an MCP frame on stdout: %q", sc.Text())
-				continue
-			}
-			if m.ID == nil {
-				if m.Method == "notifications/claude/channel" {
-					var ev pushed
-					_ = json.Unmarshal(m.Params, &ev)
-					c.events <- ev
-				}
-				continue
-			}
-			c.mu.Lock()
-			w := c.wait[*m.ID]
-			c.mu.Unlock()
-			if w != nil {
-				w <- m
-			}
-		}
-	}()
+	go c.read(outR)
 	t.Cleanup(func() {
 		cancel()
 		_ = inW.Close()
@@ -274,6 +250,34 @@ func connectRetrying(t *testing.T, ch *Channel, retry time.Duration) *mcpClient 
 	})
 	c.call("initialize", map[string]any{"protocolVersion": "2025-06-18"})
 	return c
+}
+
+// read hands each frame on r to the call waiting for it, and each channel
+// event to events, until r ends.
+func (c *mcpClient) read(r io.Reader) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 1<<20), 1<<24)
+	for sc.Scan() {
+		var m rpc
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			c.t.Errorf("not an MCP frame on stdout: %q", sc.Text())
+			continue
+		}
+		if m.ID == nil {
+			if m.Method == "notifications/claude/channel" {
+				var ev pushed
+				_ = json.Unmarshal(m.Params, &ev)
+				c.events <- ev
+			}
+			continue
+		}
+		c.mu.Lock()
+		w := c.wait[*m.ID]
+		c.mu.Unlock()
+		if w != nil {
+			w <- m
+		}
+	}
 }
 
 func (c *mcpClient) call(method string, params any) rpc {
