@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { shareMenu, sharedLine, SHARE_LABEL, SHARE_REPLY_MS } from '/_kit/share.js';
+import { shareMenu, sharedLine, canSendFile, sendFile, SHARE_LABEL, SHARE_REPLY_MS, SHARE_SEND, SHARE_DOWNLOAD } from '/_kit/share.js';
 
 const items = [
   { label: 'Download HTML', act: 'download-html' },
@@ -121,4 +121,75 @@ test("share: a row keeps the page's line height, so a page's menu is as tall as 
     eq(cs.fontSize, '12px');
     assert(Math.abs(parseFloat(cs.lineHeight) - 19.2) < 0.01, `line height ${cs.lineHeight}`);
   } finally { menu.destroy(); document.body.style.lineHeight = ''; }
+});
+
+// sharing stands navigator.share and navigator.canShare in for fn's run (a
+// value of undefined hides the browser's own), and puts the browser's back
+// after. calls keeps what each was given.
+async function sharing({ share, canShare }, fn) {
+  const calls = [];
+  const spy = (f) => f && ((data) => { calls.push(data); return f(data); });
+  Object.defineProperty(navigator, 'share', { configurable: true, value: spy(share) });
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: canShare });
+  try {
+    await fn(calls);
+  } finally {
+    delete navigator.share;
+    delete navigator.canShare;
+  }
+}
+
+const file = () => new File(['<p>hi</p>'], 'look.html', { type: 'text/html' });
+
+test('share: the send words', () => {
+  eq(SHARE_SEND, 'Send…');
+  eq(SHARE_DOWNLOAD, 'Download');
+});
+
+test('share: canSendFile is false with no share sheet', async () => {
+  await sharing({ share: undefined, canShare: () => true }, () => {
+    eq(canSendFile(file()), false);
+  });
+});
+
+test('share: canSendFile is false when canShare refuses the file, or throws', async () => {
+  await sharing({ share: async () => {}, canShare: () => false }, () => {
+    eq(canSendFile(file()), false);
+  });
+  await sharing({ share: async () => {}, canShare: () => { throw new TypeError('no'); } }, () => {
+    eq(canSendFile(file()), false);
+  });
+});
+
+test('share: canSendFile asks canShare about the file and is true when it takes it', async () => {
+  const asked = [];
+  const f = file();
+  await sharing({ share: async () => {}, canShare: (d) => { asked.push(d); return true; } }, () => {
+    eq(canSendFile(f), true);
+  });
+  eq(asked.length, 1);
+  assert(asked[0].files[0] === f, 'canShare was given the file');
+});
+
+test('share: sendFile resolves true when the file went', async () => {
+  const f = file();
+  await sharing({ share: async () => {}, canShare: () => true }, async (calls) => {
+    eq(await sendFile(f), true);
+    eq(calls.length, 1);
+    assert(calls[0].files[0] === f, 'share was given the file');
+  });
+});
+
+test('share: sendFile resolves false when the user closed the sheet', async () => {
+  await sharing({ share: async () => { throw new DOMException('closed', 'AbortError'); }, canShare: () => true }, async () => {
+    eq(await sendFile(file()), false);
+  });
+});
+
+test('share: sendFile throws any other refusal', async () => {
+  await sharing({ share: async () => { throw new DOMException('denied', 'NotAllowedError'); }, canShare: () => true }, async () => {
+    let caught = null;
+    try { await sendFile(file()); } catch (e) { caught = e; }
+    assert(caught && caught.name === 'NotAllowedError', `caught ${caught}`);
+  });
 });

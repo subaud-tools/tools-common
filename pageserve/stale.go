@@ -65,9 +65,7 @@ func (b *binaryWatch) check() {
 	if err != nil {
 		return // mid-install the file may briefly be missing
 	}
-	// Linux can hand a replaced file its old inode number, so the same inode
-	// alone isn't the same build: its size or time changes too.
-	if os.SameFile(b.was, now) && now.Size() == b.was.Size() && now.ModTime().Equal(b.was.ModTime()) {
+	if !replacedBy(b.was, now) {
 		return
 	}
 	// Only this serve's own entry is marked.
@@ -81,4 +79,11 @@ func (b *binaryWatch) check() {
 	}
 	b.stale = true
 	b.events.Emit("stale", struct{}{})
+}
+
+// replacedBy says whether now is a different file from was: an install writes
+// a new one. Linux can hand a replaced file its old inode number, so the same
+// inode alone isn't the same build: its size or time changes too.
+func replacedBy(was, now os.FileInfo) bool {
+	return !os.SameFile(was, now) || now.Size() != was.Size() || !now.ModTime().Equal(was.ModTime())
 }

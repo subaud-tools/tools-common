@@ -58,6 +58,15 @@ func (s State) Label() string { return labels[s] }
 // is not final, since a late reply may still settle it.
 func Final(s State) bool { return s == Answered || s == Declined || s == Failed }
 
+// Holds reports whether a note of the user's in s holds its thing with the
+// agent: sent, with_agent or working. A held thing leaves the page's Needs you
+// and its approve greys out while the agent works on the note. An answered,
+// declined or failed note gives it back, and so does no_reply: the agent's
+// turn ended without settling it, so the user may send it again or approve as
+// it is. Whether the user's latest message on the thing is a note at all
+// (rather than a press that supersedes it) is each tool's to say.
+func (s State) Holds() bool { return s == Sent || s == WithAgent || s == Working }
+
 // next is the spec's diagram: the states each state may move to.
 var next = map[State][]State{
 	Sent:      {WithAgent},

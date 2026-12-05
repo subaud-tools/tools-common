@@ -734,6 +734,7 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
    reads as unfinished. The line under the pill is muted prose. */
 .kit-msg { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .kit-msg-line { font: 12.5px/1.5 var(--kit-sans); color: var(--kit-muted); }
+.kit-approve > .kit-msg-line { margin: 8px 0 0; }
 .kit-pill[data-state] { border: 1px solid transparent; }
 .kit-pill[data-state="sent"] { color: var(--kit-wait); background: color-mix(in srgb, var(--kit-wait) 10%, transparent); }
 .kit-pill[data-state="with_agent"] { color: var(--kit-agent); border-color: var(--kit-agent); }

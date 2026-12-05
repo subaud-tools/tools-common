@@ -13,6 +13,36 @@ tags and PRs.
 ### Changed
 - `store/localcopy`: `Send` takes a change of deletes alone. Each key reads as absent in the copy at once, billet's version kept beside it until billet answers; it is forwarded, refused (the keys go back to billet's version and the change reaches `OnRefused`) and carried through a refill like any waiting change. A delete-only change sent with its answer lost is found applied when every key it deletes is a tombstone, all at one sequence, in billet's changes after the newest sequence it was conditioned on; one conditioned on no sequence is sent again, which deletes nothing more.
 
+## 0.160.0
+
+### Added
+- `msgstate`'s `State.Holds()`: true for `sent`, `with_agent` and `working`, the states in which a note of the user's holds its thing with the agent (it leaves Needs you and its approve greys out); `answered`, `declined`, `failed` and `no_reply` give it back. The generated `msgstate.js` adds `HOLDING_STATES` and `holds(s)`, pinned to Go by the same drift test.
+- `NeedsItem.withAgent`: `needsPill` leaves such items out of its count and menu (hiding when none are left, and redrawing an open menu when an item's flag changes), and `nextLine` takes `items` to count what is left itself, leaving them out too; a `next` with the agent gives way to the first item left. `left` still works as before.
+- `approveButton({ label, run, held })`, returning `{ el, set(held) }`: one approve control (`div.kit-approve` holding `button.kit-btn.fill`). Held (`{ line }`), the button is disabled and `aria-disabled`, and `p.kit-msg-line` under it reads "<label> waits while the agent works on your note: <line>. You can still add a note."; `set(null)` makes it live and removes the line.
+- PAGE-STANDARD.md: the row for all three.
+
+## 0.158.0
+
+### Added
+- `pageserve`: `<tool> channel --shared`, the shared channel: one process per tool per person, listening on `<tools.StateDir(State)>/channel.sock (`State` defaulting to the tool)` (mode 0600), that runs one session per connection instead of one `<tool> channel` process per session. `--shared` prints the socket's path when a shared channel answers there; otherwise, under `channel.lock` beside the socket (so two sessions starting at once start one), it starts one detached (its own session, in the state dir, stdio to `channel.log`, without `AGENT_SESSION_ID`, `AGENT_SESSION_CHILD`, `CLAUDE_CODE_SESSION_ID`, `TMUX` or `TMUX_PANE`), waits up to 10 s until it answers, and prints the path. A connection's first line is the session's hello, `{"session", "cwd", "harness", "pid", "tmux", "tmux_pane"}`; one without `session` or an absolute `cwd` is closed. The rest of the connection is the MCP a stdio channel speaks, run by a `Channel` built for the hello's `Identity` (never serve-only), inside `Commands.Around` when set; closing the connection ends that session's loop, presence and reports. Once an install replaces the binary (serve's stale check), it stops accepting, lets each session finish its call in flight, and exits; clients run `--shared` again, which starts the new binary. `--scope` is ignored with `--shared`: each session's folder comes from its hello.
+- `pageserve.SharedChannel`, the listener under `--shared`, for a channel that is not a `pageserve.Spec` (imprint, muster): `Ensure(exe)`, `Listen`, `Serve`, `Foreground`, `Socket`, with `State` naming the state dir that holds the socket, lock and log (default: the tool's) and `Run`, a `SessionRunner` `func(ctx, Identity, r, w) error` run per connection. `Hello` and its `Identity()`, and `SharedSocket(tool)`.
+- `channelmcp`'s `(*Server).Close()`: stops the notification emitter goroutine `New` starts, so a process serving many connections (the shared channel calls it as each session ends) doesn't keep every ended session's Server and Channel alive. `Notify` after `Close` returns `channelmcp.ErrClosed` at once, never blocking or panicking; `Close` is safe to call more than once.
+
+## 0.157.0
+
+### Added
+- `share.js`: `canSendFile(file)` says whether the system's share sheet would take a file (false with no `navigator.share` or `navigator.canShare`, else `navigator.canShare({ files: [file] })`, false if that throws), and `sendFile(file)` hands it over with `navigator.share({ files: [file] })`, resolving true when it went, false when the user closed the sheet (`AbortError`), and throwing any other refusal. Their words are `SHARE_SEND` ("Send…") and `SHARE_DOWNLOAD` ("Download"). Typed in `kit.d.ts`.
+
+## 0.156.0
+
+### Added
+- `gitenv`: the environment variables that point git at a repository other than the one `-C` names (`Selectors`, `Clean`), moved from tackle's `internal/sift/gitenv` so sift's code and `testenv` read one list.
+- `testenv`: the one list of live addresses a test must not inherit. `Main(m)` is what each test package's `TestMain` calls: it clears the git variables, points `HOME`, the `XDG_*` folders, `BILLET_HOME`, `SUBAUD_HOME`, `MUSTER_HOME` and `TMUX_TMPDIR` into one temp folder (with `MUSTER_NO_AUTOSPAWN=1`), blanks `TMUX`, `TMUX_PANE`, `SUBAUD_TOKEN`, `PAGE_PUBLIC_DOMAIN` and every other `*_HOME` except `CARGO_HOME`, `RUSTUP_HOME`, `JAVA_HOME` and `PNPM_HOME`, keeps the Go caches, and after the tests stops the tmux servers under its own socket folder. `Env` applies the same list for a child process; `GitRepo` and `AssertGitDirIn` fail a test whose git dir is outside its temp repo; `CheckEveryPackage` fails naming each test package whose `TestMain` doesn't call `Main`.
+
+### Changed
+- `pageserve/conformance`: the serve's environment is built with `testenv.Env`, so `XDG_*`, `BILLET_HOME`, `SUBAUD_TOKEN`, `SUBAUD_HOME`, `PAGE_PUBLIC_DOMAIN` and `TMUX` no longer pass through (on 2026-12-04 a run on a Mac joined to billet found the real join through `XDG_CONFIG_HOME` and wrote temp paths into the shared store). A tool whose conformance test relies on one of them passing through, such as `PAGE_PUBLIC_DOMAIN`, now sets it in `Server.Env`.
+- Every test package in the root module runs through `testenv.Main`, and `TestEveryPackageUsesTestenv` checks it.
+
 ## 0.155.1
 
 ### Changed

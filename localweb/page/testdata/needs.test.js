@@ -74,6 +74,33 @@ test('needsPill: set with the same items leaves an open menu and its rows alone'
   assert(p.el.hidden, 'none left hides it');
 });
 
+test('needsPill and nextLine: an item with the agent leaves the count, the menu and what is left', () => {
+  clear();
+  const held = items.map((it, i) => (i === 0 ? { ...it, withAgent: true } : it));
+  const p = needsPill({ items: held, open() {} });
+  fixture().append(p.el);
+  eq(p.el.textContent, '2 need you ▾');
+  p.el.click();
+  eq(rows().map(r => r.textContent), ['Your step: Look at the page', 'Question on the spec']);
+  p.set(held.map(it => ({ ...it, withAgent: true })));
+  assert(p.el.hidden, 'all with the agent hides it');
+  assert(!menu(), 'and closes the menu');
+  const l = nextLine({ items: held, next: held[0], open() {} });
+  eq(l.querySelector('.kit-next-words').textContent, '✓ Sent. 2 more need you.');
+  eq(l.querySelector('button').textContent, 'Next: Your step: Look at the page →');
+});
+
+test('needsPill: an item comes back to an open menu when its flag clears', () => {
+  clear();
+  const held = items.map((it, i) => (i === 0 ? { ...it, withAgent: true } : it));
+  const p = needsPill({ items: held, open() {} });
+  fixture().append(p.el);
+  p.el.click();
+  p.set(items.map(it => ({ ...it, withAgent: false })));
+  eq(p.el.textContent, '3 need you ▾');
+  eq(rows().map(r => r.textContent)[0], 'Decision: Offline sendsChoose one of three');
+});
+
 test('nextLine: says how many are left, with a button naming the next', () => {
   const heard = [];
   const l = nextLine({ left: 2, next: { id: 'S1', label: 'Your step: Look at the page' }, open: id => heard.push(id) });

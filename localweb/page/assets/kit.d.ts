@@ -727,6 +727,10 @@ export function copyButton(o: { text: string; label?: string }): HTMLButtonEleme
 
 /** Every state in order, with the words its pill shows. */
 export const MESSAGE_STATES: ReadonlyArray<{ state: MessageState; label: string }>;
+/** The states in which a note holds its thing with the agent (msgstate's Holds): sent, with_agent, working. */
+export const HOLDING_STATES: ReadonlyArray<MessageState>;
+/** Whether a note in this state holds its thing with the agent: it leaves Needs you and its approve greys out; no_reply gives it back. */
+export function holds(s: MessageState | string): boolean;
 
 // ---- enter.js
 
@@ -749,6 +753,8 @@ export const SHARE_SHARE_HTML: 'Share HTML';
 export const SHARE_SHARE_MD: 'Share Markdown';
 export const SHARE_COPY_LINK: 'Copy link';
 export const SHARE_PRINT: 'Print or save as PDF';
+export const SHARE_SEND: 'Send…';
+export const SHARE_DOWNLOAD: 'Download';
 /** How long a Share's copied line stays on the status line, in ms. */
 export const SHARE_REPLY_MS: number;
 
@@ -781,6 +787,12 @@ export interface ShareMenu {
 
 /** Builds button's menu from items, hidden, and makes the button toggle it, right-aligned under it. A pick closes it and calls onPick; an outside click, Escape and a resize close it. */
 export function shareMenu<A extends string>(button: HTMLElement, items: ShareItem<A>[], onPick: (act: A, item: ShareRow<A>) => void): ShareMenu;
+
+/** Whether the system's share sheet would take file: false with no navigator.share or navigator.canShare, else navigator.canShare({ files: [file] }), false if that throws. Offer Download when it is false. */
+export function canSendFile(file: File): boolean;
+
+/** Hands file to the system's share sheet: true when it went, false when the user closed the sheet (an AbortError); any other refusal is thrown. */
+export function sendFile(file: File): Promise<boolean>;
 
 // ---- tip.js
 
@@ -1406,6 +1418,21 @@ export type ComboWay = RowMenuItem;
 /** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. */
 export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[] }): HTMLElement;
 
+// ---- approve.js
+
+/** Why an approve is held: the agent's working line on the reader's note ('' for none). */
+export interface ApproveHeld { line: string }
+
+export interface ApproveButton {
+  /** div.kit-approve: the button, and while held the line under it. */
+  el: HTMLElement;
+  /** null makes it live and removes the line; { line } holds it. */
+  set(held: ApproveHeld | null): void;
+}
+
+/** The one approve control (Approve, Confirm, Looks right, Sign off and the like): button.kit-btn.fill reading label, whose press runs run, in div.kit-approve. Held (while a note of the reader's on its thing is with the agent, msgstate's holds) it is disabled and aria-disabled, greyed by .kit-btn:disabled, and p.kit-msg-line under it reads "<label> waits while the agent works on your note: <line>. You can still add a note." (no colon part when line is empty). The note box is the tool's and stays usable. */
+export function approveButton(o: { label: string; run(): void; held?: ApproveHeld | null }): ApproveButton;
+
 // ---- needs.js
 
 /** One thing that needs the reader. */
@@ -1414,21 +1441,23 @@ export interface NeedsItem {
   label: string;
   /** A second line in the menu. */
   detail?: string;
+  /** The agent is working on a note of the reader's on it (msgstate's holds): the pill and nextLine leave it out until it clears. */
+  withAgent?: boolean;
 }
 
 export interface NeedsPill {
   el: HTMLButtonElement;
-  /** The list now. Items that haven't changed leave an open menu and its rows alone. */
+  /** The list now. Items that haven't changed (withAgent included) leave an open menu and its rows alone. */
   set(items: NeedsItem[]): void;
   /** Closes the menu. A page that takes el out for good calls this. */
   close(): void;
 }
 
-/** The count of what needs the reader, as a button: one item opens on a press, several open a menu naming each in the order given, none hides it. open hears the item's id. */
+/** The count of what needs the reader, as a button: one item opens on a press, several open a menu naming each in the order given, none hides it. Items withAgent are left out of the count and the menu. open hears the item's id. */
 export function needsPill(o: { items: NeedsItem[]; open(id: string): void }): NeedsPill;
 
-/** The line after an answer: how many are left and a button naming next, which calls open. With none left it says so, with no button. It never moves the page. */
-export function nextLine(o: { left: number; next?: NeedsItem | null; open(id: string): void; done?: string }): HTMLElement;
+/** The line after an answer: how many are left and a button naming next, which calls open. Given items (the pill's list), it counts left itself, leaving out items withAgent, and a next withAgent gives way to the first item left; left is then ignored. With none left it says so, with no button. It never moves the page. */
+export function nextLine(o: { left?: number; items?: NeedsItem[]; next?: NeedsItem | null; open(id: string): void; done?: string }): HTMLElement;
 
 /** Shows el with its answer control on screen: the element marked data-answer, else a text box in it. On an el too tall for the screen the control wins. A text box is focused. */
 export function arrive(el: Element): void;

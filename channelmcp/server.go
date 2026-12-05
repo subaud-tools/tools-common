@@ -15,6 +15,7 @@ package channelmcp
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"sync"
 )
@@ -66,23 +67,40 @@ type Server struct {
 	w     *bufio.Writer
 	ready chan struct{} // closed by Run once the writer is attached
 	out   chan rpcMsg   // notifications, drained by the emitter goroutine
+	done  chan struct{} // closed by Close: the emitter returns, Notify refuses
+	once  sync.Once
 }
+
+// ErrClosed is Notify's answer once Close has run.
+var ErrClosed = errors.New("channelmcp: server closed")
 
 // New starts the notification emitter alongside the Server. Notify cannot
 // write in the caller's goroutine: a stdio peer reads at its own pace and a
 // synchronous write would park the carrier on the client's schedule.
 // Draining through one channel also keeps notifications in the order made.
 func New(h Handler) *Server {
-	s := &Server{h: h, ready: make(chan struct{}), out: make(chan rpcMsg, 16)}
+	s := &Server{h: h, ready: make(chan struct{}), out: make(chan rpcMsg, 16), done: make(chan struct{})}
 	go func() {
-		for m := range s.out {
-			// A write error here has no caller to return to; the transport
-			// being down surfaces on Run's next answer instead.
-			_ = s.send(m)
+		for {
+			select {
+			case <-s.done:
+				return
+			case m := <-s.out:
+				// A write error here has no caller to return to; the
+				// transport being down surfaces on Run's next answer instead.
+				_ = s.send(m)
+			}
 		}
 	}()
 	return s
 }
+
+// Close stops the notification emitter, dropping what it hasn't written, so
+// nothing keeps the Server alive once its connection is gone (a process that
+// serves many connections, one Server each, calls it as each ends). Notify
+// then returns ErrClosed at once. s.out is never closed, so a Notify racing
+// Close can't panic. Safe to call more than once.
+func (s *Server) Close() { s.once.Do(func() { close(s.done) }) }
 
 // send is the only writer, and every path to it is ordered after Run attaches
 // s.w: answer runs inside Run's loop, and the emitter only receives what
@@ -99,7 +117,8 @@ func (s *Server) send(m rpcMsg) error {
 
 // Notify emits notifications/claude/channel. Meta keys must be identifiers
 // (letters, digits, underscore; see checkMeta). Notify waits for Run
-// to attach the writer; a nil error means queued in order, not read.
+// to attach the writer; a nil error means queued in order, not read. After
+// Close it returns ErrClosed without waiting.
 func (s *Server) Notify(content string, meta map[string]string) error {
 	if err := checkMeta(meta); err != nil {
 		return err
@@ -108,9 +127,22 @@ func (s *Server) Notify(content string, meta map[string]string) error {
 	if err != nil {
 		return err
 	}
-	<-s.ready
-	s.out <- rpcMsg{Method: "notifications/claude/channel", Params: params}
-	return nil
+	select {
+	case <-s.ready:
+	case <-s.done:
+		return ErrClosed
+	}
+	select {
+	case <-s.done:
+		return ErrClosed
+	default:
+	}
+	select {
+	case s.out <- rpcMsg{Method: "notifications/claude/channel", Params: params}:
+		return nil
+	case <-s.done:
+		return ErrClosed
+	}
 }
 
 // Run reads requests until EOF. Closing the ready latch here, after the

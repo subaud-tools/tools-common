@@ -3,7 +3,10 @@ package conformance
 import (
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,9 +49,13 @@ func TestAServerBuiltOnlyFromPageservePasses(t *testing.T) {
 
 // With PAGE_PUBLIC_DOMAIN set the entry advertises a public address no test
 // can reach, and every rule still reaches the server on its loopback address.
+// The serve gets no PAGE_PUBLIC_DOMAIN from the test's environment, so the
+// domain goes in through Server.Env.
 func TestAServerOnAPublicDomainPasses(t *testing.T) {
 	t.Setenv(localweb.PublicDomainEnv, "ws.example.com")
-	Check(t, scratchServer(t))
+	s := scratchServer(t)
+	s.Env = append(s.Env, localweb.PublicDomainEnv+"=ws.example.com")
+	Check(t, s)
 }
 
 // Each rule fails on a server that breaks it, which proves the check can fail.
@@ -126,5 +133,53 @@ func TestAChannelWithoutSendFailsDelivers(t *testing.T) {
 	err := runRule(t, s, "delivers")
 	if err == nil || !regexp.MustCompile("Server.Send").MatchString(err.Error()) {
 		t.Fatalf("%v", err)
+	}
+}
+
+// The serve's environment comes from testenv.Env: nothing that names the
+// machine's live setup passes through from the test's, HOME is the scratch
+// home, and the tool's own home and Server.Env still apply on top.
+func TestTheServeGetsNoneOfTheLiveSetup(t *testing.T) {
+	live := map[string]string{
+		"XDG_CONFIG_HOME":    "/real/config",
+		"BILLET_HOME":        "/real/billet",
+		"SUBAUD_TOKEN":       "secret-token",
+		"SUBAUD_HOME":        "/real/subaud",
+		"PAGE_PUBLIC_DOMAIN": "real.example.com",
+	}
+	for k, v := range live {
+		t.Setenv(k, v)
+	}
+	bin := filepath.Join(t.TempDir(), "tool")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := newScratch(t, Server{Tool: "env-check", Binary: bin, Env: []string{"ENV_CHECK_CLOCK=1s"}})
+	env := c.env()
+	value := func(k string) (string, bool) {
+		v, ok := "", false
+		for _, kv := range env {
+			if key, val, found := strings.Cut(kv, "="); found && key == k {
+				v, ok = val, true // the last one wins, as exec takes it
+			}
+		}
+		return v, ok
+	}
+	for k, real := range live {
+		if v, _ := value(k); v == real {
+			t.Errorf("the serve gets the test's %s=%s", k, v)
+		}
+	}
+	if v, _ := value("XDG_CONFIG_HOME"); !strings.HasPrefix(v, c.home+string(filepath.Separator)) {
+		t.Errorf("XDG_CONFIG_HOME = %q, want a folder in the scratch home %s", v, c.home)
+	}
+	if v, _ := value("HOME"); v != c.home {
+		t.Errorf("HOME = %q, want the scratch home %s", v, c.home)
+	}
+	if v, _ := value("ENV_CHECK_HOME"); v == "" || v != os.Getenv("ENV_CHECK_HOME") {
+		t.Errorf("ENV_CHECK_HOME = %q, want the scratch tool home %s", v, os.Getenv("ENV_CHECK_HOME"))
+	}
+	if v, _ := value("ENV_CHECK_CLOCK"); v != "1s" {
+		t.Errorf("ENV_CHECK_CLOCK = %q, want Server.Env's 1s", v)
 	}
 }

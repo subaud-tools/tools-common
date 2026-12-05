@@ -191,13 +191,18 @@ func (c Commands) ServeCommand(h Help) tools.Command {
 	return tools.Command{Name: "serve", Group: c.Group, Synopsis: h.Synopsis, Summary: h.Summary, NewFlags: nf, Run: run}
 }
 
-// ChannelCommand is `<tool> channel [--scope <dir>]`: the session's MCP server
-// on stdin/stdout (Claude Code or pi starts it). --scope is the session's
-// folder, instead of the one the harness says.
+// ChannelCommand is `<tool> channel [--scope <dir>] [--shared]`: the
+// session's MCP server on stdin/stdout (Claude Code or pi starts it). --scope
+// is the session's folder, instead of the one the harness says. --shared
+// prints the socket of the tool's shared channel instead, starting it when
+// none answers (see SharedChannel); each session's folder then comes from its
+// hello, so --scope is ignored.
 func (c Commands) ChannelCommand(stdin io.Reader, h Help) tools.Command {
 	tool := c.tool()
 	nf := newFlags("channel", strings.TrimSpace(tool+" channel "+h.Synopsis), h.Long, func(fs *flag.FlagSet) {
 		fs.String("scope", "", "the session's folder (default: the harness's)")
+		fs.Bool("shared", false, "print the socket of the shared channel, starting it when none answers")
+		fs.Bool("foreground", false, "with --shared: run the shared channel in this process (used by its background start)")
 	})
 	run := func(args []string, out, errw io.Writer) error {
 		fs := nf()
@@ -211,6 +216,22 @@ func (c Commands) ChannelCommand(stdin io.Reader, h Help) tools.Command {
 		c.refreshSkill(errw)
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		if boolFlag(fs, "shared") {
+			sc := c.shared(errw)
+			if boolFlag(fs, "foreground") {
+				sc.Exe = Executable()
+				return sc.Foreground(ctx)
+			}
+			sock, err := sc.Ensure(Executable())
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintln(out, sock)
+			return nil
+		}
+		if boolFlag(fs, "foreground") {
+			return tools.UsageError{Msg: "--foreground goes with --shared"}
+		}
 		ch, err := sessionIn(c.Spec, c.client(), fs.Lookup("scope").Value.String())
 		if err != nil {
 			return err

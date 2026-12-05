@@ -98,3 +98,27 @@ func TestAcknowledgeTreatsAnAnswerAsProofItLanded(t *testing.T) {
 		}
 	}
 }
+
+// TestHoldsIsTheThreeUnsettledStatesBeforeNoReply: a note in sent, with_agent
+// or working holds its thing with the agent; a settled note or one whose turn
+// ended with no reply gives it back to the user.
+func TestHoldsIsTheThreeUnsettledStatesBeforeNoReply(t *testing.T) {
+	want := map[State]bool{
+		Sent:      true,
+		WithAgent: true,
+		Working:   true,
+		Answered:  false,
+		Declined:  false,
+		Failed:    false,
+		NoReply:   false,
+	}
+	for _, v := range State("").Values() {
+		s := State(v)
+		if got := s.Holds(); got != want[s] {
+			t.Errorf("%s.Holds() = %v, want %v", s, got, want[s])
+		}
+	}
+	if State("delivered").Holds() {
+		t.Error("an unknown state must not hold")
+	}
+}
