@@ -1284,6 +1284,7 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 button.kit-group-grip { font: inherit; background: transparent; border: 0; border-radius: 4px; padding: 0 4px 0 2px; }
 button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-group-grip[aria-expanded="true"] { color: var(--kit-fg); background: var(--kit-card); }
 .kit-group-line > .kit-row-menu { flex: none; }
+.kit-group-line > .kit-row-menu:last-child:not(:first-child) { margin-left: auto; }
 /* a sorted list's tick boxes (sortedList's pick): one at the start of each
    row and on each group's head (or the card's, with no groups); a ticked
    box is filled, a part-ticked one shows a dash, a ticked row is tinted */

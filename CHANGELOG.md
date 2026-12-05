@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.166.0
+
+### Added
+- `localweb/page/assets/frontpage.js`: a grouping's `menu(key, rows)` (`SortedGroups.menu`) gives each group of a `sortedList` the page's own items. Each group's heading then ends, after the fold, with a ⋯ (`button.kit-row-more.kit-group-more`, `More for <label>`) holding Move up, Move down, Move to top and Reset order, a line, then the page's items in order, and the ⠿ becomes a drag-only `span.kit-group-grip`, as `boxGrid` draws it. A grouping without `menu` draws exactly as before. First used by billet's Settings, where each AWS portal's ⋯ holds Add a profile, Edit and Delete.
+
 ## 0.165.1
 
 ### Fixed

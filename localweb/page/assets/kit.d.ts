@@ -1291,7 +1291,7 @@ export interface SortedGroup {
 
 /**
  * sortedList's groups: rows grouped into cards that fold and move, sorted inside each by the chosen order.
- * Each heading (div.kit-group-line) holds the grip, a rowMenu (div.kit-row-menu.kit-group-grip-menu) whose button is button.kit-group-grip (⠿, aria-label `Move <label>`, draggable: drop it on another group, on its upper or lower half, to put it before or after that group; pressed, it opens Move up, Move down, Move to top and Reset order, data-action up, down, top, reset, each with a detail line naming where the group goes), then button.kit-label.kit-group-head (the fold, aria-expanded, reading `label · n`, or label alone for a key in uncounted). The group has no ⋯ of its own. A move or a drop redraws in the new order and keeps it under <listname>.order.<name> as a JSON array of keys (removed when it equals the default); Reset order removes it. A group with no rows is hidden and keeps its place; a move goes past it.
+ * Each heading (div.kit-group-line) holds the grip, a rowMenu (div.kit-row-menu.kit-group-grip-menu) whose button is button.kit-group-grip (⠿, aria-label `Move <label>`, draggable: drop it on another group, on its upper or lower half, to put it before or after that group; pressed, it opens Move up, Move down, Move to top and Reset order, data-action up, down, top, reset, each with a detail line naming where the group goes), then button.kit-label.kit-group-head (the fold, aria-expanded, reading `label · n`, or label alone for a key in uncounted). Without menu the group has no ⋯ of its own. With menu (a grouping giving the page's own items) the grip is instead a drag-only span.kit-group-grip (⠿, draggable, title "Drag to move", aria-hidden) and the heading ends, after the fold, with a rowMenu whose button is button.kit-row-more.kit-group-more (⋯, aria-label `More for <label>`): the same four Move items, a line ({ separator: true }), then menu(key, rows) in order. A move or a drop redraws in the new order and keeps it under <listname>.order.<name> as a JSON array of keys (removed when it equals the default); Reset order removes it. A group with no rows is hidden and keeps its place; a move goes past it.
  * The order drawn: the kept one, with keys that no longer exist left out (a key exists while order names it or an item has it); they are left out only when drawing, and a move keeps every kept key a filter hides in its kept place (right after the kept key before it that is shown, else right before the one after it); then each key of order missing from it, right after the key before it in order; then the rest A to Z by label. With nothing kept, order, then the rest A to Z.
  * Folds are kept under <listname>.folded.<key> ('1' folded, '' open); a key in folded starts folded while nothing is kept. Every heading and row is drawn alike: no edge or colour of its own.
  */
@@ -1306,6 +1306,8 @@ export interface SortedGroups<T> {
   uncounted?: string[];
   /** Keys that start folded while no fold is kept for them. */
   folded?: string[];
+  /** The page's own items for a group, given its key and the items in it (rows in the chosen order). With it, each heading's ⠿ is only dragged and a ⋯ at the heading's end holds Move up, Move down, Move to top and Reset order, a line, then these items in order; without it, the ⠿ opens the Move items and there is no ⋯. Called on every draw. */
+  menu?(key: string, rows: T[]): RowMenuItem[];
 }
 
 /**
