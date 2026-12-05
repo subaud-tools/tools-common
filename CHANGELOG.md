@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.158.0
+
+### Added
+- `pageserve`: `<tool> channel --shared`, the shared channel: one process per tool per person, listening on `<tools.StateDir(State)>/channel.sock (`State` defaulting to the tool)` (mode 0600), that runs one session per connection instead of one `<tool> channel` process per session. `--shared` prints the socket's path when a shared channel answers there; otherwise, under `channel.lock` beside the socket (so two sessions starting at once start one), it starts one detached (its own session, in the state dir, stdio to `channel.log`, without `AGENT_SESSION_ID`, `AGENT_SESSION_CHILD`, `CLAUDE_CODE_SESSION_ID`, `TMUX` or `TMUX_PANE`), waits up to 10 s until it answers, and prints the path. A connection's first line is the session's hello, `{"session", "cwd", "harness", "pid", "tmux", "tmux_pane"}`; one without `session` or an absolute `cwd` is closed. The rest of the connection is the MCP a stdio channel speaks, run by a `Channel` built for the hello's `Identity` (never serve-only), inside `Commands.Around` when set; closing the connection ends that session's loop, presence and reports. Once an install replaces the binary (serve's stale check), it stops accepting, lets each session finish its call in flight, and exits; clients run `--shared` again, which starts the new binary. `--scope` is ignored with `--shared`: each session's folder comes from its hello.
+- `pageserve.SharedChannel`, the listener under `--shared`, for a channel that is not a `pageserve.Spec` (imprint, muster): `Ensure(exe)`, `Listen`, `Serve`, `Foreground`, `Socket`, with `State` naming the state dir that holds the socket, lock and log (default: the tool's) and `Run`, a `SessionRunner` `func(ctx, Identity, r, w) error` run per connection. `Hello` and its `Identity()`, and `SharedSocket(tool)`.
+
 ## 0.157.0
 
 ### Added
