@@ -1393,7 +1393,9 @@ export interface SortedPick<T> {
   actions?: SortedPickAction<T>[];
   /** What a row is, for a danger action's sheet: one word given ('session', plural with s), or [one, many]. Default 'item'. */
   noun?: string | [string, string];
-  /** Boxes only while picking: the list (div.kit-sorted.kit-pick-ondemand) draws as a list with no pick (no span.kit-box, no kit-pickrow, no head line of its own, no picked actions in the band) until the page calls the returned list's picking(true); then it draws exactly as a pick list does, with kit-picking on div.kit-sorted, and nothing moves: each row's box, a columns header's and each head's hang in the card's 16px left padding (a group's left of its grip), so no row's content and no heading moves; a ticked row's tint runs across the padding. A row's box sits over the row and takes the click even over a link stretched across the whole row. picking(false) takes the boxes and actions away and clears the selection, with nothing moving either. A tick set from outside while not picking is kept, and counted once picking. Left out, the boxes always show, as before. */
+  /** The actions as one band control instead of a button each, for actions too rare to keep a button: one fold entry at the end of the band's title line, div.kit-row-menu holding a filled button.kit-btn.fill reading `<n> picked ▾` (n the ticked rows showing; aria-haspopup menu) whose menu (div.kit-row-pop) lists each action as a menuitem reading `<label> (count)`, with no … after a danger one or one with asks, its detail as a muted line under it (span.kit-row-detail), disabled at 0, a danger one red (danger). A press runs it as its button would (a danger one asks first in the kit's confirm sheet). On a phone each action is its own item in the band's ⋯ instead. The button and its menu are kept and changed in place as the ticks change. Left out, one button per action, as before. */
+  actionsMenu?: boolean;
+  /** Boxes only while picking: the list (div.kit-sorted.kit-pick-ondemand) draws as a list with no pick (no span.kit-box, no kit-pickrow, no head line of its own, no picked actions in the band) until the page calls the returned list's picking(true); then it draws exactly as a pick list does, with kit-picking on div.kit-sorted, and nothing moves: its rows (ul.kit-group-rows), a columns header and each head keep a 22px left gutter at all times, picking or not (the 14px box and 8px before the text), and each row's box, the header's and each head's are drawn in it only while picking (a group's left of its grip), so no row's content and no heading moves; a ticked row's tint runs across the gutter and the card's padding. A row's box sits over the row and takes the click even over a link stretched across the whole row. picking(false) takes the boxes and actions away and clears the selection, with nothing moving either. A tick set from outside while not picking is kept, and counted once picking. Left out, the boxes always show, as before. */
   onDemand?: boolean;
 }
 
@@ -1411,6 +1413,8 @@ export interface SortedPickAction<T = unknown> {
   fill?: boolean;
   /** A danger action's sheet body: what it does to these rows. */
   confirm?(ids: string[]): string | Node;
+  /** One line on what it does, under its item in a menu: the band's ⋯ on a phone, or the actions' menu (SortedPick.actionsMenu). */
+  detail?: string;
   /** Which rows the action is for (Restore picked: the stopped ones). Given, its count, its enabled state, the ids run gets and those a danger sheet names cover only the ticked rows showing whose item it is true for; left out, every ticked row showing. */
   applies?(item: T): boolean;
 }

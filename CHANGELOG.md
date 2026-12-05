@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.170.0
+
+### Added
+- `localweb/page/assets/frontpage.js`: `sortedList`'s `pick.actionsMenu` puts the picked actions in one band control instead of a button each, for rare actions: a filled `<n> picked ▾` (n the ticked rows showing) at the end of the band's title line, whose menu lists each action as `<label> (count)` with its detail line, disabled at 0, a danger one in red, with no `…`; on a phone each action is its own item in the band's ⋯. A `SortedPickAction` gains `detail`, the muted line under its item in a menu (the band's ⋯ too, without `actionsMenu`). Without `actionsMenu` the buttons are as before. `kit.d.ts` documents both; `PAGE-STANDARD.md` names the exception.
+
+### Changed
+- `localweb/page/assets/kit.css`: with `pick.onDemand`, the rows, a columns header and each group head keep a 22px left gutter at all times (the 14px box and 8px before the text), and the boxes are drawn in it while picking, instead of in the card's 16px padding hard by the text. Picking on or off still moves nothing, and a row's box still takes the click over a full-row link.
+
 ## 0.169.1
 
 ### Fixed

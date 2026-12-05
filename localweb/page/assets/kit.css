@@ -1296,19 +1296,22 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-pickrow.sel { background: color-mix(in srgb, var(--kit-signal) 8%, transparent); }
 .kit-group-line > .kit-box { margin: 0 4px 0 0; flex: none; cursor: pointer; }
 /* a pick on demand (kit-pick-ondemand) shows its boxes only while picking,
-   and they move nothing: each row's box, the header's and each head's hang
-   in the card's 16px left padding (1px from its edge, left of a group's
-   grip), out of the flow, and a ticked row's tint runs across the padding
-   to the card's edges */
+   and they move nothing: its rows, a columns header and each head keep a
+   22px gutter at all times (the 14px box and 8px before the text), the
+   boxes drawn in it only while picking, out of the flow; a ticked row's
+   tint runs across the gutter and the card's padding to its edges */
+.kit-pick-ondemand .kit-group-rows,
+.kit-pick-ondemand .kit-group-line,
+.kit-pick-ondemand > .kit-card > .kit-group-head { padding-left: 22px; }
 .kit-pick-ondemand .kit-pickrow > .kit-box,
 .kit-pick-ondemand .kit-pickrow > .kit-cols-box,
-.kit-pick-ondemand .kit-cols-head > .kit-cols-box { left: -15px; }
+.kit-pick-ondemand .kit-cols-head > .kit-cols-box { left: -22px; }
 /* the kit's index row has a 3px left border, inside which left is measured */
-.kit-pick-ondemand .kit-index-row.kit-pickrow > .kit-box { left: -18px; }
+.kit-pick-ondemand .kit-index-row.kit-pickrow > .kit-box { left: -25px; }
 .kit-pick-ondemand .kit-group-line { position: relative; }
-.kit-pick-ondemand .kit-group-line > .kit-box { position: absolute; z-index: 1; left: -15px; top: 50%; margin: -7px 0 0; }
+.kit-pick-ondemand .kit-group-line > .kit-box { position: absolute; z-index: 1; left: 0; top: 50%; margin: -7px 0 0; }
 .kit-pick-ondemand .kit-pickrow.sel {
-  box-shadow: -16px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent), 16px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent);
+  box-shadow: -38px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent), 16px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent);
 }
 .kit-box[aria-checked="true"] { background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }

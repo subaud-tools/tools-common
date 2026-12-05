@@ -115,13 +115,23 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // pick.noun, 'item' when left out, or [one, many]), its body confirm(ids)
 // when given, and runs on the named ids still ticked and showing. An action
 // with applies counts, enables and runs on only the ticked rows showing whose
-// item it is true for.
+// item it is true for. An action's detail is a muted line under its item in
+// a menu (the band's ⋯ on a phone, or the actions' menu).
+//
+// pick.actionsMenu puts the actions in one band control instead of a button
+// each, for actions too rare to keep a button: a filled button reading
+// <n> picked ▾ (n the ticked rows showing) whose menu lists each action as
+// <label> (count) with its detail, with no …, disabled at 0 and a danger one
+// in red; a press runs it as its button would. It is one fold entry at the
+// end of the band's title line, and on a phone each action is its own item
+// in the band's ⋯.
 //
 // pick.onDemand draws no box and puts no action in the band until the page
 // calls picking(true) on the list; picking(false) takes them away again and
 // clears the selection. The boxes move nothing: each row's, the header's
-// and each head's hang in the card's left padding (a group's left of its
-// grip), so no row's content and no heading moves when they come or go.
+// and each head's sit in a 22px gutter the rows, the header and the heads
+// keep at all times (the 14px box and 8px before the text; a group's left of
+// its grip), so no row's content and no heading moves when they come or go.
 // picking does nothing to a list whose pick is not on demand.
 //
 // A row's box sits over the row, so it takes the click even when the row's
@@ -380,8 +390,9 @@ function tickBoxes({ selection, id }, el, onPaint) {
 
 // pickActions puts pick.actions in the band: refresh relabels them from
 // picked() (the ids ticked and showing), setting the band again only when a
-// label or its state changed; hide takes them out of the band.
-function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
+// label or its state changed; hide takes them out of the band. With
+// actionsMenu they are one <n> picked ▾ and its menu.
+function pickActions({ actions, noun = 'item', actionsMenu = false }, band, picked, itemOf) {
   const [one, many] = Array.isArray(noun) ? noun : [noun, `${noun}s`];
   // the ticked ids showing that an action applies to (all of them without applies)
   const mine = a => picked().filter(i => !a.applies || a.applies(itemOf(i)));
@@ -405,13 +416,41 @@ function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
     });
     return undefined;
   };
+  // the item an action is in a menu: the band's ⋯ on a phone, or the
+  // actions' own menu (actionsMenu), where its label has no …
+  const item = (a, n, label) => ({ label, action: a.action, danger: a.danger, detail: a.detail, disabled: n === 0, run: () => press(a) });
+  let last = null;
+  if (actionsMenu) {
+    // one filled <n> picked ▾ whose menu lists each action with its count;
+    // the button and its menu are kept, their words and items changed in place
+    const menu = menuButton({ label: '0 picked', items: [], buttonClass: 'kit-btn fill', glyph: '0 picked ▾' });
+    const btn = menu.querySelector(':scope > button');
+    const pop = menu.querySelector(':scope > .kit-row-pop');
+    const refresh = () => {
+      const n = picked().length;
+      const ns = actions.map(a => mine(a).length);
+      const key = `${n} ${ns.join(' ')}`;
+      if (key === last) return;
+      last = key;
+      btn.textContent = `${n} picked ▾`;
+      btn.setAttribute('aria-label', `${n} picked`);
+      const items = actions.map((a, i) => item(a, ns[i], `${a.label} (${ns[i]})`));
+      pop.replaceChildren(...items.map(menuItem));
+      // on a phone each action is its own item in the band's ⋯
+      band.setPicked(items.map((it, i) => ({ node: i === 0 ? menu : null, at: 'end', item: it })));
+    };
+    const hide = () => {
+      last = null;
+      band.setPicked([]);
+    };
+    return { refresh, hide };
+  }
   const nodes = actions.map(a => h('button', {
     class: `kit-btn${a.danger ? ' danger' : a.fill ? ' fill' : ''}`,
     type: 'button',
     'data-action': a.action,
     onclick: () => press(a),
   }));
-  let last = null;
   const refresh = () => {
     const ns = actions.map(a => mine(a).length);
     const text = (a, i) => `${a.label} (${ns[i]})${a.danger || a.asks ? '…' : ''}`;
@@ -425,7 +464,7 @@ function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
     band.setPicked(actions.map((a, i) => ({
       node: nodes[i],
       at: 'end',
-      item: { label: text(a, i), action: a.action, danger: a.danger, disabled: ns[i] === 0, run: () => press(a) },
+      item: item(a, ns[i], text(a, i)),
     })));
   };
   const hide = () => {
