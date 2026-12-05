@@ -116,6 +116,12 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // with applies counts, enables and runs on only the ticked rows showing whose
 // item it is true for.
 //
+// pick.onDemand draws no box and puts no action in the band until the page
+// calls picking(true) on the list; picking(false) takes them away again and
+// clears the selection. While picking, rows hang their box 12px into the
+// card's padding, so they move right only by the box's width. picking does
+// nothing to a list whose pick is not on demand.
+//
 // groupings, [{ value, label, groups }] (groups null for none), puts a group
 // switch before the sort switch (in the band's sort place, with its own
 // compact picker for a phone); a press regroups in place as set(items,
@@ -157,8 +163,12 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
   const gpicker = band && groupings ? pickField({ label: 'group', labelHidden: true, size: 'compact', choices: groupings.map(g => ({ value: g.value, label: g.label })), value: gchosen, onPick: chooseGroup }) : null;
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;
   if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
-  const ticks = pick ? tickBoxes(pick, el, () => acts?.()) : null;
-  const cols = columns?.length ? columnLayout(columns, orders, () => chosen, v => choose(v), !!pick, () => el) : null;
+  // on: the boxes and actions are drawn (always, but with pick.onDemand
+  // only after picking(true))
+  let on = !!pick && !pick.onDemand;
+  if (pick?.onDemand) el.classList.add('kit-pick-ondemand');
+  const ticks = pick ? tickBoxes(pick, el, () => { if (on) acts?.refresh(); }) : null;
+  const cols = columns?.length ? columnLayout(columns, orders, () => chosen, v => choose(v), () => on, () => el) : null;
   if (cols) cols.grid(el);
   const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked(), i => ticks.item(i)) : null;
   // In the band only the chips are redrawn: the picker stays, and keeps the focus.
@@ -184,23 +194,25 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
       }
     }
     const switches = [gsw, sw].filter(Boolean);
-    const tickRow = ticks ? ticks.row(row) : row;
+    const t = on ? ticks : null;
+    const tickRow = t ? t.row(row) : row;
     const drawRow = cols ? item => cols.cells(tickRow(item)) : tickRow;
     ticks?.begin();
+    el.classList.toggle('kit-picking', on);
     if (by && now.length) {
-      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head, onFold: () => acts?.(), cols }));
-      ticks?.end(now);
+      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: t?.head, onFold: () => { if (on) acts?.refresh(); }, cols }));
+      t?.end(now);
       return;
     }
     const sortedItems = [...now].sort(compare);
     const rows = sortedItems.map(drawRow);
     const heading = title && !by ? h('div', { class: 'kit-label kit-group-head' }, title(rows.length)) : null;
-    const headBox = ticks && rows.length ? ticks.head(sortedItems) : null;
+    const headBox = t && rows.length ? t.head(sortedItems) : null;
     el.replaceChildren(...switches,
       h('section', { class: 'kit-card' },
         headBox ? h('div', { class: 'kit-group-line' }, headBox, heading) : heading,
         rows.length ? rowList(rows, cols) : h('p', { class: 'kit-empty' }, empty)));
-    ticks?.end(now);
+    t?.end(now);
   };
   draw();
   return {
@@ -208,6 +220,15 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     set(next, nextGroups) {
       now = next;
       if (nextGroups && !groupings) by = nextGroups;
+      draw();
+    },
+    picking(next) {
+      if (!pick?.onDemand || !!next === on) return;
+      on = !!next;
+      if (!on) {
+        acts?.hide();
+        pick.selection.clear();
+      }
       draw();
     },
   };
@@ -225,11 +246,11 @@ function rowList(rows, cols, label) {
 // width that follows the content (auto) is shared across groups too; the
 // header; and the cells of a row. A header press that had the focus leaves
 // it on the same header, redrawn.
-function columnLayout(columns, orders, chosen, choose, picked, root) {
+function columnLayout(columns, orders, chosen, choose, picking, root) {
   const tracks = columns.map(c => (c.width === undefined || c.width === null ? 'minmax(0, 1fr)' : typeof c.width === 'number' ? `${c.width}px` : c.width)).join(' ');
   const sortable = c => c.sort !== undefined && orders.some(o => o.value === c.sort);
-  const head = () => h('li', { class: `kit-cols-head${picked ? ' kit-cols-pick' : ''}`, role: 'row' },
-    picked ? h('span', { class: 'kit-cols-box', role: 'columnheader', 'aria-label': 'Picked' }) : null,
+  const head = () => h('li', { class: `kit-cols-head${picking() ? ' kit-cols-pick' : ''}`, role: 'row' },
+    picking() ? h('span', { class: 'kit-cols-box', role: 'columnheader', 'aria-label': 'Picked' }) : null,
     columns.map(c => {
       const cell = h('span', { class: 'kit-col-head', role: 'columnheader', 'data-col': c.key });
       if (!sortable(c)) {
@@ -351,9 +372,9 @@ function tickBoxes({ selection, id }, el, onPaint) {
   };
 }
 
-// pickActions puts pick.actions in the band and returns the refresh that
-// relabels them from picked() (the ids ticked and showing); the band is set
-// again only when a label or its state changed.
+// pickActions puts pick.actions in the band: refresh relabels them from
+// picked() (the ids ticked and showing), setting the band again only when a
+// label or its state changed; hide takes them out of the band.
 function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
   const [one, many] = Array.isArray(noun) ? noun : [noun, `${noun}s`];
   // the ticked ids showing that an action applies to (all of them without applies)
@@ -385,7 +406,7 @@ function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
     onclick: () => press(a),
   }));
   let last = null;
-  return () => {
+  const refresh = () => {
     const ns = actions.map(a => mine(a).length);
     const text = (a, i) => `${a.label} (${ns[i]})${a.danger ? '…' : ''}`;
     const key = ns.join(' ');
@@ -401,6 +422,11 @@ function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
       item: { label: text(a, i), action: a.action, danger: a.danger, disabled: ns[i] === 0, run: () => press(a) },
     })));
   };
+  const hide = () => {
+    last = null;
+    band.setPicked([]);
+  };
+  return { refresh, hide };
 }
 
 // The groups' order as drawn: the one kept under <name>.order.<groups.name>

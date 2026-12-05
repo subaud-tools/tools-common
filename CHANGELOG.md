@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.168.0
+
+### Added
+- `localweb/page/assets/frontpage.js`: `sortedList`'s `pick` takes `onDemand: true`, tick boxes only while picking. The list (`div.kit-sorted.kit-pick-ondemand`) then draws as a list with no pick (no `span.kit-box` on a row or group head, no picked actions in the band) until the page calls the returned list's new `picking(true)`; it then draws exactly as a pick list does (`kit-picking` on the list). `picking(false)` takes the boxes and the band's actions away and clears the selection. While picking, each row (and a columns header) hangs its box 12px into the card's padding, so its content moves right by the box's width (14px) alone, and goes back where it was when the boxes go. `picking` does nothing to a list whose pick is not on demand, and a `pick` without `onDemand` draws exactly as before. For diazo's front page, whose Pick plans… turns the boxes on and Done turns them off.
+
 ## 0.167.0
 
 ### Added

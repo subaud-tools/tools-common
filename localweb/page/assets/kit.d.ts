@@ -1345,6 +1345,8 @@ export interface SortedList<T> {
   el: HTMLElement;
   /** Redraw with new items, in the order chosen; groups, when given (and the list has no groupings), replaces the grouping (another grouping draws its own kept order). With no groups it keeps the current grouping: a grouped list stays grouped. A page that wants the plain list again builds a new sortedList. */
   set(items: T[], groups?: SortedGroups<T>): void;
+  /** With pick.onDemand (SortedPick), shows the tick boxes and the band's picked actions (true) or takes them away and clears the selection (false), redrawing in place; the page's own control (its Pick… and Done) calls it. A no-op when it is already so, and on a list whose pick is not on demand or that has no pick. */
+  picking(on: boolean): void;
 }
 
 /** One group an item is in: its key (kept in the groups' order and its fold) and the words its heading shows. */
@@ -1386,6 +1388,8 @@ export interface SortedPick<T> {
   actions?: SortedPickAction<T>[];
   /** What a row is, for a danger action's sheet: one word given ('session', plural with s), or [one, many]. Default 'item'. */
   noun?: string | [string, string];
+  /** Boxes only while picking: the list (div.kit-sorted.kit-pick-ondemand) draws as a list with no pick (no span.kit-box, no kit-pickrow, no head line of its own, no picked actions in the band) until the page calls the returned list's picking(true); then it draws exactly as a pick list does, with kit-picking on div.kit-sorted, and each row (and a columns header) hangs its box 12px into the card's padding, so a row's content moves right by the box's width (14px) alone. picking(false) takes the boxes and actions away, clears the selection, and the rows go back to where they were. A tick set from outside while not picking is kept, and counted once picking. Left out, the boxes always show, as before. */
+  onDemand?: boolean;
 }
 
 /** One of sortedList's pick actions. A press runs run(ids) with the ids ticked and showing. A danger one asks first in the kit's confirm sheet, titled `<label> <n> <noun>?` with a trailing " picked" dropped from label (Remove picked asks "Remove 3 sessions?"), its action reading `<label> <n> <noun>`, its body confirm(ids) when given; the action runs run on the ids it named that are still ticked and showing, and Cancel runs nothing. A run that returns a promise holds the sheet open until it settles; a rejection shows its reason there. */

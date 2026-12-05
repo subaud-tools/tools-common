@@ -1452,6 +1452,105 @@ test('sortedList pick actions: with no actions the band is unchanged', () => {
   pfresh();
 });
 
+// sortedList's pick on demand: no boxes or actions until list.picking(true).
+const boxesIn = el => el.querySelectorAll('.kit-box').length;
+
+test('sortedList pick onDemand: no box, pick row or band action until picking(true); picking(false) takes them away and clears the ticks', () => {
+  pfresh();
+  const plain = band({ title: 'Plans' });
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), band: plain });
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), band: b, pick: { selection, id: p => p.name, onDemand: true, actions: actionsOf() } });
+  const { el } = list;
+  eq([boxesIn(el), el.querySelectorAll('.kit-pickrow').length], [0, 0], 'no boxes at first');
+  eq(b.el.querySelector('.kit-band-line').outerHTML, plain.el.querySelector('.kit-band-line').outerHTML, 'the band has no actions');
+  list.picking(true);
+  eq(el.querySelectorAll('.kit-group-rows > li.kit-pickrow > .kit-box').length, plans.length, 'a box on each row');
+  eq(el.querySelectorAll('.kit-group-line > .kit-box').length, 4, 'and on each group head');
+  eq(endFolds(b).map(x => [x.textContent, x.disabled]), [['Restore picked (0)', true], ['Remove picked (0)…', true]], 'the actions are in the band');
+  headBox(el, 'agent').click();
+  eq(selection.ids().sort(), ['a', 'b'], 'a head ticks its rows');
+  eq(endFolds(b)[0].textContent, 'Restore picked (2)');
+  list.set(plans);
+  eq([boxesIn(el), boxOf(el, 'a').getAttribute('aria-checked')], [plans.length + 4, 'true'], 'a redraw keeps them');
+  list.picking(true);
+  eq(selection.ids().sort(), ['a', 'b'], 'turning it on again changes nothing');
+  list.picking(false);
+  eq(selection.ids(), [], 'off clears the ticks');
+  eq([boxesIn(el), el.querySelectorAll('.kit-pickrow, .sel').length], [0, 0], 'and the boxes go');
+  eq(b.el.querySelector('.kit-band-line').outerHTML, plain.el.querySelector('.kit-band-line').outerHTML, 'the actions go');
+  selection.all(['c']);
+  eq([boxesIn(el), endFolds(b).length], [0, 0], 'a tick from outside while off draws nothing');
+  list.picking(true);
+  eq(endFolds(b).map(x => x.textContent), ['Restore picked (1)', 'Remove picked (1)…'], 'on again, the actions count the ticks');
+  pfresh();
+});
+
+test('sortedList pick onDemand: with no groups the card\'s head box, and with columns the header\'s pick cell, come and go with picking', () => {
+  pfresh();
+  const selection = createSelection();
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', title: n => `plans · ${n}`, pick: { selection, id: p => p.name, onDemand: true } });
+  eq([...list.el.querySelector('.kit-card').children].map(c => c.className), ['kit-label kit-group-head', 'kit-group-rows'], 'drawn as a list with no pick');
+  list.picking(true);
+  eq([...list.el.querySelector('.kit-card > .kit-group-line').children].map(c => c.className), ['kit-box', 'kit-label kit-group-head']);
+  list.picking(false);
+  eq([...list.el.querySelector('.kit-card').children].map(c => c.className), ['kit-label kit-group-head', 'kit-group-rows']);
+  cfresh();
+  const cl = columned({ pick: { selection: createSelection(), id: v => v.name, onDemand: true } });
+  eq([cl.el.querySelector('.kit-cols-head').className, cl.el.querySelectorAll('.kit-cols-box').length], ['kit-cols-head', 0]);
+  cl.picking(true);
+  eq(cl.el.querySelector('.kit-cols-head').className, 'kit-cols-head kit-cols-pick');
+  assert(cl.el.querySelector('li.kit-cols-row > .kit-cols-box > .kit-box'), 'a row\'s box in its cell');
+  cl.picking(false);
+  eq([cl.el.querySelector('.kit-cols-head').className, cl.el.querySelectorAll('.kit-cols-box').length], ['kit-cols-head', 0]);
+  cfresh();
+  pfresh();
+});
+
+test('sortedList pick onDemand: rows move right no more than a box\'s width when the boxes come, and back to where they were when they go', async () => {
+  pfresh();
+  cfresh();
+  for (const w of [1280, 390]) {
+    const doc = await sortWindow(w);
+    const lists = [
+      sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), pick: { selection: createSelection(), id: p => p.name, onDemand: true } }),
+      columned({ groups: byState, pick: { selection: createSelection(), id: v => v.name, onDemand: true } }),
+    ];
+    for (const list of lists) {
+      doc.body.replaceChildren(list.el);
+      const at = () => [...list.el.querySelectorAll('.kit-group-rows > li')].map(li => {
+        const r = li.querySelector('.kit-index-title, [data-col]').getBoundingClientRect();
+        return [Math.round(r.left), Math.round(r.top)];
+      });
+      const before = at();
+      list.picking(true);
+      const box = list.el.querySelector('.kit-group-rows > li .kit-box').getBoundingClientRect();
+      eq(box.width, 14, 'the box is 14px wide');
+      assert(box.left >= list.el.querySelector('.kit-card').getBoundingClientRect().left, `the box sits inside its card at ${w}px`);
+      at().forEach(([x, y], i) => {
+        const d = x - before[i][0];
+        assert(d >= 0 && d <= box.width, `row ${i} moves ${d}px at ${w}px`);
+        eq(y, before[i][1], `row ${i} stays on its line at ${w}px`);
+      });
+      list.picking(false);
+      eq(at(), before, `back where they were at ${w}px`);
+    }
+  }
+  fixture().replaceChildren();
+  cfresh();
+  pfresh();
+});
+
+test('sortedList pick onDemand: picking does nothing to a list whose pick is not on demand', () => {
+  pfresh();
+  const { list, el, selection } = picked();
+  boxOf(el, 'a').click();
+  list.picking(false);
+  eq([boxesIn(el), selection.ids()], [plans.length + 1, ['a']]);
+  pfresh();
+});
+
 // sortedList's groupings: a group switch before the sort, remembered per list.
 const groupingsOf = () => [
   { value: 'status', label: 'status', groups: byStatus() },
