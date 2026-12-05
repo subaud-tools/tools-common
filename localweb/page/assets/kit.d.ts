@@ -1418,6 +1418,21 @@ export type ComboWay = RowMenuItem;
 /** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. */
 export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[] }): HTMLElement;
 
+// ---- approve.js
+
+/** Why an approve is held: the agent's working line on the reader's note ('' for none). */
+export interface ApproveHeld { line: string }
+
+export interface ApproveButton {
+  /** div.kit-approve: the button, and while held the line under it. */
+  el: HTMLElement;
+  /** null makes it live and removes the line; { line } holds it. */
+  set(held: ApproveHeld | null): void;
+}
+
+/** The one approve control (Approve, Confirm, Looks right, Sign off and the like): button.kit-btn.fill reading label, whose press runs run, in div.kit-approve. Held (while a note of the reader's on its thing is with the agent, msgstate's holds) it is disabled and aria-disabled, greyed by .kit-btn:disabled, and p.kit-msg-line under it reads "<label> waits while the agent works on your note: <line>. You can still add a note." (no colon part when line is empty). The note box is the tool's and stays usable. */
+export function approveButton(o: { label: string; run(): void; held?: ApproveHeld | null }): ApproveButton;
+
 // ---- needs.js
 
 /** One thing that needs the reader. */
