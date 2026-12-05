@@ -41,6 +41,24 @@ var (
 	ErrUnavailable error = &wire.Error{Code: wire.CodeUnavailable}
 )
 
+// LateEcho is a write billet took at sequence Billet whose echo hadn't
+// reached this machine's copy when the call ended (its ctx ended, or the
+// store closed). It is ErrUnavailable and a *wire.Error with Message, so
+// errors.Is and errors.As see it as before; errors.As to a *LateEcho tells
+// a write billet took from one that never reached it. The write returns
+// sequence 0 with it: Billet is billet's sequence, not the copy's.
+type LateEcho struct {
+	Billet  int64
+	Message string
+}
+
+func (e *LateEcho) Error() string { return e.Unwrap().Error() }
+
+// Unwrap is the ErrUnavailable *wire.Error with Message.
+func (e *LateEcho) Unwrap() error {
+	return &wire.Error{Code: wire.CodeUnavailable, Message: e.Message}
+}
+
 // Store is one tool's store in one scope.
 type Store interface {
 	// Get reads one item; ErrNotFound when there is none.

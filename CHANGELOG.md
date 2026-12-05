@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.11.0
+
+### Added
+- `store.LateEcho`: the copy's (`store/localcopy`) "billet wrote it at N, but it hasn't reached this machine's copy yet" error from `Write` and `PutFile`, when ctx ends or the store closes before the echo lands, is now a `*store.LateEcho` whose `Billet` is billet's sequence N. `errors.As(err, &late)` tells a write billet took from one that never reached it; `errors.Is(err, store.ErrUnavailable)` and `errors.As` to a `*wire.Error` match as before, the message is unchanged and the returned sequence is still 0.
+
 ## store 0.10.0
 
 ### Added
