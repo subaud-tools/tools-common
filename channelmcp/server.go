@@ -14,6 +14,7 @@ package channelmcp
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -50,6 +51,8 @@ type rpcMsg struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  any             `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
+
+	flushed chan struct{} // a Flush's mark: the emitter closes it, writing nothing
 }
 
 type rpcError struct {
@@ -86,6 +89,10 @@ func New(h Handler) *Server {
 			case <-s.done:
 				return
 			case m := <-s.out:
+				if m.flushed != nil {
+					close(m.flushed)
+					continue
+				}
 				// A write error here has no caller to return to; the
 				// transport being down surfaces on Run's next answer instead.
 				_ = s.send(m)
@@ -101,6 +108,40 @@ func New(h Handler) *Server {
 // then returns ErrClosed at once. s.out is never closed, so a Notify racing
 // Close can't panic. Safe to call more than once.
 func (s *Server) Close() { s.once.Do(func() { close(s.done) }) }
+
+// Flush waits until every notification Notify queued before it has been
+// written, or ctx ends (ctx's error), or the Server is closed (ErrClosed: what
+// was queued may be dropped). Before Run attaches the writer nothing is
+// queued, and Flush returns nil at once. Call it before ending a connection
+// whose last notifications must go out; Close alone drops them.
+func (s *Server) Flush(ctx context.Context) error {
+	select {
+	case <-s.done:
+		return ErrClosed
+	default:
+	}
+	select {
+	case <-s.ready:
+	default:
+		return nil
+	}
+	mark := make(chan struct{})
+	select {
+	case s.out <- rpcMsg{flushed: mark}:
+	case <-s.done:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-mark:
+		return nil
+	case <-s.done:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 // send is the only writer, and every path to it is ordered after Run attaches
 // s.w: answer runs inside Run's loop, and the emitter only receives what

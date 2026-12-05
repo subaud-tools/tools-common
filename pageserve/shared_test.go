@@ -1,6 +1,7 @@
 package pageserve
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -318,5 +319,127 @@ func TestASharedSessionsServerStopsWhenItsConnectionCloses(t *testing.T) {
 			t.Fatal("Notify after the connection closed was still queued: the server's emitter still runs")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// drainShared serves run on a socket of its own, watching a binary of its own,
+// holding a session through a drain for at most holdFor. It returns the
+// socket, a func that replaces the binary as an install does, and a channel
+// closed when Serve returns.
+func drainShared(t *testing.T, run SessionRunner, holdFor time.Duration) (string, func(), <-chan struct{}) {
+	t.Helper()
+	every := staleEvery
+	staleEvery = 5 * time.Millisecond
+	t.Cleanup(func() { staleEvery = every })
+	dir := shortDir(t)
+	exe := filepath.Join(dir, "tool")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "channel.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := SharedChannel{Tool: "imprint", Run: run, Log: &syncBuf{}, Exe: exe, HoldFor: holdFor}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = s.Serve(ctx, ln); close(done) }()
+	t.Cleanup(func() { cancel(); _ = ln.Close(); <-done })
+	replace := func() {
+		next := exe + ".new"
+		if err := os.WriteFile(next, []byte("new binary"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, exe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return sock, replace, done
+}
+
+// holdingRunner holds its session once connected, says "held", echoes each
+// line it reads, and releases the hold when release is closed.
+func holdingRunner(release <-chan struct{}, draining chan<- struct{}) SessionRunner {
+	return func(ctx context.Context, _ Identity, r io.Reader, w io.Writer) error {
+		done, ok := Hold(ctx)
+		if !ok {
+			return errors.New("hold refused before the drain")
+		}
+		_, _ = io.WriteString(w, "held\n")
+		go func() {
+			for { // the drain refuses a new hold
+				if rel, ok := Hold(ctx); !ok {
+					close(draining)
+					return
+				} else {
+					rel()
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		}()
+		go func() { <-release; done() }()
+		_, err := io.Copy(w, r)
+		return err
+	}
+}
+
+// Once its binary is replaced, a shared channel keeps a session that holds
+// it on its connection, both ways, refuses the session a new hold, and ends
+// the connection and exits once the hold is released.
+func TestASharedChannelKeepsAHeldSessionThroughADrain(t *testing.T) {
+	release, draining := make(chan struct{}), make(chan struct{})
+	sock, replace, done := drainShared(t, holdingRunner(release, draining), time.Hour)
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_, _ = conn.Write([]byte(`{"session":"s-1","cwd":"/tmp"}` + "\n"))
+	br := bufio.NewReader(conn)
+	if line, err := br.ReadString('\n'); line != "held\n" {
+		t.Fatalf("first line %q, %v", line, err)
+	}
+	replace()
+	select {
+	case <-draining:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a new hold was still granted after the binary was replaced")
+	}
+	_, _ = conn.Write([]byte("still here\n"))
+	if line, err := br.ReadString('\n'); line != "still here\n" {
+		t.Fatalf("after the drain began the session got %q, %v", line, err)
+	}
+	select {
+	case <-done:
+		t.Fatal("the shared channel exited while the session held it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the shared channel didn't exit once the hold was released")
+	}
+}
+
+// A hold keeps the connection no longer than HoldFor after the drain began.
+func TestASharedChannelEndsAHeldSessionAtHoldFor(t *testing.T) {
+	draining := make(chan struct{})
+	sock, replace, done := drainShared(t, holdingRunner(make(chan struct{}), draining), 200*time.Millisecond)
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_, _ = conn.Write([]byte(`{"session":"s-1","cwd":"/tmp"}` + "\n"))
+	if line, err := bufio.NewReader(conn).ReadString('\n'); line != "held\n" {
+		t.Fatalf("first line %q, %v", line, err)
+	}
+	replace()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the shared channel didn't exit at HoldFor")
 	}
 }
