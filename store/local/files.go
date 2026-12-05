@@ -32,9 +32,6 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	if err := checkFile(path, data); err != nil {
 		return wire.Item{}, err
 	}
-	sum := sha256.Sum256(data)
-	p := wire.FilePointer{Path: path, Hash: hex.EncodeToString(sum[:]), Size: int64(len(data))}
-	k := wire.FileKey(path)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var changed []wire.Item
@@ -43,23 +40,11 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 		if err != nil {
 			return err
 		}
-		var old []byte
-		err = tx.QueryRowContext(ctx, "SELECT data FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0", s.tool, k.PK, k.SK).Scan(&old)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-		case err != nil:
-			return err
-		default:
-			var was wire.FilePointer
-			if json.Unmarshal(old, &was) == nil && was.Hash == p.Hash {
-				p.Commit = was.Commit
-			}
-		}
-		b, err := json.Marshal(p)
+		ptr, err := s.filePointer(ctx, tx, path, data)
 		if err != nil {
 			return err
 		}
-		if changed, err = s.apply(ctx, tx, seq, []wire.Op{{Put: &wire.Item{Key: k, Data: b}}}); err != nil {
+		if changed, err = s.apply(ctx, tx, seq, []wire.Op{{Put: &ptr}}); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
@@ -75,19 +60,57 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	return changed[0], nil
 }
 
+// filePointer is the pointer item of path's bytes data, as PutFile writes
+// it: the pointer keeps the commit of the one the store shows while the
+// hash is the same, and loses it when the hash changes.
+func (s *Store) filePointer(ctx context.Context, tx *sql.Tx, path string, data []byte) (wire.Item, error) {
+	sum := sha256.Sum256(data)
+	p := wire.FilePointer{Path: path, Hash: hex.EncodeToString(sum[:]), Size: int64(len(data))}
+	k := wire.FileKey(path)
+	var old []byte
+	err := tx.QueryRowContext(ctx, "SELECT data FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0", s.tool, k.PK, k.SK).Scan(&old)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return wire.Item{}, err
+	default:
+		var was wire.FilePointer
+		if json.Unmarshal(old, &was) == nil && was.Hash == p.Hash {
+			p.Commit = was.Commit
+		}
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return wire.Item{}, err
+	}
+	return wire.Item{Key: k, Data: b}, nil
+}
+
 // GetFile reads the file's bytes and its pointer item in one read;
 // store.ErrNotFound when either is missing (the pointer deleted, or never
-// put).
+// put). The bytes are the newest waiting SendFile's for the path, when one
+// waits, else those kept with billet's (or this store's) pointer.
 func (s *Store) GetFile(ctx context.Context, path string) ([]byte, wire.Item, error) {
 	if err := wire.CheckFilePath(path); err != nil {
 		return nil, wire.Item{}, err
 	}
 	k := wire.FileKey(path)
-	row := s.db.QueryRowContext(ctx, `SELECT i.pk, i.sk, i.i1pk, i.i1sk, i.i2pk, i.i2sk, i.data, i.seq, i.deleted, f.data FROM store_items i
-		JOIN store_files f ON f.tool = i.tool AND f.path = i.sk
-		WHERE i.tool = ? AND i.pk = ? AND i.sk = ? AND i.deleted = 0`, s.tool, k.PK, k.SK)
 	var data []byte
-	it, err := scanItem(scanPlus{row, &data})
+	var it wire.Item
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var waiting sql.NullInt64
+		var err error
+		it, err = scanItem(scanPlus{tx.QueryRowContext(ctx, `SELECT pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, deleted,
+			(SELECT MAX(id) FROM store_waiting w WHERE w.tool = i.tool AND w.path = i.sk)
+			FROM store_items i WHERE i.tool = ? AND i.pk = ? AND i.sk = ? AND i.deleted = 0`, s.tool, k.PK, k.SK), &waiting})
+		if err != nil {
+			return err
+		}
+		if waiting.Valid {
+			return tx.QueryRowContext(ctx, "SELECT bytes FROM store_waiting WHERE tool = ? AND id = ?", s.tool, waiting.Int64).Scan(&data)
+		}
+		return tx.QueryRowContext(ctx, "SELECT data FROM store_files WHERE tool = ? AND path = ?", s.tool, path).Scan(&data)
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, wire.Item{}, store.ErrNotFound
 	}

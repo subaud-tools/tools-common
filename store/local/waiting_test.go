@@ -2,10 +2,13 @@ package local_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,4 +154,157 @@ func TestARefusalIsReadyOnceTheCopyReachesItsTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantReady(t, st, p.Ref)
+}
+
+// A change of deletes alone is staged as a tombstone over the copy, goes
+// to billet conditioned on billet's sequence, survives a refill, and is
+// done once billet's tombstone is in.
+func TestADeleteAloneIsStagedCarriedAndDone(t *testing.T) {
+	ctx := context.Background()
+	cur := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	held, err := cur.Apply(ctx, batch(1, item("a", 1, `1`)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := refill(t, cur)
+	p, err := cur.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "p", SK: "a"}, If: &wire.Condition{Seq: held}}}}, time.Now())
+	if err != nil {
+		t.Fatalf("Stage of a delete alone: %v", err)
+	}
+	if it, err := cur.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a after the delete = %+v, %v; want ErrNotFound", it, err)
+	}
+	snap := batch(1, item("a", 1, `1`))
+	snap.Snapshot = true
+	if _, err := fresh.Apply(ctx, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Carry(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := fresh.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a after the refill = %+v, %v; want the delete still shown", it, err)
+	}
+	f, ok, err := fresh.Next(ctx)
+	if err != nil || !ok || strconv.FormatInt(f.ID, 10) != p.Ref || len(f.Write.Ops) != 1 || f.Write.Ops[0].Delete == nil || f.Write.Ops[0].If == nil || f.Write.Ops[0].If.Seq != 1 {
+		t.Fatalf("Next = %+v, %v, %v; want the delete conditioned on billet's 1", f, ok, err)
+	}
+	if err := fresh.Answered(ctx, f.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.Apply(ctx, batch(2, wire.Item{Key: wire.Key{PK: "p", SK: "a"}, Seq: 2, Deleted: true}), nil); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := fresh.Waiting(ctx); err != nil || w.Changes != 0 {
+		t.Fatalf("Waiting = %+v, %v; want none", w, err)
+	}
+	if it, err := fresh.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a once done = %+v, %v; want ErrNotFound", it, err)
+	}
+	// billet's later put lands over the done tombstone.
+	if _, err := fresh.Apply(ctx, batch(3, item("a", 3, `9`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := fresh.Get(ctx, wire.Key{PK: "p", SK: "a"}); err != nil || string(it.Data) != "9" {
+		t.Fatalf("Get a after billet's later put = %+v, %v; want 9", it, err)
+	}
+}
+
+// A file SendFile staged survives a refill with its bytes, and still goes
+// to billet as a file.
+func TestAStagedFileIsCarried(t *testing.T) {
+	ctx := context.Background()
+	cur := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := cur.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	fresh := refill(t, cur)
+	p, err := cur.StageFile(ctx, "shots/a.png", []byte("png"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := batch(1, item("a", 1, `1`))
+	snap.Snapshot = true
+	if _, err := fresh.Apply(ctx, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Carry(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	if b, it, err := fresh.GetFile(ctx, "shots/a.png"); err != nil || string(b) != "png" || it.Seq != p.Seq {
+		t.Fatalf("GetFile after the refill = %q, %+v, %v; want png at %d", b, it, err, p.Seq)
+	}
+	f, ok, err := fresh.Next(ctx)
+	if err != nil || !ok || f.File == nil || f.File.Path != "shots/a.png" || string(f.File.Data) != "png" {
+		t.Fatalf("Next = %+v, %v, %v; want the file", f, ok, err)
+	}
+}
+
+// fileItem is billet's pointer item for path's bytes body at seq, with
+// commit.
+func fileItem(t *testing.T, path, body, commit string, seq int64) wire.Item {
+	t.Helper()
+	sum := sha256.Sum256([]byte(body))
+	data, err := json.Marshal(wire.FilePointer{Path: path, Hash: hex.EncodeToString(sum[:]), Size: int64(len(body)), Commit: commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wire.Item{Key: wire.FileKey(path), Data: data, Seq: seq}
+}
+
+// A file and a later same-hash write to its pointer, both answered, whose
+// catch-up brings only the later pointer (the file's own change
+// superseded, and its bytes not fetched as the copy showed them): the
+// copy keeps the file's bytes once both are done.
+func TestAFileSupersededInCatchUpKeepsItsBytes(t *testing.T) {
+	ctx := context.Background()
+	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := st.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.StageFile(ctx, "shots/a.png", []byte("png"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, it, err := st.GetFile(ctx, "shots/a.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := fileItem(t, "shots/a.png", "png", "c0ffee", 0)
+	c, err := st.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: it.Key, Data: commit.Data}, If: &wire.Condition{Seq: p.Seq}}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ref, bseq := range map[string]int64{p.Ref: 2, c.Ref: 3} {
+		id, _ := strconv.ParseInt(ref, 10, 64)
+		if err := st.Answered(ctx, id, bseq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.Apply(ctx, batch(3, fileItem(t, "shots/a.png", "png", "c0ffee", 3)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := st.Waiting(ctx); err != nil || w.Changes != 0 {
+		t.Fatalf("Waiting = %+v, %v; want none", w, err)
+	}
+	b, got, err := st.GetFile(ctx, "shots/a.png")
+	if err != nil || string(b) != "png" || !strings.Contains(string(got.Data), "c0ffee") {
+		t.Fatalf("GetFile once both are done = %q, %+v, %v; want png with the commit", b, got, err)
+	}
+}
+
+// A file waiting when the copy is ejected stays as local data, its bytes
+// with its pointer.
+func TestAWaitingFileStaysAfterEject(t *testing.T) {
+	ctx := context.Background()
+	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := st.StageFile(ctx, "shots/a.png", []byte("png"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ClearFollow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := st.GetFile(ctx, "shots/a.png"); err != nil || string(b) != "png" {
+		t.Fatalf("GetFile after the eject = %q, %v; want png", b, err)
+	}
 }

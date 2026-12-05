@@ -111,6 +111,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"FileReplacedChangesHashClearsCommit", fileReplacedChangesHashClearsCommit},
 		{"FileCommitSetByConditionalWrite", fileCommitSetByConditionalWrite},
 		{"SendThenRead", sendThenRead},
+		{"SendFileThenGet", sendFileThenGet},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1024,4 +1025,37 @@ func sendThenRead(t *testing.T, st store.Store) {
 	stale.If = &wire.Condition{Seq: p.Seq}
 	_, err = st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{stale}})
 	wantErr(t, err, store.ErrConditionFailed)
+}
+
+// A file SendFile made reads back with its bytes and pointer at the
+// sequence it answered with, and a later send of the same bytes keeps the
+// commit the pointer recorded.
+func sendFileThenGet(t *testing.T, st store.Store) {
+	ctx := context.Background()
+	body := []byte("# shot\n")
+	p, err := st.SendFile(ctx, "shots/a.png", body)
+	if err != nil {
+		t.Fatalf("SendFile: %v", err)
+	}
+	got, it, err := st.GetFile(ctx, "shots/a.png")
+	if err != nil || !bytes.Equal(got, body) || it.Seq != p.Seq {
+		t.Fatalf("GetFile after SendFile = %q, %+v, %v; want %q at %d", got, it, err, body, p.Seq)
+	}
+	want := wire.FilePointer{Path: "shots/a.png", Hash: sha(body), Size: int64(len(body))}
+	if ptr := pointer(t, it); ptr != want {
+		t.Fatalf("pointer = %+v, want %+v", ptr, want)
+	}
+	want.Commit = "abc"
+	data, _ := json.Marshal(want)
+	if _, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: it.Key, Data: data}, If: &wire.Condition{Seq: it.Seq}}}}); err != nil {
+		t.Fatalf("Send of the commit: %v", err)
+	}
+	if _, err := st.SendFile(ctx, "shots/a.png", body); err != nil {
+		t.Fatalf("SendFile again: %v", err)
+	}
+	if _, it, err = st.GetFile(ctx, "shots/a.png"); err != nil || pointer(t, it).Commit != "abc" {
+		t.Fatalf("pointer after the same bytes again = %+v, %v; want the commit kept", it, err)
+	}
+	_, err = st.SendFile(ctx, "../a.png", body)
+	wantErr(t, err, store.ErrBadRequest)
 }

@@ -154,6 +154,19 @@ func (s *Store) Each(ctx context.Context, fn func(wire.Item) error) error {
 	}
 }
 
+// ChangesAfter reads one page of the changes after the cursor after, which
+// must be past 0 (cursor 0 is a snapshot), as wire.ChangesResponse says:
+// ask again from the last batch's Seq while More. The cases that answer
+// store.ErrReload are wire.ChangesRequest's.
+func (s *Store) ChangesAfter(ctx context.Context, after int64) (wire.ChangesResponse, error) {
+	if after <= 0 {
+		return wire.ChangesResponse{}, &wire.Error{Code: wire.CodeBadRequest, Message: "changes after cursor 0 are a snapshot: read them with Changes"}
+	}
+	var resp wire.ChangesResponse
+	err := s.call(ctx, wire.OpChanges, wire.ChangesRequest{After: after}, &resp)
+	return resp, err
+}
+
 // Write checks w against wire's limits, then sends it; billet applies it all
 // or nothing.
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
@@ -175,6 +188,16 @@ func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, e
 		return store.Pending{}, err
 	}
 	return store.Pending{Seq: seq}, nil
+}
+
+// SendFile is PutFile: a file put on billet is billet's at once. Its
+// Pending names no change.
+func (s *Store) SendFile(ctx context.Context, path string, data []byte) (store.Pending, error) {
+	it, err := s.PutFile(ctx, path, data)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	return store.Pending{Seq: it.Seq}, nil
 }
 
 // Waiting is how many changes wait for billet: none, on billet.

@@ -75,8 +75,16 @@ type Store interface {
 	// Send makes w this store's change at once. Joined, it checks w's
 	// conditions against the copy (waiting changes included), keeps w on
 	// disk as a waiting change and forwards it to billet behind; not
-	// joined, it is Write.
+	// joined, it is Write. w may put, delete or both: a change of deletes
+	// alone reads as absent at once, as a put reads as its item.
 	Send(ctx context.Context, w wire.WriteRequest) (Pending, error)
+	// SendFile makes a file's bytes and its pointer this store's change at
+	// once, as PutFile writes them. Joined, the copy keeps both on disk as a
+	// waiting change, shows them to every read (GetFile, Get, Changes) at
+	// the sequence it returns, and forwards them to billet with PutFile in
+	// order with every other waiting change; not joined, it is PutFile. The
+	// path and size are checked as PutFile checks them.
+	SendFile(ctx context.Context, path string, data []byte) (Pending, error)
 	// Waiting is how many changes Send made that billet hasn't answered,
 	// and when the oldest was made.
 	Waiting(ctx context.Context) (Waiting, error)

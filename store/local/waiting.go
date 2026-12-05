@@ -2,7 +2,9 @@ package local
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,21 +35,12 @@ type rest struct {
 // against the copy (waiting changes included), then in one transaction
 // writes its items over the copy at one new sequence, keeps billet's
 // version of each key it overlays, and records the change, made at made.
-// A change with no put is store.ErrBadRequest (deletes alone go to billet
-// with Write), as is a put of a printed file's pointer whose hash isn't
-// the one held (a file's bytes go with PutFile).
+// A delete is a tombstone over the copy, whether the change also puts or
+// only deletes. A put of a printed file's pointer whose hash isn't the one
+// held is store.ErrBadRequest (a file's bytes go with PutFile).
 func (s *Store) Stage(ctx context.Context, w wire.WriteRequest, made time.Time) (store.Pending, error) {
 	if err := wire.CheckWrite(w); err != nil {
 		return store.Pending{}, err
-	}
-	puts := 0
-	for _, op := range w.Ops {
-		if op.Put != nil {
-			puts++
-		}
-	}
-	if puts == 0 {
-		return store.Pending{}, &wire.Error{Code: wire.CodeBadRequest, Message: "a change of deletes alone goes to billet with Write"}
 	}
 	write, err := json.Marshal(w)
 	if err != nil {
@@ -120,6 +113,72 @@ func (s *Store) Stage(ctx context.Context, w wire.WriteRequest, made time.Time) 
 		return store.Pending{}, err
 	}
 	s.publish(changed)
+	return store.Pending{Ref: strconv.FormatInt(id, 10), Seq: seq}, nil
+}
+
+// StageFile makes a file's bytes and pointer a waiting change of the
+// copy's, made at made: in one transaction it writes the pointer over the
+// copy at one new sequence (its commit kept while the hash is the one the
+// copy shows, as PutFile keeps it), keeps billet's version of the pointer
+// beside it, and records the change with the path and bytes, which every
+// GetFile of the copy reads until billet has them. The path and size are
+// checked as PutFile checks them.
+func (s *Store) StageFile(ctx context.Context, path string, data []byte, made time.Time) (store.Pending, error) {
+	if err := checkFile(path, data); err != nil {
+		return store.Pending{}, err
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var id, seq int64
+	var ptr wire.Item
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if seq, err = s.next(ctx, tx); err != nil {
+			return err
+		}
+		if ptr, err = s.filePointer(ctx, tx, path, data); err != nil {
+			return err
+		}
+		// billet's sequence of the pointer now: a pointer billet holds past
+		// it with this hash is the one this change put.
+		var after int64
+		var waiting, bseq sql.NullInt64
+		err = tx.QueryRowContext(ctx, "SELECT waiting, bseq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, ptr.PK, ptr.SK).Scan(&waiting, &bseq)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return err
+		case waiting.Valid:
+			if _, after, _, err = s.shadow(ctx, tx, ptr.Key); err != nil {
+				return err
+			}
+		default:
+			after = bseq.Int64
+		}
+		write, err := json.Marshal(wire.WriteRequest{Ops: []wire.Op{{Put: &ptr}}})
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "INSERT INTO store_waiting(tool, seq, made, write, rests, path, bytes, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+			s.tool, seq, made.UnixMilli(), write, []byte(`[{}]`), path, data, after).Scan(&id); err != nil {
+			return err
+		}
+		if err := s.keepShadow(ctx, tx, ptr.Key); err != nil {
+			return err
+		}
+		ptr.Seq = seq
+		if err := s.setItem(ctx, tx, ptr, sql.NullInt64{}, sql.NullInt64{Int64: id, Valid: true}, s.now().UnixMilli()); err != nil {
+			return err
+		}
+		return s.purge(ctx, tx)
+	})
+	if err != nil {
+		return store.Pending{}, err
+	}
+	s.publish([]wire.Item{ptr})
 	return store.Pending{Ref: strconv.FormatInt(id, 10), Seq: seq}, nil
 }
 
@@ -240,14 +299,15 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	type waitingRow struct {
-		id, seq, made, tries int64
-		write, rests         []byte
-		bseq                 sql.NullInt64
+		id, seq, made, tries, after int64
+		write, rests, bytes         []byte
+		bseq                        sql.NullInt64
+		path                        sql.NullString
 	}
 	var waits []waitingRow
-	if err := eachRow(ctx, from.db, "SELECT id, seq, made, write, rests, tries, bseq FROM store_waiting WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
+	if err := eachRow(ctx, from.db, "SELECT id, seq, made, write, rests, tries, bseq, path, bytes, after FROM store_waiting WHERE tool = ? ORDER BY id", []any{from.tool}, func(r *sql.Rows) error {
 		var w waitingRow
-		if err := r.Scan(&w.id, &w.seq, &w.made, &w.write, &w.rests, &w.tries, &w.bseq); err != nil {
+		if err := r.Scan(&w.id, &w.seq, &w.made, &w.write, &w.rests, &w.tries, &w.bseq, &w.path, &w.bytes, &w.after); err != nil {
 			return err
 		}
 		waits = append(waits, w)
@@ -316,8 +376,11 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 			return err
 		}
 		for _, w := range waits {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO store_waiting(id, tool, seq, made, write, rests, tries, bseq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-				w.id, s.tool, w.seq, w.made, w.write, w.rests, w.tries, w.bseq); err != nil {
+			if w.path.Valid && w.bytes == nil {
+				w.bytes = []byte{}
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_waiting(id, tool, seq, made, write, rests, tries, bseq, path, bytes, after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				w.id, s.tool, w.seq, w.made, w.write, w.rests, w.tries, w.bseq, w.path, w.bytes, w.after); err != nil {
 				return err
 			}
 		}
@@ -393,6 +456,18 @@ type Forward struct {
 	// Tries is how many times it was sent before: one sent with no answer
 	// may be in billet already.
 	Tries int
+	// File is set for a change SendFile made: it goes to billet with
+	// PutFile, and Write holds the pointer the copy shows.
+	File *File
+}
+
+// File is a waiting file's path and bytes, and billet's sequence of its
+// pointer when the change was made: a pointer billet holds past After
+// with the file's hash is the one the change put.
+type File struct {
+	Path  string
+	Data  []byte
+	After int64
 }
 
 // Next is the first waiting change billet hasn't answered, rewritten for
@@ -401,8 +476,10 @@ type Forward struct {
 // none waits.
 func (s *Store) Next(ctx context.Context) (Forward, bool, error) {
 	var f Forward
-	var write, rb []byte
-	err := s.db.QueryRowContext(ctx, "SELECT id, write, rests, tries FROM store_waiting WHERE tool = ? AND bseq IS NULL ORDER BY id LIMIT 1", s.tool).Scan(&f.ID, &write, &rb, &f.Tries)
+	var write, rb, bytes []byte
+	var path sql.NullString
+	var after int64
+	err := s.db.QueryRowContext(ctx, "SELECT id, write, rests, tries, path, bytes, after FROM store_waiting WHERE tool = ? AND bseq IS NULL ORDER BY id LIMIT 1", s.tool).Scan(&f.ID, &write, &rb, &f.Tries, &path, &bytes, &after)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Forward{}, false, nil
 	}
@@ -415,6 +492,12 @@ func (s *Store) Next(ctx context.Context) (Forward, bool, error) {
 	}
 	if err := json.Unmarshal(rb, &rests); err != nil {
 		return Forward{}, false, err
+	}
+	if path.Valid {
+		if bytes == nil {
+			bytes = []byte{}
+		}
+		f.File = &File{Path: path.String, Data: bytes, After: after}
 	}
 	for i := range f.Write.Ops {
 		r := rest{}
@@ -501,13 +584,14 @@ func (s *Store) Newest(ctx context.Context) (int64, error) {
 func (s *Store) finish(ctx context.Context, tx *sql.Tx, seq func() (int64, error)) ([]wire.Item, error) {
 	type done struct {
 		id, seq, bseq int64
-		write         []byte
+		write, bytes  []byte
+		path          sql.NullString
 	}
 	var dones []done
-	if err := eachRow(ctx, tx, `SELECT w.id, w.seq, w.bseq, w.write FROM store_waiting w JOIN store_follow f ON f.tool = w.tool
+	if err := eachRow(ctx, tx, `SELECT w.id, w.seq, w.bseq, w.write, w.path, w.bytes FROM store_waiting w JOIN store_follow f ON f.tool = w.tool
 		WHERE w.tool = ? AND w.bseq IS NOT NULL AND w.bseq <= f.cursor ORDER BY w.id`, []any{s.tool}, func(r *sql.Rows) error {
 		var d done
-		if err := r.Scan(&d.id, &d.seq, &d.bseq, &d.write); err != nil {
+		if err := r.Scan(&d.id, &d.seq, &d.bseq, &d.write, &d.path, &d.bytes); err != nil {
 			return err
 		}
 		dones = append(dones, d)
@@ -580,11 +664,52 @@ func (s *Store) finish(ctx context.Context, tx *sql.Tx, seq func() (int64, error
 				}
 			}
 		}
+		if d.path.Valid {
+			if err := s.keepBytes(ctx, tx, d.path.String, d.bytes); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.restOnBillet(ctx, tx, d.id, d.bseq); err != nil {
 			return nil, err
 		}
 	}
 	return changed, nil
+}
+
+// keepBytes keeps a waiting file's bytes, data, in store_files as its
+// change leaves store_waiting, when the pointer the copy shows for path,
+// or billet's version beside it, has their hash: a later pointer of the
+// same bytes (a commit recorded) needs them, and the follower fetches none
+// for it while the waiting change shows them.
+func (s *Store) keepBytes(ctx context.Context, tx *sql.Tx, path string, data []byte) error {
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	k := wire.FileKey(path)
+	var held [][]byte
+	for _, q := range []string{
+		"SELECT data FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0",
+		"SELECT data FROM store_shadow WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0",
+	} {
+		var b []byte
+		err := tx.QueryRowContext(ctx, q, s.tool, k.PK, k.SK).Scan(&b)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		held = append(held, b)
+	}
+	for _, b := range held {
+		var p wire.FilePointer
+		if b == nil || json.Unmarshal(b, &p) != nil || p.Hash != hash {
+			continue
+		}
+		if data == nil {
+			data = []byte{}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
+			ON CONFLICT(tool, path) DO UPDATE SET data = excluded.data`, s.tool, path, data)
+		return err
+	}
+	return nil
 }
 
 // restOnBillet rewrites each later waiting change's condition on change

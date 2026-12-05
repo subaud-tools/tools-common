@@ -4,6 +4,15 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.10.0
+
+### Added
+- `store.Store` gains `SendFile(ctx, path, data) (Pending, error)`: a file's bytes and pointer made this store's change at once. On `store/localcopy` the copy keeps both on disk as a waiting change, every read of the copy (`GetFile`, `Get`, `Changes`) shows them at once, and the sender forwards them to billet with `PutFile` in order with every other waiting change; a file sent with its answer lost is found by its pointer's hash. On `store/local` and `store/billet` it is `PutFile`. A tool that implements `store.Store` itself adds the method.
+- `store/billet`: `(*Store).ChangesAfter(ctx, after)` reads one page of billet's changes after a cursor past 0, which the copy uses to find a delete-only change's tombstones.
+
+### Changed
+- `store/localcopy`: `Send` takes a change of deletes alone. Each key reads as absent in the copy at once, billet's version kept beside it until billet answers; it is forwarded, refused (the keys go back to billet's version and the change reaches `OnRefused`) and carried through a refill like any waiting change. A delete-only change sent with its answer lost is found applied when every key it deletes is a tombstone, all at one sequence, in billet's changes after the newest sequence it was conditioned on; one conditioned on no sequence is sent again, which deletes nothing more.
+
 ## 0.160.0
 
 ### Added

@@ -41,11 +41,32 @@ func (s *Store) SetFollow(ctx context.Context, f Follow) error {
 // one, and moves its sequence up to the newest item's, so a write numbers
 // on from the copy's last sequence. The changes waiting for billet are
 // forgotten as changes and stay as items: the view, unsent changes
-// included, is the local database.
+// included, is the local database. A waiting file's bytes stay with its
+// pointer.
 func (s *Store) ClearFollow(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		type file struct {
+			path  string
+			bytes []byte
+		}
+		var files []file
+		if err := eachRow(ctx, tx, "SELECT path, bytes FROM store_waiting WHERE tool = ? AND path IS NOT NULL ORDER BY id", []any{s.tool}, func(r *sql.Rows) error {
+			var f file
+			if err := r.Scan(&f.path, &f.bytes); err != nil {
+				return err
+			}
+			files = append(files, f)
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, f := range files {
+			if err := s.keepBytes(ctx, tx, f.path, f.bytes); err != nil {
+				return err
+			}
+		}
 		for _, q := range []string{
 			`UPDATE store_counter SET seq = MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM store_items WHERE tool = ?1)) WHERE tool = ?1`,
 			"DELETE FROM store_follow WHERE tool = ?1",

@@ -105,6 +105,14 @@ CREATE TABLE store_refused (
   ready INTEGER NOT NULL DEFAULT 0
 );
 `),
+	// A waiting change SendFile made: the file's path and bytes, and
+	// billet's sequence of its pointer when it was made (after), which
+	// tells a pointer billet put for it from one it held before.
+	sqlitedb.SQL(`
+ALTER TABLE store_waiting ADD COLUMN path TEXT;
+ALTER TABLE store_waiting ADD COLUMN bytes BLOB;
+ALTER TABLE store_waiting ADD COLUMN after INTEGER NOT NULL DEFAULT 0;
+`),
 }
 
 // Options configures Open.
@@ -261,6 +269,16 @@ func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, e
 		return store.Pending{}, err
 	}
 	return store.Pending{Seq: seq}, nil
+}
+
+// SendFile is PutFile: a local store's writes are already this
+// machine's. Its Pending names no change.
+func (s *Store) SendFile(ctx context.Context, path string, data []byte) (store.Pending, error) {
+	it, err := s.PutFile(ctx, path, data)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	return store.Pending{Seq: it.Seq}, nil
 }
 
 // OnRefused keeps nothing: billet refuses nothing a local store wrote.
