@@ -17,7 +17,7 @@ import {
   afterTyped,
   arrow,
   edge,
-  firstView,
+  firstList,
   layoutKey,
   leaveTo,
   narrowQuery,
@@ -441,9 +441,10 @@ narrowMedia.addEventListener('change', () => apply({ ...state, narrow: narrowMed
 
 draw();
 // A tab opened in front, or the first, opens closed tabs; closing the last
-// closes them. The first list the page hears picks a narrow page's side.
+// closes them. The first list the page hears picks a narrow page's side, and
+// with no tab the terminal fills the window.
 tabs = startTabs(session, (prev, next, again) => {
-  if (prev === null) apply({ ...state, view: firstView(next.tabs?.length ?? 0), known: true });
+  if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
 // The brand, or a tool in its ▾, leaves the split page for the tool's front

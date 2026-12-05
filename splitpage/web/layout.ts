@@ -116,6 +116,15 @@ export function firstView(tabs: number): View {
   return tabs > 0 ? 'pages' : 'terminal';
 }
 
+// firstList is the state once the page hears its first list of tabs, of
+// tabs many: a narrow page knows its side (firstView), and with none the
+// terminal fills the window (tabs-closed), whatever layout the browser tab
+// kept; with tabs the kept layout stands. The first tab to come later opens
+// the split again (afterTabs).
+export function firstList(s: State, tabs: number): State {
+  return { ...s, view: firstView(tabs), known: true, layout: tabs === 0 ? 'tabs-closed' : s.layout };
+}
+
 // termShows says the terminal shows. A narrow page shows neither side until
 // it has heard its tabs: it may open on Pages.
 export function termShows(s: State): boolean {

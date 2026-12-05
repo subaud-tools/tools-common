@@ -13929,6 +13929,9 @@ function released(x, total, divider) {
 function firstView(tabs2) {
   return tabs2 > 0 ? "pages" : "terminal";
 }
+function firstList(s15, tabs2) {
+  return { ...s15, view: firstView(tabs2), known: true, layout: tabs2 === 0 ? "tabs-closed" : s15.layout };
+}
 function termShows(s15) {
   return s15.narrow ? s15.known && s15.view === "terminal" : s15.layout !== "term-closed";
 }
@@ -14651,7 +14654,7 @@ termClose.addEventListener("click", () => {
 narrowMedia.addEventListener("change", () => apply({ ...state, narrow: narrowMedia.matches }));
 draw();
 tabs = startTabs(session, (prev, next, again) => {
-  if (prev === null) apply({ ...state, view: firstView(next.tabs?.length ?? 0), known: true });
+  if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
 bar = startBar(session, (href) => location.assign(href));

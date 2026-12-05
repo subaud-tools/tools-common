@@ -6,6 +6,7 @@ import {
   afterTyped,
   arrow,
   brandTool,
+  firstList,
   firstView,
   leaveTo,
   plainClick,
@@ -84,6 +85,16 @@ test('the server saying the same list again is a tab opened in front again', () 
 test('a new window on a narrow screen opens on Pages when there is a tab', () => {
   assert.equal(firstView(0), 'terminal');
   assert.equal(firstView(2), 'pages');
+});
+
+test('the first list the page hears: empty, the terminal fills the window whatever was kept; with tabs, the kept layout stands', () => {
+  for (const layout of ['split', 'term-closed', 'tabs-closed'] as const) {
+    assert.deepEqual(firstList({ ...wide, layout, known: false }, 0), { ...wide, layout: 'tabs-closed', view: 'terminal', known: true }, layout);
+    assert.deepEqual(firstList({ ...wide, layout, known: false }, 2), { ...wide, layout, view: 'pages', known: true }, layout);
+  }
+  // Narrow, the side shown follows the tabs as before; the wide layout is the same rule.
+  assert.deepEqual(firstList({ ...narrow, known: false }, 0), { ...narrow, layout: 'tabs-closed', view: 'terminal', known: true });
+  assert.deepEqual(firstList({ ...narrow, known: false }, 1), { ...narrow, view: 'pages', known: true });
 });
 
 test('the first list the page hears says nothing changed', () => {

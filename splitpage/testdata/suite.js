@@ -245,6 +245,9 @@ if (phone) {
     await pageReady();
     await post('/api/test/release');
     await until(() => split().canSend(), 'the replay is written');
+    await until(tabsClosed, 'a window with no tab opens with the tabs closed');
+    closeTerm().click();
+    await until(splitOpen, 'the split opens');
     drag(400);
     await until(() => near(rect('term').width, 400), 'the divider drags');
     closeTabs().click();
@@ -855,16 +858,18 @@ if (phone) {
     await until(() => splitOpen() && near(rect('term').width, w0), 'opening the shown tab again opens the tabs');
   });
 
-  test('closing the last tab closes the tabs, a reload keeps them closed, and the first tab opens them', async () => {
+  test('closing the last tab closes the tabs, a window with no tab opens with them closed, and the first tab opens them', async () => {
     while (bar().length > 0) {
       const count = bar().length;
       bar()[0].querySelector('.tab-close').click();
       await until(() => bar().length < count, 'a tab closes');
     }
     await until(tabsClosed, 'closing the last tab closes the tabs');
+    // A new window with no tab: the terminal fills it, whatever was kept.
+    win().sessionStorage.setItem('splitpage.layout', 'split');
     await load();
     await sleep(300);
-    assert(tabsClosed(), 'a reload opened the tabs');
+    assert(tabsClosed(), 'a window with no tab opened the tabs');
     const res = await post('/api/split/open', { session: xs, address: `${one}?first`, title: 'First', behind: true });
     assert(res.ok, `open first: ${res.status}`);
     await until(splitOpen, 'the first tab, even behind, opens the tabs');
