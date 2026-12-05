@@ -198,6 +198,9 @@ func (s *Store) answered(id, seq int64) error {
 	if err != nil {
 		return err
 	}
+	if s.opts.Logf != nil {
+		s.steps.answered(id, seq)
+	}
 	s.state.Lock()
 	s.signal()
 	s.state.Unlock()

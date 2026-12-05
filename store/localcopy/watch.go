@@ -30,11 +30,45 @@ type step struct {
 	gen    uint64
 }
 
-// tracker holds each worker's step under its own lock, never the store's
-// mu or state, so a stall holding those can't stop the watcher reading it.
+// answer is billet's newest answer to a change of the copy's: the change,
+// billet's sequence it took, and when the answer came.
+type answer struct {
+	id, bseq int64
+	at       time.Time
+}
+
+// tracker holds each worker's step, billet's newest answer and the copy's
+// cursor under its own lock, never the store's mu or state, so a stall
+// holding those can't stop the watcher reading them.
 type tracker struct {
-	mu    sync.Mutex
-	steps [workers]step
+	mu     sync.Mutex
+	steps  [workers]step
+	answer answer
+	cursor int64
+}
+
+// answered records billet's answer to change id at bseq, when it is the
+// newest.
+func (t *tracker) answered(id, bseq int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if bseq > t.answer.bseq {
+		t.answer = answer{id: id, bseq: bseq, at: time.Now()}
+	}
+}
+
+// moved records the copy's cursor.
+func (t *tracker) moved(cursor int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.cursor = cursor
+}
+
+// behind is billet's newest answer and the copy's cursor.
+func (t *tracker) behind() (answer, int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.answer, t.cursor
 }
 
 // set records that worker began name at cursor now; "" is idle.
@@ -84,15 +118,21 @@ func (s *Store) idle(worker int) {
 // watch checks each worker's step every opts.StepCheck until the store
 // closes. A step that has run past opts.StepLimit is logged with its start
 // and cursor, once per stall: again only after that worker's step has moved
-// and stuck once more. The whole process's goroutine dump follows, once for
-// the stall: a worker stuck behind one already reported and still stuck (the
-// feed waiting to hand a batch to a stuck follower) gets its line and no
-// second dump. It neither cancels nor restarts anything.
+// and stuck once more. So is a change billet answered more than
+// opts.StepLimit ago at a sequence the copy's cursor hasn't reached (its push
+// never came, with every worker idle), with when billet's feed connected,
+// last read a frame and last got a push: again only once the cursor has
+// reached that sequence and the copy falls behind once more. The whole
+// process's goroutine dump follows, once for the stall: a worker stuck behind
+// one already reported and still stuck (the feed waiting to hand a batch to a
+// stuck follower) gets its line and no second dump. It neither cancels nor
+// restarts anything.
 func (s *Store) watch() {
 	defer close(s.watched)
 	tick := time.NewTicker(s.opts.StepCheck)
 	defer tick.Stop()
 	var told [workers]uint64 // the gen of each worker's step last reported
+	var toldBehind int64     // billet's sequence the copy was last reported behind, until it reaches it
 	for {
 		select {
 		case <-tick.C:
@@ -118,6 +158,17 @@ func (s *Store) watch() {
 			s.logf("%s stuck for %s: %s, since %s, at cursor %d", workerName[w], time.Since(st.start).Round(time.Millisecond),
 				st.name, st.start.Format(time.RFC3339), st.cursor)
 		}
+		if a, cursor := s.steps.behind(); toldBehind > 0 && cursor >= toldBehind {
+			toldBehind = 0
+		} else if toldBehind > 0 {
+			ongoing = true
+		} else if a.bseq > cursor && time.Since(a.at) >= s.opts.StepLimit {
+			toldBehind = a.bseq
+			stuck = append(stuck, "copy")
+			connected, frame, push := s.remote.FeedHeard()
+			s.logf("copy behind billet: billet answered change %d at %d %s ago, copy at cursor %d; feed connected %s, last frame %s, last push %s",
+				a.id, a.bseq, time.Since(a.at).Round(time.Millisecond), cursor, when(connected), when(frame), when(push))
+		}
 		if len(stuck) == 0 || ongoing {
 			continue
 		}
@@ -125,6 +176,14 @@ func (s *Store) watch() {
 		_ = pprof.Lookup("goroutine").WriteTo(&dump, 2)
 		s.logf("goroutine dump for the stuck %s:\n%s", strings.Join(stuck, " and "), dump.String())
 	}
+}
+
+// when is t for a log line, or never for the zero time.
+func when(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	return t.Format(time.RFC3339)
 }
 
 // logf writes one line through opts.Logf, when it has one.

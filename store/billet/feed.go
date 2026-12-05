@@ -115,7 +115,9 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 				so.err = fmt.Errorf("the state websocket closed: %w", err)
 				return
 			}
-			so.lastRead.Store(time.Now().UnixNano())
+			now := time.Now().UnixNano()
+			so.lastRead.Store(now)
+			s.heard.Store(now)
 			var p wire.Push
 			if json.Unmarshal(b, &p) != nil {
 				continue
@@ -168,6 +170,7 @@ func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 		cancel()
 		return nil, err
 	}
+	s.connected.Store(time.Now().UnixNano())
 	s.log("feed connected at cursor %d", after)
 	f := &feed{s: s, out: make(chan wire.Batch), cancel: cancel}
 	s.mu.Lock()
@@ -257,6 +260,7 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 			backoff = min(2*backoff, opts.MaxBackoff)
 			f.s.step(cursor, "feed: connecting to the state websocket")
 			if so, err = f.s.connect(ctx); err == nil {
+				f.s.connected.Store(time.Now().UnixNano())
 				f.s.log("feed reconnected at cursor %d", cursor)
 				break
 			}
@@ -382,6 +386,7 @@ func (f *feed) session(ctx context.Context, so *socket, first *wire.ChangesRespo
 			}
 			switch p.Type {
 			case wire.PushChanges:
+				f.s.pushed.Store(time.Now().UnixNano())
 				for _, b := range p.Batches {
 					if b.Seq > *cursor+1 {
 						if err := f.catchUp(ctx, nil, cursor); err != nil {

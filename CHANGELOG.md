@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.13.0
+
+### Added
+- `store/billet`: `(*Store).FeedHeard() (connected, lastFrame, lastPush time.Time)` says when a feed of the store last connected or reconnected, last read a frame of any type (a pong among them) and last got a push of changes; the zero time for never.
+- `store/localcopy`: with `Options.Logf` set, the watcher also names a copy behind billet: a change billet answered more than `Options.StepLimit` ago at a sequence the copy's cursor hasn't reached, whatever the workers are doing (a catch-up still moving but past the limit names it too, as a true line). It writes `copy behind billet: billet answered change <id> at <seq> <age> ago, copy at cursor <n>; feed connected <t>, last frame <t>, last push <t>`, then the goroutine dump, once per stall: again only after the cursor has reached that sequence and the copy falls behind once more, and with no second dump while a stuck step already reported is still on (or the other way round). nil Logf records nothing (on 2026-12-05 a copy stopped at cursor 82411 for 20 minutes with billet's answer to its own write at 82413 in hand, its feed connected and answering pings, and 0.12.0 logged nothing, as every worker was idle).
+
 ## 0.165.0
 
 ### Added
