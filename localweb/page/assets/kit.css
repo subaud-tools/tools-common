@@ -1114,6 +1114,14 @@ a.kit-index-main { text-decoration: none; }
   background: color-mix(in srgb, var(--kit-signal) 12%, var(--kit-card));
 }
 .kit-stage.now.other.live::before { background: var(--kit-signal); }
+/* a stage that needs you, apart from the one you are at: a signal outline with
+   no fill; the inset shadow doubles the border without adding width, and it
+   sits over its neighbours' hairlines */
+.kit-stage.needs:not(.now) {
+  color: var(--kit-signal); border-color: var(--kit-signal);
+  box-shadow: inset 0 0 0 1px var(--kit-signal);
+}
+.kit-stages-bar .kit-stage.needs:not(.now) { z-index: 1; }
 .kit-stage.plain { cursor: default; }
 /* a caller's own separator in after (no longer drawn by stageTrack) */
 .kit-arrow { color: var(--kit-muted); }
