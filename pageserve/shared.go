@@ -389,6 +389,7 @@ func (l sessionLog) Write(p []byte) (int, error) {
 func (c Commands) runSession(client *Client, log io.Writer) SessionRunner {
 	return func(ctx context.Context, id Identity, r io.Reader, w io.Writer) error {
 		ch := New(c.Spec, id, client)
+		defer ch.Server.Close() // its emitter would hold the Channel for the process's life
 		ch.Log = sessionLog{log, id.Session}
 		run := func() error { return ch.Run(ctx, r, w) }
 		if c.Around != nil {

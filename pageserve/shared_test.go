@@ -257,3 +257,51 @@ func TestChannelSharedStartsOneThatHoldsNoneOfTheLaunchersOutput(t *testing.T) {
 		t.Fatal("nothing answers on the socket")
 	}
 }
+
+// A connection's session ends with its connection: the MCP server built for
+// it stops its notification emitter, so nothing keeps the session's Channel
+// alive in the shared process, and a wake for it fails at once.
+func TestASharedSessionsServerStopsWhenItsConnectionCloses(t *testing.T) {
+	f := newFakeServe(t)
+	spec := cullSpec()
+	got := make(chan *Channel, 1)
+	ended := make(chan struct{})
+	c := Commands{Spec: spec, Around: func(_ context.Context, ch *Channel, run func() error) error {
+		got <- ch
+		defer close(ended)
+		return run()
+	}}
+	sock := filepath.Join(shortDir(t), "channel.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := SharedChannel{Tool: spec.Tool, Run: c.runSession(f.client(), &syncBuf{}), Log: &syncBuf{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = s.Serve(ctx, ln); close(done) }()
+	t.Cleanup(func() { cancel(); _ = ln.Close(); <-done })
+
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = conn.Write([]byte(`{"session":"s-1","cwd":"` + shortDir(t) + `"}` + "\n"))
+	ch := <-got
+	_ = conn.Close()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the session never ended")
+	}
+	res := make(chan error, 1)
+	go func() { res <- ch.Server.Notify("late", nil) }()
+	select {
+	case err := <-res:
+		if err == nil {
+			t.Fatal("Notify after the connection closed was queued: the server's emitter still runs")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Notify after the connection closed blocked")
+	}
+}
