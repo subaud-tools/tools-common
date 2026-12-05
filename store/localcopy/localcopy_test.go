@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -339,4 +340,68 @@ func TestCloseLeavesNoFollowerOrFeed(t *testing.T) {
 		t.Error("Changes after Close opened a feed")
 	}
 	wait(t, "the follower's socket to close", func() bool { return srv.Sockets() == 0 })
+}
+
+// wantLateEcho checks err is the copy's late-echo error for the write
+// billet took at bseq: billet's sequence on a *store.LateEcho, still
+// ErrUnavailable, with sequence 0 returned.
+func wantLateEcho(t *testing.T, seq int64, err error, bseq int64) {
+	t.Helper()
+	var late *store.LateEcho
+	if !errors.As(err, &late) || late.Billet != bseq {
+		t.Fatalf("Write = %d, %v; want a *store.LateEcho at billet's %d", seq, err, bseq)
+	}
+	if !errors.Is(err, store.ErrUnavailable) || seq != 0 {
+		t.Fatalf("Write = %d, %v; want 0 and ErrUnavailable", seq, err)
+	}
+	if want := fmt.Sprintf("billet wrote it at %d, but ", bseq); !strings.Contains(err.Error(), want) {
+		t.Fatalf("Write's error %q doesn't say %q", err, want)
+	}
+}
+
+// billetSeq is the sequence billet holds sk at, once it holds it.
+func billetSeq(t *testing.T, srv *storetest.Server, sk string) int64 {
+	t.Helper()
+	var it wire.Item
+	wait(t, "billet's copy of "+sk, func() bool {
+		var err error
+		it, err = remote(t, srv).Get(context.Background(), key(sk))
+		return err == nil
+	})
+	return it.Seq
+}
+
+// A Write billet took whose echo doesn't reach the copy before ctx ends,
+// or before the store closes, says billet's sequence as a *store.LateEcho.
+func TestALateEchoSaysBilletsSequence(t *testing.T) {
+	t.Run("ctx ends", func(t *testing.T) {
+		srv := storetest.NewServer(t, storetest.Delay(delay))
+		st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+		defer blind(srv)()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("a"), Data: json.RawMessage(`1`)}}}})
+		wantLateEcho(t, seq, err, billetSeq(t, srv, "a"))
+	})
+	t.Run("store closes", func(t *testing.T) {
+		srv := storetest.NewServer(t, storetest.Delay(delay))
+		st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+		defer blind(srv)()
+		type answer struct {
+			seq int64
+			err error
+		}
+		got := make(chan answer, 1)
+		go func() {
+			seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("a"), Data: json.RawMessage(`1`)}}}})
+			got <- answer{seq, err}
+		}()
+		bseq := billetSeq(t, srv, "a")
+		time.Sleep(2 * delay) // billet's answer reaches the copy
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		a := <-got
+		wantLateEcho(t, a.seq, a.err, bseq)
+	})
 }

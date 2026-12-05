@@ -221,7 +221,8 @@ func (s *Store) expect() func() {
 }
 
 // reach waits until the copy's cursor is at billet's seq or past it, and
-// returns the copy sequence of the first batch that landed at or past it.
+// returns the copy sequence of the first batch that landed at or past it,
+// or 0 and a *store.LateEcho at seq when ctx ends or the store closes first.
 // The caller has called expect before the write went to billet.
 func (s *Store) reach(ctx context.Context, seq int64) (int64, error) {
 	for {
@@ -249,9 +250,9 @@ func (s *Store) reach(ctx context.Context, seq int64) (int64, error) {
 		select {
 		case <-moved:
 		case <-ctx.Done():
-			return 0, &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("billet wrote it at %d, but it hasn't reached this machine's copy yet (%v): read before sending it again", seq, ctx.Err())}
+			return 0, &store.LateEcho{Billet: seq, Message: fmt.Sprintf("billet wrote it at %d, but it hasn't reached this machine's copy yet (%v): read before sending it again", seq, ctx.Err())}
 		case <-s.done:
-			return 0, &wire.Error{Code: wire.CodeUnavailable, Message: fmt.Sprintf("billet wrote it at %d, but the store closed before it reached this machine's copy", seq)}
+			return 0, &store.LateEcho{Billet: seq, Message: fmt.Sprintf("billet wrote it at %d, but the store closed before it reached this machine's copy", seq)}
 		}
 	}
 }
@@ -275,7 +276,8 @@ func unreachable(err error) error {
 // answered every change Send made before it. Its conditions name the copy's
 // sequences: each is translated to billet's, and one the copy already
 // fails is store.ErrConditionFailed with no call. When ctx ends before the
-// copy has it, it returns ErrUnavailable: the write was applied.
+// copy has it, it returns ErrUnavailable as a *store.LateEcho carrying
+// billet's sequence: the write was applied.
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	if err := wire.CheckWrite(w); err != nil {
 		return 0, err
