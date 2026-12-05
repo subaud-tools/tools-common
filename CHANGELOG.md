@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.157.0
+
+### Added
+- `share.js`: `canSendFile(file)` says whether the system's share sheet would take a file (false with no `navigator.share` or `navigator.canShare`, else `navigator.canShare({ files: [file] })`, false if that throws), and `sendFile(file)` hands it over with `navigator.share({ files: [file] })`, resolving true when it went, false when the user closed the sheet (`AbortError`), and throwing any other refusal. Their words are `SHARE_SEND` ("Send…") and `SHARE_DOWNLOAD` ("Download"). Typed in `kit.d.ts`.
+
 ## 0.156.0
 
 ### Added

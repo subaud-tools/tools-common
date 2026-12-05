@@ -749,6 +749,8 @@ export const SHARE_SHARE_HTML: 'Share HTML';
 export const SHARE_SHARE_MD: 'Share Markdown';
 export const SHARE_COPY_LINK: 'Copy link';
 export const SHARE_PRINT: 'Print or save as PDF';
+export const SHARE_SEND: 'Send…';
+export const SHARE_DOWNLOAD: 'Download';
 /** How long a Share's copied line stays on the status line, in ms. */
 export const SHARE_REPLY_MS: number;
 
@@ -781,6 +783,12 @@ export interface ShareMenu {
 
 /** Builds button's menu from items, hidden, and makes the button toggle it, right-aligned under it. A pick closes it and calls onPick; an outside click, Escape and a resize close it. */
 export function shareMenu<A extends string>(button: HTMLElement, items: ShareItem<A>[], onPick: (act: A, item: ShareRow<A>) => void): ShareMenu;
+
+/** Whether the system's share sheet would take file: false with no navigator.share or navigator.canShare, else navigator.canShare({ files: [file] }), false if that throws. Offer Download when it is false. */
+export function canSendFile(file: File): boolean;
+
+/** Hands file to the system's share sheet: true when it went, false when the user closed the sheet (an AbortError); any other refusal is thrown. */
+export function sendFile(file: File): Promise<boolean>;
 
 // ---- tip.js
 

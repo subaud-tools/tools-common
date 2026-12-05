@@ -1,7 +1,8 @@
 // share.js: a Share ▾ button's menu (from galley's web/share.ts).
 //
 // The kit's half is the menu and its words: the labels, the status line
-// after a Share, and how long that line stays. The tool's half is which
+// after a Share, and how long that line stays; and sending one file through
+// the system's share sheet (canSendFile, sendFile). The tool's half is which
 // items to pass and what each one does, in onPick. It imports nothing; a page
 // takes it from /_kit/kit.js like the rest of the kit, and share.css (which
 // kit.css imports) styles it through --share-* properties.
@@ -13,6 +14,8 @@ export const SHARE_SHARE_HTML = 'Share HTML';
 export const SHARE_SHARE_MD = 'Share Markdown';
 export const SHARE_COPY_LINK = 'Copy link';
 export const SHARE_PRINT = 'Print or save as PDF';
+export const SHARE_SEND = 'Send…';
+export const SHARE_DOWNLOAD = 'Download';
 
 // SHARE_REPLY_MS is how long a Share's copied line stays on the status line
 // before it clears itself. An error stays until something else is said.
@@ -116,4 +119,29 @@ export function shareMenu(button, items, onPick) {
       el.remove();
     },
   };
+}
+
+// canSendFile says whether the system's share sheet would take file: false
+// where the browser has no share sheet, or canShare refuses the file or
+// throws on it. A page offers Download instead when it is false.
+export function canSendFile(file) {
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+  try {
+    return navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
+}
+
+// sendFile hands file to the system's share sheet. It resolves true when the
+// file went and false when the user closed the sheet (an AbortError), which
+// is no error to show. Any other refusal is thrown, for the page to say why.
+export async function sendFile(file) {
+  try {
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return false;
+    throw e;
+  }
 }
