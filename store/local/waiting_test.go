@@ -2,10 +2,13 @@ package local_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,5 +237,74 @@ func TestAStagedFileIsCarried(t *testing.T) {
 	f, ok, err := fresh.Next(ctx)
 	if err != nil || !ok || f.File == nil || f.File.Path != "shots/a.png" || string(f.File.Data) != "png" {
 		t.Fatalf("Next = %+v, %v, %v; want the file", f, ok, err)
+	}
+}
+
+// fileItem is billet's pointer item for path's bytes body at seq, with
+// commit.
+func fileItem(t *testing.T, path, body, commit string, seq int64) wire.Item {
+	t.Helper()
+	sum := sha256.Sum256([]byte(body))
+	data, err := json.Marshal(wire.FilePointer{Path: path, Hash: hex.EncodeToString(sum[:]), Size: int64(len(body)), Commit: commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wire.Item{Key: wire.FileKey(path), Data: data, Seq: seq}
+}
+
+// A file and a later same-hash write to its pointer, both answered, whose
+// catch-up brings only the later pointer (the file's own change
+// superseded, and its bytes not fetched as the copy showed them): the
+// copy keeps the file's bytes once both are done.
+func TestAFileSupersededInCatchUpKeepsItsBytes(t *testing.T) {
+	ctx := context.Background()
+	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := st.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.StageFile(ctx, "shots/a.png", []byte("png"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, it, err := st.GetFile(ctx, "shots/a.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := fileItem(t, "shots/a.png", "png", "c0ffee", 0)
+	c, err := st.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: it.Key, Data: commit.Data}, If: &wire.Condition{Seq: p.Seq}}}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ref, bseq := range map[string]int64{p.Ref: 2, c.Ref: 3} {
+		id, _ := strconv.ParseInt(ref, 10, 64)
+		if err := st.Answered(ctx, id, bseq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.Apply(ctx, batch(3, fileItem(t, "shots/a.png", "png", "c0ffee", 3)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := st.Waiting(ctx); err != nil || w.Changes != 0 {
+		t.Fatalf("Waiting = %+v, %v; want none", w, err)
+	}
+	b, got, err := st.GetFile(ctx, "shots/a.png")
+	if err != nil || string(b) != "png" || !strings.Contains(string(got.Data), "c0ffee") {
+		t.Fatalf("GetFile once both are done = %q, %+v, %v; want png with the commit", b, got, err)
+	}
+}
+
+// A file waiting when the copy is ejected stays as local data, its bytes
+// with its pointer.
+func TestAWaitingFileStaysAfterEject(t *testing.T) {
+	ctx := context.Background()
+	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := st.StageFile(ctx, "shots/a.png", []byte("png"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ClearFollow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := st.GetFile(ctx, "shots/a.png"); err != nil || string(b) != "png" {
+		t.Fatalf("GetFile after the eject = %q, %v; want png", b, err)
 	}
 }

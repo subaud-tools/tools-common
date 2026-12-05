@@ -2,7 +2,9 @@ package local
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -619,17 +621,6 @@ func (s *Store) finish(ctx context.Context, tx *sql.Tx, seq func() (int64, error
 			if err != nil {
 				return nil, err
 			}
-			if d.path.Valid && (!ok || bseq <= d.bseq) {
-				// A file's bytes are billet's now, unless billet has a
-				// later version of its pointer.
-				if d.bytes == nil {
-					d.bytes = []byte{}
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
-					ON CONFLICT(tool, path) DO UPDATE SET data = excluded.data`, s.tool, d.path.String, d.bytes); err != nil {
-					return nil, err
-				}
-			}
 			if !waiting.Valid || waiting.Int64 != d.id {
 				// A later waiting change shows over it: this change's item
 				// is billet's version beside it, unless billet has a later.
@@ -673,11 +664,52 @@ func (s *Store) finish(ctx context.Context, tx *sql.Tx, seq func() (int64, error
 				}
 			}
 		}
+		if d.path.Valid {
+			if err := s.keepBytes(ctx, tx, d.path.String, d.bytes); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.restOnBillet(ctx, tx, d.id, d.bseq); err != nil {
 			return nil, err
 		}
 	}
 	return changed, nil
+}
+
+// keepBytes keeps a waiting file's bytes, data, in store_files as its
+// change leaves store_waiting, when the pointer the copy shows for path,
+// or billet's version beside it, has their hash: a later pointer of the
+// same bytes (a commit recorded) needs them, and the follower fetches none
+// for it while the waiting change shows them.
+func (s *Store) keepBytes(ctx context.Context, tx *sql.Tx, path string, data []byte) error {
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	k := wire.FileKey(path)
+	var held [][]byte
+	for _, q := range []string{
+		"SELECT data FROM store_items WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0",
+		"SELECT data FROM store_shadow WHERE tool = ? AND pk = ? AND sk = ? AND deleted = 0",
+	} {
+		var b []byte
+		err := tx.QueryRowContext(ctx, q, s.tool, k.PK, k.SK).Scan(&b)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		held = append(held, b)
+	}
+	for _, b := range held {
+		var p wire.FilePointer
+		if b == nil || json.Unmarshal(b, &p) != nil || p.Hash != hash {
+			continue
+		}
+		if data == nil {
+			data = []byte{}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
+			ON CONFLICT(tool, path) DO UPDATE SET data = excluded.data`, s.tool, path, data)
+		return err
+	}
+	return nil
 }
 
 // restOnBillet rewrites each later waiting change's condition on change
