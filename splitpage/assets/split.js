@@ -13869,123 +13869,6 @@ var Dl = class extends D2 {
   }
 };
 
-// bar.ts
-var api = "/api/split/";
-function startBar(session2, pressed, take) {
-  const ws3 = document.getElementById("bar-ws");
-  const toolSwitch = document.getElementById("bar-switch");
-  const note = document.getElementById("tool-note");
-  const noteText = document.getElementById("tool-note-text");
-  const links = /* @__PURE__ */ new Map();
-  let place = null;
-  let pending = "";
-  let last = { list: { session: session2, tabs: [], selected: "" }, pagesShow: false };
-  let noteFor = "";
-  const say = (text) => {
-    noteText.textContent = text;
-    note.hidden = text === "";
-    noteFor = last.list.selected;
-  };
-  const press = async (name) => {
-    const tool = place?.tools?.find((t) => t.name === name);
-    if (!tool || pending !== "") return;
-    pending = name;
-    pressed();
-    const open = (last.list.tabs ?? []).some((t) => t.tool === name);
-    say(!tool.up && !open ? `Starting ${name}…` : "");
-    view.draw(last.list, last.pagesShow);
-    try {
-      const res = await fetch(`${api}tool`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session: session2, name })
-      });
-      if (res.ok) {
-        const list = await res.json();
-        pending = "";
-        say("");
-        tool.up = true;
-        take(list);
-      } else {
-        const why = (await res.text()).trim();
-        pending = "";
-        say(res.status === 500 ? `Couldn’t start ${name}: ${why}` : `Couldn’t open ${name}: ${why}`);
-      }
-    } catch {
-      pending = "";
-      say(`Couldn’t reach the page’s server to show ${name}.`);
-    }
-    view.draw(last.list, last.pagesShow);
-  };
-  const view = {
-    draw(list, pagesShow) {
-      last = { list, pagesShow };
-      if (pending === "" && !note.hidden && list.selected !== noteFor) say("");
-      const tabs2 = list.tabs ?? [];
-      const front = pagesShow ? tabs2.find((t) => t.id === list.selected)?.tool ?? "" : "";
-      const filled = pending || front;
-      for (const [name, a] of links) {
-        const on3 = name === filled;
-        a.classList.toggle("on", on3);
-        if (on3) a.setAttribute("aria-current", "page");
-        else a.removeAttribute("aria-current");
-        a.classList.toggle("new", tabs2.some((t) => t.tool === name && t.new === true && t.id !== list.selected));
-      }
-    },
-    home() {
-      return place?.home ?? "";
-    }
-  };
-  void (async () => {
-    try {
-      const res = await fetch(`${api}place?session=${encodeURIComponent(session2)}`);
-      if (!res.ok) return;
-      place = await res.json();
-    } catch {
-      return;
-    }
-    ws3.href = place.home;
-    ws3.textContent = place.workspace;
-    ws3.hidden = false;
-    if (place.launcher?.href) {
-      const home = document.createElement("a");
-      home.id = "bar-home";
-      home.className = "kit-ctl kit-bar-home";
-      home.href = place.launcher.href;
-      home.target = "_top";
-      home.title = "Workspace tools";
-      home.setAttribute("aria-label", "Workspace tools");
-      home.textContent = "⌂";
-      toolSwitch.before(home);
-    }
-    for (const tool of place.tools ?? []) {
-      const a = document.createElement("a");
-      a.href = tool.href;
-      a.textContent = tool.name;
-      a.dataset.tool = tool.name;
-      a.addEventListener("click", (ev) => {
-        if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-        ev.preventDefault();
-        void press(tool.name);
-      });
-      links.set(tool.name, a);
-      toolSwitch.append(a);
-    }
-    toolSwitch.hidden = links.size === 0;
-    view.draw(last.list, last.pagesShow);
-  })();
-  return view;
-}
-
-// keys.ts
-function handleKey(ev, send) {
-  if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key.toLowerCase() === "v") return false;
-  if (ev.key !== "Enter" || !ev.shiftKey && !ev.ctrlKey) return true;
-  ev.preventDefault();
-  if (ev.type === "keydown") send("\n");
-  return false;
-}
-
 // layout.ts
 var narrowQuery = "(max-width: 640px)";
 var edge = 120;
@@ -14017,9 +13900,26 @@ function leaveTo(list, home, origin) {
   if (tab) return tab.address;
   return home || `${origin}/`;
 }
-function afterTool(s15) {
-  if (s15.narrow) return show(s15, "pages");
-  return s15.layout === "tabs-closed" ? { ...s15, layout: "split" } : s15;
+function brandTool(tools, list, pagesShow, origin) {
+  if (pagesShow) {
+    const front = (list.tabs ?? []).find((t2) => t2.id === list.selected)?.tool;
+    const t = front ? tools.find((x) => x.name === front) : void 0;
+    if (t) return t;
+  }
+  const own = tools.find((x) => {
+    try {
+      return x.href !== "" && new URL(x.href).origin === origin;
+    } catch {
+      return false;
+    }
+  });
+  return own ?? tools.find((x) => x.name === "cast");
+}
+function plainClick(ev) {
+  return ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey;
+}
+function startedAt(list, href) {
+  return (list.tabs ?? []).find((t) => t.id === list.selected)?.address ?? href;
 }
 function released(x, total, divider) {
   if (x < edge) return "term-closed";
@@ -14028,6 +13928,9 @@ function released(x, total, divider) {
 }
 function firstView(tabs2) {
   return tabs2 > 0 ? "pages" : "terminal";
+}
+function firstList(s15, tabs2) {
+  return { ...s15, view: firstView(tabs2), known: true, layout: tabs2 === 0 ? "tabs-closed" : s15.layout };
 }
 function termShows(s15) {
   return s15.narrow ? s15.known && s15.view === "terminal" : s15.layout !== "term-closed";
@@ -14060,6 +13963,218 @@ function afterTyped(s15) {
 }
 function show(s15, view) {
   return { ...s15, view };
+}
+
+// bar.ts
+var api = "/api/split/";
+function startBar(session2, leave) {
+  const brand = document.getElementById("bar-brand");
+  const brandMenu = document.getElementById("bar-brand-menu");
+  const note = document.getElementById("tool-note");
+  const noteText = document.getElementById("tool-note-text");
+  const rows = /* @__PURE__ */ new Map();
+  let more = null;
+  let place = null;
+  let pending = "";
+  let last = { list: { session: session2, tabs: [], selected: "" }, pagesShow: false };
+  let noteFor = "";
+  const say = (text) => {
+    noteText.textContent = text;
+    note.hidden = text === "";
+    noteFor = last.list.selected;
+  };
+  note.addEventListener("click", () => {
+    if (pending === "") say("");
+  });
+  addEventListener("pageshow", (ev) => {
+    if (!ev.persisted) return;
+    pending = "";
+    say("");
+  });
+  const now = async (tool) => {
+    try {
+      const res = await fetch(`${api}place?session=${encodeURIComponent(session2)}`);
+      if (res.ok) return (await res.json()).tools?.find((t) => t.name === tool.name) ?? tool;
+    } catch {
+    }
+    return tool;
+  };
+  const go2 = async (pressed) => {
+    if (pending !== "") return;
+    pending = pressed.name;
+    const tool = await now(pressed);
+    pressed.up = tool.up;
+    if (tool.up && tool.href !== "") {
+      pending = "";
+      leave(tool.href);
+      return;
+    }
+    say(`Starting ${tool.name}…`);
+    try {
+      const res = await fetch(`${api}tool`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session: session2, name: tool.name })
+      });
+      if (res.ok) {
+        const list = await res.json();
+        pressed.up = true;
+        pending = "";
+        say("");
+        leave(startedAt(list, tool.href));
+        return;
+      }
+      const why = (await res.text()).trim();
+      pending = "";
+      say(res.status === 500 ? `Couldn’t start ${tool.name}: ${why}` : `Couldn’t open ${tool.name}: ${why}`);
+    } catch {
+      pending = "";
+      say(`Couldn’t reach the page’s server to show ${tool.name}.`);
+    }
+  };
+  const onPress = (a, tool) => {
+    a.addEventListener("click", (ev) => {
+      const t = tool();
+      if (!t || !plainClick(ev)) return;
+      ev.preventDefault();
+      void go2(t);
+    });
+  };
+  onPress(brand, () => brandTool(place?.tools ?? [], last.list, last.pagesShow, location.origin));
+  const view = {
+    draw(list, pagesShow) {
+      last = { list, pagesShow };
+      if (pending === "" && !note.hidden && list.selected !== noteFor) say("");
+      const tools = place?.tools ?? [];
+      const b2 = brandTool(tools, list, pagesShow, location.origin);
+      brand.hidden = !b2;
+      brandMenu.hidden = !b2 || !more;
+      if (!b2) return;
+      brand.textContent = b2.name;
+      if (b2.href !== "") brand.href = b2.href;
+      else brand.removeAttribute("href");
+      more?.setAttribute("aria-label", `${b2.name}: workspace and tools`);
+      const tabs2 = list.tabs ?? [];
+      let anyNew = false;
+      for (const [name, a] of rows) {
+        const here = name === b2.name;
+        a.querySelector(".kit-bar-here")?.remove();
+        if (here) {
+          const mark = document.createElement("span");
+          mark.className = "kit-bar-here";
+          mark.textContent = "here";
+          a.append(mark);
+          a.setAttribute("aria-current", "page");
+        } else a.removeAttribute("aria-current");
+        const isNew = tabs2.some((t) => t.tool === name && t.new === true && t.id !== list.selected);
+        a.classList.toggle("new", isNew);
+        anyNew ||= isNew;
+      }
+      more?.classList.toggle("new", anyNew);
+    },
+    home() {
+      return place?.home ?? "";
+    }
+  };
+  const drawMenu = (p) => {
+    const btn = document.createElement("button");
+    btn.className = "kit-ctl kit-bar-brand-more";
+    btn.type = "button";
+    btn.setAttribute("aria-haspopup", "menu");
+    btn.setAttribute("aria-expanded", "false");
+    btn.textContent = "▾";
+    const pop = document.createElement("div");
+    pop.className = "kit-row-pop";
+    pop.setAttribute("role", "menu");
+    pop.setAttribute("popover", "manual");
+    pop.hidden = true;
+    const row = (label, href, action) => {
+      const a = document.createElement("a");
+      a.setAttribute("role", "menuitem");
+      a.dataset.action = action;
+      if (href !== "") a.href = href;
+      a.target = "_top";
+      a.textContent = label;
+      pop.append(a);
+      return a;
+    };
+    if (p.workspace) {
+      if (p.home) row(`${p.workspace} workspace`, p.home, "kit-workspace");
+      else {
+        const head = document.createElement("div");
+        head.className = "kit-row-head";
+        head.setAttribute("role", "presentation");
+        head.textContent = `${p.workspace} workspace`;
+        pop.append(head);
+      }
+    }
+    if (p.launcher?.href) row("⌂ Workspace tools", p.launcher.href, "kit-launcher");
+    for (const tool of p.tools ?? []) {
+      const a = row(tool.name, tool.href, "kit-tool");
+      a.dataset.tool = tool.name;
+      onPress(a, () => tool);
+      rows.set(tool.name, a);
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "kit-row-menu";
+    wrap.append(btn, pop);
+    const placePop = () => {
+      const r5 = btn.getBoundingClientRect();
+      Object.assign(pop.style, { top: `${r5.bottom + 4}px`, left: `${r5.left}px`, right: "auto", bottom: "auto" });
+      const w3 = pop.offsetWidth;
+      if (w3 <= r5.right) pop.style.left = `${r5.right - w3}px`;
+      else pop.style.maxWidth = `${document.documentElement.clientWidth - r5.left}px`;
+    };
+    const outside = (ev) => {
+      if (!wrap.contains(ev.target)) close();
+    };
+    const esc = (ev) => {
+      if (ev.key === "Escape") close();
+    };
+    function close() {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      if (pop.matches(":popover-open")) pop.hidePopover();
+      btn.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", outside, true);
+      document.removeEventListener("keydown", esc);
+      removeEventListener("resize", placePop);
+    }
+    const show2 = () => {
+      pop.hidden = false;
+      pop.showPopover();
+      placePop();
+      btn.setAttribute("aria-expanded", "true");
+      document.addEventListener("click", outside, true);
+      document.addEventListener("keydown", esc);
+      addEventListener("resize", placePop);
+    };
+    btn.addEventListener("click", () => pop.hidden ? show2() : close());
+    pop.addEventListener("click", () => close(), true);
+    brandMenu.replaceChildren(wrap);
+    more = btn;
+  };
+  void (async () => {
+    try {
+      const res = await fetch(`${api}place?session=${encodeURIComponent(session2)}`);
+      if (!res.ok) return;
+      place = await res.json();
+    } catch {
+      return;
+    }
+    drawMenu(place);
+    view.draw(last.list, last.pagesShow);
+  })();
+  return view;
+}
+
+// keys.ts
+function handleKey(ev, send) {
+  if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key.toLowerCase() === "v") return false;
+  if (ev.key !== "Enter" || !ev.shiftKey && !ev.ctrlKey) return true;
+  ev.preventDefault();
+  if (ev.type === "keydown") send("\n");
+  return false;
 }
 
 // relay.ts
@@ -14557,13 +14672,13 @@ termClose.addEventListener("click", () => {
 narrowMedia.addEventListener("change", () => apply({ ...state, narrow: narrowMedia.matches }));
 draw();
 tabs = startTabs(session, (prev, next, again) => {
-  if (prev === null) apply({ ...state, view: firstView(next.tabs?.length ?? 0), known: true });
+  if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
-var shownTabs = tabs;
-bar = startBar(session, () => apply(afterTool(state)), (l2) => {
-  shownTabs.take(l2);
-  shownTabs.fresh(l2.selected);
+bar = startBar(session, (href) => {
+  const stand = window.splitPageLeave;
+  if (stand) stand(href);
+  else location.assign(href);
 });
 draw();
 startTerminal();

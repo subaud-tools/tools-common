@@ -1,33 +1,37 @@
-// The split page's bar across the top: the kit's own bar (kit-bar,
-// kit-bar-ws, kit-bar-home, kit-bar-switch, kit-ctl, from /_kit/kit.css),
+// The split page's bar across the top: the kit's quieter bar (kit-bar,
+// kit-brand, kit-bar-brand-menu, kit-row-menu, kit-ctl, from /_kit/kit.css),
 // drawn from the place the page's host gives (GET /api/split/place): the
-// workspace, linking home, the ⌂ to the workspace's launcher when the place
-// names one, and the diazo | cast | galley switch, with the tool whose page is
-// in front filled in. A host that gives no place leaves only the Terminal
-// button, which entry.ts draws.
+// brand names the tool whose page is in front on the right (the page's host,
+// cast, with none), and its ▾ opens a menu of the workspace, ⌂ Workspace
+// tools (when the place names a launcher) and the place's tools, the brand's
+// marked here, drawn with the markup the kit's bar() uses for its brand
+// menu. A plain click on the brand or a tool leaves the split page for that
+// tool's front page, starting a stopped tool first. A host that gives no
+// place leaves only the Terminal button, which entry.ts draws.
 
-import type { Place, TabList } from '../wire.d.ts';
+import type { Place, PlaceTool, TabList } from '../wire.d.ts';
+import { brandTool, plainClick, startedAt } from './layout.ts';
 
 const api = '/api/split/';
 
 export interface BarView {
-  // draw fills in the switch for list: the tool of the tab in front while
-  // pages shows, or the tool being started; and marks a tool whose tab was
-  // opened behind and hasn't shown.
+  // draw names the brand for list (the tool of the tab in front while pages
+  // shows, else the host), marks it here in the menu, and marks a tool whose
+  // tab was opened behind and hasn't shown, on its row and on the ▾.
   draw(list: TabList, pagesShow: boolean): void;
   // home is the place's home, or '' before the place is heard or with none.
   home(): string;
 }
 
-// startBar draws the bar's place. pressed is told a tool was pressed, before
-// its call, so the page can show the pages side; take shows the list the
-// tool call answers.
-export function startBar(session: string, pressed: () => void, take: (list: TabList) => void): BarView {
-  const ws = document.getElementById('bar-ws') as HTMLAnchorElement;
-  const toolSwitch = document.getElementById('bar-switch')!;
+// startBar draws the bar's place. leave takes the page to a tool's front
+// page: the split page is left, its terminal's session keeps running.
+export function startBar(session: string, leave: (href: string) => void): BarView {
+  const brand = document.getElementById('bar-brand') as HTMLAnchorElement;
+  const brandMenu = document.getElementById('bar-brand-menu')!;
   const note = document.getElementById('tool-note')!;
   const noteText = document.getElementById('tool-note-text')!;
-  const links = new Map<string, HTMLAnchorElement>();
+  const rows = new Map<string, HTMLAnchorElement>();
+  let more: HTMLButtonElement | null = null;
   let place: Place | null = null;
   let pending = ''; // the tool pressed, until its call answers
   let last: { list: TabList; pagesShow: boolean } = { list: { session, tabs: [], selected: '' }, pagesShow: false };
@@ -38,61 +42,201 @@ export function startBar(session: string, pressed: () => void, take: (list: TabL
     note.hidden = text === '';
     noteFor = last.list.selected;
   };
+  // The note lies over the page under the bar until a click puts it away.
+  note.addEventListener('click', () => {
+    if (pending === '') say('');
+  });
 
-  const press = async (name: string): Promise<void> => {
-    const tool = place?.tools?.find((t) => t.name === name);
-    // One press at a time: a press while one is answered (a tool starting)
-    // asks nothing more.
-    if (!tool || pending !== '') return;
-    pending = name;
-    pressed();
-    const open = (last.list.tabs ?? []).some((t) => t.tool === name);
-    say(!tool.up && !open ? `Starting ${name}…` : '');
-    view.draw(last.list, last.pagesShow);
+  // A page restored from the back/forward cache comes back as it was left,
+  // a start in flight and its note included: it hears presses again.
+  addEventListener('pageshow', (ev) => {
+    if (!ev.persisted) return;
+    pending = '';
+    say('');
+  });
+
+  // now is tool as the place says it is now, a tool can stop after the page
+  // loaded; or as it was, when the place can't be read.
+  const now = async (tool: PlaceTool): Promise<PlaceTool> => {
+    try {
+      const res = await fetch(`${api}place?session=${encodeURIComponent(session)}`);
+      if (res.ok) return ((await res.json()) as Place).tools?.find((t) => t.name === tool.name) ?? tool;
+    } catch {
+      // asked again by the start below, which says why it can't
+    }
+    return tool;
+  };
+
+  // go leaves for tool's front page, starting it first when it is down.
+  const go = async (pressed: PlaceTool): Promise<void> => {
+    // One press at a time: a press while a tool starts asks nothing more.
+    if (pending !== '') return;
+    pending = pressed.name;
+    const tool = await now(pressed);
+    pressed.up = tool.up;
+    if (tool.up && tool.href !== '') {
+      pending = '';
+      leave(tool.href);
+      return;
+    }
+    say(`Starting ${tool.name}…`);
     try {
       const res = await fetch(`${api}tool`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session, name }),
+        body: JSON.stringify({ session, name: tool.name }),
       });
       if (res.ok) {
         const list = (await res.json()) as TabList;
+        pressed.up = true;
+        // Once the page is asked to leave, it hears presses again: the
+        // browser may not follow (a blocked navigation).
         pending = '';
         say('');
-        tool.up = true;
-        take(list);
-      } else {
-        // Only a 500 is the host's Start failing; any other refusal (no such
-        // tool, no Start, a page it won't frame) is the tool not opening.
-        const why = (await res.text()).trim();
-        pending = '';
-        say(res.status === 500 ? `Couldn’t start ${name}: ${why}` : `Couldn’t open ${name}: ${why}`);
+        leave(startedAt(list, tool.href));
+        return;
       }
+      // Only a 500 is the host's Start failing; any other refusal (no such
+      // tool, no Start, a page it won't frame) is the tool not opening.
+      const why = (await res.text()).trim();
+      pending = '';
+      say(res.status === 500 ? `Couldn’t start ${tool.name}: ${why}` : `Couldn’t open ${tool.name}: ${why}`);
     } catch {
       pending = '';
-      say(`Couldn’t reach the page’s server to show ${name}.`);
+      say(`Couldn’t reach the page’s server to show ${tool.name}.`);
     }
-    view.draw(last.list, last.pagesShow);
   };
+
+  // A real link, so a middle-click or a modified click opens the tool in a
+  // browser tab of its own; a plain click leaves for it.
+  const onPress = (a: HTMLAnchorElement, tool: () => PlaceTool | undefined): void => {
+    a.addEventListener('click', (ev) => {
+      const t = tool();
+      if (!t || !plainClick(ev)) return;
+      ev.preventDefault();
+      void go(t);
+    });
+  };
+  onPress(brand, () => brandTool(place?.tools ?? [], last.list, last.pagesShow, location.origin));
 
   const view: BarView = {
     draw(list, pagesShow) {
       last = { list, pagesShow };
       if (pending === '' && !note.hidden && list.selected !== noteFor) say('');
+      const tools = place?.tools ?? [];
+      const b = brandTool(tools, list, pagesShow, location.origin);
+      brand.hidden = !b;
+      brandMenu.hidden = !b || !more;
+      if (!b) return;
+      brand.textContent = b.name;
+      if (b.href !== '') brand.href = b.href;
+      else brand.removeAttribute('href');
+      more?.setAttribute('aria-label', `${b.name}: workspace and tools`);
       const tabs = list.tabs ?? [];
-      const front = pagesShow ? tabs.find((t) => t.id === list.selected)?.tool ?? '' : '';
-      const filled = pending || front;
-      for (const [name, a] of links) {
-        const on = name === filled;
-        a.classList.toggle('on', on);
-        if (on) a.setAttribute('aria-current', 'page');
-        else a.removeAttribute('aria-current');
-        a.classList.toggle('new', tabs.some((t) => t.tool === name && t.new === true && t.id !== list.selected));
+      let anyNew = false;
+      for (const [name, a] of rows) {
+        const here = name === b.name;
+        a.querySelector('.kit-bar-here')?.remove();
+        if (here) {
+          const mark = document.createElement('span');
+          mark.className = 'kit-bar-here';
+          mark.textContent = 'here';
+          a.append(mark);
+          a.setAttribute('aria-current', 'page');
+        } else a.removeAttribute('aria-current');
+        const isNew = tabs.some((t) => t.tool === name && t.new === true && t.id !== list.selected);
+        a.classList.toggle('new', isNew);
+        anyNew ||= isNew;
       }
+      more?.classList.toggle('new', anyNew);
     },
     home() {
       return place?.home ?? '';
     },
+  };
+
+  // The ▾ and its menu, as the kit's rowMenu draws them: a top-layer pop
+  // placed under the ▾, closed by a press outside, Esc or a press on a row.
+  const drawMenu = (p: Place): void => {
+    const btn = document.createElement('button');
+    btn.className = 'kit-ctl kit-bar-brand-more';
+    btn.type = 'button';
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.textContent = '▾';
+    const pop = document.createElement('div');
+    pop.className = 'kit-row-pop';
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('popover', 'manual');
+    pop.hidden = true;
+    const row = (label: string, href: string, action: string): HTMLAnchorElement => {
+      const a = document.createElement('a');
+      a.setAttribute('role', 'menuitem');
+      a.dataset.action = action;
+      if (href !== '') a.href = href;
+      a.target = '_top';
+      a.textContent = label;
+      pop.append(a);
+      return a;
+    };
+    if (p.workspace) {
+      if (p.home) row(`${p.workspace} workspace`, p.home, 'kit-workspace');
+      else {
+        const head = document.createElement('div');
+        head.className = 'kit-row-head';
+        head.setAttribute('role', 'presentation');
+        head.textContent = `${p.workspace} workspace`;
+        pop.append(head);
+      }
+    }
+    if (p.launcher?.href) row('⌂ Workspace tools', p.launcher.href, 'kit-launcher');
+    for (const tool of p.tools ?? []) {
+      const a = row(tool.name, tool.href, 'kit-tool');
+      a.dataset.tool = tool.name;
+      onPress(a, () => tool);
+      rows.set(tool.name, a);
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'kit-row-menu';
+    wrap.append(btn, pop);
+
+    const placePop = (): void => {
+      // As the kit's placePop for a row menu: on the ▾'s right edge when it
+      // fits from there, else its left edge; 4px below it.
+      const r = btn.getBoundingClientRect();
+      Object.assign(pop.style, { top: `${r.bottom + 4}px`, left: `${r.left}px`, right: 'auto', bottom: 'auto' });
+      const w = pop.offsetWidth;
+      if (w <= r.right) pop.style.left = `${r.right - w}px`;
+      else pop.style.maxWidth = `${document.documentElement.clientWidth - r.left}px`;
+    };
+    const outside = (ev: Event): void => {
+      if (!wrap.contains(ev.target as Node)) close();
+    };
+    const esc = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Escape') close();
+    };
+    function close(): void {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      if (pop.matches(':popover-open')) pop.hidePopover();
+      btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', outside, true);
+      document.removeEventListener('keydown', esc);
+      removeEventListener('resize', placePop);
+    }
+    const show = (): void => {
+      pop.hidden = false;
+      pop.showPopover();
+      placePop();
+      btn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('click', outside, true);
+      document.addEventListener('keydown', esc);
+      addEventListener('resize', placePop);
+    };
+    btn.addEventListener('click', () => (pop.hidden ? show() : close()));
+    pop.addEventListener('click', () => close(), true);
+    brandMenu.replaceChildren(wrap);
+    more = btn;
   };
 
   void (async () => {
@@ -103,38 +247,7 @@ export function startBar(session: string, pressed: () => void, take: (list: TabL
     } catch {
       return;
     }
-    ws.href = place.home;
-    ws.textContent = place.workspace;
-    ws.hidden = false;
-    if (place.launcher?.href) {
-      // The kit bar's ⌂, before the switch, opening in the top window. The
-      // split page is never the launcher, so it is never filled in.
-      const home = document.createElement('a');
-      home.id = 'bar-home';
-      home.className = 'kit-ctl kit-bar-home';
-      home.href = place.launcher.href;
-      home.target = '_top';
-      home.title = 'Workspace tools';
-      home.setAttribute('aria-label', 'Workspace tools');
-      home.textContent = '⌂';
-      toolSwitch.before(home);
-    }
-    for (const tool of place.tools ?? []) {
-      // A real link, so a middle-click or a modified click opens the tool in
-      // a browser tab of its own; a plain click shows it on the right.
-      const a = document.createElement('a');
-      a.href = tool.href;
-      a.textContent = tool.name;
-      a.dataset.tool = tool.name;
-      a.addEventListener('click', (ev) => {
-        if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-        ev.preventDefault();
-        void press(tool.name);
-      });
-      links.set(tool.name, a);
-      toolSwitch.append(a);
-    }
-    toolSwitch.hidden = links.size === 0;
+    drawMenu(place);
     view.draw(last.list, last.pagesShow);
   })();
 

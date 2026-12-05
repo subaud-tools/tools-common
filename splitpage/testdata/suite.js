@@ -123,17 +123,45 @@ const resizes = async () => (await fetch('/api/test/resizes')).json();
 const closeTerm = () => doc().getElementById('close-term'); // ◀
 const closeTabs = () => doc().getElementById('close-tabs'); // ▶
 
-// The bar across the top: the switch's links, the Terminal button, the
-// terminal's ×, and the slim row of tabs.
-const switchLink = (name) => doc().querySelector(`#bar-switch a[data-tool="${name}"]`);
+// The bar across the top: the brand, its ▾ and the menu's rows, the Terminal
+// button, the terminal's ×, and the slim row of tabs.
+const brand = () => doc().getElementById('bar-brand');
+const brandMore = () => doc().querySelector('#bar .kit-bar-brand-more');
+const menu = () => doc().querySelector('#bar .kit-row-pop');
+const menuTool = (name) => doc().querySelector(`#bar .kit-row-pop a[data-tool="${name}"]`);
+const brandShows = () => brand() && !brand().hidden && brand().getBoundingClientRect().width > 0 && brand().textContent;
 const termToggle = () => doc().getElementById('term-toggle');
 const termX = () => doc().getElementById('term-close');
 const slimRow = () => doc().getElementById('tabbar');
 const rowShows = () => rect('tabbar').height > 0;
 const hostOf = (address) => new URL(address).host;
-// press clicks a switch tool as a plain click does.
+// press clicks a tool's row in the ▾ (or the brand, for 'brand') as a plain
+// click does.
 function press(name) {
-  switchLink(name).dispatchEvent(new (win().MouseEvent)('click', { bubbles: true, cancelable: true, button: 0, view: win() }));
+  const el = name === 'brand' ? brand() : menuTool(name);
+  el.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true, cancelable: true, button: 0, view: win() }));
+}
+// left resolves with the address of the tool's front page the page left for:
+// the frame (the split page's window) lands on tool.html, which says where.
+function left() {
+  return new Promise((resolve) => {
+    const on = (ev) => {
+      if (ev.source !== frame.contentWindow || typeof ev.data?.toolPage !== 'string') return;
+      removeEventListener('message', on);
+      resolve(ev.data.toolPage);
+    };
+    addEventListener('message', on);
+  });
+}
+// openMenu opens the ▾ and returns its rows: [text, href, target, here].
+async function openMenu() {
+  if (menu().hidden) brandMore().click();
+  await until(() => !menu().hidden && menu().getBoundingClientRect().width > 0, 'the ▾ opens its menu');
+  return [...menu().children].map((n) => n.classList.contains('kit-row-head') ? ['head', n.textContent]
+    : [n.firstChild.textContent, n.getAttribute('href'), n.getAttribute('target'), n.querySelector('.kit-bar-here')?.textContent ?? null]);
+}
+function closeMenu() {
+  doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true }));
 }
 const shownHost = () => {
   const src = shownFrame()?.getAttribute('src');
@@ -206,7 +234,9 @@ if (phone) {
   };
   const onTerminal = () => near(rect('term').width, pageWidth()) && rect('tabs-panel').width === 0;
   const onPages = () => near(rect('tabs-panel').width, pageWidth()) && rect('term').width === 0;
-  const marked = (name) => switchLink(name).classList.contains('new') && win().getComputedStyle(switchLink(name), '::before').content !== 'none';
+  // A tool's tab opened behind marks its row in the ▾, and the ▾.
+  const marked = (name) => menuTool(name).classList.contains('new') && win().getComputedStyle(menuTool(name), '::before').content !== 'none'
+    && brandMore().classList.contains('new') && win().getComputedStyle(brandMore(), '::after').content !== 'none';
   const wideKeys = () =>
     JSON.stringify([Object.entries(win().sessionStorage).sort(), Object.entries(win().localStorage).sort()]);
   let kept;
@@ -215,6 +245,9 @@ if (phone) {
     await pageReady();
     await post('/api/test/release');
     await until(() => split().canSend(), 'the replay is written');
+    await until(tabsClosed, 'a window with no tab opens with the tabs closed');
+    closeTerm().click();
+    await until(splitOpen, 'the split opens');
     drag(400);
     await until(() => near(rect('term').width, 400), 'the divider drags');
     closeTabs().click();
@@ -222,7 +255,7 @@ if (phone) {
     kept = wideKeys();
   });
 
-  test('at 390px the bar stays 52px with the switch and ▣, the divider goes, and with no tab the terminal fills the width', async () => {
+  test('at 390px the bar stays 52px with the brand, its ▾ and ▣, the divider goes, and with no tab the terminal fills the width', async () => {
     // A phone lays a page out at its own width only when the page says so.
     const viewport = doc().querySelector('meta[name="viewport"]')?.content ?? '';
     assert(viewport.includes('width=device-width'), `viewport: ${JSON.stringify(viewport)}`);
@@ -231,12 +264,19 @@ if (phone) {
     await until(() => !shows('divider') && pageWidth() === 390, 'the page goes narrow');
     assert(onTerminal(), `terminal ${rect('term').width}, tabs ${rect('tabs-panel').width}`);
     await load(); // a new window with no tab
-    await until(() => switchLink('diazo'), 'the switch draws');
+    await until(brandShows, 'the brand draws');
     await sleep(200);
     assert(!shows('divider') && onTerminal(), 'a new window with no tab opens on the terminal');
     assertBar();
-    assert(!shows('bar-ws'), 'the workspace on a phone\'s bar');
-    assert(shows('bar-switch') && shows('term-toggle'), 'the switch and ▣ on the bar');
+    assert(!doc().querySelector('#bar-ws, #bar-home, #bar-switch'), 'a workspace, ⌂ or switch on the bar');
+    assert(brand().textContent === 'cast' && brandMore().getBoundingClientRect().width > 0 && shows('term-toggle'), 'cast, its ▾ and ▣ on the bar');
+    assert(brandMore().getBoundingClientRect().right <= rect('term-toggle').left, 'the ▾ runs into ▣');
+    const rows = await openMenu();
+    assert(JSON.stringify(rows.map((r) => r[0])) === '["tools-workspace workspace","diazo","cast","galley"]', `the ▾ at 390px: ${JSON.stringify(rows)}`);
+    const m = menu().getBoundingClientRect();
+    assert(m.left >= 0 && m.right <= pageWidth() && m.top >= brandMore().getBoundingClientRect().bottom, `the menu at ${m.left}..${m.right}, ${m.top}`);
+    closeMenu();
+    await until(() => menu().hidden, 'Esc closes the menu');
     assert(termToggle().textContent.trim().startsWith('\u25a3') && rect('term-toggle').width < 60, `▣ is ${rect('term-toggle').width}px: its label shows`);
     assert(rect('term-toggle').right <= pageWidth(), '▣ past the edge');
   });
@@ -245,16 +285,17 @@ if (phone) {
     await until(() => split().canSend(), 'the replay is written');
     await sleep(300);
     const n = (await resizes()).length;
-    press('diazo');
+    const res = await post('/api/split/open', { session, address: tool.diazo, title: 'diazo' });
+    assert(res.ok, `open diazo: ${res.status}`);
     await until(() => onPages() && shownHost() === hostOf(tool.diazo), 'diazo shows, full width');
-    assert(switchLink('diazo').classList.contains('on'), 'diazo is not filled in');
+    await until(() => brand().textContent === 'diazo', 'the brand is not diazo');
     assert(termToggle().getAttribute('aria-pressed') === 'false', '▣ is pressed while the pages show');
     await sleep(300);
     assert((await resizes()).length === n, 'a resize while the pages show');
     termToggle().click();
     await until(onTerminal, 'the terminal shows, full width');
     assert(termToggle().getAttribute('aria-pressed') === 'true', '▣ is not pressed while the terminal shows');
-    assert(!switchLink('diazo').classList.contains('on'), 'diazo is filled in while the terminal shows');
+    assert(brand().textContent === 'cast', `the brand is ${brand().textContent} while the terminal shows`);
     await until(async () => (await resizes()).length > n, 'a resize as the terminal shows');
     await sleep(300);
     const got = (await resizes()).slice(n);
@@ -275,9 +316,12 @@ if (phone) {
     assert(!marked('galley'), 'galley marked before any tab opened behind');
     res = await post('/api/split/open', { session, address: tool.galley, title: 'galley', behind: true });
     assert(res.ok, `open galley behind: ${res.status}`);
+    const galleyTab = (await res.json()).tabs.find((t) => t.tool === 'galley').id;
     await until(() => marked('galley'), 'a tool\'s tab opened behind marks its tool');
+    assert(!marked('diazo'), 'diazo is marked');
     assert(onTerminal(), 'a tab opened behind switched to the pages');
-    press('galley');
+    res = await post('/api/split/select', { session, id: galleyTab });
+    assert(res.ok, `select galley: ${res.status}`);
     await until(() => onPages() && shownHost() === hostOf(tool.galley), 'galley shows');
     assert(!marked('galley'), 'the mark stays once galley shows');
     termToggle().click();
@@ -814,16 +858,18 @@ if (phone) {
     await until(() => splitOpen() && near(rect('term').width, w0), 'opening the shown tab again opens the tabs');
   });
 
-  test('closing the last tab closes the tabs, a reload keeps them closed, and the first tab opens them', async () => {
+  test('closing the last tab closes the tabs, a window with no tab opens with them closed, and the first tab opens them', async () => {
     while (bar().length > 0) {
       const count = bar().length;
       bar()[0].querySelector('.tab-close').click();
       await until(() => bar().length < count, 'a tab closes');
     }
     await until(tabsClosed, 'closing the last tab closes the tabs');
+    // A new window with no tab: the terminal fills it, whatever was kept.
+    win().sessionStorage.setItem('splitpage.layout', 'split');
     await load();
     await sleep(300);
-    assert(tabsClosed(), 'a reload opened the tabs');
+    assert(tabsClosed(), 'a window with no tab opened the tabs');
     const res = await post('/api/split/open', { session: xs, address: `${one}?first`, title: 'First', behind: true });
     assert(res.ok, `open first: ${res.status}`);
     await until(splitOpen, 'the first tab, even behind, opens the tabs');
@@ -856,71 +902,118 @@ if (phone) {
     await until(() => splitOpen() && near(rect('term').width, 420), `a new window at ${rect('term').width}, want 420`);
   });
 
-  // The bar across the top, from the test host's place.
+  // The bar across the top, from the test host's place: the kit's quieter
+  // bar, whose brand and ▾ rows leave the split page for the tool.
   const note = () => doc().getElementById('tool-note');
   const noteText = () => doc().getElementById('tool-note-text').textContent;
-  const filled = (name) => switchLink(name).classList.contains('on');
+  const toolCalls = async () => (await fetch('/api/test/tool-calls')).json();
+  const toolRow = (n, here = false) => [n, tool[n], '_top', here ? 'here' : null];
 
-  test('the bar spans the window at 52px, with the workspace, the switch and Terminal', async () => {
-    await until(() => switchLink('galley'), 'the switch draws');
+  test('the bar spans the window at 52px: the brand of the tool in front, its ▾ and Terminal', async () => {
+    const res = await post('/api/split/open', { session: xs, address: tool.diazo, title: 'diazo' });
+    assert(res.ok, `open diazo: ${res.status}`);
+    await until(() => brandShows() === 'diazo', 'the brand reads diazo');
     assertBar();
-    const ws = doc().getElementById('bar-ws');
-    assert(!ws.hidden && ws.textContent === 'tools-workspace', `workspace: ${ws.textContent}`);
-    const names = [...doc().querySelectorAll('#bar-switch a')].map((a) => a.textContent);
-    assert(JSON.stringify(names) === '["diazo","cast","galley"]', `switch: ${names}`);
-    // Real links, so a middle-click opens the tool in a browser tab.
-    for (const n of names) assert(switchLink(n).href === tool[n], `${n} links ${switchLink(n).href}`);
+    assert(!doc().querySelector('#bar-ws, #bar-home, #bar-switch'), 'a workspace, ⌂ or switch on the bar');
+    // A real link, so a middle-click opens the tool in a browser tab.
+    assert(brand().tagName === 'A' && brand().classList.contains('kit-brand') && brand().href === tool.diazo, `the brand links ${brand().href}`);
+    assert(brand().nextElementSibling.matches('.kit-bar-brand-menu') && brandMore().textContent === '▾', 'its ▾ right after it');
+    assert(brandMore().getBoundingClientRect().left - brand().getBoundingClientRect().right < 1, 'the ▾ is not joined to the brand');
+    const rows = await openMenu();
+    const want = [['tools-workspace workspace', '/', '_top', null], ['⌂ Workspace tools', 'https://ws.example.test/', '_top', null], toolRow('diazo', true), toolRow('cast'), toolRow('galley')];
+    assert(JSON.stringify(rows) === JSON.stringify(want), `the ▾: ${JSON.stringify(rows)}`);
+    assert(menuTool('diazo').getAttribute('aria-current') === 'page', 'diazo is not marked current');
+    closeMenu();
+    await until(() => menu().hidden, 'Esc closes the menu');
     assert(termToggle().getAttribute('aria-pressed') === 'true' && termToggle().classList.contains('on'), 'Terminal is not highlighted');
     assert(doc().getElementById('term-name').textContent === `terminal · ${xs}`, `header: ${doc().getElementById('term-name').textContent}`);
     assert(rect('term-head').height === 28 && rect('term-head').top === rect('bar').bottom, `header ${rect('term-head').height}px at ${rect('term-head').top}`);
   });
 
-  test('the ⌂ before the switch links the launcher in the top window, never filled', async () => {
-    const home = await until(() => doc().getElementById('bar-home'), 'the ⌂ draws');
-    await until(() => !home.hidden, 'the ⌂ shows');
-    assert(home.textContent === '⌂', `the ⌂ reads ${home.textContent}`);
-    assert(home.href === 'https://ws.example.test/', `the ⌂ links ${home.href}`);
-    assert(home.target === '_top', `the ⌂ opens in ${home.target}`);
-    assert(home.nextElementSibling === doc().getElementById('bar-switch'), 'the ⌂ is not just before the switch');
-    assert(!home.classList.contains('on') && !home.hasAttribute('aria-current'), 'the ⌂ is filled');
-    assert(rect('bar-home').width > 0 && rect('bar-home').right <= rect('bar-switch').left, 'the ⌂ is not drawn before the switch');
-  });
-
-  test('pressing diazo shows its page on the right, once, and leaves the terminal as it was', async () => {
-    if (bar().length === 0) await post('/api/split/open', { session: xs, address: `${one}?other`, title: 'Other' });
-    await until(() => bar().length > 0, 'a page that is not a tool\'s');
-    const w0 = rect('term').width;
-    const before = (await tabs_(xs)).tabs.length;
-    press('diazo');
-    await until(() => shownHost() === hostOf(tool.diazo), 'diazo shows');
-    assert(filled('diazo') && !filled('cast') && !filled('galley'), 'diazo is not the one filled in');
-    const l = await tabs_(xs);
-    assert(l.tabs.length === before + 1, `tabs ${l.tabs.length}, want ${before + 1}`);
-    assert(near(rect('term').width, w0), `the terminal moved: ${rect('term').width}, was ${w0}`);
-    assert(!barTab(l.selected), "diazo's tab is in the slim row");
-  });
-
-  const toolCalls = async () => (await fetch('/api/test/tool-calls')).json();
-
-  test('pressing galley, which is down, starts it: Starting galley… on the right, then its page', async () => {
+  test('pressing diazo, which the place says is up when pressed, leaves for its front page with no start call', async () => {
+    const back = win().location.href;
     const calls = await toolCalls();
+    const before = (await tabs_(xs)).tabs.length;
+    await openMenu();
+    const landed = left();
+    press('diazo');
+    assert((await landed) === tool.diazo, 'diazo\'s front page');
+    assert((await toolCalls()) === calls, 'pressing an up tool called the tool route');
+    await load(back);
+    assert((await tabs_(xs)).tabs.length === before, 'pressing an up tool opened a tab');
+    // The brand does the same.
+    await until(() => brandShows() === 'diazo', 'the brand reads diazo');
+    const again = left();
+    press('brand');
+    assert((await again) === tool.diazo, 'the brand left for diazo\'s front page');
+    assert((await toolCalls()) === calls, 'pressing the brand of an up tool called the tool route');
+    await load(back);
+  });
+
+  test('a tool that went down after the page loaded is started first: Starting diazo…, then its page', async () => {
+    const back = win().location.href;
+    await until(() => brandShows() === 'diazo', 'the brand reads diazo');
+    await post('/api/test/diazo-down');
+    const calls = await toolCalls();
+    const landed = left();
+    press('brand');
+    await until(() => !note().hidden && noteText() === 'Starting diazo…', 'Starting diazo… shows');
+    assert((await landed) === tool.diazo, 'diazo\'s front page');
+    assert((await toolCalls()) - calls === 1, 'the start was not called once');
+    await load(back);
+  });
+
+  test('once a start answers, or the page comes back from the back/forward cache, a press is heard again', async () => {
+    const went = [];
+    win().splitPageLeave = (href) => went.push(href); // a leave the browser didn't follow
+    let calls = await toolCalls();
+    press('galley');
+    await until(() => went.length === 1, 'the page left for galley');
+    assert(went[0] === tool.galley, `left for ${went[0]}`);
+    await until(() => note().hidden, 'Starting galley… stays after the page left');
+    press('galley');
+    await until(async () => (await toolCalls()) - calls === 2, 'a press after the start answered was ignored');
+    await until(() => went.length === 2, 'the second press left');
+    // A page restored from the back/forward cache, with a start in flight.
+    calls = await toolCalls();
+    press('galley');
+    await until(() => !note().hidden && noteText() === 'Starting galley…', 'Starting galley… shows');
+    win().dispatchEvent(new (win().PageTransitionEvent)('pageshow', { persisted: true }));
+    assert(note().hidden, 'Starting galley… stays on a page restored from the cache');
+    press('galley');
+    await until(async () => (await toolCalls()) - calls === 2, 'a press on the restored page was ignored');
+    await until(() => went.length === 4, 'both presses left');
+    delete win().splitPageLeave;
+  });
+
+  test('pressing galley, which is down, starts it: Starting galley…, then leaves for its page', async () => {
+    const back = win().location.href;
+    const calls = await toolCalls();
+    const landed = left();
     press('galley');
     press('galley'); // a second press while it starts asks nothing more
     await until(() => !note().hidden && rect('tool-note').width > 0 && noteText() === 'Starting galley…', 'Starting galley… shows');
-    assert(filled('galley'), 'galley is not filled in while it starts');
-    await until(() => shownHost() === hostOf(tool.galley) && note().hidden, 'galley shows');
-    assert(filled('galley'), 'galley is not filled in');
+    assert((await landed) === tool.galley, 'galley\'s front page');
     const n = (await toolCalls()) - calls;
     assert(n === 1, `a double press called the tool route ${n} times`);
+    await load(back);
   });
 
-  test('pressing cast, which fails to start, says why on the right', async () => {
-    press('cast');
+  test('pressing cast, which fails to start, says why, over the terminal too, until it is clicked', async () => {
+    closeTabs().click();
+    await until(tabsClosed, 'the pages close');
+    await until(() => brandShows() === 'cast', 'with the pages closed the brand is the host, cast');
+    const rows = await openMenu();
+    assert(rows[3][3] === 'here' && rows[2][3] === null, `with the pages closed cast is here: ${JSON.stringify(rows)}`);
+    closeMenu();
+    press('brand');
     await until(() => !note().hidden && rect('tool-note').width > 0 && noteText().includes('could not bind'), 'why cast did not start');
-    assert(!filled('cast'), 'cast is filled in after it failed');
     assert(noteText().startsWith('Couldn’t start cast: '), `a failed start says: ${noteText()}`);
-    press('diazo');
-    await until(() => shownHost() === hostOf(tool.diazo) && note().hidden, 'diazo shows and the note goes');
+    assert(tabsClosed(), 'a press changed the layout');
+    note().click();
+    await until(() => note().hidden, 'a click puts the note away');
+    closeTerm().click();
+    await until(splitOpen, 'the split opens again');
   });
 
   test('a refusal that is not a failed start says the tool could not open', async () => {
@@ -928,46 +1021,16 @@ if (phone) {
     press('cast');
     await until(() => !note().hidden && noteText().includes('can\'t start it'), 'the refusal shows');
     assert(noteText().startsWith('Couldn’t open cast: '), `a 409 says: ${noteText()}`);
-    press('diazo');
-    await until(() => shownHost() === hostOf(tool.diazo) && note().hidden, 'diazo shows and the note goes');
+    note().click();
+    await until(() => note().hidden, 'a click puts the note away');
   });
 
-  test('pressing a tool loads its front page afresh, though its frame went elsewhere', async () => {
-    press('diazo');
-    await until(() => shownHost() === hostOf(tool.diazo), 'diazo shows');
-    await sleep(300); // the press's answer loads the frame afresh
-    const id = (await tabs_(xs)).selected;
-    const old = shownFrame();
-    assert(old.getAttribute('src') === tool.diazo, `diazo's frame is on ${old.getAttribute('src')}`);
-    // A click inside the tool's page moves its frame; the tab's address stays.
-    const away = `${location.origin}/test/one.html?away`;
-    const moved = new Promise((r) => old.addEventListener('load', r, { once: true }));
-    old.contentWindow.location.href = away;
-    await moved;
-    assert(old.contentWindow.location.href === away, 'the frame moved');
-    press('diazo');
-    await until(() => shownFrame() !== old && shownFrame()?.dataset.id === id, 'a new frame replaces the moved one');
-    assert(!old.isConnected && shownFrame().getAttribute('src') === tool.diazo, `diazo's frame is on ${shownFrame().getAttribute('src')}`);
-    await until(() => {
-      try {
-        void shownFrame().contentWindow.location.href; // readable while blank or on this origin
-        return false;
-      } catch {
-        return true; // back on diazo's own origin
-      }
-    }, 'the frame loads diazo again');
-  });
-
-  test('a second page on diazo\'s host is an other page, in the slim row with ×; diazo shows its first', async () => {
-    const diazoTab = (await tabs_(xs)).selected;
+  test('a second page on diazo\'s host is an other page, in the slim row with ×, and the brand is not diazo', async () => {
     const res = await post('/api/split/open', { session: xs, address: `${tool.diazo}?plan=p2`, title: 'Plan two' });
     const second = (await res.json()).selected;
     await until(() => barTab(second) && rowShows(), 'the second diazo page is in the slim row');
     assert(barTab(second).querySelector('.tab-close'), 'the second diazo page has no ×');
-    assert(!filled('diazo'), 'diazo is filled in with its second page in front');
-    press('diazo');
-    await until(async () => (await tabs_(xs)).selected === diazoTab, 'pressing diazo shows its first tab');
-    assert(filled('diazo'), 'diazo is not filled in');
+    await until(() => brandShows() === 'cast', `the brand is ${brand().textContent} with diazo's second page in front`);
     barTab(second).querySelector('.tab-close').click();
     await until(() => !barTab(second), 'the second diazo page closes');
   });
@@ -985,15 +1048,6 @@ if (phone) {
     await until(termClosed, 'Terminal closes it');
     closeTabs().click();
     await until(() => splitOpen() && near(rect('term').width, w0), 'and ▶ opens it again');
-  });
-
-  test('with the pages closed, pressing a tool opens the split with it', async () => {
-    const w0 = rect('term').width;
-    closeTabs().click();
-    await until(tabsClosed, 'the pages close');
-    assert(!filled('diazo'), 'a tool is filled in while the terminal fills the window');
-    press('galley');
-    await until(() => splitOpen() && near(rect('term').width, w0) && shownHost() === hostOf(tool.galley), 'the split opens with galley');
   });
 
   test("a page that isn't a tool's shows the slim row, and closing it removes the row", async () => {
@@ -1039,11 +1093,12 @@ if (phone) {
     assert(scripts.every((e) => e.name.endsWith('/split.js')), `loaded ${scripts.map((e) => e.name)}`);
   });
 
-  test('a place with no launcher draws no ⌂', async () => {
+  test('a place with no launcher has no ⌂ in the ▾', async () => {
     await pageReady();
-    await until(() => switchLink('galley'), 'the switch draws');
-    const home = doc().getElementById('bar-home');
-    assert(!home || (home.hidden && rect('bar-home').width === 0), 'a ⌂ with no launcher');
+    await until(brandShows, 'the brand draws');
+    const rows = await openMenu();
+    assert(JSON.stringify(rows.map((r) => r[0])) === '["tools-workspace workspace","diazo","cast","galley"]', `the ▾: ${JSON.stringify(rows)}`);
+    closeMenu();
   });
 
   test('without Take, 4409 says reload and offers no button', async () => {

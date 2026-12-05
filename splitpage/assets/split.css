@@ -241,17 +241,24 @@ body {
   border-color: var(--kit-signal);
   color: var(--kit-signal);
 }
-.kit-bar-switch a.new::before {
+#bar .kit-row-pop a.new::before,
+.kit-bar-brand-more.new::after {
   content: "";
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 6px;
   border-radius: 50%;
   background: var(--kit-signal);
   vertical-align: middle;
 }
+#bar .kit-row-pop a.new::before {
+  margin-right: 6px;
+}
+.kit-bar-brand-more.new::after {
+  margin-left: 5px;
+}
 #split {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
@@ -521,12 +528,16 @@ body:not([data-layout=split]) #grip button:hover {
 }
 #tool-note {
   position: absolute;
-  z-index: 2;
-  inset: 0;
-  background: var(--kit-bg);
+  z-index: 6;
+  top: 0;
+  left: 0;
+  right: 0;
+  cursor: pointer;
 }
 #tool-note-text {
   margin: 16px;
+  background: var(--kit-card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
   padding: 14px 16px;
   border: 1px solid var(--kit-line);
   border-radius: 8px;

@@ -220,7 +220,10 @@ export function bar(o) {
   // The ⋯'s tray: the status while the bar is folded, the live pill, a
   // line, Guide and theme.
   const more = barMore(() => [[...(el.hasAttribute('data-fold') && status.textContent ? [status] : []), pill], [guideControl, themeControl]]);
-  const el = h('header', { class: 'kit-bar' },
+  // Inside a frame (cast's split page, whose own bar is the only one) the
+  // whole header is hidden; kit.css keeps it a grid row of no height in a
+  // .kit-app, so the page's rows after it stay where they are.
+  const el = h('header', { class: 'kit-bar', hidden: window.self !== window.top },
     brand, brandMenu,
     sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
   // Folding by measurement: the bar is data-fold, and its status goes into

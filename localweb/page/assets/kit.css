@@ -183,6 +183,10 @@ code { font: .88em var(--kit-mono); }
   overflow-x: auto; /* three columns from 1320px; narrower, narrowMode shows one or two, and without it the page scrolls sideways once the columns no longer fit */
 }
 .kit-app > .kit-bar { grid-column: 1 / -1; }
+/* a bar hidden inside a frame (dom.js bar) keeps its grid cell at no height,
+   so a page's rows after it (the kit's, or a tool's own template) don't move
+   up into the bar's auto row */
+.kit-app > .kit-bar[hidden] { display: block !important; visibility: hidden; height: 0; padding: 0; border: 0; overflow: hidden; }
 .kit-app > .kit-list, .kit-app > .kit-read, .kit-app > .kit-rail { min-height: 0; }
 /* the centre (frame.js) is the middle column whatever else the page has, so
    a page with no left column still gives it the width */

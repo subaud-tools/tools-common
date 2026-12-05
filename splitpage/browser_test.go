@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -117,9 +118,11 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 	}
 	diazo, cast, galley := tool(), tool(), tool()
 	// Session x's place names the workspace's launcher; s1's names none.
+	// diazo is up until the suite says it went down (/api/test/diazo-down).
+	var diazoDown atomic.Bool
 	tabs.Place(func(session string) (Place, bool) {
 		p := Place{Workspace: "tools-workspace", Home: "/", Tools: []PlaceTool{
-			{Name: "diazo", Href: diazo, Up: true},
+			{Name: "diazo", Href: diazo, Up: !diazoDown.Load()},
 			{Name: "cast", Href: cast},
 			{Name: "galley", Href: galley},
 		}}
@@ -129,6 +132,11 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		return p, true
 	})
 	tabs.Start(func(_ context.Context, name string) (string, error) {
+		if name == "diazo" {
+			time.Sleep(400 * time.Millisecond)
+			diazoDown.Store(false)
+			return diazo, nil
+		}
 		if name != "galley" {
 			return "", errors.New(name + ": the serve's log says it could not bind")
 		}
@@ -156,6 +164,7 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		}
 		tabs.Handler().ServeHTTP(w, r)
 	})
+	api.HandleFunc("POST /api/test/diazo-down", func(http.ResponseWriter, *http.Request) { diazoDown.Store(true) })
 	api.HandleFunc("GET /api/test/tool-calls", func(w http.ResponseWriter, _ *http.Request) {
 		toolMu.Lock()
 		defer toolMu.Unlock()
