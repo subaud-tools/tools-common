@@ -19,7 +19,10 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
-const withMain = `package b
+// withMain is a test file of package pkg whose TestMain calls Main, through
+// an import name of its own.
+func withMain(pkg string) string {
+	return "package " + pkg + `
 
 import (
 	"os"
@@ -30,12 +33,26 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(te.Main(m)) }
 `
+}
+
+// module writes a go.mod at root that resolves this repository's testenv
+// from the checkout, so go list loads the fixture's imports.
+func module(t *testing.T, root string) {
+	t.Helper()
+	repo, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(root, "go.mod"), "module example.com/m\n\ngo 1.26\n\n"+
+		"require github.com/subaud-tools/tools-common v0.0.0\n\n"+
+		"replace github.com/subaud-tools/tools-common => "+repo+"\n")
+}
 
 func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "go.mod"), "module example.com/m\n\ngo 1.26\n")
+	module(t, root)
 	write(t, filepath.Join(root, "a", "a.go"), "package a\n")
-	write(t, filepath.Join(root, "a", "main_test.go"), withMain)
+	write(t, filepath.Join(root, "a", "main_test.go"), withMain("a"))
 	write(t, filepath.Join(root, "b", "b.go"), "package b\n")
 	write(t, filepath.Join(root, "b", "b_test.go"), "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n")
 	write(t, filepath.Join(root, "c", "c.go"), "package c\n")
@@ -51,7 +68,7 @@ func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 		t.Fatalf("skipped package still failed:\n%s", f.log.String())
 	}
 
-	write(t, filepath.Join(root, "b", "main_test.go"), withMain)
+	write(t, filepath.Join(root, "b", "main_test.go"), withMain("b"))
 	if f := run(t, func(tb testing.TB) { testenv.CheckEveryPackage(tb, root) }); f.Failed() {
 		t.Fatalf("failed once every package calls Main:\n%s", f.log.String())
 	}

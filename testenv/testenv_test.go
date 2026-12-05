@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/subaud-tools/tools-common/testenv"
 )
@@ -43,8 +44,14 @@ func TestMainChild(t *testing.T) {
 // Main's changes to the environment stay out of this one.
 func runChild(t *testing.T, mode string, extra ...string) map[string]string {
 	t.Helper()
+	return runChildFrom(t, os.Environ(), mode, extra...)
+}
+
+// runChildFrom is runChild with base as the child's environment.
+func runChildFrom(t *testing.T, base []string, mode string, extra ...string) map[string]string {
+	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestMainChild$", "-test.v")
-	cmd.Env = append(os.Environ(), childEnv+"="+mode)
+	cmd.Env = append(append([]string{}, base...), childEnv+"="+mode)
 	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -70,7 +77,6 @@ func runChild(t *testing.T, mode string, extra ...string) map[string]string {
 
 func TestMainMovesTheLiveAddresses(t *testing.T) {
 	real := t.TempDir()
-	gocache := os.Getenv("GOCACHE")
 	got := runChild(t, "plain",
 		"GIT_DIR="+filepath.Join(real, ".git"),
 		"XDG_CONFIG_HOME="+filepath.Join(real, "config"),
@@ -102,11 +108,32 @@ func TestMainMovesTheLiveAddresses(t *testing.T) {
 	if got["MUSTER_NO_AUTOSPAWN"] != "1" {
 		t.Errorf("MUSTER_NO_AUTOSPAWN = %q, want 1", got["MUSTER_NO_AUTOSPAWN"])
 	}
-	if gocache != "" && got["GOCACHE"] != gocache {
-		t.Errorf("GOCACHE = %q, want it kept at %s", got["GOCACHE"], gocache)
-	}
 	if _, err := os.Stat(home); !os.IsNotExist(err) {
 		t.Errorf("Main left its temp folder %s: %v", home, err)
+	}
+}
+
+func TestMainKeepsTheGoCachesWhereGoEnvSaysTheyAre(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go")
+	}
+	// With GOCACHE unset, go env derives it from HOME and the XDG folders,
+	// which Main moves: Main must read it first and set it.
+	var base []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "GOCACHE" {
+			base = append(base, kv)
+		}
+	}
+	cmd := exec.Command("go", "env", "GOCACHE")
+	cmd.Env = base
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go env GOCACHE: %v", err)
+	}
+	want := strings.TrimSpace(string(out))
+	if got := runChildFrom(t, base, "plain")["GOCACHE"]; got != want {
+		t.Errorf("GOCACHE = %q, want it kept at %s", got, want)
 	}
 }
 
@@ -116,18 +143,40 @@ func TestMainStopsTheTmuxServersItsTestsStarted(t *testing.T) {
 	}
 	// A decoy TMUX stands in for the live server a session's tests run under:
 	// Main must drop it, or the child's tmux starts its server at the decoy,
-	// outside Main's folder, and is never stopped.
+	// outside Main's folder, and is never stopped. Whatever the child left is
+	// stopped here by its socket, never by pid: a pid can name a live server.
 	decoy := filepath.Join(t.TempDir(), "live")
+	var childTmp string
+	t.Cleanup(func() {
+		socks := []string{decoy}
+		if childTmp != "" {
+			more, _ := filepath.Glob(filepath.Join(childTmp, "tmux-*", "*"))
+			socks = append(socks, more...)
+		}
+		for _, s := range socks {
+			if _, err := os.Stat(s); err == nil {
+				_ = exec.Command("tmux", "-S", s, "kill-server").Run()
+			}
+		}
+	})
 	got := runChild(t, "tmux", "TMUX="+decoy+",1,0", "TMUX_PANE=%1")
+	childTmp = got["TMUX_TMPDIR"]
+	if _, err := os.Stat(decoy); err == nil {
+		t.Errorf("the child's tmux used the decoy TMUX %s", decoy)
+	}
 	pid, err := strconv.Atoi(got["TMUXPID"])
 	if err != nil {
 		t.Fatalf("child printed no tmux pid: %v", got)
 	}
 	// The server is the child's grandchild: once it exits it is reaped by
-	// init, so a signal 0 that finds nothing means it stopped.
-	if err := syscall.Kill(pid, 0); err == nil {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Errorf("tmux server %d still running after Main", pid)
+	// init, so a signal 0 that finds nothing means it stopped. kill-server
+	// returns before the server has exited, so give it a moment. The signal
+	// only reports; it never stops anything.
+	for deadline := time.Now().Add(5 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Errorf("tmux server %d still running after Main", pid)
+			break
+		}
 	}
 }
 
