@@ -190,6 +190,7 @@ func TestSharedChildProcess(t *testing.T) {
 	if os.Getenv("PAGESERVE_SHARED_CHILD") == "" {
 		t.Skip("run by TestChannelSharedStartsOneThatHoldsNoneOfTheLaunchersOutput")
 	}
+	t.Setenv("CULL_HOME", os.Getenv("PAGESERVE_SHARED_CULL_DIR"))
 	sc := SharedChannel{Tool: "cull", Run: func(_ context.Context, _ Identity, r io.Reader, _ io.Writer) error {
 		_, err := io.Copy(io.Discard, r)
 		return err
@@ -211,7 +212,9 @@ func TestSharedChildProcess(t *testing.T) {
 // the launcher exits.
 func TestChannelSharedStartsOneThatHoldsNoneOfTheLaunchersOutput(t *testing.T) {
 	c := cullCommands(t)
-	t.Setenv("CULL_HOME", shortDir(t))
+	home := shortDir(t)
+	t.Setenv("CULL_HOME", home)
+	t.Setenv("PAGESERVE_SHARED_CULL_DIR", home) // the child's testenv.Main blanks CULL_HOME
 	t.Setenv("AGENT_SESSION_ID", "s-1")
 	t.Setenv("PAGESERVE_SHARED_CHILD", "1")
 	exe, err := os.Executable()
