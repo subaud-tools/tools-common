@@ -75,6 +75,10 @@ type Terminal struct {
 	Session string        `json:"session,omitempty"`
 	Chrome  bool          `json:"chrome,omitempty"`
 	Window  bool          `json:"window,omitempty"`
+	// Agent is true when the session's main pane is alive and runs its agent
+	// (pi or Claude Code), as cast terminal --json reports it from cast's next
+	// release.
+	Agent bool `json:"agent,omitempty"`
 }
 
 // How long cast may take to read a state, and to show or open a terminal

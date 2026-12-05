@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.165.0
+
+### Added
+- `pageserve`: `Terminal.Agent` (`agent` in cast's JSON, left out when false) is true when the session's main pane is alive and runs its agent (pi or Claude Code), as `cast terminal --json` reports it from cast's next release. `TerminalOf` and `TerminalGo` carry it; with an older cast it stays false.
+
 ## 0.164.0
 
 ### Changed

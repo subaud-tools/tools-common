@@ -95,6 +95,17 @@ func TestTerminalOfReadsProj(t *testing.T) {
 	}
 }
 
+func TestTerminalOfReadsTheAgent(t *testing.T) {
+	withTerminal(t, `{"state":"detached","session":"s","agent":true}`)
+	got, err := TerminalOf(inTmux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Agent {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestTerminalGoAsksProjToShowIt(t *testing.T) {
 	calls := withTerminal(t, `{"state":"attached"}`)
 	if _, err := TerminalGo(inTmux); err != nil {
