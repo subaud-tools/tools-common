@@ -1469,6 +1469,111 @@ test('sortedList pick actions: with no actions the band is unchanged', () => {
   pfresh();
 });
 
+// sortedList's pick actions as one menu (actionsMenu): one `<n> picked ▾`
+// in the band whose menu lists each action with its count and detail.
+const menuActions = (log = []) => [
+  { label: 'Pause', action: 'pause', detail: 'Winds each session down, then stops it', run: ids => log.push(['pause', [...ids].sort()]) },
+  { label: 'Park', action: 'park', asks: true, detail: 'Sets them aside, with a note and a day', applies: p => p.status === 'agent', run: ids => log.push(['park', [...ids].sort()]) },
+  { label: 'Delete', action: 'delete', danger: true, detail: 'Takes them off the lists; folders stay', run: ids => log.push(['delete', [...ids].sort()]) },
+];
+const pickedMenu = b => b.el.querySelector('.kit-band-fold-end > .kit-row-menu');
+const menuItems = b => [...pickedMenu(b).querySelectorAll('.kit-row-pop > [role="menuitem"]')];
+const itemState = it => [it.firstChild.textContent, it.querySelector('.kit-row-detail')?.textContent, it.disabled, it.classList.contains('danger')];
+
+test('sortedList pick actionsMenu: one filled <n> picked ▾ at the band\'s title-line end, no button per action, its menu each action with its count and detail', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), band: b, pick: { selection, id: p => p.name, actionsMenu: true, actions: menuActions(log) } });
+  eq(b.el.querySelectorAll('.kit-band-fold-end > *').length, 1, 'one fold entry at the end');
+  const btn = pickedMenu(b).querySelector(':scope > button');
+  eq([btn.textContent, btn.classList.contains('kit-btn'), btn.classList.contains('fill'), btn.getAttribute('aria-haspopup')], ['0 picked ▾', true, true, 'menu']);
+  eq(b.el.querySelectorAll('.kit-band-line [data-action]:not([role="menuitem"])').length, 0, 'no button per action');
+  eq(menuItems(b).map(itemState), [
+    ['Pause (0)', 'Winds each session down, then stops it', true, false],
+    ['Park (0)', 'Sets them aside, with a note and a day', true, false],
+    ['Delete (0)', 'Takes them off the lists; folders stay', true, true],
+  ], 'disabled at 0, the danger one red, no …');
+  selection.all(['a', 'c', 'd']);
+  eq(pickedMenu(b).querySelector(':scope > button').textContent, '3 picked ▾', 'n is the ticked rows showing');
+  eq(menuItems(b).map(it => [it.firstChild.textContent, it.disabled]), [['Pause (3)', false], ['Park (1)', false], ['Delete (3)', false]], 'each counts what it applies to');
+  pickedMenu(b).querySelector(':scope > button').click();
+  menuItems(b)[0].click();
+  menuItems(b)[1].click();
+  eq(log, [['pause', ['a', 'c', 'd']], ['park', ['a']]], 'a press runs the action on its rows');
+  menuItems(b)[2].click();
+  const sheet = document.querySelector('.kit-sheet');
+  assert(sheet, 'a danger one asks first');
+  eq(sheet.querySelector('.kit-sheet-head').textContent, 'Delete 3 items?');
+  [...sheet.querySelectorAll('.kit-btns .kit-btn')][1].click();
+  eq(log.length, 2, 'Cancel runs nothing');
+  selection.clear();
+  eq(pickedMenu(b).querySelector(':scope > button').textContent, '0 picked ▾');
+  pfresh();
+});
+
+test('sortedList pick actionsMenu: on a phone each action is its own item in the band\'s ⋯; without the option the buttons are as before', () => {
+  pfresh();
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, actionsMenu: true, actions: menuActions() } });
+  selection.all(['a', 'b']);
+  eq([...b.el.querySelectorAll('.kit-band-more .kit-row-pop .kit-band-fold-item')].map(itemState), [
+    ['Pause (2)', 'Winds each session down, then stops it', false, false],
+    ['Park (2)', 'Sets them aside, with a note and a day', false, false],
+    ['Delete (2)', 'Takes them off the lists; folders stay', false, true],
+  ]);
+  const plain = band({ title: 'Plans' });
+  const s2 = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: plain, pick: { selection: s2, id: p => p.name, actions: menuActions() } });
+  s2.all(['a']);
+  eq(endFolds(plain).map(x => x.textContent), ['Pause (1)', 'Park (1)…', 'Delete (1)…'], 'one button per action, with its …');
+  pfresh();
+});
+
+test('sortedList pick actionsMenu: with onDemand it comes with picking(true) and goes with picking(false)', () => {
+  pfresh();
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, onDemand: true, actionsMenu: true, actions: menuActions() } });
+  eq(pickedMenu(b), null, 'nothing before picking');
+  list.picking(true);
+  eq(pickedMenu(b).querySelector(':scope > button').textContent, '0 picked ▾');
+  list.picking(false);
+  eq(pickedMenu(b), null, 'gone after');
+  pfresh();
+});
+
+test('sortedList pick actionsMenu at 1100px: the band\'s title keeps its width and the band does not fold', async () => {
+  pfresh();
+  const doc = await sortWindow(1100);
+  const b = band({ title: 'Plans across every workspace and machine', search: { placeholder: 'Search plans' }, menu: [{ label: 'Pick plans…', action: 'pick', run() {} }], keepMenu: true });
+  const selection = createSelection();
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), band: b, pick: { selection, id: p => p.name, onDemand: true, actionsMenu: true, actions: [
+    ...menuActions(),
+    { label: 'Resume', action: 'resume', detail: 'Brings each paused or stopped session back', run() {} },
+    { label: 'Move', action: 'move', asks: true, detail: 'To another workspace', run() {} },
+  ] } });
+  doc.body.replaceChildren(b.el, list.el);
+  const title = b.el.querySelector('.kit-band-title');
+  const settle = async () => { await new Promise(r => setTimeout(r, 50)); doc.defaultView.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 50)); };
+  await settle();
+  const off = title.getBoundingClientRect().width;
+  assert(title.scrollWidth <= title.clientWidth, `the title whole with picking off (${title.clientWidth} of ${title.scrollWidth})`);
+  list.picking(true);
+  b.setEnd([h('button', { class: 'kit-btn', type: 'button' }, 'Done')]);
+  selection.all(['a', 'b', 'c']);
+  await settle();
+  eq(b.el.querySelectorAll('.kit-band-fold-end > *').length, 1, 'one control for the actions');
+  assert(!b.el.classList.contains('kit-band-folded'), 'the band does not fold');
+  assert(pickedMenu(b).getBoundingClientRect().width > 0, 'the menu button shows');
+  eq(title.getBoundingClientRect().width, off, 'the title keeps its width');
+  assert(title.scrollWidth <= title.clientWidth, 'and is whole');
+  fixture().replaceChildren();
+  pfresh();
+});
+
 // sortedList's pick on demand: no boxes or actions until list.picking(true).
 const boxesIn = el => el.querySelectorAll('.kit-box').length;
 
@@ -1531,7 +1636,7 @@ test('sortedList pick onDemand: with no groups the card\'s head box, and with co
 const linkRow = p => h('li', { class: 'lr' }, h('a', { class: 'lr-link', href: `#${p.name}` }, h('span', { class: 'lr-title' }, p.name)));
 const linkRowCSS = '.lr { position: relative; } .lr-link { display: block; padding: 10px 0; } .lr-link::after { content: ""; position: absolute; inset: 0; }';
 
-test('sortedList pick onDemand: no row\'s or heading\'s text moves when the boxes come or go, each box sits in the card\'s padding and takes the click over a full-row link', async () => {
+test('sortedList pick onDemand: no row\'s or heading\'s text moves when the boxes come or go, each box sits in the gutter at least 8px left of its text and takes the click over a full-row link', async () => {
   pfresh();
   cfresh();
   const sel = () => ({ selection: createSelection(), id: p => p.name, onDemand: true });
@@ -1571,7 +1676,17 @@ test('sortedList pick onDemand: no row\'s or heading\'s text moves when the boxe
         const r = b.getBoundingClientRect();
         eq(r.width, 14, `${kind}: the box is 14px wide`);
         const card = b.closest('.kit-card').getBoundingClientRect();
-        assert(r.left >= card.left + 1 && r.right <= card.left + 17, `${kind}: the box (${r.left}..${r.right}) sits in its card's padding (${card.left}) at ${w}px`);
+        assert(r.left >= card.left + 1, `${kind}: the box (${r.left}..${r.right}) is inside its card (${card.left}) at ${w}px`);
+        // the text the box stands before: a row's first text, a head's grip or
+        // heading, the header's first column
+        const owner = b.closest('.kit-group-line, li');
+        const text = owner.matches('.kit-group-line')
+          ? owner.querySelector('.kit-group-grip, .kit-group-head')
+          : owner.querySelector('.kit-index-title, .lr-title, :scope > [data-col], .kit-col-head');
+        const range = doc.createRange();
+        range.selectNodeContents(text);
+        const tx = range.getBoundingClientRect().left;
+        assert(r.right <= tx - 8, `${kind}: the box's right edge (${r.right}) is at least 8px left of "${text.textContent}" (${tx}) at ${w}px`);
         const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         assert(hit === b, `${kind}: the point at a box's centre is the box at ${w}px, not ${hit?.className}`);
       }
