@@ -66,8 +66,10 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 		}
 	}
 	cast, diazo, galley := ws[0].Steps, ws[1].Steps, ws[2].Steps
-	if !cast[0].OK || !cast[3].OK || slices.ContainsFunc(append(append(append([]WalkStep{}, cast[1:3]...), cast[4:]...), append(diazo, galley...)...), func(s WalkStep) bool { return s.OK }) {
-		t.Error("only cast's split page and ghostty notes carry an ok button")
+	// cast's steps 1 and 2 (the split page and its right-hand side) and 4
+	// (ghostty) are OK notes; every other step is a click on the control.
+	if !cast[0].OK || !cast[1].OK || !cast[3].OK || slices.ContainsFunc(append(append([]WalkStep{cast[2]}, cast[4:]...), append(diazo, galley...)...), func(s WalkStep) bool { return s.OK }) {
+		t.Error("only cast's split page, its right-hand side and ghostty notes carry an ok button")
 	}
 	// "Nothing to prepare." in the file is a step with nothing to prepare.
 	if cast[0].Prepare != "" || !strings.Contains(cast[1].Prepare, "opening cast's own page") || diazo[0].Prepare == "" {

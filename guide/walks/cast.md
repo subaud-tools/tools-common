@@ -20,11 +20,12 @@ This window is a session: a terminal for one piece of work in one workspace, nam
 ## 2
 tool: cast
 target: cast-tab
-look: the tab of cast's page in the tab bar
-agent: Nothing: cast opens its own page as a tab of this split page when the walk reaches this step.
-prepare: Your agent is opening cast's own page as a tab on the right. When it's there, you'll press its tab.
+press: ok
+look: the right-hand side, where cast's page now shows
+agent: Nothing: cast opens its own page on the right of this split page when the walk reaches this step.
+prepare: Your agent is opening cast's own page on the right. When it's there, you'll press OK.
 
-Press the cast tab.
+Press OK.
 The right side holds the pages your agent opens for this session, one tab each: a plan, a document, this list. Terminal on the left, pages on the right, in one Chrome window: that's the split page. Every session can have one.
 
 ## 3
