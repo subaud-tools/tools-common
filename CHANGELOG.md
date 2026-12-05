@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.167.0
+
+### Added
+- `localweb/page/assets/tree.js`: `tree(o)`, an outline whose branches open in place (`ul.kit-tree`, role `tree`; each node `li.kit-tree-item`, role `treeitem`, with `aria-selected` and, on a branch, `aria-expanded`). A node's line holds its ▸ or ▾, its `kind`, its label, its `badges` (a string is a `kit-pill`, `{ label, mark: 'pinned' | 'rolling' }` a version badge) and a muted `meta` cut with an ellipsis; connector lines join each child to its parent, and a `changed` node carries the drafts' wait edge. A press on ▸ opens or closes the branch (`onToggle`), a press on the line picks the node (`onPick`, one at a time). ↑ ↓ move, → opens or steps in, ← closes or steps out, ↵ picks; given `keys` (a `createKeys` with no list of its own) the five register there in group `tree` (all or none), and `destroy()` takes them back. A branch with `load` calls it once, the first time it opens, showing Loading… until it answers. `set(nodes)` keeps what is open and picked. On a phone the indent narrows and the kind hides. First used by kempt's Layers.
+- `localweb/page/assets/version.js`: `versionField(o)`, one entry's version (`div.kit-ver-field`): Pinned or Rolling as a two-way switch; while pinned, the `releases` newest first, each with its date, a `major` mark, newest and installed, then Type a version… (Enter takes it, Esc puts the button back); then installed and newest, the newest in the signal colour when the installed one is behind it, compared by number. `onChange({ pinned, version })` hears each press (`version` null when rolling; Pinned goes back to the version it had, else installed, else newest); `set(state)` redraws it. First used by kempt's right column.
+- `localweb/page/assets/frontpage.js`: `sortedList`'s `columns` (`[{ key, label, width?, sort? }]`) lays every row's cells (row(item)'s children, one per column) on shared columns: each list of rows is `ul.kit-group-rows.kit-cols`, a grid whose first row is the header (`li.kit-cols-head`), and every row takes its columns as a subgrid, so the cells line up whatever their widths. A column whose `sort` names an order heads with a button that chooses it, as the sort switch does. On a phone (640px or less) the header hides and each row folds to one line per cell, labelled from its column (`data-label`) but the first. The tick boxes and the band's picked actions are sortedList's own. A sortedList without `columns` draws exactly as before. First used by kempt's Versions.
+- `PAGE-STANDARD.md` gains a row for each, and the mockup starter (`/_kit/layout/`) an example of each: a tree in the item page's middle column with a version field in its right column, and a column list on the front page.
+
 ## 0.166.0
 
 ### Added
