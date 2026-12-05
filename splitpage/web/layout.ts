@@ -3,7 +3,7 @@
 // narrow, it shows one side at a time, the view, and never changes the wide
 // layout, so widening brings the split back as it was left.
 
-import type { TabList } from '../wire.d.ts';
+import type { PlaceTool, TabList } from '../wire.d.ts';
 
 export type Layout = 'split' | 'term-closed' | 'tabs-closed';
 export type View = 'terminal' | 'pages';
@@ -70,11 +70,36 @@ export function leaveTo(list: TabList, home: string, origin: string): string {
   return home || `${origin}/`;
 }
 
-// afterTool is the state once a tool is pressed in the bar's switch: its page
-// shows, so closed tabs open, and a narrow page shows Pages.
-export function afterTool(s: State): State {
-  if (s.narrow) return show(s, 'pages');
-  return s.layout === 'tabs-closed' ? { ...s, layout: 'split' } : s;
+// brandTool is the tool the bar's brand names: the tool of the tab in front
+// while the pages show; else the page's host, the place's tool on the page's
+// own origin, else cast; undefined with no place.
+export function brandTool(tools: PlaceTool[], list: TabList, pagesShow: boolean, origin: string): PlaceTool | undefined {
+  if (pagesShow) {
+    const front = (list.tabs ?? []).find((t) => t.id === list.selected)?.tool;
+    const t = front ? tools.find((x) => x.name === front) : undefined;
+    if (t) return t;
+  }
+  const own = tools.find((x) => {
+    try {
+      return x.href !== '' && new URL(x.href).origin === origin;
+    } catch {
+      return false;
+    }
+  });
+  return own ?? tools.find((x) => x.name === 'cast');
+}
+
+// plainClick says a click on one of the bar's tools leaves for it: a plain
+// left click. A middle or modified click is left to the link (a browser tab
+// of its own).
+export function plainClick(ev: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey;
+}
+
+// startedAt is where the bar leaves for once POST /api/split/tool has started
+// a tool: the address of the tab its answer shows, else the tool's href.
+export function startedAt(list: TabList, href: string): string {
+  return (list.tabs ?? []).find((t) => t.id === list.selected)?.address ?? href;
 }
 
 // released is the side a drag let go at x closes, or null: within edge of

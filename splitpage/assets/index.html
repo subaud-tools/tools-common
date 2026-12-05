@@ -9,8 +9,7 @@
 </head>
 <body data-socket="__SOCKET__" data-session="__SESSION__" data-restart="__RESTART__" data-take="__TAKE__" data-script="__SCRIPT__" data-layout="split" data-view="">
 <header class="kit-bar" id="bar">
-  <a class="kit-bar-ws" id="bar-ws" target="_top" hidden></a>
-  <span class="kit-bar-switch" id="bar-switch" hidden></span>
+  <a class="kit-brand" id="bar-brand" hidden></a><span class="kit-bar-brand-menu" id="bar-brand-menu" hidden></span>
   <span class="kit-sp"></span>
   <button class="kit-ctl" id="term-toggle" type="button" aria-pressed="true" title="Show or hide the terminal" aria-label="Terminal">&#x25a3;<span class="term-toggle-label"> Terminal</span></button>
 </header>
@@ -40,9 +39,9 @@
   </div>
   <div id="frames">
     <div id="tabs-empty">Pages an agent opens appear here.</div>
-    <div id="tool-note" hidden><div id="tool-note-text"></div></div>
   </div>
 </div>
+<div id="tool-note" hidden title="Put this note away"><div id="tool-note-text"></div></div>
 </div>
 <script type="module" src="split.js"></script>
 </body>

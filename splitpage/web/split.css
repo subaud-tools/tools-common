@@ -36,20 +36,30 @@ body {
   color: var(--kit-signal);
 }
 
-/* A switch tool whose tab was opened behind, until it shows: a dot. */
-.kit-bar-switch a.new::before {
+/* A tool whose tab was opened behind, until it shows: a dot on its row in
+   the brand's ▾, and on the ▾. */
+#bar .kit-row-pop a.new::before,
+.kit-bar-brand-more.new::after {
   content: '';
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 6px;
   border-radius: 50%;
   background: var(--kit-signal);
   vertical-align: middle;
 }
 
+#bar .kit-row-pop a.new::before {
+  margin-right: 6px;
+}
+
+.kit-bar-brand-more.new::after {
+  margin-left: 5px;
+}
+
 /* Under the bar, the two sides and the divider. */
 #split {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
@@ -373,17 +383,21 @@ body:not([data-layout='split']) #grip button:hover {
   display: none;
 }
 
-/* "Starting galley…", or why it couldn't, over the pages until the tool's
-   page shows. */
+/* "Starting galley…", or why it couldn't, along the top under the bar, over
+   whichever side shows, until the page leaves or a click puts it away. */
 #tool-note {
   position: absolute;
-  z-index: 2;
-  inset: 0;
-  background: var(--kit-bg);
+  z-index: 6;
+  top: 0;
+  left: 0;
+  right: 0;
+  cursor: pointer;
 }
 
 #tool-note-text {
   margin: 16px;
+  background: var(--kit-card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
   padding: 14px 16px;
   border: 1px solid var(--kit-line);
   border-radius: 8px;
@@ -395,9 +409,8 @@ body:not([data-layout='split']) #grip button:hover {
 /* Narrow (the page kit's 640px): no divider, and one side at a time, full
    width, under the bar: Terminal shows the terminal, a tool the pages. The
    wide layout's rules above are kept for when the window widens again; these
-   win while it is narrow. On a phone the kit's rules hide the workspace, and
-   the split's bar has no ⋯ to hold it, so the workspace is not shown inside
-   the split; Terminal keeps only its mark. */
+   win while it is narrow. The bar is the same, the brand and its ▾ holding
+   the workspace and the tools; Terminal keeps only its mark. */
 @media (width <= 640px) {
   .term-toggle-label {
     display: none;

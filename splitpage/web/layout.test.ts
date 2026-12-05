@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Tab, TabList } from '../wire.d.ts';
+import type { PlaceTool, Tab, TabList } from '../wire.d.ts';
 import {
   afterTabs,
-  afterTool,
   afterTyped,
   arrow,
+  brandTool,
   firstView,
   leaveTo,
+  plainClick,
+  startedAt,
   released,
   type State,
   storedLayout,
@@ -146,12 +148,33 @@ test('wide, a press of the Terminal button toggles the layout; narrow, the side 
   assert.deepEqual(terminalPress({ ...s, view: 'terminal' }), s);
 });
 
-test('a tool pressed in the switch shows the pages: closed tabs open, narrow shows Pages', () => {
-  assert.equal(afterTool({ ...wide, layout: 'tabs-closed' }).layout, 'split');
-  assert.deepEqual(afterTool(wide), wide);
-  assert.deepEqual(afterTool({ ...wide, layout: 'term-closed' }), { ...wide, layout: 'term-closed' });
-  const s: State = { ...narrow, layout: 'tabs-closed', view: 'terminal' };
-  assert.deepEqual(afterTool(s), { ...s, view: 'pages' });
+// The bar's brand names the tool of the tab in front while the pages show;
+// else the page's host: the place's tool on the page's own origin, else cast.
+test('the brand is the front tab\'s tool while the pages show, else the page\'s host', () => {
+  const tools: PlaceTool[] = [
+    { name: 'diazo', href: 'https://diazo.ws.test/', up: true },
+    { name: 'cast', href: 'https://cast.ws.test/', up: true },
+    { name: 'galley', href: '', up: false },
+  ];
+  const withTool: TabList = { session: 's', selected: 'd', tabs: [{ ...tab('d'), tool: 'diazo' }, tab('o')] };
+  assert.equal(brandTool(tools, withTool, true, 'https://cast.ws.test')?.name, 'diazo');
+  assert.equal(brandTool(tools, withTool, false, 'https://cast.ws.test')?.name, 'cast', 'the terminal alone: the host');
+  assert.equal(brandTool(tools, { ...withTool, selected: 'o' }, true, 'https://cast.ws.test')?.name, 'cast', 'a page that is no tool\'s');
+  assert.equal(brandTool(tools, list(''), true, 'https://diazo.ws.test')?.name, 'diazo', 'the host is the tool on the page\'s origin');
+  assert.equal(brandTool(tools, list(''), true, 'http://127.0.0.1:9')?.name, 'cast', 'no tool on the page\'s origin: cast');
+  assert.equal(brandTool([], list(''), true, 'http://127.0.0.1:9'), undefined, 'no place: no brand');
+});
+
+test('only a plain left click leaves for the tool; a middle or modified click is the link\'s', () => {
+  const plain = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  assert.equal(plainClick(plain), true);
+  assert.equal(plainClick({ ...plain, button: 1 }), false);
+  for (const k of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'] as const) assert.equal(plainClick({ ...plain, [k]: true }), false, k);
+});
+
+test('a tool started for the bar is left for at its tab\'s address, else its href', () => {
+  assert.equal(startedAt(list('b', 'a', 'b'), 'https://galley.ws.test/'), 'http://127.0.0.1:1/b');
+  assert.equal(startedAt(list(''), 'https://galley.ws.test/'), 'https://galley.ws.test/');
 });
 
 test('× leaves for the tab showing, else the place\'s home, else the server\'s /', () => {

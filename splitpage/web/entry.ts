@@ -1,4 +1,4 @@
-// The split page: the kit's bar across the top (bar.ts), xterm.js over the
+// The split page: the kit's quieter bar across the top (bar.ts), xterm.js over the
 // tool's terminal websocket on the left under its own header, the tabs on the
 // right, and a divider between them. The wire is splitpage's
 // (wire.go): binary frames carry terminal bytes both ways, a text frame from
@@ -14,7 +14,6 @@ import { type BarView, startBar } from './bar.ts';
 import { handleKey } from './keys.ts';
 import {
   afterTabs,
-  afterTool,
   afterTyped,
   arrow,
   edge,
@@ -447,14 +446,9 @@ tabs = startTabs(session, (prev, next, again) => {
   if (prev === null) apply({ ...state, view: firstView(next.tabs?.length ?? 0), known: true });
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
-// A tool pressed in the switch shows the pages side, then its front page,
-// loaded afresh: a click inside the tool's frame may have moved it from the
-// address the tab still has.
-const shownTabs = tabs;
-bar = startBar(session, () => apply(afterTool(state)), (l) => {
-  shownTabs.take(l);
-  shownTabs.fresh(l.selected);
-});
+// The brand, or a tool in its ▾, leaves the split page for the tool's front
+// page, as the terminal's × leaves it: the session keeps running.
+bar = startBar(session, (href) => location.assign(href));
 draw();
 startTerminal();
 startDivider();

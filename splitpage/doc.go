@@ -13,19 +13,20 @@
 // to open a tab; its base is the server's loopback address (pageserve's
 // Entry.Loopback), never a public one.
 //
-// The bar draws the place the tool gives with Tabs.Place: the workspace, the
-// ⌂ to the workspace's launcher when the place names one, and the
-// diazo | cast | galley switch, which shows a tool's front page on the
-// right, moving the tool's tab there or opening one, starting the tool first
-// through Tabs.Start when it is down. A tab on a switch tool's host is that tool's (Tab.Tool) and is reached
-// through the switch; the others are listed in a slim row over the pages,
-// shown while one is open. The Terminal button closes and opens the
-// terminal, as the divider's arrows do; the terminal's × leaves the split
-// page for the page showing on the right (or the place's home, or /), and
-// the session keeps running.
+// The bar is the kit's quieter bar, drawn from the place the tool gives with
+// Tabs.Place: the brand names the tool whose page is in front on the right
+// (the page's host, cast, with none), and its ▾ holds the workspace, the ⌂ to
+// the workspace's launcher when the place names one, and the place's tools.
+// A plain click on the brand or a tool leaves the split page for that tool's
+// front page, starting the tool first through Tabs.Start when it is down. A
+// tab on a tool's host is that tool's (Tab.Tool) and is not in the row; the
+// others are listed in a slim row over the pages, shown while one is open.
+// The Terminal button closes and opens the terminal, as the divider's arrows
+// do; the terminal's × leaves the split page for the page showing on the
+// right (or the place's home, or /), and the session keeps running.
 //
 // A tab opened with Types may type into the terminal (lwc's lesson does), a
 // tab opened Behind joins the page without showing, marked New until it first
-// shows (on the switch, or in the row), and Config.Script adds a tool's own
+// shows (on its tool's row in the ▾, or in the row), and Config.Script adds a tool's own
 // module to the page.
 package splitpage

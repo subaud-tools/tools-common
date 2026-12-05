@@ -2,3 +2,6 @@
 <meta charset="utf-8">
 <title>Tool</title>
 <p id="name">a switch tool's front page</p>
+<!-- Says where it is to the window it is framed in: the suite hears that the
+     split page left for this tool's front page. -->
+<script>parent.postMessage({ toolPage: location.href }, '*');</script>
