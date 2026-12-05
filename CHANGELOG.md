@@ -7,7 +7,7 @@ tags and PRs.
 ## 0.165.1
 
 ### Fixed
-- `localweb/page/assets/kit.css`: a mockup walkthrough's bar (`.kit-walk`) sits above every layer a mockup draws, at `z-index: 1000`. A step that showed the kit's confirm sheet drew its backdrop (`z-index: 99`) over the bar (`50`), so Back, the picker and Next took no click and the walkthrough couldn't leave that step (on 2026-12-05, step 3 of billet's Settings look).
+- `localweb/page/assets/kit.css`: a mockup walkthrough's bar (`.kit-walk`) sits above every layer the kit draws, at `z-index: 1000`. A step that showed the kit's confirm sheet drew its backdrop (`z-index: 99`) over the bar (`50`), so Back, the picker and Next took no click and the walkthrough couldn't leave that step (on 2026-12-05, step 3 of billet's Settings look).
 
 ## store 0.14.0
 

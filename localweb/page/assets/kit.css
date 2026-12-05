@@ -1745,7 +1745,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    foot clears the bar (--kit-walk-h, the bar's height), and a press that goes
    to another step ([data-go]) is outlined dashed. On a phone the label goes
    and the picker narrows, so the bar never runs past the window. The bar
-   sits above every layer a mockup draws (a sheet's backdrop, the tour), so a
+   sits above every layer the kit draws (a sheet's backdrop, the tour), so a
    step that shows one can still be left. */
 .kit-walk-page section[data-step]:not(.kit-walk-on) { display: none; }
 .kit-walk-page section[data-step] { padding-bottom: calc(var(--kit-walk-h, 96px) + 16px); }
