@@ -114,7 +114,11 @@ func TestMainStopsTheTmuxServersItsTestsStarted(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
 	}
-	got := runChild(t, "tmux")
+	// A decoy TMUX stands in for the live server a session's tests run under:
+	// Main must drop it, or the child's tmux starts its server at the decoy,
+	// outside Main's folder, and is never stopped.
+	decoy := filepath.Join(t.TempDir(), "live")
+	got := runChild(t, "tmux", "TMUX="+decoy+",1,0", "TMUX_PANE=%1")
 	pid, err := strconv.Atoi(got["TMUXPID"])
 	if err != nil {
 		t.Fatalf("child printed no tmux pid: %v", got)
@@ -150,6 +154,8 @@ func TestEnvDropsTheLiveAddresses(t *testing.T) {
 		"DIAZO_HOME=/real/diazo",
 		"JAVA_HOME=/opt/java",
 		"GIT_DIR=/real/.git",
+		"TMUX=/real/tmux-1000/cast-tools,42,0",
+		"TMUX_PANE=%7",
 	}
 	env := testenv.Env(base, home)
 	for _, kv := range env {
@@ -167,7 +173,7 @@ func TestEnvDropsTheLiveAddresses(t *testing.T) {
 			t.Errorf("%s = %q, want a folder in %s", k, got, home)
 		}
 	}
-	for _, k := range []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "DIAZO_HOME", "GIT_DIR"} {
+	for _, k := range []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "DIAZO_HOME", "GIT_DIR", "TMUX", "TMUX_PANE"} {
 		if v, ok := lookup(env, k); ok {
 			t.Errorf("%s = %q, want it gone", k, v)
 		}

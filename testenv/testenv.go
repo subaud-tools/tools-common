@@ -48,8 +48,10 @@ var set = []struct{ name, value string }{
 // blanked are dropped outright. So is every other variable ending in _HOME
 // (DIAZO_HOME, CAST_HOME, CODEX_HOME, and any a tool adds later: tools-common
 // derives a tool's home variable from its name), except the toolchain homes
-// in keep. A missing keep entry makes a test fail, never leak.
-var blanked = []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN"}
+// in keep. A missing keep entry makes a test fail, never leak. TMUX goes
+// too: a tmux client with TMUX set talks to the server it names, the live
+// one when tests run inside a session, whatever TMUX_TMPDIR says.
+var blanked = []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "TMUX", "TMUX_PANE"}
 
 var keep = []string{"CARGO_HOME", "RUSTUP_HOME", "JAVA_HOME", "PNPM_HOME"}
 
