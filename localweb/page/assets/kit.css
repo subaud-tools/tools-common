@@ -1296,6 +1296,40 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }
 .kit-group.kit-drop-before { box-shadow: 0 -2px 0 var(--kit-signal); }
 .kit-group.kit-drop-after { box-shadow: 0 2px 0 var(--kit-signal); }
+/* a sorted list's columns (sortedList's columns): the whole list
+   (div.kit-sorted.kit-cols-list, --cols) is one grid, and each card, its
+   rows, the header and every row take its columns as a subgrid, so the
+   cells line up across groups whatever their widths; everything else in a
+   card spans the row. The list caps at the cards' 1100px in place of each
+   card. The header a muted mono line, a sortable column's header a button,
+   the chosen one in the text colour; rows parted by hairlines. A pick row's
+   box sits in its own cell out of the columns, the header's empty one with
+   it. On a phone the header hides and each row folds to one line per cell,
+   its label (data-label) before it. */
+.kit-sorted.kit-cols-list { display: grid; grid-template-columns: var(--cols); column-gap: 10px; max-width: 1100px; }
+.kit-sorted.kit-cols-list > * { grid-column: 1 / -1; min-width: 0; }
+.kit-sorted.kit-cols-list > .kit-card { display: grid; grid-template-columns: subgrid; max-width: none; }
+.kit-sorted.kit-cols-list > .kit-card > * { grid-column: 1 / -1; min-width: 0; }
+.kit-sorted.kit-cols-list > .kit-card > .kit-group-rows.kit-cols { display: grid; grid-template-columns: subgrid; }
+.kit-group-rows.kit-cols > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.kit-cols-head { position: relative; padding: 0 0 6px; }
+.kit-cols-head.kit-cols-pick { padding-left: 26px; }
+.kit-col-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); text-align: left; }
+.kit-col-sort { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.kit-col-sort:hover { color: var(--kit-signal); }
+.kit-col-sort.on { color: var(--kit-fg); }
+.kit-group-rows.kit-cols > .kit-cols-row { padding-top: 8px; padding-bottom: 8px; border-top: 1px solid var(--kit-line); font-size: 13.5px; }
+.kit-cols-row > * { min-width: 0; }
+.kit-cols-box { position: absolute; left: 0; top: 50%; width: 14px; height: 14px; margin-top: -7px; }
+.kit-cols-head > .kit-cols-box { top: 0; margin-top: 0; }
+.kit-cols-box > .kit-box { display: block; margin: 0; cursor: pointer; }
+@media (width <= 640px) {
+  .kit-sorted.kit-cols-list { grid-template-columns: minmax(0, 1fr); }
+  .kit-group-rows.kit-cols > .kit-cols-head { display: none; }
+  .kit-group-rows.kit-cols > .kit-cols-row { row-gap: 4px; }
+  .kit-cols-row > .kit-cols-box { top: 11px; margin-top: 0; }
+  .kit-cols-row > [data-label]::before { content: attr(data-label); margin-right: 6px; color: var(--kit-muted); font-size: 12px; }
+}
 /* the box grid (boxes.js boxGrid): each group's boxes as many to a line as
    fit, 240px at the least (one to a line on a phone), each a bordered box of
    its grip and title, its summary, then its foot (the caller's meta and
@@ -1313,6 +1347,71 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tile.kit-drop-before { box-shadow: -3px 0 0 var(--kit-signal); }
 .kit-tile.kit-drop-after { box-shadow: 3px 0 0 var(--kit-signal); }
 .kit-boxes.kit-drop-zone { outline: 2px dashed var(--kit-signal); outline-offset: 4px; border-radius: 8px; }
+/* the tree (tree.js): an outline, each node one line of its ▸ or ▾, its kind
+   (muted mono), its label (a branch's bold, a leaf's an entry in the mono
+   face), its badges and its meta, which takes the room left and is cut with
+   an ellipsis. A child's line hangs from its parent's by a connector: the
+   group's left rule and a short tick to each child. The picked node is
+   tinted with the signal's edge; a changed one (an edit not saved yet, a
+   draft) carries the wait colour's edge. Keyboard focus rings the line, not
+   the branch under it. On a phone the indent narrows and the kind hides. */
+.kit-tree, .kit-tree-group { list-style: none; margin: 0; padding: 0; }
+.kit-tree-group { margin-left: 11px; padding-left: 14px; border-left: 1px solid var(--kit-line); }
+.kit-tree-item { position: relative; }
+.kit-tree-item:focus { outline: none; }
+.kit-tree-group > li::before { content: ''; position: absolute; left: -14px; top: 15px; width: 12px; border-top: 1px solid var(--kit-line); }
+.kit-tree-node {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 8px 2px 0; box-sizing: border-box;
+  border-radius: 6px; font-size: 13.5px; white-space: nowrap; cursor: pointer; min-width: 0;
+}
+.kit-tree-node > * { flex: none; }
+.kit-tree-node:hover { background: var(--kit-bg); }
+.kit-tree-item:focus-visible > .kit-tree-node { outline: 1px solid var(--kit-signal); outline-offset: -1px; }
+.kit-tree-node.sel { background: var(--kit-signal-soft); box-shadow: inset 3px 0 0 var(--kit-signal); }
+.kit-tree-node.changed { box-shadow: inset 3px 0 0 var(--kit-wait); }
+.kit-tree-tw { width: 16px; text-align: center; color: var(--kit-muted); font-size: 11px; user-select: none; }
+.kit-tree-kind { font: 11.5px var(--kit-mono); color: var(--kit-muted); }
+.kit-tree-node > .kit-tree-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.kit-tree-label.kit-tree-leaf { font: 12.5px var(--kit-mono); }
+.kit-tree-node > .kit-tree-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--kit-muted); font-size: 12.5px; }
+.kit-tree-ver { font: 11.5px var(--kit-mono); border: 1px solid var(--kit-line); border-radius: 4px; padding: 0 6px; }
+.kit-tree-ver[data-mark="pinned"]::before { content: '📌 '; font-size: 10px; }
+.kit-tree-ver[data-mark="rolling"]::before { content: '↻ '; }
+.kit-tree-note { padding: 4px 0 4px 24px; color: var(--kit-muted); font-size: 12.5px; }
+.kit-tree-note::before { content: none; }
+@media (width <= 640px) {
+  .kit-tree-group { margin-left: 7px; padding-left: 10px; }
+  .kit-tree-group > li::before { left: -10px; width: 8px; }
+  .kit-tree-kind { display: none; }
+}
+/* a version field (version.js versionField): its label, then Pinned or
+   Rolling as one two-way switch, the side on filled in the text colour; while
+   pinned, the releases in a bordered box (the version in the mono face, its
+   date and marks muted at the right, the chosen one tinted with the signal),
+   the listbox's options, then under them Type a version…; then a muted line of installed and newest,
+   the newest in the signal colour when the installed one is behind. */
+.kit-ver-field { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; font-size: 13px; }
+.kit-ver-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kit-ver-label { color: var(--kit-muted); font-size: 12px; }
+.kit-ver-switch { display: inline-flex; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
+.kit-ver-switch > button { border: 0; background: none; padding: 3px 10px; font: 12.5px var(--kit-mono); color: var(--kit-muted); cursor: pointer; }
+.kit-ver-switch > button + button { border-left: 1px solid var(--kit-line); }
+.kit-ver-switch > button.on { background: var(--kit-fg); color: var(--kit-card); }
+.kit-ver-pick { border: 1px solid var(--kit-line); border-radius: 8px; padding: 4px 0; }
+.kit-ver-pick[hidden] { display: none; }
+.kit-ver-list { display: flex; flex-direction: column; }
+.kit-ver-opt {
+  display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 5px 12px;
+  border: 0; background: none; color: var(--kit-fg); font: inherit; text-align: left; cursor: pointer;
+}
+.kit-ver-opt:hover { background: var(--kit-bg); }
+.kit-ver-opt[aria-selected="true"], .kit-ver-type[aria-pressed="true"] { background: var(--kit-signal-soft); }
+.kit-ver-v { font: 12.5px var(--kit-mono); }
+.kit-ver-sub { margin-left: auto; color: var(--kit-muted); font-size: 12px; white-space: nowrap; }
+.kit-ver-type:not([aria-pressed="true"]) { color: var(--kit-muted); font: 12.5px var(--kit-mono); }
+.kit-ver-type-slot > .kit-input { display: block; width: calc(100% - 16px); margin: 2px 8px; box-sizing: border-box; }
+.kit-ver-now { margin: 0; color: var(--kit-muted); font-size: 12.5px; }
+.kit-ver-newest.behind { color: var(--kit-signal); font-weight: 600; }
 /* a row's ⋯ menu (frontpage.js rowMenu): the pop-out shows in the top layer,
    placed by placePop below the button, right-aligned (above it near the
    window's foot), so it adds nothing to the page's size; a link reads like a button, a danger item in the danger

@@ -1650,3 +1650,150 @@ test('comboButton: with no more it is the main button alone, with no ▾', () =>
   el.querySelector('button').click();
   eq(got, ['remove']);
 });
+
+// sortedList's columns: kempt's Versions, every row's cells on shared columns
+// under a header over each group.
+const versions = [
+  { name: 'diazo', at: 'starter · suite', newest: '0.210.0', state: 'behind' },
+  { name: 'npm:pi-hail', at: 'dotfiles · pi-personal', newest: '0.8.3', state: 'behind' },
+  { name: 'npm:pi-casebook', at: 'dotfiles · pi-personal', newest: '0.1.2', state: 'current' },
+];
+const verOrders = [
+  { value: 'name', label: 'name', compare: (a, b) => a.name.localeCompare(b.name) },
+  { value: 'newest', label: 'newest', compare: (a, b) => b.newest.localeCompare(a.newest, undefined, { numeric: true }) },
+];
+const verColumns = [
+  { key: 'entry', label: 'Entry', sort: 'name' },
+  { key: 'at', label: 'Layer · package', width: '1.2fr' },
+  { key: 'newest', label: 'Newest', width: 96, sort: 'newest' },
+  { key: 'acts', label: '', width: 'auto' },
+];
+// The actions column is auto: Behind's buttons are wider than Current's.
+const verRow = v => h('li', null, h('span', null, v.name), h('span', null, v.at), h('span', null, v.newest), h('span', null, h('button', { class: 'kit-btn', type: 'button' }, v.state === 'behind' ? 'Upgrade to the newest' : 'Pin')));
+const byState = { name: 'state', key: v => ({ key: v.state, label: v.state === 'behind' ? 'Behind' : 'Current' }), order: ['behind', 'current'] };
+const cfresh = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('kitcols.')) localStorage.removeItem(k); };
+const columned = (o = {}) => sortedList({ name: 'kitcols', orders: verOrders, items: versions, row: verRow, empty: 'No entries.', columns: verColumns, ...o });
+const cellsOf = li => [...li.children].filter(c => !c.classList.contains('kit-cols-box'));
+const entries = el => [...el.querySelectorAll('.kit-group-rows > li.kit-cols-row')].map(li => cellsOf(li)[0].textContent);
+
+test('sortedList columns: a header over each group, each row\'s cells named by their column', () => {
+  cfresh();
+  const { el } = columned({ groups: byState });
+  fixture().append(el);
+  for (const sec of el.querySelectorAll('section.kit-group')) {
+    const kids = [...sec.children].map(c => c.className);
+    eq(kids, ['kit-group-line', 'kit-group-rows kit-cols'], `${sec.dataset.group}: the heading, the rows`);
+    assert(sec.querySelector('ul.kit-cols').firstElementChild.matches('li.kit-cols-head'), 'the header first in the rows');
+  }
+  const head = el.querySelector('.kit-cols-head');
+  eq([...head.children].map(c => [c.getAttribute('role'), c.dataset.col, c.textContent, c.querySelector('button')?.className ?? null]), [['columnheader', 'entry', 'Entry', 'kit-col-sort on'], ['columnheader', 'at', 'Layer · package', null], ['columnheader', 'newest', 'Newest', 'kit-col-sort'], ['columnheader', 'acts', '', null]]);
+  const cols = 'minmax(0, 1fr) 1.2fr 96px auto';
+  assert(el.classList.contains('kit-cols-list'), 'the list is one grid');
+  eq(el.style.getPropertyValue('--cols'), cols, 'its columns on the list, shared by every group');
+  const li = el.querySelector('.kit-group-rows > li.kit-cols-row');
+  assert(li.classList.contains('kit-cols-row'), 'each row is a columns row');
+  eq(cellsOf(li).map(c => [c.dataset.col, c.dataset.label ?? null]), [['entry', null], ['at', 'Layer · package'], ['newest', 'Newest'], ['acts', null]], 'the first cell and an unlabelled column read alone on a phone');
+  cfresh();
+});
+
+test('sortedList columns: a press on a sortable header sorts by its order, as the switch does, and is remembered', () => {
+  cfresh();
+  const { el } = columned();
+  fixture().append(el);
+  eq(entries(el), ['diazo', 'npm:pi-casebook', 'npm:pi-hail']);
+  const hd = col => el.querySelector(`.kit-cols-head [data-col="${col}"] > button`);
+  eq([hd('entry').getAttribute('aria-pressed'), hd('newest').getAttribute('aria-pressed')], ['true', 'false']);
+  assert(hd('entry').classList.contains('on'), 'the header of the order chosen is on');
+  hd('newest').click();
+  eq(entries(el), ['diazo', 'npm:pi-hail', 'npm:pi-casebook'], 'newest first');
+  eq(el.querySelector('.kit-sort .kit-chip.on').dataset.value, 'newest', 'the switch follows');
+  eq(hd('newest').getAttribute('aria-pressed'), 'true');
+  eq(localStorage.getItem('kitcols.sort'), 'newest');
+  el.querySelector('.kit-sort [data-value="name"]').click();
+  eq(hd('entry').getAttribute('aria-pressed'), 'true', 'and the header follows the switch');
+  cfresh();
+});
+
+test('sortedList columns: with no groups the header opens the card\'s rows; pick boxes are the list\'s own', () => {
+  cfresh();
+  const selection = createSelection();
+  const { el } = columned({ pick: { selection, id: v => v.name } });
+  fixture().append(el);
+  const card = el.querySelector('section.kit-card');
+  eq([...card.children].map(c => c.className), ['kit-group-line', 'kit-group-rows kit-cols']);
+  eq(card.querySelector('ul.kit-cols').firstElementChild.className, 'kit-cols-head kit-cols-pick');
+  const li = el.querySelector('.kit-group-rows > li.kit-cols-row');
+  assert(li.firstElementChild.matches('span.kit-cols-box[role="cell"]') && li.firstElementChild.firstElementChild.matches('.kit-box[role="checkbox"]'), 'the row starts with its box, in a cell of its own');
+  eq(card.querySelector('.kit-cols-head').firstElementChild.getAttribute('role'), 'columnheader', 'and the header with a header for it');
+  eq(cellsOf(li).map(c => c.dataset.col), ['entry', 'at', 'newest', 'acts'], 'the box is no column');
+  li.querySelector('.kit-box').click();
+  eq(li.querySelector('.kit-box').getAttribute('aria-checked'), 'true', 'the box paints its tick');
+  eq(selection.ids(), ['diazo']);
+  const none = columned({ items: [] }).el;
+  eq(none.querySelector('.kit-cols-head'), null, 'no rows: no header');
+  eq(none.querySelector('.kit-empty').textContent, 'No entries.');
+  cfresh();
+});
+
+test('sortedList columns: at 1280px the cells share columns with the header; at 390px each row folds to labelled lines', async () => {
+  cfresh();
+  for (const w of [1280, 390]) {
+    const doc = await sortWindow(w);
+    const { el } = columned({ groups: byState });
+    doc.body.append(el);
+    const view = doc.defaultView;
+    const head = el.querySelector('.kit-cols-head');
+    const rows = [...el.querySelectorAll('.kit-group-rows > li.kit-cols-row')];
+    const lefts = node => cellsOf(node).map(c => Math.round(c.getBoundingClientRect().left));
+    if (w === 1280) {
+      assert(head.getBoundingClientRect().height > 0, 'the header shows');
+      for (const li of rows.filter(r => r.closest('section') === head.closest('section'))) eq(lefts(li), lefts(head), 'a row\'s cells start where the header\'s do');
+      eq(view.getComputedStyle(cellsOf(rows[0])[1], '::before').content, 'none', 'no labels on a wide page');
+    } else {
+      eq(view.getComputedStyle(head).display, 'none', 'the header hides');
+      const cells = cellsOf(rows[0]);
+      const tops = cells.slice(0, 3).map(c => c.getBoundingClientRect().top);
+      assert(tops[0] < tops[1] && tops[1] < tops[2], `a line each: ${tops}`);
+      eq(view.getComputedStyle(cells[1], '::before').content, '"Layer · package"', 'each line labelled');
+      eq(view.getComputedStyle(cells[0], '::before').content, 'none', 'the first reads alone');
+      assert(rows[0].getBoundingClientRect().right <= doc.documentElement.clientWidth + 0.5, 'inside the window');
+    }
+  }
+  fixture().replaceChildren();
+  cfresh();
+});
+
+test('sortedList columns: every group of one list shares the column widths, auto ones too', async () => {
+  cfresh();
+  for (const pick of [undefined, { selection: createSelection(), id: v => v.name }]) {
+    const doc = await sortWindow(1280);
+    const { el } = columned({ groups: byState, pick });
+    doc.body.append(el);
+    const rows = [...el.querySelectorAll('li.kit-cols-row')];
+    const lefts = node => cellsOf(node).map(c => Math.round(c.getBoundingClientRect().left));
+    const heads = [...el.querySelectorAll('.kit-cols-head')];
+    eq(heads.length, 2);
+    eq(lefts(heads[1]), lefts(heads[0]), `Current's header lines up with Behind's (pick: ${!!pick})`);
+    for (const li of rows) eq(lefts(li), lefts(heads[0]), `${cellsOf(li)[0].textContent} lines up with the first header`);
+    if (pick) {
+      const box = rows[0].querySelector('.kit-box').getBoundingClientRect();
+      assert(box.width === 14 && box.right <= cellsOf(rows[0])[0].getBoundingClientRect().left, 'the box sits before the first cell');
+    }
+  }
+  fixture().replaceChildren();
+  cfresh();
+});
+
+test('sortedList columns: a screen reader hears each group as a table, its header naming the cells', () => {
+  cfresh();
+  const { el } = columned({ groups: byState });
+  fixture().append(el);
+  const ul = el.querySelector('[data-group="behind"] ul.kit-cols');
+  eq([ul.getAttribute('role'), ul.getAttribute('aria-label')], ['table', 'Behind']);
+  eq([...ul.children].map(li => li.getAttribute('role')), ['row', 'row', 'row']);
+  eq([...ul.querySelector('.kit-cols-head').children].map(c => c.getAttribute('role')), ['columnheader', 'columnheader', 'columnheader', 'columnheader']);
+  eq(cellsOf(ul.querySelector('li.kit-cols-row')).map(c => c.getAttribute('role')), ['cell', 'cell', 'cell', 'cell']);
+  const plain = columned().el.querySelector('ul.kit-cols');
+  eq([plain.getAttribute('role'), plain.getAttribute('aria-label')], ['table', null], 'with no groups, a table with no name of its own');
+  cfresh();
+});

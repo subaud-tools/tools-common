@@ -83,6 +83,20 @@
   <main class="kit-read kit-col kit-mid" aria-label="Middle column">
     <section class="kit-card"><div class="mk-place">middle: a card, its top 24px under the band; 14px by 16px padding, 8px corner; up to 1100px, left-aligned</div></section>
     <section class="kit-card"><div class="mk-place">middle: the next card</div></section>
+    <section class="kit-card"><div class="mk-place">a tree (tree.js): branches open in place by ▸, a press on a line picks it; ↑ ↓ → ← ↵</div>
+      <ul class="kit-tree" role="tree" aria-label="Layers">
+        <li class="kit-tree-item" role="treeitem" tabindex="-1" data-id="starter" aria-selected="false" aria-expanded="false"><div class="kit-tree-node"><span class="kit-tree-tw" aria-hidden="true">▸</span><span class="kit-tree-kind">layer</span><span class="kit-tree-label">starter</span><span class="kit-pill">base</span><span class="kit-tree-meta">subaud-tools/starter · 13 packages</span></div></li>
+        <li class="kit-tree-item" role="treeitem" tabindex="0" data-id="dotfiles" aria-selected="false" aria-expanded="true"><div class="kit-tree-node"><span class="kit-tree-tw" aria-hidden="true">▾</span><span class="kit-tree-kind">layer</span><span class="kit-tree-label">dotfiles</span><span class="kit-pill">user</span><span class="kit-tree-meta">a meta line takes the room left and is cut with an ellipsis</span></div>
+          <ul class="kit-tree-group" role="group">
+            <li class="kit-tree-item" role="treeitem" tabindex="-1" data-id="pi-personal" aria-selected="false" aria-expanded="true"><div class="kit-tree-node changed"><span class="kit-tree-tw" aria-hidden="true">▾</span><span class="kit-tree-kind">package</span><span class="kit-tree-label">pi-personal</span><span class="kit-tree-meta">changed: an edit not saved yet</span><span class="kit-label-hidden">changed</span></div>
+              <ul class="kit-tree-group" role="group">
+                <li class="kit-tree-item" role="treeitem" tabindex="-1" data-id="hail" aria-selected="true"><div class="kit-tree-node sel"><span class="kit-tree-tw" aria-hidden="true"></span><span class="kit-tree-label kit-tree-leaf">npm:pi-hail</span><span class="kit-tree-ver" data-mark="pinned" aria-label="pinned 0.8.0">0.8.0</span><span class="kit-tree-meta">picked · installed 0.8.0 · newest 0.8.3</span></div></li>
+                <li class="kit-tree-item" role="treeitem" tabindex="-1" data-id="casebook" aria-selected="false"><div class="kit-tree-node"><span class="kit-tree-tw" aria-hidden="true"></span><span class="kit-tree-label kit-tree-leaf">npm:pi-casebook</span><span class="kit-tree-ver" data-mark="rolling" aria-label="rolling 0.14.2">0.14.2</span><span class="kit-tree-meta">rolling · current</span></div></li>
+              </ul></li>
+            <li class="kit-tree-item" role="treeitem" tabindex="-1" data-id="core" aria-selected="false" aria-expanded="false"><div class="kit-tree-node"><span class="kit-tree-tw" aria-hidden="true">▸</span><span class="kit-tree-kind">package</span><span class="kit-tree-label">core</span><span class="kit-tree-meta">install · symlink ×5</span></div></li>
+          </ul></li>
+      </ul>
+    </section>
   </main>
   <aside class="kit-rail kit-col kit-right-col" aria-label="Right column">
     <button class="kit-col-toggle" type="button" title="Hide the right column" aria-expanded="true">›</button>
@@ -90,6 +104,19 @@
       <div class="kit-thread">
         <div class="kit-label mk-place">right: first label</div>
         <p class="mk-place">the thread, or tabs with counts; the label 16px under the band</p>
+        <p class="mk-place">a picked node's fields; a version is a version field (version.js versionField)</p>
+        <div class="kit-ver-field">
+          <div class="kit-ver-head"><span class="kit-ver-label" id="mk-ver-label">version in kempt.toml</span><div class="kit-ver-switch" role="group" aria-labelledby="mk-ver-label"><button type="button" data-value="pinned" aria-pressed="true" class="on">Pinned</button><button type="button" data-value="rolling" aria-pressed="false">Rolling</button></div></div>
+          <div class="kit-ver-pick">
+            <div class="kit-ver-list" role="listbox" aria-label="Releases">
+              <button class="kit-ver-opt" type="button" role="option" data-version="0.8.3" aria-selected="false" tabindex="-1"><span class="kit-ver-v">0.8.3</span><span class="kit-ver-sub">newest · 2026-12-02</span></button>
+              <button class="kit-ver-opt" type="button" role="option" data-version="0.8.2" aria-selected="false" tabindex="-1"><span class="kit-ver-v">0.8.2</span><span class="kit-ver-sub">2026-11-28</span></button>
+              <button class="kit-ver-opt" type="button" role="option" data-version="0.8.0" aria-selected="true" tabindex="0"><span class="kit-ver-v">0.8.0</span><span class="kit-pill kit-ver-major">major</span><span class="kit-ver-sub">2026-11-02 · installed</span></button>
+            </div>
+            <div class="kit-ver-type-slot"><button class="kit-ver-opt kit-ver-type" type="button" aria-pressed="false">Type a version…</button></div>
+          </div>
+          <p class="kit-ver-now">installed 0.8.0 · newest <span class="kit-ver-newest behind">0.8.3</span><span class="kit-label-hidden"> (newer than installed)</span></p>
+        </div>
       </div>
     </div>
   </aside>
@@ -148,6 +175,16 @@
       </ul>
     </section>
     <section class="kit-card"><div class="mk-place">middle: the next group</div></section>
+    <div class="kit-sorted kit-cols-list" style="--cols: minmax(0, 1fr) 1.2fr 96px 96px auto">
+    <section class="kit-card kit-group" data-group="behind"><div class="mk-place">a list whose rows share columns (sortedList's columns): one grid for the whole list, so every group lines up; a header over each group's rows, a sortable column's header a button; on a phone each row folds to labelled lines</div>
+      <div class="kit-group-line"><div class="kit-row-menu kit-group-grip-menu"><button class="kit-group-grip" type="button" aria-label="Move Behind" aria-haspopup="menu" aria-expanded="false" draggable="true" title="Drag, or press for Move up and Move down">⠿</button></div><span class="kit-box" role="checkbox" aria-checked="false"></span><button class="kit-label kit-group-head" type="button" aria-expanded="true">Behind · 2</button></div>
+      <ul class="kit-group-rows kit-cols" role="table" aria-label="Behind">
+        <li class="kit-cols-head kit-cols-pick" role="row"><span class="kit-cols-box" role="columnheader" aria-label="Picked"></span><span class="kit-col-head" role="columnheader" data-col="entry"><button class="kit-col-sort" type="button" aria-pressed="false" title="Sort by Entry">Entry</button></span><span class="kit-col-head" role="columnheader" data-col="at">Layer · package</span><span class="kit-col-head" role="columnheader" data-col="installed">Installed</span><span class="kit-col-head" role="columnheader" data-col="newest"><button class="kit-col-sort on" type="button" aria-pressed="true" title="Sort by Newest">Newest</button></span><span class="kit-col-head" role="columnheader" data-col="acts"></span></li>
+        <li class="kit-pickrow kit-cols-row" role="row"><span class="kit-cols-box" role="cell"><span class="kit-box" role="checkbox" aria-checked="false"></span></span><span role="cell" data-col="entry">diazo</span><span role="cell" data-col="at" data-label="Layer · package">starter · suite</span><span role="cell" data-col="installed" data-label="Installed">0.209.0</span><span role="cell" data-col="newest" data-label="Newest">0.210.0</span><div class="kit-row-slots" role="cell" data-col="acts" style="--row-slots: 104px 84px; --row-slots-rest: 2"><span class="kit-slot"><button class="kit-btn fill" type="button">Upgrade</button></span><span class="kit-slot"><button class="kit-btn" type="button">Pin…</button></span></div></li>
+        <li class="kit-pickrow kit-cols-row" role="row"><span class="kit-cols-box" role="cell"><span class="kit-box" role="checkbox" aria-checked="false"></span></span><span role="cell" data-col="entry">npm:pi-hail</span><span role="cell" data-col="at" data-label="Layer · package">dotfiles · pi-personal</span><span role="cell" data-col="installed" data-label="Installed">0.8.0</span><span role="cell" data-col="newest" data-label="Newest">0.8.3</span><div class="kit-row-slots" role="cell" data-col="acts" style="--row-slots: 104px 84px; --row-slots-rest: 2"><span class="kit-slot"><button class="kit-btn fill" type="button">Pin 0.8.3</button></span><span class="kit-slot"><button class="kit-btn" type="button">Roll</button></span></div></li>
+      </ul>
+    </section>
+    </div>
   </main>
 </div>
 

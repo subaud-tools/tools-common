@@ -659,6 +659,70 @@ export interface GridGroup { key: string; label: string; boxes: GridBox[] }
  */
 export function boxGrid(o: { groups: GridGroup[]; onMove(key: string, group: string, index: number): void }): HTMLElement;
 
+/** A version badge on a tree node (span.kit-tree-ver, data-mark): pinned reads with a pin before it, rolling with ↻; aria-label `<mark> <label>`. No mark, the plain bordered badge (a git ref, a Node major, brew's own). */
+export interface TreeBadge { label: string; mark?: 'pinned' | 'rolling' }
+
+/** One node of a tree. */
+export interface TreeNode {
+  /** Unique in the tree: onPick and onToggle hear it, picked names it, and its li carries it as data-id. */
+  id: string;
+  /** Its label (span.kit-tree-label): bold on a branch, in the mono face on a leaf (an entry). */
+  label: string | Node;
+  /** A muted mono word before the label (span.kit-tree-kind): layer, package, install. Hidden on a phone. */
+  kind?: string;
+  /** After the label: a string is a span.kit-pill, a TreeBadge a version badge, a node goes in as it is. */
+  badges?: Array<string | Node | TreeBadge>;
+  /** A muted line after the badges (span.kit-tree-meta), taking the room left, one line cut with an ellipsis. */
+  meta?: string | Node;
+  /** Its children: with any it is a branch. */
+  children?: TreeNode[];
+  /** A branch whose children come later: called once, the first time it is drawn open (at once for one that starts open) (Loading… shows under it until it answers; a failure shows `Couldn't load: <message>`, and opening it again after a close tries again). Used only while children is empty. */
+  load?(): TreeNode[] | Promise<TreeNode[]>;
+  /** Starts open, until the reader opens or closes it. */
+  open?: boolean;
+  /** Marked changed: the line carries the wait colour's edge (an edit not saved yet), and "changed" for a screen reader. */
+  changed?: boolean;
+}
+
+export interface TreeHandle {
+  /** ul.kit-tree, role tree. */
+  el: HTMLElement;
+  /** Redraw with new nodes, keeping what the reader opened, the picked node and the focus. */
+  set(nodes: TreeNode[]): void;
+  /** Mark id picked (null for none) without calling onPick: the page's own pick, from elsewhere. */
+  pick(id: string | null): void;
+  /** Open or close a branch (toggle with open left out), as a press on its ▸ does, onToggle hearing it. */
+  toggle(id: string, open?: boolean): void;
+}
+
+/**
+ * An outline whose branches open in place (ul.kit-tree, role tree, aria-label label), as kempt's Layers draws a machine's config.
+ * Each node is li.kit-tree-item (role treeitem, data-id, aria-selected, and on a branch aria-expanded) holding one line, div.kit-tree-node: span.kit-tree-tw (▸ closed, ▾ open, empty on a leaf), the kind, the label, the badges, the meta. An open branch holds its children in ul.kit-tree-group (role group), joined to it by connector lines; a closed branch's children are not drawn. On a phone (640px or less) the indent narrows and the kind hides.
+ * A press on ▸ or ▾ opens or closes the branch in place (onToggle hears it); a press anywhere else on the line (not on a link or button the label or meta holds) picks the node: it is marked (.sel, aria-selected true, one at a time), takes the focus, and onPick hears it.
+ * Keys, only while one of its nodes has the focus: ↑ ↓ move through the nodes showing, → opens a closed branch or steps into an open one's first child, ← closes an open branch or steps out to the parent, ↵ picks. They are handled on the tree itself and go no further, so they never reach the page's createKeys (a page with a list keeps its own ↑ ↓ ↵), and a key on a control beside the tree (a versionField in the right column) stays with that control. One node is the tab stop (the picked one, else the first).
+ */
+export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void }): TreeHandle;
+
+/** One release a versionField offers. */
+export interface VersionRelease {
+  version: string;
+  /** When it came out, shown muted at the line's right: 2026-12-02. */
+  date?: string;
+  /** A major release: marked span.kit-pill.kit-ver-major reading major. */
+  major?: boolean;
+}
+
+/** What a versionField says: pinned at version, or rolling (version null). */
+export interface VersionState { pinned: boolean; version: string | null }
+
+/**
+ * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and div.kit-ver-switch (role group, named by the label) of two buttons, Pinned and Rolling (data-value pinned, rolling; aria-pressed and .on on the one that holds).
+ * While pinned, div.kit-ver-pick holds div.kit-ver-list (role listbox, aria-label Releases) with one button.kit-ver-opt (role option, aria-selected on the pinned one, data-version) per release in the order given (newest first), each its span.kit-ver-v, the major mark, and span.kit-ver-sub joining newest (on the newest), its date and installed (on the installed one) with ·. The listbox is one Tab stop (roving tabindex: the chosen release, else the first): ↑ ↓ Home End move the focus and the stop, Enter and Space pick the release with the focus. Beside it, under the listbox and not one of its options, button.kit-ver-type reads Type a version…; a press turns it into a mono text field (aria-label Type a version, focused): Enter takes the trimmed text (blank takes nothing), Esc puts the button back. A pinned version no release names is that button, aria-pressed true, reading the version and typed. Rolling hides div.kit-ver-pick.
+ * Then p.kit-ver-now: `installed <v> · newest <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (newer than installed)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
+ * newest is releases[0]'s version when left out. A press on Rolling calls onChange({ pinned: false, version: null }); on Pinned, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
+ */
+export function versionField(o: { label?: string; pinned: boolean; version?: string | null; releases: VersionRelease[]; installed?: string | null; newest?: string | null; onChange?(state: VersionState): void }): { el: HTMLElement; set(state: VersionState): void };
+
 /**
  * The open and close of a button's pop-out, as rowMenu and pickField use it: show opens pop (closing whichever pop-out was open on the page), and a press outside wrap or Esc closes it. onToggle hears it open and close unless the call was quiet. It listens on the document wrap lives in. A pop with the popover attribute shows in the top layer, adding nothing to the page's size; place puts it where it belongs (placePop): called once it shows, and again when the window is resized or anything but the pop scrolls. A pop opened before it is in the page shows once it is.
  */
@@ -1351,8 +1415,24 @@ export interface SortedGrouping<T> {
   groups: SortedGroups<T> | null;
 }
 
-/** One list in the order chosen on its sort switch (div.kit-sorted): the switch, then one section.kit-card holding ul.kit-group-rows with row(item) for each item in that order, or p.kit-empty reading empty when there are none. With groups (SortedGroups), the switch is followed instead by one folding section.kit-card.kit-group per group that has rows, each with its ul.kit-group-rows in the chosen order, and title is not drawn; with no items, the one card with the empty line. Without groups it draws exactly as before. The choice is remembered under <name>.sort; with none, or one no order has, the first order. A press re-sorts and redraws in place; the items given are not reordered. label replaces the switch's sort. title, when given, opens the card with div.kit-label.kit-group-head reading title(n) for the n rows shown, redrawn on every press and set (it doesn't fold). After a press with the focus in the switch, the chosen chip has it. band, a band's handle, puts the switch in the band's sort place (band.setSort) instead of over the cards, so el holds the cards alone: a div.kit-band-sort holding the switch and a compact pickField (labelled label, default sort) that takes the switch's place on a phone (640 wide or less); a pick on either re-sorts, and the picker stays in place, keeping the focus. pick (SortedPick) adds tick boxes; without it nothing changes. groupings (SortedGrouping, at least one) puts a group switch (sortSwitch labelled group, one chip per grouping) before the sort switch: over the cards, or given a band in its sort place, which is then div.kit-band-sorts holding div.kit-band-sort.kit-band-group (the group chips and their own compact pickField, labelled group, for a phone) and then the sort's div.kit-band-sort. A press on either regroups in place as set(items, groups) does, keeping the sort and the ticks; while the grouping chosen has groups the sort switch and its picker read "sort in groups", otherwise label (default sort). The choice is remembered under <name>.group; with none, or one no grouping has, the first grouping. With groupings, groups is ignored, in the call and in set: the page passes groups only inside a grouping. Without groupings nothing changes. */
-export function sortedList<T>(o: { name: string; orders: SortedOrder<T>[]; items: T[]; row(item: T): HTMLElement; empty: string; label?: string; title?(n: number): string; groups?: SortedGroups<T>; band?: BandHandle; pick?: SortedPick<T>; groupings?: SortedGrouping<T>[] }): SortedList<T>;
+/**
+ * One column of a sortedList with columns. Given columns, row(item)'s children are its cells, one per column in order (the pick box is none). The list (div.kit-sorted, with kit-cols-list and --cols) is one grid of the columns, and every card, its rows, the header and each row take its columns as a subgrid, so the cells line up across every group whatever their widths (an auto column is as wide as its widest cell in any group); the list caps at 1100px in place of each card. Each list of rows (each group's, or the card's) is ul.kit-group-rows.kit-cols (role table, aria-label the group's label) whose first li is the header (li.kit-cols-head, role row, with kit-cols-pick when the list has pick), each column's header a span.kit-col-head (role columnheader, data-col); every row is li.kit-cols-row (role row) and each cell gets role cell, data-col (its column's key) and, but in the first column and a column with no label, data-label. With pick, the row's box goes in span.kit-cols-box (role cell) out of the columns, and the header starts with an empty span.kit-cols-box (role columnheader, aria-label Picked).
+ * A column whose sort names an order heads with button.kit-col-sort inside its header (aria-pressed, .on while that order is chosen, title `Sort by <label>`): a press is the same choice as the sort switch in the band's sort place (remembered, the switch and the band's picker following), and a press that had the focus leaves it on the same header. The band stays where the sort lives.
+ * On a phone (640px or less) the header hides and each row folds to one line per cell, its data-label before it in the muted colour: the first column is the row's title and reads alone. The pick boxes and the band's actions are sortedList's own, unchanged. No rows: no header, the empty line as before.
+ */
+export interface SortedColumn {
+  /** Names the column: data-col on its header and its cells. */
+  key: string;
+  /** Its header's words, and each cell's label on a phone; '' for none (an actions column). */
+  label: string;
+  /** Its width in the grid: a number is px, a string any CSS track (1.2fr, auto, 196px). Default minmax(0, 1fr). */
+  width?: number | string;
+  /** The value of one of orders: the header is a button that chooses it. Left out (or naming no order), the header is only words. */
+  sort?: string;
+}
+
+/** One list in the order chosen on its sort switch (div.kit-sorted): the switch, then one section.kit-card holding ul.kit-group-rows with row(item) for each item in that order, or p.kit-empty reading empty when there are none. With groups (SortedGroups), the switch is followed instead by one folding section.kit-card.kit-group per group that has rows, each with its ul.kit-group-rows in the chosen order, and title is not drawn; with no items, the one card with the empty line. Without groups it draws exactly as before. The choice is remembered under <name>.sort; with none, or one no order has, the first order. A press re-sorts and redraws in place; the items given are not reordered. label replaces the switch's sort. title, when given, opens the card with div.kit-label.kit-group-head reading title(n) for the n rows shown, redrawn on every press and set (it doesn't fold). After a press with the focus in the switch, the chosen chip has it. band, a band's handle, puts the switch in the band's sort place (band.setSort) instead of over the cards, so el holds the cards alone: a div.kit-band-sort holding the switch and a compact pickField (labelled label, default sort) that takes the switch's place on a phone (640 wide or less); a pick on either re-sorts, and the picker stays in place, keeping the focus. pick (SortedPick) adds tick boxes; without it nothing changes. groupings (SortedGrouping, at least one) puts a group switch (sortSwitch labelled group, one chip per grouping) before the sort switch: over the cards, or given a band in its sort place, which is then div.kit-band-sorts holding div.kit-band-sort.kit-band-group (the group chips and their own compact pickField, labelled group, for a phone) and then the sort's div.kit-band-sort. A press on either regroups in place as set(items, groups) does, keeping the sort and the ticks; while the grouping chosen has groups the sort switch and its picker read "sort in groups", otherwise label (default sort). The choice is remembered under <name>.group; with none, or one no grouping has, the first grouping. With groupings, groups is ignored, in the call and in set: the page passes groups only inside a grouping. Without groupings nothing changes. columns (SortedColumn, as kempt's Versions lists its entries) lays every row's cells on shared columns; without it nothing changes. */
+export function sortedList<T>(o: { name: string; orders: SortedOrder<T>[]; items: T[]; row(item: T): HTMLElement; empty: string; label?: string; title?(n: number): string; groups?: SortedGroups<T>; band?: BandHandle; pick?: SortedPick<T>; groupings?: SortedGrouping<T>[]; columns?: SortedColumn[] }): SortedList<T>;
 
 export interface ListGroup {
   key: string;
