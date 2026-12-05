@@ -25,6 +25,32 @@ test('stagePill: another\'s move is a class of its own', () => {
   assert(!stagePill({ key: 'a', label: 'Fix', state: 'now' }).classList.contains('other'), 'only when set');
 });
 
+test('stagePill: needs draws an outline, never on the stage you are at', () => {
+  assert(stagePill({ key: 'a', label: 'Spec', state: '', needs: true }).classList.contains('needs'), 'needs');
+  assert(!stagePill({ key: 'a', label: 'Spec', state: '' }).classList.contains('needs'), 'only when set');
+  assert(!stagePill({ key: 'a', label: 'Spec', state: 'now', needs: true }).classList.contains('needs'), 'not on now');
+});
+
+test('stageTrack: a stage that needs you is outlined in the signal, no fill, at the same width', () => {
+  const fx = fixture();
+  fx.style.width = '900px';
+  const t = stageTrack({ stages: [
+    { key: 'a', label: 'Decisions · check calls', state: '' },
+    { key: 'b', label: 'Decisions · check calls', state: '', needs: true },
+    { key: 'c', label: 'Spec', state: 'now', other: true },
+  ] });
+  fx.append(t);
+  const [plain, needs, other] = segsOf(t);
+  eq(boxOf(needs).width, boxOf(plain).width, 'the outline adds no width');
+  eq(boxOf(needs).height, boxOf(plain).height, 'nor height');
+  const signal = getComputedStyle(other).borderTopColor;
+  const cs = getComputedStyle(needs);
+  eq([cs.borderTopColor, cs.color, cs.backgroundColor, cs.zIndex], [signal, signal, 'rgba(0, 0, 0, 0)', '1']);
+  assert(cs.boxShadow.includes('inset'), 'the inset shadow reads as a 2px border');
+  assert(getComputedStyle(other).backgroundColor !== cs.backgroundColor, 'apart from another\'s move, which is tinted');
+  fx.style.width = '';
+});
+
 test('stagePill: with open it is a button that opens', () => {
   let opened = 0;
   const p = stagePill({ key: 'a', label: 'Fix', state: '' }, () => opened++);

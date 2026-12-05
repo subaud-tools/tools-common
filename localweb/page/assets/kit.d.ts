@@ -1070,6 +1070,8 @@ export interface StageValue {
   live?: boolean;
   /** The current stage's move is someone else's: drawn outlined, not filled. */
   other?: boolean;
+  /** Something on it waits on you: drawn with a signal outline and text, no fill, at the same size. The fill (now) is where you are; ignored on a now stage. */
+  needs?: boolean;
   /** Adds an ⓘ with this in its tip. */
   detail?: StageDetail;
   /** What it opens: stageTrack passes this to open. Unset, the stage is plain. */

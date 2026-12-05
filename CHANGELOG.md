@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.162.0
+
+### Added
+- `stagePill` (and so `stageTrack`) takes `needs`: a stage, other than the one you are at, that waits on you. It draws with class `needs` (`.kit-stage.needs`): border and text in the signal colour (`--kit-signal`, blue), no fill, an inset 1px shadow so it reads as a 2px border without adding width, over its neighbours' hairlines like `now`. It is ignored on a `now` stage, so the fill stays where you are and the outline marks what else needs you; it is apart from `now` with `other`, the tinted outline for someone else's move. PAGE-STANDARD.md's stage-track line names the two signals.
+
 ## 0.161.0
 
 ### Added
