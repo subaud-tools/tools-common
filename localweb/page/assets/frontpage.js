@@ -104,11 +104,12 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // box that ticks or unticks every row under it (mixed while only some are).
 // Shift-click on a row's box ticks the range from the store's anchor over
 // the rows showing; an id no item drawn has any more leaves the selection.
-// pick.actions, [{ label, action, run(ids), danger?, fill?, confirm?(ids), applies?(item) }],
+// pick.actions, [{ label, action, run(ids), danger?, asks?, fill?, confirm?(ids), applies?(item) }],
 // are the actions for the ticked rows: with a band, each is a fold entry at
 // the end of its title line (band.setPicked; its item in the ⋯ on a phone),
 // reading <label> (n) over the ticked rows showing (a folded group's are
-// not), with … on a danger one, and disabled at 0. A press runs run(ids)
+// not), with … on a danger one or one that asks (asks: true, the page's own
+// question), and disabled at 0. A press runs run(ids)
 // with those ids; a danger one asks first in the kit's confirm sheet,
 // titled <label> <n> <noun>? and its button <label> (a trailing " picked" dropped from the label;
 // pick.noun, 'item' when left out, or [one, many]), its body confirm(ids)
@@ -408,7 +409,7 @@ function pickActions({ actions, noun = 'item' }, band, picked, itemOf) {
   let last = null;
   const refresh = () => {
     const ns = actions.map(a => mine(a).length);
-    const text = (a, i) => `${a.label} (${ns[i]})${a.danger ? '…' : ''}`;
+    const text = (a, i) => `${a.label} (${ns[i]})${a.danger || a.asks ? '…' : ''}`;
     const key = ns.join(' ');
     if (key === last) return;
     last = key;

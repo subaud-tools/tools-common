@@ -930,6 +930,29 @@ test('dom: band with one menu item and no fold shows it as a button at the line\
   }
 });
 
+test('dom: band with keepMenu keeps the ⋯ for one menu item at every width, and beside picked actions on a wide page', async () => {
+  for (const w of [1280, 390]) {
+    const doc = await bandWindow(w);
+    const ran = [];
+    const b = band({ title: 'Plans', search: { placeholder: 'Search plans' }, keepMenu: true, menu: [{ label: 'Pick plans…', detail: 'Tick plans to act on them together', action: 'pick', run: () => ran.push('pick') }] });
+    doc.body.append(b.el);
+    assert(!loneBtn(b), `${w}: no lone button`);
+    const more = shownMore(b);
+    eq(more.length, 1, `${w}: a ⋯`);
+    assert(lastEl(b.el.querySelector('.kit-band-line')).closest('.kit-band-more') === more[0].closest('.kit-band-more'), `${w}: it ends the title line`);
+    more[0].click();
+    const item = [...b.el.querySelectorAll('[role="menuitem"]')].find(i => i.dataset.action === 'pick');
+    assert(item && item.getBoundingClientRect().width > 0, `${w}: the item is in it`);
+    item.click();
+    eq(ran, ['pick'], `${w}: a press runs it`);
+  }
+  const wide = await bandWindow(1280);
+  const b = band({ title: 'Plans', keepMenu: true, fold: [{ node: h('button', { class: 'kit-btn', type: 'button' }, 'Pause (2)'), at: 'end', item: { label: 'Pause (2)', run() {} } }], menu: [{ label: 'Pick plans…', action: 'pick', run() {} }] });
+  wide.body.append(b.el);
+  eq(shownMore(b).length, 1, 'beside a fold on a wide page the one menu item stays in a ⋯');
+  assert(!loneBtn(b), 'and is no button');
+});
+
 test('dom: band with one fold entry on a phone shows its item as a button, and no ⋯', async () => {
   const doc = await bandWindow(390);
   const ran = [];

@@ -345,7 +345,10 @@ export interface BandFold {
  * danger and disabled: one menu item beside fold items is a button on a wide page and joins them
  * in the ⋯ on a phone. A lone fold item is its button on a phone only while it fits: once the band
  * folds for room (kit-band-folded) it goes into a ⋯, so the title stays whole. A lone menu item with
- * no fold items stays a button at every width. Two forms of the ⋯ for different widths share one
+ * no fold items stays a button at every width, unless keepMenu: true: then the menu keeps its ⋯ for a
+ * single item at every width, beside fold items too. Use it for an occasional page action that should
+ * stay out of sight, where a button would draw the eye (diazo's front page: Pick plans… sits in the ⋯
+ * beside Search plans). Two forms of the ⋯ for different widths share one
  * div.kit-band-mores, so the one showing always ends the title line.
  * No place given, no empty container. The title stays whole while the rest of
  * its line gives way: the last thing beside it shrinks first, with an ellipsis
@@ -368,6 +371,8 @@ export function band(o: {
   sort?: Node | null;
   fold?: BandFold[];
   menu?: RowMenuItem[];
+  /** Keep the ⋯ for a single menu item instead of drawing it as a button: for an occasional page action that should stay out of sight. */
+  keepMenu?: boolean;
 }): BandHandle;
 
 export interface Chip {
@@ -1384,7 +1389,7 @@ export interface SortedPick<T> {
   selection: Selection;
   /** The item's id in the store. */
   id(item: T): string;
-  /** The actions for the ticked rows, in order: with a band, each is a fold entry at the end of its title line (band.setPicked, at: 'end'), a button.kit-btn (danger, else fill when asked) with data-action, and on a phone its item first in the band's ⋯. Each reads `<label> (n)`, with … after a danger one, n the ticked rows showing (after the page's filters, and not in a folded group), and is disabled at 0; the labels follow every tick, set and group fold. */
+  /** The actions for the ticked rows, in order: with a band, each is a fold entry at the end of its title line (band.setPicked, at: 'end'), a button.kit-btn (danger, else fill when asked) with data-action, and on a phone its item first in the band's ⋯. Each reads `<label> (n)`, with … after a danger one or one with asks, n the ticked rows showing (after the page's filters, and not in a folded group), and is disabled at 0; the labels follow every tick, set and group fold. */
   actions?: SortedPickAction<T>[];
   /** What a row is, for a danger action's sheet: one word given ('session', plural with s), or [one, many]. Default 'item'. */
   noun?: string | [string, string];
@@ -1400,6 +1405,8 @@ export interface SortedPickAction<T = unknown> {
   action?: string;
   run(ids: string[]): void | Promise<unknown>;
   danger?: boolean;
+  /** The page asks before acting (its own sheet or question, as Park… or Move… do): the label reads `<label> (n)…`. A danger action reads so already; asks changes nothing else (no kit sheet, no danger look). */
+  asks?: boolean;
   /** The main action, drawn filled (a danger one is never filled). */
   fill?: boolean;
   /** A danger action's sheet body: what it does to these rows. */
