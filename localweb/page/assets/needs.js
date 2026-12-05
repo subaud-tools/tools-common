@@ -59,7 +59,7 @@ export function needsPill({ items, open }) {
 
   function set(next) {
     if (same(given, next) && el.textContent) return;
-    given = next.slice();
+    given = next.map(it => ({ ...it }));
     now = mine(given);
     const several = now.length > 1;
     el.hidden = !now.length;
