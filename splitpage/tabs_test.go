@@ -603,6 +603,34 @@ func TestToolStartsAToolThatIsDown(t *testing.T) {
 	}
 }
 
+// A tool that went down while its tab stayed open is started before its tab
+// is moved to its front page.
+func TestToolStartsAToolThatIsDownThoughItHasATab(t *testing.T) {
+	started := []string{}
+	_, srv := serveTabsWith(t, func(_ context.Context, name string) (string, error) {
+		started = append(started, name)
+		return galleyHref + "?t=tok", nil
+	})
+	tab := open(t, srv, "s1", galleyHref+"?doc=d1", false).Selected
+	code, l, body := postTool(t, srv, "galley")
+	if code != http.StatusOK {
+		t.Fatalf("tool galley: %d %s", code, body)
+	}
+	if len(started) != 1 || started[0] != "galley" {
+		t.Fatalf("started %v, want [galley]", started)
+	}
+	if len(l.Tabs) != 1 || l.Selected != tab || l.Tabs[0].ID != tab || l.Tabs[0].Address != galleyHref+"?t=tok" {
+		t.Fatalf("tool galley: selected %q of %v, want its tab %q moved to the started page", l.Selected, addresses(l), tab)
+	}
+	_, srv = serveTabsWith(t, func(context.Context, string) (string, error) {
+		return "", errors.New("galley: address already in use")
+	})
+	open(t, srv, "s1", galleyHref+"?doc=d1", false)
+	if code, _, body := postTool(t, srv, "galley"); code != http.StatusInternalServerError || !strings.Contains(body, "address already in use") {
+		t.Fatalf("a failed start with a tab: %d %q", code, body)
+	}
+}
+
 func TestToolSaysWhyItCouldNotStart(t *testing.T) {
 	_, srv := serveTabsWith(t, func(context.Context, string) (string, error) {
 		return "", errors.New("galley: address already in use")

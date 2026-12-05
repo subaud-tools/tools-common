@@ -930,7 +930,7 @@ if (phone) {
     assert(rect('term-head').height === 28 && rect('term-head').top === rect('bar').bottom, `header ${rect('term-head').height}px at ${rect('term-head').top}`);
   });
 
-  test('pressing diazo, which is up, leaves the split page for its front page, asking nothing', async () => {
+  test('pressing diazo, which the place says is up when pressed, leaves for its front page with no start call', async () => {
     const back = win().location.href;
     const calls = await toolCalls();
     const before = (await tabs_(xs)).tabs.length;
@@ -946,7 +946,44 @@ if (phone) {
     const again = left();
     press('brand');
     assert((await again) === tool.diazo, 'the brand left for diazo\'s front page');
+    assert((await toolCalls()) === calls, 'pressing the brand of an up tool called the tool route');
     await load(back);
+  });
+
+  test('a tool that went down after the page loaded is started first: Starting diazo…, then its page', async () => {
+    const back = win().location.href;
+    await until(() => brandShows() === 'diazo', 'the brand reads diazo');
+    await post('/api/test/diazo-down');
+    const calls = await toolCalls();
+    const landed = left();
+    press('brand');
+    await until(() => !note().hidden && noteText() === 'Starting diazo…', 'Starting diazo… shows');
+    assert((await landed) === tool.diazo, 'diazo\'s front page');
+    assert((await toolCalls()) - calls === 1, 'the start was not called once');
+    await load(back);
+  });
+
+  test('once a start answers, or the page comes back from the back/forward cache, a press is heard again', async () => {
+    const went = [];
+    win().splitPageLeave = (href) => went.push(href); // a leave the browser didn't follow
+    let calls = await toolCalls();
+    press('galley');
+    await until(() => went.length === 1, 'the page left for galley');
+    assert(went[0] === tool.galley, `left for ${went[0]}`);
+    await until(() => note().hidden, 'Starting galley… stays after the page left');
+    press('galley');
+    await until(async () => (await toolCalls()) - calls === 2, 'a press after the start answered was ignored');
+    await until(() => went.length === 2, 'the second press left');
+    // A page restored from the back/forward cache, with a start in flight.
+    calls = await toolCalls();
+    press('galley');
+    await until(() => !note().hidden && noteText() === 'Starting galley…', 'Starting galley… shows');
+    win().dispatchEvent(new (win().PageTransitionEvent)('pageshow', { persisted: true }));
+    assert(note().hidden, 'Starting galley… stays on a page restored from the cache');
+    press('galley');
+    await until(async () => (await toolCalls()) - calls === 2, 'a press on the restored page was ignored');
+    await until(() => went.length === 4, 'both presses left');
+    delete win().splitPageLeave;
   });
 
   test('pressing galley, which is down, starts it: Starting galley…, then leaves for its page', async () => {

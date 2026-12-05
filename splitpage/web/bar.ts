@@ -47,15 +47,38 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
     if (pending === '') say('');
   });
 
+  // A page restored from the back/forward cache comes back as it was left,
+  // a start in flight and its note included: it hears presses again.
+  addEventListener('pageshow', (ev) => {
+    if (!ev.persisted) return;
+    pending = '';
+    say('');
+  });
+
+  // now is tool as the place says it is now, a tool can stop after the page
+  // loaded; or as it was, when the place can't be read.
+  const now = async (tool: PlaceTool): Promise<PlaceTool> => {
+    try {
+      const res = await fetch(`${api}place?session=${encodeURIComponent(session)}`);
+      if (res.ok) return ((await res.json()) as Place).tools?.find((t) => t.name === tool.name) ?? tool;
+    } catch {
+      // asked again by the start below, which says why it can't
+    }
+    return tool;
+  };
+
   // go leaves for tool's front page, starting it first when it is down.
-  const go = async (tool: PlaceTool): Promise<void> => {
+  const go = async (pressed: PlaceTool): Promise<void> => {
     // One press at a time: a press while a tool starts asks nothing more.
     if (pending !== '') return;
+    pending = pressed.name;
+    const tool = await now(pressed);
+    pressed.up = tool.up;
     if (tool.up && tool.href !== '') {
+      pending = '';
       leave(tool.href);
       return;
     }
-    pending = tool.name;
     say(`Starting ${tool.name}…`);
     try {
       const res = await fetch(`${api}tool`, {
@@ -65,7 +88,11 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
       });
       if (res.ok) {
         const list = (await res.json()) as TabList;
-        tool.up = true;
+        pressed.up = true;
+        // Once the page is asked to leave, it hears presses again: the
+        // browser may not follow (a blocked navigation).
+        pending = '';
+        say('');
         leave(startedAt(list, tool.href));
         return;
       }

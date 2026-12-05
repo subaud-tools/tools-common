@@ -13986,13 +13986,29 @@ function startBar(session2, leave) {
   note.addEventListener("click", () => {
     if (pending === "") say("");
   });
-  const go2 = async (tool) => {
+  addEventListener("pageshow", (ev) => {
+    if (!ev.persisted) return;
+    pending = "";
+    say("");
+  });
+  const now = async (tool) => {
+    try {
+      const res = await fetch(`${api}place?session=${encodeURIComponent(session2)}`);
+      if (res.ok) return (await res.json()).tools?.find((t) => t.name === tool.name) ?? tool;
+    } catch {
+    }
+    return tool;
+  };
+  const go2 = async (pressed) => {
     if (pending !== "") return;
+    pending = pressed.name;
+    const tool = await now(pressed);
+    pressed.up = tool.up;
     if (tool.up && tool.href !== "") {
+      pending = "";
       leave(tool.href);
       return;
     }
-    pending = tool.name;
     say(`Starting ${tool.name}…`);
     try {
       const res = await fetch(`${api}tool`, {
@@ -14002,7 +14018,9 @@ function startBar(session2, leave) {
       });
       if (res.ok) {
         const list = await res.json();
-        tool.up = true;
+        pressed.up = true;
+        pending = "";
+        say("");
         leave(startedAt(list, tool.href));
         return;
       }
@@ -14657,7 +14675,11 @@ tabs = startTabs(session, (prev, next, again) => {
   if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
-bar = startBar(session, (href) => location.assign(href));
+bar = startBar(session, (href) => {
+  const stand = window.splitPageLeave;
+  if (stand) stand(href);
+  else location.assign(href);
+});
 draw();
 startTerminal();
 startDivider();

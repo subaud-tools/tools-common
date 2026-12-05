@@ -449,7 +449,13 @@ tabs = startTabs(session, (prev, next, again) => {
 });
 // The brand, or a tool in its ▾, leaves the split page for the tool's front
 // page, as the terminal's × leaves it: the session keeps running.
-bar = startBar(session, (href) => location.assign(href));
+// The browser suite stands in its own leave (window.splitPageLeave) to see a
+// leave the browser doesn't follow.
+bar = startBar(session, (href) => {
+  const stand = (window as { splitPageLeave?: (href: string) => void }).splitPageLeave;
+  if (stand) stand(href);
+  else location.assign(href);
+});
 draw();
 startTerminal();
 startDivider();
