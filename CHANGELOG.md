@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.161.0
+
+### Added
+- `pageserve`: `Process.Ensure` (and so `StartTool`) leaves a serve another user runs alone. When the tool's state folder belongs to another user, such as the muster a billet machine runs for everyone, Ensure returns `ErrOtherUsersServe` naming that user, before it creates the folder or takes `start.lock`; it used to fail with `open …/state/start.lock: permission denied`. A missing folder, or one the caller owns, works as before.
+
 ## store 0.11.0
 
 ### Added

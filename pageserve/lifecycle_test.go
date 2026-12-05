@@ -1,12 +1,16 @@
 package pageserve
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"syscall"
 	"testing"
+
+	tools "github.com/subaud-tools/tools-common"
 )
 
 // cullProcess is cull's serve process with its state in a temporary folder.
@@ -122,4 +126,19 @@ func getsid(pid int) (int, error) {
 		return 0, errno
 	}
 	return int(sid), nil
+}
+
+// On a billet machine the tool's state folder is the service user's: Ensure
+// leaves it alone, with no start.lock, and says whose serve it is.
+func TestEnsureLeavesAnotherUsersServeAlone(t *testing.T) {
+	p := cullProcess(t)
+	orig := stateOwner
+	stateOwner = func(string) (int, bool) { return os.Getuid() + 1, true }
+	defer func() { stateOwner = orig }()
+	if _, err := p.Ensure("/bin/cull"); !errors.Is(err, ErrOtherUsersServe) {
+		t.Fatalf("Ensure = %v, want ErrOtherUsersServe", err)
+	}
+	if _, err := os.Stat(filepath.Join(tools.StateDir("cull"), "start.lock")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("start.lock: %v, want none", err)
+	}
 }

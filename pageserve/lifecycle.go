@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -90,8 +91,19 @@ func (p Process) Start(exe string, port int) (Entry, error) {
 // once after a restart, so it holds StateDir/start.lock across "find the
 // entry, else start serve and wait for its entry": the next one in finds the
 // live serve and uses it.
+//
+// A state folder another user owns holds that user's serve, such as the one
+// a billet machine runs for everyone: Ensure returns ErrOtherUsersServe and
+// touches nothing, since the folder isn't the caller's to lock or start in.
 func (p Process) Ensure(exe string) (Entry, error) {
 	state := tools.StateDir(p.Live.Tool)
+	if uid, ok := stateOwner(state); ok && uid != os.Getuid() {
+		owner := strconv.Itoa(uid)
+		if u, err := user.LookupId(owner); err == nil {
+			owner = u.Username
+		}
+		return Entry{}, fmt.Errorf("%s serve is %s's (%s): %w", p.Live.Tool, owner, state, ErrOtherUsersServe)
+	}
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return Entry{}, err
 	}
@@ -104,6 +116,25 @@ func (p Process) Ensure(exe string) (Entry, error) {
 		return e, nil
 	}
 	return p.Start(exe, 0)
+}
+
+// ErrOtherUsersServe is Ensure's answer when the tool's state folder belongs
+// to another user: that user runs the serve, and the caller doesn't start it.
+var ErrOtherUsersServe = errors.New("another user's serve")
+
+// stateOwner is the uid that owns dir, ok false when dir can't be stat'ed
+// (most often, it doesn't exist yet). A seam so a test can say another user
+// owns it without a second account.
+var stateOwner = func(dir string) (uid int, ok bool) {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return 0, false
+	}
+	st, isUnix := fi.Sys().(*syscall.Stat_t)
+	if !isUnix {
+		return 0, false
+	}
+	return int(st.Uid), true
 }
 
 // Stop asks the live serve to exit and waits for its entry to go.
