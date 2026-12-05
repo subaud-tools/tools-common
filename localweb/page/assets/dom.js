@@ -458,7 +458,9 @@ function barMore(groups) {
 // neither setter replaces the other's. The band draws one ⋯ (rowMenu), only while there is
 // something to put in it, and only for two or more entries: one entry
 // (a single menu item, or on a phone a single fold item) is drawn as its own
-// button at the line's end instead. Each setter changes its own part in place; an
+// button at the line's end instead, unless keepMenu: true, which keeps the
+// menu's ⋯ for its single item (an occasional page action that should stay out
+// of sight, as the front page's Pick plans…). Each setter changes its own part in place; an
 // empty place draws nothing.
 export function band(o) {
   const title = h('h1', { class: 'kit-band-title' }, o.title);
@@ -466,6 +468,7 @@ export function band(o) {
   const el = h('header', { class: 'kit-band' }, line);
   const nodes = xs => [xs || []].flat().filter(x => x !== null && x !== undefined && x !== false);
   const s = { beside: [], fold: [], picked: [], end: [], search: null, menu: [], under: [], underEnd: [], sort: null };
+  const keepOne = !!o.keepMenu;
   // the page's fold, then sortedList's picked actions (setPicked)
   const allFold = () => [...s.fold, ...s.picked];
   let under = null;
@@ -494,7 +497,8 @@ export function band(o) {
     // one entry, that entry is drawn as its button instead (rowMenu does).
     const items = fold.filter(f => f.item).map(f => f.item);
     const more = [];
-    const moreEl = (xs, cls, keepMenu = false) => {
+    // keepMenu (band's option) keeps the menu's ⋯ for a single item
+    const moreEl = (xs, cls, keepMenu = xs === s.menu && keepOne) => {
       const m = h('div', { class: `kit-band-more${cls}` }, rowMenu({ label: 'More', buttonClass: 'kit-row-more', items: xs, keepMenu }));
       // the fold's items show only on a phone, where their nodes are hidden
       m.querySelectorAll('.kit-row-pop > *').forEach((it, i) => { if (xs !== s.menu && i < items.length) it.classList.add('kit-band-fold-item'); });

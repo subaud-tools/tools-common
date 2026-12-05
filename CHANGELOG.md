@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.169.0
+
+### Added
+- `localweb/page/assets/dom.js`: `band` takes `keepMenu: true`, which keeps the band's ⋯ for a single menu item at every width (beside fold items too) instead of drawing it as its own button. For an occasional page action that should stay out of sight: diazo's front page puts Pick plans… in the ⋯ beside Search plans. Without it, a lone menu item is still a button. `PAGE-STANDARD.md`'s band row names the exception.
+- `localweb/page/assets/frontpage.js`: a `sortedList` pick action takes `asks: true` for one the page asks about before acting (Park…, Move…): its label reads `<label> (n)…`, as a danger one's does, with nothing else changed (no kit sheet, no danger look).
+
 ## 0.168.0
 
 ### Added

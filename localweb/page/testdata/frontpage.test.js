@@ -1401,6 +1401,23 @@ test('sortedList pick actions: the counts follow the ticks, a group fold and a f
   pfresh();
 });
 
+test('sortedList pick actions: one that asks reads <label> (n)… like a danger one, without the danger look', () => {
+  pfresh();
+  const log = [];
+  const b = band({ title: 'Plans' });
+  const selection = createSelection();
+  sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', band: b, pick: { selection, id: p => p.name, actions: [
+    { label: 'Park', action: 'park', asks: true, run: ids => log.push(['park', ids]) },
+    { label: 'Done', action: 'done', run() {} },
+  ] } });
+  selection.all(['a', 'c']);
+  eq(endFolds(b).map(x => [x.textContent, x.classList.contains('danger')]), [['Park (2)…', false], ['Done (2)', false]]);
+  eq([...b.el.querySelectorAll('.kit-row-pop .kit-band-fold-item')].map(x => x.textContent), ['Park (2)…', 'Done (2)'], 'the ⋯ items too');
+  endFolds(b)[0].click();
+  eq(log.map(([w, ids]) => [w, [...ids].sort()]), [['park', ['a', 'c']]], 'a press runs it at once: the page asks');
+  pfresh();
+});
+
 test('sortedList pick actions: a danger press opens the confirm sheet, and Cancel runs nothing', () => {
   pfresh();
   const log = [];
