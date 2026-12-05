@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/subaud-tools/tools-common/channelmcp"
 )
 
 // shortDir is a temporary directory whose path leaves room for a socket
@@ -297,14 +300,23 @@ func TestASharedSessionsServerStopsWhenItsConnectionCloses(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the session never ended")
 	}
-	res := make(chan error, 1)
-	go func() { res <- ch.Server.Notify("late", nil) }()
-	select {
-	case err := <-res:
-		if err == nil {
-			t.Fatal("Notify after the connection closed was queued: the server's emitter still runs")
+	// Around returns before the runner's deferred Close, so the server stops
+	// a moment after ended: wait for it, each Notify bounded.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		res := make(chan error, 1)
+		go func() { res <- ch.Server.Notify("late", nil) }()
+		select {
+		case err := <-res:
+			if errors.Is(err, channelmcp.ErrClosed) {
+				return
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("Notify after the connection closed blocked")
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Notify after the connection closed blocked")
+		if time.Now().After(deadline) {
+			t.Fatal("Notify after the connection closed was still queued: the server's emitter still runs")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
