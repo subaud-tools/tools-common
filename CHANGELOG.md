@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.12.0
+
+### Added
+- `store/billet`: `StoreOptions.Logf` and `(*Store).SetLogf`. A feed writes one line when it connects, drops (with the error, the cursor and the wait before it reconnects), fails a reconnect (with the next wait), reconnects, catches up (from and to), reads a snapshot, or ends (billet's reload answer named). A batch on the happy path writes nothing. nil writes nothing, as before. `(*Store).SetStep` reports the step a feed is in and its cursor (connecting, each catch-up or snapshot page, each get of a key-only change, each hand-off of a batch; none while it waits for pushes or to reconnect); nil reports nothing.
+- `store/localcopy`: `Options.Logf`, handed on to the billet Store the copy follows. The follower writes a line when its feed ends and it reopens it after a wait, a refill starts, a fresh copy is swapped in, or an apply fails; a printed file's bytes not read and a change not sent to billet each write the error and the next wait. With Logf set, a watcher (`Options.StepLimit`, default 2 minutes; `Options.StepCheck`, default 30 seconds) names a step of the follower's, billet's feed's or the sender's that has run past the limit (connecting, catching up page by page, applying batch N, a snapshot per chunk of 500, fetching file F, refilling, swapping, sending a change and waiting on billet's answer) with its start and the cursor, then writes the process's goroutine dump (`runtime/pprof`, debug 2), once per stall: again only after the step has moved and stuck once more, and not again for a worker stuck behind a stall already reported. It cancels nothing. nil writes nothing and runs no watcher.
+- `store/join`: `Options.Logf`, passed to the join's copy (on 2026-12-04 diazo serve's copy stopped at seq 53080 and nothing said why).
+
 ## 0.162.0
 
 ### Added

@@ -38,6 +38,19 @@ type Options struct {
 	// after billet could not be reached or refused it, and before it fetches
 	// a printed file's bytes again: from 1 second, doubling, up to 1 minute.
 	MinRetry, MaxRetry time.Duration
+	// Logf, when set, gets one line for each wait: the follower's feed
+	// ending and reopening, a refill and its swap, an apply that failed, a
+	// printed file's bytes not read, a change not sent to billet, each with
+	// the error and the next wait. Open hands it on to the billet Store the
+	// copy follows (billet.Store.SetLogf). With it, a watcher names a step of
+	// the follower's, billet's feed's (billet.Store.SetStep) or the
+	// sender's that has run past StepLimit and writes
+	// the process's goroutine dump through it, once per stall. nil writes
+	// nothing and runs no watcher.
+	Logf func(format string, args ...any)
+	// StepLimit is how long one step may run before the watcher takes it for
+	// stuck: 2 minutes. StepCheck is how often it looks: 30 seconds.
+	StepLimit, StepCheck time.Duration
 }
 
 // Store is a tool's local copy of one billet workspace's state.
@@ -76,6 +89,9 @@ type Store struct {
 	sent      chan struct{} // closed when the sender ends
 	delivered chan struct{} // closed when the refusals' delivery ends
 	wake      chan struct{} // wakes the sender
+	watched   chan struct{} // closed when the watcher ends
+
+	steps tracker // the follower's and the sender's steps, for the watcher
 }
 
 var _ store.Store = (*Store)(nil)
@@ -96,6 +112,12 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 	}
 	if opts.MaxRetry < opts.MinRetry {
 		opts.MaxRetry = opts.MinRetry
+	}
+	if opts.StepLimit <= 0 {
+		opts.StepLimit = 2 * time.Minute
+	}
+	if opts.StepCheck <= 0 {
+		opts.StepCheck = 30 * time.Second
 	}
 	cur, err := local.Open(ctx, path, tool, opts.Local)
 	if err != nil {
@@ -125,8 +147,15 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 	}
 	s := &Store{path: path, tool: tool, follow: local.Follow{Address: f.Address, Workspace: f.Workspace}, remote: remote, opts: opts,
 		cur: cur, cursor: cursor, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{}),
-		sent: make(chan struct{}), delivered: make(chan struct{}), wake: make(chan struct{}, 1)}
+		sent: make(chan struct{}), delivered: make(chan struct{}), wake: make(chan struct{}, 1), watched: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
+	if opts.Logf != nil {
+		remote.SetLogf(opts.Logf)
+		remote.SetStep(func(name string, cursor int64) { s.steps.set(feeder, name, cursor) })
+		go s.watch()
+	} else {
+		close(s.watched)
+	}
 	// A copy whose first fill was cut off holds part of a snapshot: it is
 	// filled again beside, so nothing billet deleted meanwhile stays.
 	go s.run(!held.Filled && head > 0)
@@ -149,6 +178,7 @@ func (s *Store) Close() error {
 	<-s.done
 	<-s.sent
 	<-s.delivered
+	<-s.watched
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	err := s.cur.Close() // ends every feed of the copy's

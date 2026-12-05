@@ -61,6 +61,10 @@ type Options struct {
 	Auth *billet.Auth
 	// Now dates a database kept aside; nil is time.Now.
 	Now func() time.Time
+	// Logf, when set, gets the lines of the join's copy as it follows
+	// billet (localcopy.Options.Logf, which it hands on to the billet Store
+	// it follows); nil writes nothing.
+	Logf func(format string, args ...any)
 }
 
 // Open is tool's store on this machine for opts.Folder. In no join (or
@@ -461,7 +465,7 @@ func inspect(ctx context.Context, tool wire.Tool, localPath string, opts Options
 // until it holds billet's state. A copy that never filled is removed, so a
 // failed first fill leaves nothing at the path.
 func fill(ctx context.Context, tool wire.Tool, localPath string, remote *billet.Store, f local.Follow, opts Options) (*localcopy.Store, error) {
-	c, err := localcopy.Open(ctx, localPath, tool, remote, f, localcopy.Options{Local: opts.Local})
+	c, err := localcopy.Open(ctx, localPath, tool, remote, f, localcopy.Options{Local: opts.Local, Logf: opts.Logf})
 	if err != nil {
 		_ = remote.Close()
 		return nil, err

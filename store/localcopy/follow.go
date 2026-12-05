@@ -29,24 +29,31 @@ func (s *Store) run(refill bool) {
 		var target *local.Store
 		var cursor int64
 		if refill {
+			at := s.at()
+			s.logf("refill started at cursor %d: filling a fresh copy beside the copy from billet's snapshot", at)
+			s.step(follower, at, "refilling: opening a fresh copy")
 			fresh, err := s.fresh()
+			s.idle(follower)
 			if err != nil {
-				s.pause(&backoff)
+				s.retry(&backoff, "refill at cursor %d: open a fresh copy: %v", at, err)
 				continue
 			}
 			target = fresh
 		} else {
+			s.stepAt(follower, "reading the copy's cursor")
 			s.mu.RLock()
 			target = s.cur
 			at, err := target.Cursor(s.ctx)
 			s.mu.RUnlock()
+			s.idle(follower)
 			if err != nil {
-				s.pause(&backoff)
+				s.retry(&backoff, "read the copy's cursor: %v", err)
 				continue
 			}
 			cursor = at
 		}
 		applied, swapped, err := s.session(target, cursor, refill)
+		s.idle(follower)
 		if refill && !swapped {
 			_ = target.Close()
 			_ = removeDB(s.path + ".refill")
@@ -70,8 +77,15 @@ func (s *Store) run(refill bool) {
 			refill = true
 			continue
 		}
-		s.pause(&backoff)
+		s.retry(&backoff, "follower's feed ended at cursor %d: %v; reopening it", s.at(), err)
 	}
+}
+
+// at is the copy's cursor: billet's sequence it has applied.
+func (s *Store) at() int64 {
+	s.state.Lock()
+	defer s.state.Unlock()
+	return s.cursor
 }
 
 // pause waits out the backoff, or until the store closes, and doubles it.
@@ -88,14 +102,20 @@ func (s *Store) pause(backoff *time.Duration) {
 // snapshot; until then the copy the tool reads doesn't move. applied says a
 // batch landed; swapped that the fresh copy was swapped in.
 func (s *Store) session(target *local.Store, cursor int64, refilling bool) (applied, swapped bool, err error) {
+	s.step(follower, cursor, "connecting to billet's feed and reading its first page")
 	f, err := s.remote.Changes(s.ctx, cursor)
+	s.idle(follower)
 	if err != nil {
 		return false, false, err
 	}
 	defer func() { _ = f.Close() }()
 	for b := range f.C() {
-		seq, err := s.apply(target, b)
+		seq, err := s.apply(target, b, cursor)
+		s.idle(follower)
 		if err != nil {
+			if s.ctx.Err() == nil {
+				s.logf("apply batch %d at cursor %d: %v", b.Seq, cursor, err)
+			}
 			return applied, swapped, err
 		}
 		applied = true
@@ -106,7 +126,12 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			if !b.Snapshot {
 				continue
 			}
+			s.step(follower, cursor, "swapping the fresh copy in")
 			next, err := s.swap(target)
+			s.idle(follower)
+			if err == nil {
+				s.logf("fresh copy swapped in at cursor %d", b.Seq)
+			}
 			var notCarried *carryError
 			if errors.As(err, &notCarried) {
 				return applied, false, err
@@ -118,6 +143,7 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			swapped = true
 		}
 		s.advance(b, seq)
+		cursor = b.Seq
 	}
 	return applied, swapped, f.Err()
 }
@@ -142,22 +168,25 @@ func (s *Store) advance(b wire.Batch, seq int64) {
 // filled; only its last chunk is marked Snapshot, so a copy whose fill was
 // cut off is never taken for filled. It returns the copy sequence the
 // batch's last landing took, 0 when nothing landed.
-func (s *Store) apply(target *local.Store, b wire.Batch) (int64, error) {
+// cursor is billet's sequence target holds, for the follower's step.
+func (s *Store) apply(target *local.Store, b wire.Batch, cursor int64) (int64, error) {
 	if !b.Snapshot {
-		files, err := s.fetch(target, b.Changes)
+		files, err := s.fetch(target, b.Changes, b.Seq, cursor)
 		if err != nil {
 			return 0, err
 		}
+		s.step(follower, cursor, "applying batch %d", b.Seq)
 		return target.Apply(s.ctx, b, files)
 	}
 	var last int64
 	for i := 0; ; i += snapshotChunk {
 		end := min(i+snapshotChunk, len(b.Changes))
 		part := wire.Batch{Seq: b.Seq, Changes: b.Changes[i:end], Snapshot: end == len(b.Changes)}
-		files, err := s.fetch(target, part.Changes)
+		files, err := s.fetch(target, part.Changes, b.Seq, cursor)
 		if err != nil {
 			return 0, err
 		}
+		s.step(follower, cursor, "applying batch %d: the snapshot's items %d to %d of %d", b.Seq, i+1, end, len(b.Changes))
 		seq, err := target.Apply(s.ctx, part, files)
 		if err != nil {
 			return 0, err
@@ -181,8 +210,9 @@ func (s *Store) apply(target *local.Store, b wire.Batch) (int64, error) {
 // changes and whose bytes target doesn't hold already (the same hash): a
 // failed read is tried again, holding the cursor, until it lands or the
 // store closes. A file billet no longer has is left out; its tombstone
-// follows.
-func (s *Store) fetch(target *local.Store, changes []wire.Change) (map[string][]byte, error) {
+// follows. bseq is the batch's sequence and cursor billet's sequence target
+// holds, for the follower's step and log.
+func (s *Store) fetch(target *local.Store, changes []wire.Change, bseq, cursor int64) (map[string][]byte, error) {
 	var files map[string][]byte
 	for _, c := range changes {
 		if c.Item.PK != wire.FilePartition || c.Item.Deleted {
@@ -195,6 +225,7 @@ func (s *Store) fetch(target *local.Store, changes []wire.Change) (map[string][]
 			continue
 		}
 		backoff := s.opts.MinRetry
+		s.step(follower, cursor, "fetching file %s for batch %d", path, bseq)
 		for {
 			data, _, err := s.remote.GetFile(s.ctx, path)
 			if err == nil {
@@ -210,7 +241,7 @@ func (s *Store) fetch(target *local.Store, changes []wire.Change) (map[string][]
 			if s.ctx.Err() != nil {
 				return nil, s.ctx.Err()
 			}
-			s.pause(&backoff)
+			s.retry(&backoff, "fetch %s for batch %d at cursor %d: %v", path, bseq, cursor, err)
 		}
 	}
 	return files, nil
