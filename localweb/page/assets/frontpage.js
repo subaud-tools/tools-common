@@ -124,7 +124,16 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // grouping when none is or the one remembered is gone. With groupings, groups
 // (in the call and in set) is left alone: the page passes groups only inside
 // a grouping.
-export function sortedList({ name, orders, items, row, empty, label, title, groups, band, pick, groupings }) {
+//
+// columns, [{ key, label, width?, sort? }], lays every row's cells on shared
+// columns: row(item)'s children are its cells, one per column in order (the
+// pick box is none). A header row (div.kit-cols-head) goes over each group's
+// rows, or the card's; a column with sort (an order's value) heads with a
+// button that chooses that order, as the switch does. Each cell gets
+// data-col, and data-label but on the first column and an unlabelled one: on
+// a phone the header hides and each row folds to one line per cell, its label
+// before it.
+export function sortedList({ name, orders, items, row, empty, label, title, groups, band, pick, groupings, columns }) {
   const key = `${name}.sort`;
   const known = v => orders.some(o => o.value === v);
   let chosen = known(remembered.get(key)) ? remembered.get(key) : orders[0].value;
@@ -147,6 +156,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;
   if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
   const ticks = pick ? tickBoxes(pick, el, () => acts?.()) : null;
+  const cols = columns?.length ? columnLayout(columns, orders, () => chosen, v => choose(v), !!pick, () => el) : null;
   const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked(), i => ticks.item(i)) : null;
   // In the band only the chips are redrawn: the picker stays, and keeps the focus.
   const into = (at, chips, pickerEl) => {
@@ -171,10 +181,11 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
       }
     }
     const switches = [gsw, sw].filter(Boolean);
-    const drawRow = ticks ? ticks.row(row) : row;
+    const tickRow = ticks ? ticks.row(row) : row;
+    const drawRow = cols ? item => cols.cells(tickRow(item)) : tickRow;
     ticks?.begin();
     if (by && now.length) {
-      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head, onFold: () => acts?.() }));
+      el.replaceChildren(...switches, ...sortedGroups({ name, groups: by, items: now, compare, row: drawRow, redraw: draw, head: ticks?.head, onFold: () => acts?.(), cols }));
       ticks?.end(now);
       return;
     }
@@ -185,7 +196,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     el.replaceChildren(...switches,
       h('section', { class: 'kit-card' },
         headBox ? h('div', { class: 'kit-group-line' }, headBox, heading) : heading,
-        rows.length ? h('ul', { class: 'kit-group-rows' }, rows) : h('p', { class: 'kit-empty' }, empty)));
+        rows.length ? rowList(rows, cols) : h('p', { class: 'kit-empty' }, empty)));
     ticks?.end(now);
   };
   draw();
@@ -195,6 +206,56 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
       now = next;
       if (nextGroups && !groupings) by = nextGroups;
       draw();
+    },
+  };
+}
+
+// rowList is a card's rows: ul.kit-group-rows, and with columns the header
+// first in it and the columns on it.
+function rowList(rows, cols) {
+  return cols ? cols.list(rows) : h('ul', { class: 'kit-group-rows' }, rows);
+}
+
+// columnLayout is sortedList's columns: the list's grid (--cols, each width
+// a number of px or any CSS width, minmax(0, 1fr) when left out) that the
+// header and every row share as a subgrid, so a width that follows the
+// content (auto) is shared too; the header; and the cells of a row. A header
+// press that had the focus leaves it on the same header, redrawn.
+function columnLayout(columns, orders, chosen, choose, picked, root) {
+  const tracks = columns.map(c => (c.width === undefined || c.width === null ? 'minmax(0, 1fr)' : typeof c.width === 'number' ? `${c.width}px` : c.width)).join(' ');
+  const sortable = c => c.sort !== undefined && orders.some(o => o.value === c.sort);
+  const head = () => h('li', { class: `kit-cols-head${picked ? ' kit-cols-pick' : ''}` }, columns.map(c => {
+      if (!sortable(c)) return h('span', { class: 'kit-col-head', 'data-col': c.key }, c.label || '');
+      const on = chosen() === c.sort;
+      return h('button', {
+        class: `kit-col-head${on ? ' on' : ''}`, type: 'button', 'data-col': c.key, 'aria-pressed': String(on),
+        title: `Sort by ${c.label}`,
+        onclick: e => {
+          const b = e.currentTarget;
+          const had = b.ownerDocument.activeElement === b;
+          const g = b.closest('[data-group]')?.dataset.group;
+          if (chosen() !== c.sort) choose(c.sort);
+          if (!had || b.isConnected) return;
+          const scope = g === undefined ? root() : root().querySelector(`[data-group="${CSS.escape(g)}"]`);
+          scope?.querySelector(`.kit-cols-head [data-col="${CSS.escape(c.key)}"]`)?.focus();
+        },
+      }, c.label);
+    }));
+  return {
+    list(rows) {
+      const ul = h('ul', { class: 'kit-group-rows kit-cols' }, head(), rows);
+      ul.style.setProperty('--cols', tracks);
+      return ul;
+    },
+    cells(li) {
+      li.classList.add('kit-cols-row');
+      [...li.children].filter(c => !c.classList.contains('kit-box')).forEach((cell, i) => {
+        const c = columns[i];
+        if (!c) return;
+        cell.dataset.col = c.key;
+        if (i > 0 && c.label) cell.dataset.label = c.label;
+      });
+      return li;
     },
   };
 }
@@ -377,7 +438,7 @@ let dragging = null;
 // rows) gives each group the page's own items: the grip is then only dragged
 // (a span, as boxGrid's), and a ⋯ at the heading's end holds the Move items,
 // a line, then the page's items.
-function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold }) {
+function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold, cols }) {
   const orderKey = `${name}.order.${groups.name}`;
   const byKey = new Map();
   const labels = new Map();
@@ -436,7 +497,7 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
     }
     const sec = h('section', { class: 'kit-card kit-group', 'data-group': k },
       h('div', { class: 'kit-group-line' }, lead, headBox ? headBox(inGroup) : null, head, more),
-      h('ul', { class: 'kit-group-rows' }, rows));
+      rowList(rows, cols));
     const foldKey = `${name}.folded.${k}`;
     const set = on => {
       sec.classList.toggle('kit-folded', on);

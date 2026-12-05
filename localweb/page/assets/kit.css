@@ -1296,6 +1296,31 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }
 .kit-group.kit-drop-before { box-shadow: 0 -2px 0 var(--kit-signal); }
 .kit-group.kit-drop-after { box-shadow: 0 2px 0 var(--kit-signal); }
+/* a sorted list's columns (sortedList's columns): the list is one grid
+   (--cols) and its header and every row take its columns as a subgrid, so
+   the cells line up whatever their widths; the header a muted mono line, a
+   sortable column's header a button, the chosen one in the text colour;
+   rows parted by hairlines. A pick list's header starts where its rows'
+   cells do, after the box. On a phone the header hides and each row folds
+   to one line per cell, its label (data-label) before it. */
+.kit-group-rows.kit-cols { display: grid; grid-template-columns: var(--cols); column-gap: 10px; }
+.kit-group-rows.kit-cols > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.kit-cols-head { padding: 0 0 6px; }
+.kit-cols-head.kit-cols-pick { padding-left: 26px; }
+.kit-col-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); text-align: left; }
+button.kit-col-head { padding: 0; border: 0; background: none; cursor: pointer; }
+button.kit-col-head:hover { color: var(--kit-signal); }
+button.kit-col-head.on { color: var(--kit-fg); }
+.kit-group-rows.kit-cols > .kit-cols-row { padding-top: 8px; padding-bottom: 8px; border-top: 1px solid var(--kit-line); font-size: 13.5px; }
+.kit-cols-row > * { min-width: 0; }
+.kit-cols-row.kit-pickrow > .kit-box { top: 50%; margin-top: -7px; }
+@media (width <= 640px) {
+  .kit-group-rows.kit-cols { grid-template-columns: minmax(0, 1fr); }
+  .kit-group-rows.kit-cols > .kit-cols-head { display: none; }
+  .kit-group-rows.kit-cols > .kit-cols-row { row-gap: 4px; }
+  .kit-cols-row.kit-pickrow > .kit-box { top: 11px; margin-top: 0; }
+  .kit-cols-row > [data-label]::before { content: attr(data-label); margin-right: 6px; color: var(--kit-muted); font-size: 12px; }
+}
 /* the box grid (boxes.js boxGrid): each group's boxes as many to a line as
    fit, 240px at the least (one to a line on a phone), each a bordered box of
    its grip and title, its summary, then its foot (the caller's meta and
