@@ -8,16 +8,11 @@
 // onPick, and passes it back on set.
 import { h } from './dom.js';
 
-// The keys a tree answers, by the name createKeys reads (its named keys have
-// no ← or →, so those go by the browser's own names), the event key, and the
-// label in the ? overlay.
-const KEYS = [
-  { keys: '↑', key: 'ArrowUp', label: 'previous node', act: 'up' },
-  { keys: '↓', key: 'ArrowDown', label: 'next node', act: 'down' },
-  { keys: 'ArrowRight', key: 'ArrowRight', label: 'open, or step in', act: 'in' },
-  { keys: 'ArrowLeft', key: 'ArrowLeft', label: 'close, or step out', act: 'out' },
-  { keys: '↵', key: 'Enter', label: 'pick the node', act: 'pick' },
-];
+// The keys a tree answers while one of its nodes has the focus, by the
+// event's key. They are the tree's own, not the page's createKeys: a page
+// with a list keeps its ↑ ↓ ↵, and a key on a control beside the tree stays
+// with that control.
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowRight: 'in', ArrowLeft: 'out', Enter: 'pick' };
 
 const INNER = 'a[href], button, input, select, textarea, [contenteditable="true"]';
 
@@ -30,7 +25,7 @@ function badge(b) {
 }
 
 // tree draws o.nodes as ul.kit-tree (role tree, aria-label o.label). It
-// returns { el, set(nodes), pick(id), toggle(id, open), destroy() }.
+// returns { el, set(nodes), pick(id), toggle(id, open) }.
 export function tree(o) {
   let nodes = o.nodes;
   let picked = o.picked ?? null;
@@ -67,6 +62,8 @@ export function tree(o) {
       'aria-expanded': branch(n) ? String(isOpen(n)) : null,
     }, line(n));
     if (isOpen(n)) {
+      // A lazy branch drawn open loads now; one that failed waits for a close and an open.
+      if (!failed.has(n.id)) load(n);
       const under = kids(n);
       let body;
       if (under) body = under.map(c => node(c, n.id));
@@ -178,26 +175,17 @@ export function tree(o) {
     choose(id);
   });
 
-  // The tree's own keys, while a node has the focus; they go no further, so
-  // the same keys registered with createKeys don't run twice.
+  // The tree's keys, while a node has the focus; they go no further, so the
+  // page's createKeys never hears them.
   el.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const li = e.target.closest?.('[role="treeitem"]');
     if (!li || li !== e.target) return;
-    const k = KEYS.find(x => x.key === e.key);
-    if (!k) return;
+    const name = KEYS[e.key];
+    if (!name) return;
     cursor = li.dataset.id;
-    if (act(k.act)) e.preventDefault();
+    if (act(name)) e.preventDefault();
   });
-
-  // Registered all or none: a clash takes back the ones before it.
-  const offs = [];
-  try {
-    for (const k of o.keys ? KEYS : []) offs.push(o.keys.register({ keys: k.keys, label: k.label, group: 'tree', run: () => act(k.act) }));
-  } catch (err) {
-    offs.forEach(off => off());
-    throw err;
-  }
 
   draw();
   return {
@@ -208,9 +196,5 @@ export function tree(o) {
     },
     pick,
     toggle,
-    destroy() {
-      offs.forEach(off => off());
-      offs.length = 0;
-    },
   };
 }

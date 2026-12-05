@@ -676,7 +676,7 @@ export interface TreeNode {
   meta?: string | Node;
   /** Its children: with any it is a branch. */
   children?: TreeNode[];
-  /** A branch whose children come later: called once, the first time it opens (Loading… shows under it until it answers; a failure shows `Couldn't load: <message>`, and opening it again after a close tries again). Used only while children is empty. */
+  /** A branch whose children come later: called once, the first time it is drawn open (at once for one that starts open) (Loading… shows under it until it answers; a failure shows `Couldn't load: <message>`, and opening it again after a close tries again). Used only while children is empty. */
   load?(): TreeNode[] | Promise<TreeNode[]>;
   /** Starts open, until the reader opens or closes it. */
   open?: boolean;
@@ -693,17 +693,15 @@ export interface TreeHandle {
   pick(id: string | null): void;
   /** Open or close a branch (toggle with open left out), as a press on its ▸ does, onToggle hearing it. */
   toggle(id: string, open?: boolean): void;
-  /** Take the tree's keys back out of createKeys (a page leaving the screen). */
-  destroy(): void;
 }
 
 /**
  * An outline whose branches open in place (ul.kit-tree, role tree, aria-label label), as kempt's Layers draws a machine's config.
  * Each node is li.kit-tree-item (role treeitem, data-id, aria-selected, and on a branch aria-expanded) holding one line, div.kit-tree-node: span.kit-tree-tw (▸ closed, ▾ open, empty on a leaf), the kind, the label, the badges, the meta. An open branch holds its children in ul.kit-tree-group (role group), joined to it by connector lines; a closed branch's children are not drawn. On a phone (640px or less) the indent narrows and the kind hides.
  * A press on ▸ or ▾ opens or closes the branch in place (onToggle hears it); a press anywhere else on the line (not on a link or button the label or meta holds) picks the node: it is marked (.sel, aria-selected true, one at a time), takes the focus, and onPick hears it.
- * Keys, on the node with the focus: ↑ ↓ move through the nodes showing, → opens a closed branch or steps into an open one's first child, ← closes an open branch or steps out to the parent, ↵ picks. One node is the tab stop (the picked one, else the first). Given keys (createKeys, a page with no list of its own), the same five register there in group tree (← and → as ArrowLeft and ArrowRight), so they work from anywhere on the page and the ? overlay lists them; registering clashes with a list's ↑ ↓ ↵, and a clash takes back every one. A tree not in the page takes no key.
+ * Keys, only while one of its nodes has the focus: ↑ ↓ move through the nodes showing, → opens a closed branch or steps into an open one's first child, ← closes an open branch or steps out to the parent, ↵ picks. They are handled on the tree itself and go no further, so they never reach the page's createKeys (a page with a list keeps its own ↑ ↓ ↵), and a key on a control beside the tree (a versionField in the right column) stays with that control. One node is the tab stop (the picked one, else the first).
  */
-export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void; keys?: Keys }): TreeHandle;
+export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void }): TreeHandle;
 
 /** One release a versionField offers. */
 export interface VersionRelease {

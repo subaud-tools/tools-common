@@ -114,29 +114,57 @@ test('tree: a press on a node picks it; ↑ ↓ move, → opens then steps in, �
   eq([...el.querySelectorAll('[tabindex="0"]')].map(li => li.dataset.id), ['dotfiles'], 'the tab stop follows the focus');
 });
 
-test('tree: its keys register through createKeys with no clash, and leave with destroy', () => {
-  const keys = createKeys();
+test('tree: its keys act only while a node has the focus, and sit beside a page\'s createKeys list with no clash', () => {
+  const calls = [];
+  const keys = createKeys({ list: { move: d => calls.push(`move${d}`), open: () => calls.push('open'), toggle() {}, toggleRange() {} } });
   try {
     const picks = [];
+    // keys, as 0.167.0's first cut took it, is ignored: the tree registers nothing.
     const t = tree({ label: 'Layers', nodes: nodes(), picked: 'dotfiles', keys, onPick: id => picks.push(id) });
-    fixture().append(t.el);
-    const mine = keys.bindings().filter(b => b.group === 'tree');
-    eq(mine.map(b => b.keys), ['↑', '↓', 'ArrowRight', 'ArrowLeft', '↵']);
+    eq(keys.bindings().filter(b => b.group === 'tree').length, 0, 'nothing in the page\'s registry');
+    const outside = document.createElement('button');
+    outside.textContent = '0.8.3';
+    fixture().append(t.el, outside);
     eq(item(t.el, 'dotfiles').tabIndex, 0, 'the picked node takes the tab stop');
-    document.activeElement?.blur();
-    assert(press(document.body, 'ArrowDown').defaultPrevented, '↓ from the page is the tree\'s');
-    assert(document.activeElement === item(t.el, 'pi-personal'), 'and moves from the picked node');
-    press(document.body, 'Enter');
-    eq(picks, ['pi-personal'], 'the press reached the tree once');
-    t.destroy();
-    eq(keys.bindings().filter(b => b.group === 'tree').length, 0);
-    let err;
-    try { tree({ label: 'Again', nodes: nodes(), keys }).destroy(); } catch (e) { err = e; }
-    eq(err, undefined, 'a second tree registers after the first left');
-    const out = tree({ label: 'Gone', nodes: nodes(), keys });
-    assert(!press(document.body, 'ArrowDown').defaultPrevented, 'a tree not in the page takes no key');
-    out.destroy();
+    outside.focus();
+    press(outside, 'ArrowDown');
+    press(outside, 'Enter');
+    assert(document.activeElement === outside, 'a key on a control outside the tree stays there');
+    eq(picks, [], 'and the tree takes none');
+    eq(t.el.querySelectorAll('[tabindex="0"]')[0].dataset.id, 'dotfiles', 'its cursor has not moved');
+    eq(calls, ['move1'], 'the page\'s own list keys still work outside it');
+    item(t.el, 'dotfiles').focus();
+    assert(press(document.activeElement, 'ArrowDown').defaultPrevented, '↓ on a node is the tree\'s');
+    assert(document.activeElement === item(t.el, 'pi-personal'), 'and moves');
+    press(document.activeElement, 'Enter');
+    eq(picks, ['pi-personal']);
+    eq(calls, ['move1'], 'the page\'s list heard neither');
   } finally { keys.destroy(); }
+});
+
+test('tree: a lazy branch that starts open loads at once', async () => {
+  const calls = [];
+  const t = tree({ label: 'Layers', nodes: [{ id: 'lm', label: 'lm', open: true, load: () => { calls.push('lm'); return [{ id: 'y', label: 'y' }]; } }] });
+  fixture().append(t.el);
+  eq(calls, ['lm'], 'load ran on the first draw');
+  await new Promise(r => setTimeout(r, 0));
+  eq(shown(t.el), ['lm', 'y']);
+  t.set([{ id: 'lm', label: 'lm', open: true, load: () => { calls.push('again'); return []; } }]);
+  await new Promise(r => setTimeout(r, 0));
+  eq(calls, ['lm'], 'a redraw does not load it again');
+});
+
+test('tree: a lazy branch that starts open and fails says so once, and tries again on a close and an open', async () => {
+  let n = 0;
+  const t = tree({ label: 'Layers', nodes: [{ id: 'lm', label: 'lm', open: true, load: () => { n++; return Promise.reject(new Error('offline')); } }] });
+  fixture().append(t.el);
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  eq(n, 1, 'one call, no loop');
+  eq(item(t.el, 'lm').querySelector('.kit-tree-group').textContent, "Couldn't load: offline");
+  t.toggle('lm', false);
+  t.toggle('lm', true);
+  eq(n, 2);
 });
 
 test('tree: a branch with load draws Loading… then the children it answers', async () => {
