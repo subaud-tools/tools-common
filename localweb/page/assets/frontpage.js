@@ -119,9 +119,14 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 //
 // pick.onDemand draws no box and puts no action in the band until the page
 // calls picking(true) on the list; picking(false) takes them away again and
-// clears the selection. While picking, rows hang their box 12px into the
-// card's padding, so they move right only by the box's width. picking does
-// nothing to a list whose pick is not on demand.
+// clears the selection. The boxes move nothing: each row's, the header's
+// and each head's hang in the card's left padding (a group's left of its
+// grip), so no row's content and no heading moves when they come or go.
+// picking does nothing to a list whose pick is not on demand.
+//
+// A row's box sits over the row, so it takes the click even when the row's
+// content is a link stretched over the whole row (its ::after), and the
+// click goes no further than the box.
 //
 // groupings, [{ value, label, groups }] (groups null for none), puts a group
 // switch before the sort switch (in the band's sort place, with its own

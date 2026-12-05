@@ -1525,37 +1525,90 @@ test('sortedList pick onDemand: with no groups the card\'s head box, and with co
   pfresh();
 });
 
-test('sortedList pick onDemand: rows move right no more than a box\'s width when the boxes come, and back to where they were when they go', async () => {
+// A row whose content is one link over the whole row, as diazo's front page
+// draws it: the link's ::after covers the row, so whatever sits under it
+// opens the plan.
+const linkRow = p => h('li', { class: 'lr' }, h('a', { class: 'lr-link', href: `#${p.name}` }, h('span', { class: 'lr-title' }, p.name)));
+const linkRowCSS = '.lr { position: relative; } .lr-link { display: block; padding: 10px 0; } .lr-link::after { content: ""; position: absolute; inset: 0; }';
+
+test('sortedList pick onDemand: no row\'s or heading\'s text moves when the boxes come or go, each box sits in the card\'s padding and takes the click over a full-row link', async () => {
   pfresh();
   cfresh();
+  const sel = () => ({ selection: createSelection(), id: p => p.name, onDemand: true });
   for (const w of [1280, 390]) {
     const doc = await sortWindow(w);
+    doc.head.append(h('style', null, linkRowCSS));
+    // tall enough that every box is on screen, for elementFromPoint
+    doc.defaultView.frameElement.style.height = '2000px';
     const lists = [
-      sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), pick: { selection: createSelection(), id: p => p.name, onDemand: true } }),
-      columned({ groups: byState, pick: { selection: createSelection(), id: v => v.name, onDemand: true } }),
+      ['grouped', sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: planRow, empty: 'No plans.', groups: byStatus({ folded: [] }), pick: sel() })],
+      ['linked', sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: linkRow, empty: 'No plans.', groups: byStatus({ folded: [] }), pick: sel() })],
+      ['titled', sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: linkRow, empty: 'No plans.', title: n => `plans · ${n}`, pick: sel() })],
+      ['columned', columned({ groups: byState, pick: { selection: createSelection(), id: v => v.name, onDemand: true } })],
     ];
-    for (const list of lists) {
+    for (const [kind, list] of lists) {
       doc.body.replaceChildren(list.el);
-      const at = () => [...list.el.querySelectorAll('.kit-group-rows > li')].map(li => {
-        const r = li.querySelector('.kit-index-title, [data-col]').getBoundingClientRect();
-        return [Math.round(r.left), Math.round(r.top)];
+      const texts = () => [...list.el.querySelectorAll('.kit-index-title, .lr-title, .kit-group-rows > li > [data-col], .kit-col-head, .kit-group-head, .kit-group-grip')];
+      // the text's own box, so a mark drawn before it (::before) counts too
+      const at = () => texts().map(t => {
+        const range = doc.createRange();
+        range.selectNodeContents(t);
+        const r = range.getBoundingClientRect();
+        return [t.textContent, r.left, r.top];
       });
       const before = at();
+      assert(before.length > 4, `${kind}: texts to measure at ${w}px`);
       list.picking(true);
-      const box = list.el.querySelector('.kit-group-rows > li .kit-box').getBoundingClientRect();
-      eq(box.width, 14, 'the box is 14px wide');
-      assert(box.left >= list.el.querySelector('.kit-card').getBoundingClientRect().left, `the box sits inside its card at ${w}px`);
-      at().forEach(([x, y], i) => {
-        const d = x - before[i][0];
-        assert(d >= 0 && d <= box.width, `row ${i} moves ${d}px at ${w}px`);
-        eq(y, before[i][1], `row ${i} stays on its line at ${w}px`);
+      const after = at();
+      eq(after.length, before.length, `${kind}: the same texts at ${w}px`);
+      after.forEach(([t, x, y], i) => {
+        assert(Math.abs(x - before[i][1]) <= 0.5, `${kind}: "${t}" stays at x ${before[i][1]} at ${w}px, not ${x}`);
+        assert(Math.abs(y - before[i][2]) <= 0.5, `${kind}: "${t}" stays at y ${before[i][2]} at ${w}px, not ${y}`);
       });
+      const boxes = [...list.el.querySelectorAll('.kit-box')];
+      assert(boxes.length > plans.length || kind === 'columned', `${kind}: a box per row and head at ${w}px`);
+      for (const b of boxes) {
+        const r = b.getBoundingClientRect();
+        eq(r.width, 14, `${kind}: the box is 14px wide`);
+        const card = b.closest('.kit-card').getBoundingClientRect();
+        assert(r.left >= card.left + 1 && r.right <= card.left + 17, `${kind}: the box (${r.left}..${r.right}) sits in its card's padding (${card.left}) at ${w}px`);
+        const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        assert(hit === b, `${kind}: the point at a box's centre is the box at ${w}px, not ${hit?.className}`);
+      }
+      if (kind === 'linked') {
+        const li = list.el.querySelector('.kit-group-rows > li');
+        const box = li.querySelector('.kit-box');
+        let opened = 0;
+        li.querySelector('a').addEventListener('click', e => { opened += 1; e.preventDefault(); });
+        const r = box.getBoundingClientRect();
+        doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).click();
+        eq([box.getAttribute('aria-checked'), li.classList.contains('sel'), opened], ['true', true, 0], `a click at the box's centre ticks it and opens nothing at ${w}px`);
+      }
       list.picking(false);
-      eq(at(), before, `back where they were at ${w}px`);
+      eq(at(), before, `${kind}: back where they were at ${w}px`);
     }
   }
   fixture().replaceChildren();
   cfresh();
+  pfresh();
+});
+
+test('sortedList pick: a row\'s box takes the click over a full-row link when the boxes are always there too', async () => {
+  pfresh();
+  const doc = await sortWindow(1280);
+  doc.head.append(h('style', null, linkRowCSS));
+  const list = sortedList({ name: 'kitpick', orders: docOrders, items: plans, row: linkRow, empty: 'No plans.', pick: { selection: createSelection(), id: p => p.name } });
+  doc.body.replaceChildren(list.el);
+  const li = list.el.querySelector('.kit-group-rows > li');
+  const box = li.querySelector('.kit-box');
+  let opened = 0;
+  li.querySelector('a').addEventListener('click', e => { opened += 1; e.preventDefault(); });
+  const r = box.getBoundingClientRect();
+  const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  assert(hit === box, `the point at the box's centre is the box, not ${hit?.className}`);
+  hit.click();
+  eq([box.getAttribute('aria-checked'), opened], ['true', 0]);
+  fixture().replaceChildren();
   pfresh();
 });
 

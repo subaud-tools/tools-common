@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.169.1
+
+### Fixed
+- `localweb/page/assets/kit.css`: a `sortedList` row's tick box sits over its row (`z-index`), so it takes the click when the row's content is a link stretched over the whole row (diazo's front page, whose `a.dz-home-link::after` covered the box, so a click opened the plan); the click still stops at the box.
+- `localweb/page/assets/kit.css`: with `pick.onDemand`, turning picking on or off moves nothing. Each row's box, a columns header's and each group head's now hang in the card's 16px left padding (a group's left of its grip, out of the flex line) instead of pushing the row 14px and the heading 26px right; a ticked row's tint runs across the padding to the card's edges. The kit's index row, with its 3px left border, places its box to match. A list with no groups no longer gains a fold mark (▾) on its title while picking: the fold marks are scoped to group heads.
+
 ## 0.169.0
 
 ### Added
