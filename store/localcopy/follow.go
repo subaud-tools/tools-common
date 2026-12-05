@@ -112,8 +112,8 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 	defer func() { _ = f.Close() }()
 	for b := range f.C() {
 		seq, err := s.apply(target, b, cursor)
+		s.idle(follower)
 		if err != nil {
-			s.idle(follower)
 			if s.ctx.Err() == nil {
 				s.logf("apply batch %d at cursor %d: %v", b.Seq, cursor, err)
 			}
@@ -143,7 +143,6 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 			target = next
 			swapped = true
 		}
-		s.idle(follower)
 		s.advance(b, seq)
 		cursor = b.Seq
 	}
