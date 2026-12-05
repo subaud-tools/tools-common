@@ -1313,6 +1313,43 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tile.kit-drop-before { box-shadow: -3px 0 0 var(--kit-signal); }
 .kit-tile.kit-drop-after { box-shadow: 3px 0 0 var(--kit-signal); }
 .kit-boxes.kit-drop-zone { outline: 2px dashed var(--kit-signal); outline-offset: 4px; border-radius: 8px; }
+/* the tree (tree.js): an outline, each node one line of its ▸ or ▾, its kind
+   (muted mono), its label (a branch's bold, a leaf's an entry in the mono
+   face), its badges and its meta, which takes the room left and is cut with
+   an ellipsis. A child's line hangs from its parent's by a connector: the
+   group's left rule and a short tick to each child. The picked node is
+   tinted with the signal's edge; a changed one (an edit not saved yet, a
+   draft) carries the wait colour's edge. Keyboard focus rings the line, not
+   the branch under it. On a phone the indent narrows and the kind hides. */
+.kit-tree, .kit-tree-group { list-style: none; margin: 0; padding: 0; }
+.kit-tree-group { margin-left: 11px; padding-left: 14px; border-left: 1px solid var(--kit-line); }
+.kit-tree-item { position: relative; }
+.kit-tree-item:focus { outline: none; }
+.kit-tree-group > li::before { content: ''; position: absolute; left: -14px; top: 15px; width: 12px; border-top: 1px solid var(--kit-line); }
+.kit-tree-node {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 8px 2px 0; box-sizing: border-box;
+  border-radius: 6px; font-size: 13.5px; white-space: nowrap; cursor: pointer; min-width: 0;
+}
+.kit-tree-node > * { flex: none; }
+.kit-tree-node:hover { background: var(--kit-bg); }
+.kit-tree-item:focus-visible > .kit-tree-node { outline: 1px solid var(--kit-signal); outline-offset: -1px; }
+.kit-tree-node.sel { background: var(--kit-signal-soft); box-shadow: inset 3px 0 0 var(--kit-signal); }
+.kit-tree-node.changed { box-shadow: inset 3px 0 0 var(--kit-wait); }
+.kit-tree-tw { width: 16px; text-align: center; color: var(--kit-muted); font-size: 11px; user-select: none; }
+.kit-tree-kind { font: 11.5px var(--kit-mono); color: var(--kit-muted); }
+.kit-tree-node > .kit-tree-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.kit-tree-label.kit-tree-leaf { font: 12.5px var(--kit-mono); }
+.kit-tree-node > .kit-tree-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--kit-muted); font-size: 12.5px; }
+.kit-tree-ver { font: 11.5px var(--kit-mono); border: 1px solid var(--kit-line); border-radius: 4px; padding: 0 6px; }
+.kit-tree-ver[data-mark="pinned"]::before { content: '📌 '; font-size: 10px; }
+.kit-tree-ver[data-mark="rolling"]::before { content: '↻ '; }
+.kit-tree-note { padding: 4px 0 4px 24px; color: var(--kit-muted); font-size: 12.5px; }
+.kit-tree-note::before { content: none; }
+@media (width <= 640px) {
+  .kit-tree-group { margin-left: 7px; padding-left: 10px; }
+  .kit-tree-group > li::before { left: -10px; width: 8px; }
+  .kit-tree-kind { display: none; }
+}
 /* a row's ⋯ menu (frontpage.js rowMenu): the pop-out shows in the top layer,
    placed by placePop below the button, right-aligned (above it near the
    window's foot), so it adds nothing to the page's size; a link reads like a button, a danger item in the danger

@@ -659,6 +659,52 @@ export interface GridGroup { key: string; label: string; boxes: GridBox[] }
  */
 export function boxGrid(o: { groups: GridGroup[]; onMove(key: string, group: string, index: number): void }): HTMLElement;
 
+/** A version badge on a tree node (span.kit-tree-ver, data-mark): pinned reads with a pin before it, rolling with ↻; aria-label `<mark> <label>`. No mark, the plain bordered badge (a git ref, a Node major, brew's own). */
+export interface TreeBadge { label: string; mark?: 'pinned' | 'rolling' }
+
+/** One node of a tree. */
+export interface TreeNode {
+  /** Unique in the tree: onPick and onToggle hear it, picked names it, and its li carries it as data-id. */
+  id: string;
+  /** Its label (span.kit-tree-label): bold on a branch, in the mono face on a leaf (an entry). */
+  label: string | Node;
+  /** A muted mono word before the label (span.kit-tree-kind): layer, package, install. Hidden on a phone. */
+  kind?: string;
+  /** After the label: a string is a span.kit-pill, a TreeBadge a version badge, a node goes in as it is. */
+  badges?: Array<string | Node | TreeBadge>;
+  /** A muted line after the badges (span.kit-tree-meta), taking the room left, one line cut with an ellipsis. */
+  meta?: string | Node;
+  /** Its children: with any it is a branch. */
+  children?: TreeNode[];
+  /** A branch whose children come later: called once, the first time it opens (Loading… shows under it until it answers; a failure shows `Couldn't load: <message>`, and opening it again after a close tries again). Used only while children is empty. */
+  load?(): TreeNode[] | Promise<TreeNode[]>;
+  /** Starts open, until the reader opens or closes it. */
+  open?: boolean;
+  /** Marked changed: the line carries the wait colour's edge (an edit not saved yet), and "changed" for a screen reader. */
+  changed?: boolean;
+}
+
+export interface TreeHandle {
+  /** ul.kit-tree, role tree. */
+  el: HTMLElement;
+  /** Redraw with new nodes, keeping what the reader opened, the picked node and the focus. */
+  set(nodes: TreeNode[]): void;
+  /** Mark id picked (null for none) without calling onPick: the page's own pick, from elsewhere. */
+  pick(id: string | null): void;
+  /** Open or close a branch (toggle with open left out), as a press on its ▸ does, onToggle hearing it. */
+  toggle(id: string, open?: boolean): void;
+  /** Take the tree's keys back out of createKeys (a page leaving the screen). */
+  destroy(): void;
+}
+
+/**
+ * An outline whose branches open in place (ul.kit-tree, role tree, aria-label label), as kempt's Layers draws a machine's config.
+ * Each node is li.kit-tree-item (role treeitem, data-id, aria-selected, and on a branch aria-expanded) holding one line, div.kit-tree-node: span.kit-tree-tw (▸ closed, ▾ open, empty on a leaf), the kind, the label, the badges, the meta. An open branch holds its children in ul.kit-tree-group (role group), joined to it by connector lines; a closed branch's children are not drawn. On a phone (640px or less) the indent narrows and the kind hides.
+ * A press on ▸ or ▾ opens or closes the branch in place (onToggle hears it); a press anywhere else on the line (not on a link or button the label or meta holds) picks the node: it is marked (.sel, aria-selected true, one at a time), takes the focus, and onPick hears it.
+ * Keys, on the node with the focus: ↑ ↓ move through the nodes showing, → opens a closed branch or steps into an open one's first child, ← closes an open branch or steps out to the parent, ↵ picks. One node is the tab stop (the picked one, else the first). Given keys (createKeys, a page with no list of its own), the same five register there in group tree (← and → as ArrowLeft and ArrowRight), so they work from anywhere on the page and the ? overlay lists them; registering clashes with a list's ↑ ↓ ↵, and a clash takes back every one. A tree not in the page takes no key.
+ */
+export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void; keys?: Keys }): TreeHandle;
+
 /**
  * The open and close of a button's pop-out, as rowMenu and pickField use it: show opens pop (closing whichever pop-out was open on the page), and a press outside wrap or Esc closes it. onToggle hears it open and close unless the call was quiet. It listens on the document wrap lives in. A pop with the popover attribute shows in the top layer, adding nothing to the page's size; place puts it where it belongs (placePop): called once it shows, and again when the window is resized or anything but the pop scrolls. A pop opened before it is in the page shows once it is.
  */

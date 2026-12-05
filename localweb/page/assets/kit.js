@@ -38,3 +38,4 @@ export * from './tags.js';
 export * from './boxes.js';
 export * from './tiles.js';
 export * from './wizard.js';
+export * from './tree.js';
