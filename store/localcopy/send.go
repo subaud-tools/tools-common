@@ -193,13 +193,19 @@ func (s *Store) answered(id, seq int64) error {
 
 // lookup looks for a change sent before in billet: when every put of it
 // holds its data at one sequence past every sequence the change was
-// conditioned on, billet applied it, at that sequence.
+// conditioned on, billet applied it, at that sequence. A change of deletes
+// alone is looked for by its tombstones (deletes).
 func (s *Store) lookup(f local.Forward) (int64, bool, error) {
 	var at, past int64
+	puts := false
 	for _, op := range f.Write.Ops {
 		if op.If != nil {
 			past = max(past, op.If.Seq)
 		}
+		puts = puts || op.Put != nil
+	}
+	if !puts {
+		return s.deletes(f, past)
 	}
 	for _, op := range f.Write.Ops {
 		if op.Put == nil {
@@ -216,6 +222,56 @@ func (s *Store) lookup(f local.Forward) (int64, bool, error) {
 			return 0, false, nil
 		}
 		at = it.Seq
+	}
+	return at, at != 0, nil
+}
+
+// deletes looks for a change of deletes alone sent before in billet
+// (DCSN4): billet applied it when every key it deletes is a tombstone, all
+// at one sequence, in billet's changes after past, the newest sequence the
+// change was conditioned on, and no later change wrote the key again. A
+// key written since, a key with no tombstone there, or tombstones at
+// different sequences mean it wasn't, and it is sent again. A change
+// conditioned on no sequence (past 0) has no changes to read, as those
+// after 0 are a snapshot with no tombstones: it is sent again, which
+// deletes nothing more. billet having purged the tombstones (ErrReload)
+// counts as not found too.
+func (s *Store) deletes(f local.Forward, past int64) (int64, bool, error) {
+	if past == 0 {
+		return 0, false, nil
+	}
+	want := map[wire.Key]bool{}
+	for _, op := range f.Write.Ops {
+		want[*op.Delete] = true
+	}
+	last := map[wire.Key]wire.Change{} // each key's newest change after past
+	for cursor := past; ; {
+		page, err := s.remote.ChangesAfter(s.ctx, cursor)
+		if errors.Is(err, store.ErrReload) {
+			return 0, false, nil
+		}
+		if err != nil {
+			return 0, false, unreachable(err)
+		}
+		for _, b := range page.Batches {
+			for _, c := range b.Changes {
+				if want[c.Item.Key] {
+					last[c.Item.Key] = c
+				}
+			}
+			cursor = max(cursor, b.Seq)
+		}
+		if !page.More || len(page.Batches) == 0 {
+			break
+		}
+	}
+	var at int64
+	for k := range want {
+		c, ok := last[k]
+		if !ok || c.KeyOnly || !c.Item.Deleted || c.Item.Seq <= past || (at != 0 && c.Item.Seq != at) {
+			return 0, false, nil
+		}
+		at = c.Item.Seq
 	}
 	return at, at != 0, nil
 }

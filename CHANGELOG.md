@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.10.0
+
+### Changed
+- `store/localcopy`: `Send` takes a change of deletes alone. Each key reads as absent in the copy at once, billet's version kept beside it until billet answers; it is forwarded, refused (the keys go back to billet's version and the change reaches `OnRefused`) and carried through a refill like any waiting change. A delete-only change sent with its answer lost is found applied when every key it deletes is a tombstone, all at one sequence, in billet's changes after the newest sequence it was conditioned on; one conditioned on no sequence is sent again, which deletes nothing more.
+- `store/billet`: `(*Store).ChangesAfter(ctx, after)` reads one page of billet's changes after a cursor past 0, which the copy uses to find a delete-only change's tombstones.
+
 ## 0.155.1
 
 ### Changed

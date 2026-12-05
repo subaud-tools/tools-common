@@ -152,3 +152,57 @@ func TestARefusalIsReadyOnceTheCopyReachesItsTarget(t *testing.T) {
 	}
 	wantReady(t, st, p.Ref)
 }
+
+// A change of deletes alone is staged as a tombstone over the copy, goes
+// to billet conditioned on billet's sequence, survives a refill, and is
+// done once billet's tombstone is in.
+func TestADeleteAloneIsStagedCarriedAndDone(t *testing.T) {
+	ctx := context.Background()
+	cur := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	held, err := cur.Apply(ctx, batch(1, item("a", 1, `1`)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := refill(t, cur)
+	p, err := cur.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "p", SK: "a"}, If: &wire.Condition{Seq: held}}}}, time.Now())
+	if err != nil {
+		t.Fatalf("Stage of a delete alone: %v", err)
+	}
+	if it, err := cur.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a after the delete = %+v, %v; want ErrNotFound", it, err)
+	}
+	snap := batch(1, item("a", 1, `1`))
+	snap.Snapshot = true
+	if _, err := fresh.Apply(ctx, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Carry(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := fresh.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a after the refill = %+v, %v; want the delete still shown", it, err)
+	}
+	f, ok, err := fresh.Next(ctx)
+	if err != nil || !ok || strconv.FormatInt(f.ID, 10) != p.Ref || len(f.Write.Ops) != 1 || f.Write.Ops[0].Delete == nil || f.Write.Ops[0].If == nil || f.Write.Ops[0].If.Seq != 1 {
+		t.Fatalf("Next = %+v, %v, %v; want the delete conditioned on billet's 1", f, ok, err)
+	}
+	if err := fresh.Answered(ctx, f.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.Apply(ctx, batch(2, wire.Item{Key: wire.Key{PK: "p", SK: "a"}, Seq: 2, Deleted: true}), nil); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := fresh.Waiting(ctx); err != nil || w.Changes != 0 {
+		t.Fatalf("Waiting = %+v, %v; want none", w, err)
+	}
+	if it, err := fresh.Get(ctx, wire.Key{PK: "p", SK: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a once done = %+v, %v; want ErrNotFound", it, err)
+	}
+	// billet's later put lands over the done tombstone.
+	if _, err := fresh.Apply(ctx, batch(3, item("a", 3, `9`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := fresh.Get(ctx, wire.Key{PK: "p", SK: "a"}); err != nil || string(it.Data) != "9" {
+		t.Fatalf("Get a after billet's later put = %+v, %v; want 9", it, err)
+	}
+}

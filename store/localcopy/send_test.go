@@ -5,11 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/subaud-tools/tools-common/store"
+	"github.com/subaud-tools/tools-common/store/billet"
+	"github.com/subaud-tools/tools-common/store/local"
 	"github.com/subaud-tools/tools-common/store/localcopy"
 	"github.com/subaud-tools/tools-common/store/storetest"
 	"github.com/subaud-tools/tools-common/store/wire"
@@ -86,10 +92,7 @@ func TestASendAnswersWhileBilletIsOutOfReach(t *testing.T) {
 	if _, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("a"), Data: json.RawMessage(`2`)}, If: &wire.Condition{Absent: true}}}}); !errors.Is(err, store.ErrConditionFailed) {
 		t.Fatalf("a second Send if absent: %v, want ErrConditionFailed", err)
 	}
-	// Deletes alone, and a file's bytes, don't go through Send.
-	if _, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "p", SK: "a"}}}}); !errors.Is(err, store.ErrBadRequest) {
-		t.Fatalf("a Send of a delete alone: %v, want ErrBadRequest", err)
-	}
+	// A file's bytes don't go through Send.
 	ptr, _ := json.Marshal(wire.FilePointer{Path: "a.md", Hash: "h", Size: 1})
 	if _, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: wire.FileKey("a.md"), Data: ptr}}}}); !errors.Is(err, store.ErrBadRequest) {
 		t.Fatalf("a Send of a new file's pointer: %v, want ErrBadRequest", err)
@@ -430,5 +433,199 @@ func TestARefusalIsKeptUntilTheToolTakesIt(t *testing.T) {
 	case ref := <-refs:
 		t.Fatalf("handed %s again after the tool took it", ref)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// sendDelete makes a change of one delete of sk with the copy, conditioned
+// on c.
+func sendDelete(t *testing.T, st store.Store, sk string, c *wire.Condition) store.Pending {
+	t.Helper()
+	p, err := st.Send(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Delete: &wire.Key{PK: "p", SK: sk}, If: c}}})
+	if err != nil {
+		t.Fatalf("Send delete %s: %v", sk, err)
+	}
+	return p
+}
+
+// gone waits until billet holds no sk and the copy has nothing waiting.
+func gone(t *testing.T, srv *storetest.Server, st store.Store, sk string) {
+	t.Helper()
+	direct := remote(t, srv)
+	wait(t, sk+" gone from billet", func() bool {
+		_, err := direct.Get(context.Background(), key(sk))
+		return errors.Is(err, store.ErrNotFound)
+	})
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(context.Background())
+		return err == nil && w.Changes == 0
+	})
+}
+
+// A change of deletes alone reads as absent in the copy at once, before
+// billet answers; once billet is back it holds the tombstone and nothing
+// waits.
+func TestADeleteAloneSendsAtOnce(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx := context.Background()
+	held := put(t, st, "a", `1`)
+	srv.Offline(true)
+	start := time.Now()
+	p := sendDelete(t, st, "a", &wire.Condition{Seq: held})
+	if took := time.Since(start); took >= delay {
+		t.Errorf("Send took %s, a call's worth", took)
+	}
+	if p.Ref == "" || p.Seq <= held {
+		t.Fatalf("Pending = %+v, want a change past %d", p, held)
+	}
+	if it, err := st.Get(ctx, key("a")); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a after the delete's Send = %+v, %v; want ErrNotFound", it, err)
+	}
+	wantWaiting(t, st, 1)
+	time.Sleep(100 * time.Millisecond) // the sender tries, and fails
+	srv.Offline(false)
+	gone(t, srv, st, "a")
+	if it, err := st.Get(ctx, key("a")); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Get a once billet has the delete = %+v, %v; want ErrNotFound", it, err)
+	}
+	// Once done, billet's later changes to it land as any change does.
+	put(t, remote(t, srv), "a", `9`)
+	wait(t, "billet's later change", func() bool {
+		it, err := st.Get(ctx, key("a"))
+		return err == nil && string(it.Data) == "9"
+	})
+}
+
+// A conditional delete billet refuses puts the key back at billet's
+// version and is handed to the tool.
+func TestARefusedDeleteAloneIsHandedBack(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx := context.Background()
+	held := put(t, st, "k", `1`)
+	got := make(chan handed, 2)
+	st.OnRefused(func(ctx context.Context, r store.Refusal) error {
+		it, _ := st.Get(ctx, key("k"))
+		got <- handed{r: r, k: string(it.Data)}
+		return nil
+	})
+	see := blind(srv)
+	put(t, remote(t, srv), "k", `9`)
+	srv.Offline(true)
+	p := sendDelete(t, st, "k", &wire.Condition{Seq: held})
+	srv.Offline(false)
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(ctx)
+		return err == nil && w.Changes == 0
+	})
+	if it, err := st.Get(ctx, key("k")); err != nil || string(it.Data) != "1" {
+		t.Fatalf("k after the refusal = %+v, %v; want the copy's 1 back", it, err)
+	}
+	see()
+	select {
+	case h := <-got:
+		if h.r.Ref != p.Ref || !errors.Is(h.r.Err, store.ErrConditionFailed) || h.k != "9" || h.r.Write.Ops[0].Delete == nil {
+			t.Fatalf("refusal = %+v, want the delete's, refused by billet, handed once k is 9", h)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the refusal never came")
+	}
+}
+
+// loseOne answers the first write billet applies with a cut connection,
+// as an answer lost on the way back.
+type loseOne struct {
+	mu   sync.Mutex
+	lost bool
+}
+
+func (l *loseOne) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil || !strings.HasSuffix(r.URL.Path, "/"+string(wire.OpWrite)) {
+		return resp, err
+	}
+	l.mu.Lock()
+	lose := !l.lost
+	l.lost = true
+	l.mu.Unlock()
+	if !lose {
+		return resp, nil
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	return nil, errors.New("connection reset: the answer was lost")
+}
+
+// A delete-only change sent once with its answer lost is found applied in
+// billet, by its tombstones past the sequences it was conditioned on: it
+// is not sent twice, nor handed back as refused. One conditioned on
+// nothing is sent again, which deletes nothing more.
+func TestADeleteAloneWithItsAnswerLostIsFound(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		condA, condB bool
+		writes       int
+	}{
+		{"conditional", true, true, 1},
+		{"one key conditional", true, false, 1},
+		{"unconditional", false, false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := storetest.NewServer(t, storetest.Delay(delay))
+			l := &loseOne{lost: true}
+			lossy, err := billet.Open(billet.Machine(srv.URL, unsigned, &http.Client{Transport: l}), "ws", wire.Diazo, fast)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := localcopy.Open(context.Background(), filepath.Join(t.TempDir(), "diazo.db"), wire.Diazo, lossy,
+				local.Follow{Address: srv.URL, Workspace: "ws"},
+				localcopy.Options{Local: local.Options{Now: storetest.Clock(t).Now}, MinRetry: 20 * time.Millisecond, MaxRetry: 200 * time.Millisecond})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := st.Fill(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			a := put(t, st, "a", `1`)
+			b := put(t, st, "b", `1`)
+			put(t, st, "c", `1`) // billet moves on past the conditions
+			refused := make(chan store.Refusal, 1)
+			st.OnRefused(func(_ context.Context, r store.Refusal) error {
+				refused <- r
+				return nil
+			})
+			ops := []wire.Op{{Delete: &wire.Key{PK: "p", SK: "a"}}, {Delete: &wire.Key{PK: "p", SK: "b"}}}
+			if tc.condA {
+				ops[0].If = &wire.Condition{Seq: a}
+			}
+			if tc.condB {
+				ops[1].If = &wire.Condition{Seq: b}
+			}
+			l.mu.Lock()
+			l.lost = false
+			l.mu.Unlock()
+			srv.ResetCalls()
+			if _, err := st.Send(ctx, wire.WriteRequest{Ops: ops}); err != nil {
+				t.Fatal(err)
+			}
+			gone(t, srv, st, "a")
+			gone(t, srv, st, "b")
+			if n := srv.Calls()[wire.OpWrite]; n != tc.writes {
+				t.Fatalf("billet got %d writes, want %d", n, tc.writes)
+			}
+			select {
+			case r := <-refused:
+				t.Fatalf("handed back %+v, a change billet applied", r)
+			case <-time.After(300 * time.Millisecond):
+			}
+			for _, sk := range []string{"a", "b"} {
+				if it, err := st.Get(ctx, key(sk)); !errors.Is(err, store.ErrNotFound) {
+					t.Fatalf("Get %s = %+v, %v; want ErrNotFound", sk, it, err)
+				}
+			}
+		})
 	}
 }

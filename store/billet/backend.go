@@ -154,6 +154,19 @@ func (s *Store) Each(ctx context.Context, fn func(wire.Item) error) error {
 	}
 }
 
+// ChangesAfter reads one page of the changes after the cursor after, which
+// must be past 0 (cursor 0 is a snapshot), as wire.ChangesResponse says:
+// ask again from the last batch's Seq while More. The cases that answer
+// store.ErrReload are wire.ChangesRequest's.
+func (s *Store) ChangesAfter(ctx context.Context, after int64) (wire.ChangesResponse, error) {
+	if after <= 0 {
+		return wire.ChangesResponse{}, &wire.Error{Code: wire.CodeBadRequest, Message: "changes after cursor 0 are a snapshot: read them with Changes"}
+	}
+	var resp wire.ChangesResponse
+	err := s.call(ctx, wire.OpChanges, wire.ChangesRequest{After: after}, &resp)
+	return resp, err
+}
+
 // Write checks w against wire's limits, then sends it; billet applies it all
 // or nothing.
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {

@@ -33,21 +33,12 @@ type rest struct {
 // against the copy (waiting changes included), then in one transaction
 // writes its items over the copy at one new sequence, keeps billet's
 // version of each key it overlays, and records the change, made at made.
-// A change with no put is store.ErrBadRequest (deletes alone go to billet
-// with Write), as is a put of a printed file's pointer whose hash isn't
-// the one held (a file's bytes go with PutFile).
+// A delete is a tombstone over the copy, whether the change also puts or
+// only deletes. A put of a printed file's pointer whose hash isn't the one
+// held is store.ErrBadRequest (a file's bytes go with PutFile).
 func (s *Store) Stage(ctx context.Context, w wire.WriteRequest, made time.Time) (store.Pending, error) {
 	if err := wire.CheckWrite(w); err != nil {
 		return store.Pending{}, err
-	}
-	puts := 0
-	for _, op := range w.Ops {
-		if op.Put != nil {
-			puts++
-		}
-	}
-	if puts == 0 {
-		return store.Pending{}, &wire.Error{Code: wire.CodeBadRequest, Message: "a change of deletes alone goes to billet with Write"}
 	}
 	write, err := json.Marshal(w)
 	if err != nil {
