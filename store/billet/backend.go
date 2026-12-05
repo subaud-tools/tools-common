@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/subaud-tools/tools-common/store"
@@ -25,6 +26,11 @@ type StoreOptions struct {
 	// PongTimeout is how long a feed waits for any frame after a ping
 	// before it takes the socket for dead and opens another: 30 seconds.
 	PongTimeout time.Duration
+	// Logf, when set, gets one line for each thing a feed does that is not
+	// a batch: connected, dropped and why, each reconnect and its wait, a
+	// catch-up's range, a snapshot, the reload answer, a ping not answered.
+	// nil writes nothing.
+	Logf func(format string, args ...any)
 }
 
 // Store is one tool's store in one billet workspace, over the state API
@@ -34,6 +40,7 @@ type Store struct {
 	workspace string
 	tool      wire.Tool
 	opts      StoreOptions
+	logf      atomic.Pointer[func(string, ...any)] // nil writes nothing
 
 	mu    sync.Mutex
 	feeds map[*feed]struct{}
@@ -65,7 +72,27 @@ func Open(c *Client, workspace string, tool wire.Tool, opts StoreOptions) (*Stor
 	if opts.MaxBackoff < opts.MinBackoff {
 		opts.MaxBackoff = opts.MinBackoff
 	}
-	return &Store{c: c, workspace: workspace, tool: tool, opts: opts, feeds: map[*feed]struct{}{}}, nil
+	s := &Store{c: c, workspace: workspace, tool: tool, opts: opts, feeds: map[*feed]struct{}{}}
+	s.SetLogf(opts.Logf)
+	return s, nil
+}
+
+// SetLogf sets where the store's feeds write their lines (StoreOptions.Logf),
+// from the next line on; nil writes nothing. store/localcopy hands its own
+// Logf on to the billet Store it follows with it.
+func (s *Store) SetLogf(fn func(format string, args ...any)) {
+	if fn == nil {
+		s.logf.Store(nil)
+		return
+	}
+	s.logf.Store(&fn)
+}
+
+// log writes one line through the store's Logf, when it has one.
+func (s *Store) log(format string, args ...any) {
+	if fn := s.logf.Load(); fn != nil {
+		(*fn)(format, args...)
+	}
 }
 
 // call POSTs req to op and decodes the answer into resp. A refusal whose

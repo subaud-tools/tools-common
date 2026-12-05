@@ -163,6 +163,7 @@ func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 		cancel()
 		return nil, err
 	}
+	s.log("feed connected at cursor %d", after)
 	f := &feed{s: s, out: make(chan wire.Batch), cancel: cancel}
 	s.mu.Lock()
 	s.feeds[f] = struct{}{}
@@ -218,7 +219,7 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 		if live {
 			backoff = opts.MinBackoff
 		}
-		for {
+		for dropped := true; ; dropped = false {
 			if ctx.Err() != nil {
 				f.end(ctx.Err())
 				return
@@ -228,8 +229,18 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 				if errors.As(err, &end) {
 					err = end.err
 				}
+				if errors.Is(err, store.ErrReload) {
+					f.s.log("feed ended at cursor %d: billet's reload answer: %v", cursor, err)
+				} else {
+					f.s.log("feed ended at cursor %d: %v", cursor, err)
+				}
 				f.end(err)
 				return
+			}
+			if dropped {
+				f.s.log("feed dropped at cursor %d: %v; reconnecting in %s", cursor, err, backoff)
+			} else {
+				f.s.log("feed reconnect at cursor %d failed: %v; next try in %s", cursor, err, backoff)
 			}
 			select {
 			case <-time.After(backoff):
@@ -238,6 +249,7 @@ func (f *feed) run(ctx context.Context, so *socket, first *wire.ChangesResponse,
 			}
 			backoff = min(2*backoff, opts.MaxBackoff)
 			if so, err = f.s.connect(ctx); err == nil {
+				f.s.log("feed reconnected at cursor %d", cursor)
 				break
 			}
 		}
@@ -251,7 +263,13 @@ var errStale = errors.New("a get answered an older item than its change: reading
 // catchUp reads the changes after the cursor (first, when given, then page
 // by page) and hands them on. At cursor 0 that is the snapshot, then the
 // changes after its From.
-func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor *int64) error {
+func (f *feed) catchUp(ctx context.Context, first *wire.ChangesResponse, cursor *int64) (err error) {
+	from := *cursor
+	defer func() {
+		if err == nil && *cursor != from {
+			f.s.log("feed caught up from cursor %d to %d", from, *cursor)
+		}
+	}()
 	if *cursor == 0 {
 		if err := f.snapshot(ctx, first, cursor); err != nil {
 			return err
@@ -314,6 +332,7 @@ func (f *feed) snapshot(ctx context.Context, first *wire.ChangesResponse, cursor
 		}
 		page, token = nil, page.Page
 	}
+	f.s.log("feed read a snapshot of %d items at cursor %d", len(snap.Changes), snap.Seq)
 	if f.snapped && len(snap.Changes) == 0 {
 		*cursor = snap.Seq
 		return nil
