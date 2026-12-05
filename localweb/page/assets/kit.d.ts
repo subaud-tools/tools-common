@@ -705,6 +705,26 @@ export interface TreeHandle {
  */
 export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void; keys?: Keys }): TreeHandle;
 
+/** One release a versionField offers. */
+export interface VersionRelease {
+  version: string;
+  /** When it came out, shown muted at the line's right: 2026-12-02. */
+  date?: string;
+  /** A major release: marked span.kit-pill.kit-ver-major reading major. */
+  major?: boolean;
+}
+
+/** What a versionField says: pinned at version, or rolling (version null). */
+export interface VersionState { pinned: boolean; version: string | null }
+
+/**
+ * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and div.kit-ver-switch (role group, named by the label) of two buttons, Pinned and Rolling (data-value pinned, rolling; aria-pressed and .on on the one that holds).
+ * While pinned, div.kit-ver-list (role listbox, aria-label Releases) holds one button.kit-ver-opt (role option, aria-selected on the pinned one, data-version) per release in the order given (newest first), each its span.kit-ver-v, the major mark, and span.kit-ver-sub joining newest (on the newest), its date and installed (on the installed one) with ·; its last line is button.kit-ver-type reading Type a version…, which a press turns into a mono text field (aria-label Type a version, focused): Enter takes the trimmed text (blank takes nothing), Esc puts the button back. A pinned version no release names is that last line, chosen, reading the version and typed. Rolling hides the list.
+ * Then p.kit-ver-now: `installed <v> · newest <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (newer than installed)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
+ * newest is releases[0]'s version when left out. A press on Rolling calls onChange({ pinned: false, version: null }); on Pinned, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
+ */
+export function versionField(o: { label?: string; pinned: boolean; version?: string | null; releases: VersionRelease[]; installed?: string | null; newest?: string | null; onChange?(state: VersionState): void }): { el: HTMLElement; set(state: VersionState): void };
+
 /**
  * The open and close of a button's pop-out, as rowMenu and pickField use it: show opens pop (closing whichever pop-out was open on the page), and a press outside wrap or Esc closes it. onToggle hears it open and close unless the call was quiet. It listens on the document wrap lives in. A pop with the popover attribute shows in the top layer, adding nothing to the page's size; place puts it where it belongs (placePop): called once it shows, and again when the window is resized or anything but the pop scrolls. A pop opened before it is in the page shows once it is.
  */

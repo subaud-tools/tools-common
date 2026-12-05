@@ -203,4 +203,5 @@ func TestJSCopybutton(t *testing.T) { runBrowser(t, "copybutton") }
 func TestJSTiles(t *testing.T)      { runBrowser(t, "tiles") }
 func TestJSWizard(t *testing.T)     { runBrowser(t, "wizard") }
 func TestJSTree(t *testing.T)       { runBrowser(t, "tree") }
+func TestJSVersion(t *testing.T)    { runBrowser(t, "version") }
 func TestJSBarFold(t *testing.T)    { runBrowser(t, "barfold", "--window-size=1700,1000") }

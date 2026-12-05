@@ -1350,6 +1350,33 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   .kit-tree-group > li::before { left: -10px; width: 8px; }
   .kit-tree-kind { display: none; }
 }
+/* a version field (version.js versionField): its label, then Pinned or
+   Rolling as one two-way switch, the side on filled in the text colour; while
+   pinned, the releases in a bordered list (the version in the mono face, its
+   date and marks muted at the right, the chosen one tinted with the signal),
+   its last line Type a version…; then a muted line of installed and newest,
+   the newest in the signal colour when the installed one is behind. */
+.kit-ver-field { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; font-size: 13px; }
+.kit-ver-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kit-ver-label { color: var(--kit-muted); font-size: 12px; }
+.kit-ver-switch { display: inline-flex; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
+.kit-ver-switch > button { border: 0; background: none; padding: 3px 10px; font: 12.5px var(--kit-mono); color: var(--kit-muted); cursor: pointer; }
+.kit-ver-switch > button + button { border-left: 1px solid var(--kit-line); }
+.kit-ver-switch > button.on { background: var(--kit-fg); color: var(--kit-card); }
+.kit-ver-list { display: flex; flex-direction: column; border: 1px solid var(--kit-line); border-radius: 8px; padding: 4px 0; }
+.kit-ver-list[hidden] { display: none; }
+.kit-ver-opt {
+  display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 5px 12px;
+  border: 0; background: none; color: var(--kit-fg); font: inherit; text-align: left; cursor: pointer;
+}
+.kit-ver-opt:hover { background: var(--kit-bg); }
+.kit-ver-opt[aria-selected="true"] { background: var(--kit-signal-soft); }
+.kit-ver-v { font: 12.5px var(--kit-mono); }
+.kit-ver-sub { margin-left: auto; color: var(--kit-muted); font-size: 12px; white-space: nowrap; }
+.kit-ver-type:not([aria-selected="true"]) { color: var(--kit-muted); font: 12.5px var(--kit-mono); }
+.kit-ver-type-slot > .kit-input { display: block; width: calc(100% - 16px); margin: 2px 8px; box-sizing: border-box; }
+.kit-ver-now { margin: 0; color: var(--kit-muted); font-size: 12.5px; }
+.kit-ver-newest.behind { color: var(--kit-signal); font-weight: 600; }
 /* a row's ⋯ menu (frontpage.js rowMenu): the pop-out shows in the top layer,
    placed by placePop below the button, right-aligned (above it near the
    window's foot), so it adds nothing to the page's size; a link reads like a button, a danger item in the danger
