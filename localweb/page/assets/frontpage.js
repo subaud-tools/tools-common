@@ -127,12 +127,14 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 //
 // columns, [{ key, label, width?, sort? }], lays every row's cells on shared
 // columns: row(item)'s children are its cells, one per column in order (the
-// pick box is none). A header row (div.kit-cols-head) goes over each group's
-// rows, or the card's; a column with sort (an order's value) heads with a
-// button that chooses that order, as the switch does. Each cell gets
-// data-col, and data-label but on the first column and an unlabelled one: on
-// a phone the header hides and each row folds to one line per cell, its label
-// before it.
+// pick box is none). The whole list is one grid that every group, header and
+// row takes as a subgrid, so the columns line up across groups. A header row
+// (li.kit-cols-head) opens each group's rows, or the card's; a column with
+// sort (an order's value) heads with a button that chooses that order, as the
+// switch does. Each group's rows are a table to a screen reader (row,
+// columnheader, cell). Each cell gets data-col, and data-label but on the
+// first column and an unlabelled one: on a phone the header hides and each
+// row folds to one line per cell, its label before it.
 export function sortedList({ name, orders, items, row, empty, label, title, groups, band, pick, groupings, columns }) {
   const key = `${name}.sort`;
   const known = v => orders.some(o => o.value === v);
@@ -157,6 +159,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
   if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
   const ticks = pick ? tickBoxes(pick, el, () => acts?.()) : null;
   const cols = columns?.length ? columnLayout(columns, orders, () => chosen, v => choose(v), !!pick, () => el) : null;
+  if (cols) cols.grid(el);
   const acts = pick?.actions?.length && band ? pickActions(pick, band, () => ticks.picked(), i => ticks.item(i)) : null;
   // In the band only the chips are redrawn: the picker stays, and keeps the focus.
   const into = (at, chips, pickerEl) => {
@@ -211,24 +214,31 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
 }
 
 // rowList is a card's rows: ul.kit-group-rows, and with columns the header
-// first in it and the columns on it.
-function rowList(rows, cols) {
-  return cols ? cols.list(rows) : h('ul', { class: 'kit-group-rows' }, rows);
+// first in it, named label for a screen reader.
+function rowList(rows, cols, label) {
+  return cols ? cols.list(rows, label) : h('ul', { class: 'kit-group-rows' }, rows);
 }
 
-// columnLayout is sortedList's columns: the list's grid (--cols, each width
-// a number of px or any CSS width, minmax(0, 1fr) when left out) that the
-// header and every row share as a subgrid, so a width that follows the
-// content (auto) is shared too; the header; and the cells of a row. A header
-// press that had the focus leaves it on the same header, redrawn.
+// columnLayout is sortedList's columns: the list's grid (--cols on
+// div.kit-sorted, each width a number of px or any CSS width, minmax(0, 1fr)
+// when left out) that every group, header and row shares as a subgrid, so a
+// width that follows the content (auto) is shared across groups too; the
+// header; and the cells of a row. A header press that had the focus leaves
+// it on the same header, redrawn.
 function columnLayout(columns, orders, chosen, choose, picked, root) {
   const tracks = columns.map(c => (c.width === undefined || c.width === null ? 'minmax(0, 1fr)' : typeof c.width === 'number' ? `${c.width}px` : c.width)).join(' ');
   const sortable = c => c.sort !== undefined && orders.some(o => o.value === c.sort);
-  const head = () => h('li', { class: `kit-cols-head${picked ? ' kit-cols-pick' : ''}` }, columns.map(c => {
-      if (!sortable(c)) return h('span', { class: 'kit-col-head', 'data-col': c.key }, c.label || '');
+  const head = () => h('li', { class: `kit-cols-head${picked ? ' kit-cols-pick' : ''}`, role: 'row' },
+    picked ? h('span', { class: 'kit-cols-box', role: 'columnheader', 'aria-label': 'Picked' }) : null,
+    columns.map(c => {
+      const cell = h('span', { class: 'kit-col-head', role: 'columnheader', 'data-col': c.key });
+      if (!sortable(c)) {
+        cell.textContent = c.label || '';
+        return cell;
+      }
       const on = chosen() === c.sort;
-      return h('button', {
-        class: `kit-col-head${on ? ' on' : ''}`, type: 'button', 'data-col': c.key, 'aria-pressed': String(on),
+      cell.append(h('button', {
+        class: `kit-col-sort${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on),
         title: `Sort by ${c.label}`,
         onclick: e => {
           const b = e.currentTarget;
@@ -237,21 +247,34 @@ function columnLayout(columns, orders, chosen, choose, picked, root) {
           if (chosen() !== c.sort) choose(c.sort);
           if (!had || b.isConnected) return;
           const scope = g === undefined ? root() : root().querySelector(`[data-group="${CSS.escape(g)}"]`);
-          scope?.querySelector(`.kit-cols-head [data-col="${CSS.escape(c.key)}"]`)?.focus();
+          scope?.querySelector(`.kit-cols-head [data-col="${CSS.escape(c.key)}"] > button`)?.focus();
         },
-      }, c.label);
+      }, c.label));
+      return cell;
     }));
   return {
-    list(rows) {
-      const ul = h('ul', { class: 'kit-group-rows kit-cols' }, head(), rows);
-      ul.style.setProperty('--cols', tracks);
-      return ul;
+    grid(el) {
+      el.classList.add('kit-cols-list');
+      el.style.setProperty('--cols', tracks);
     },
+    list(rows, label) {
+      return h('ul', { class: 'kit-group-rows kit-cols', role: 'table', 'aria-label': label || null }, head(), rows);
+    },
+    // A pick row's box goes in a cell of its own (span.kit-cols-box), out of
+    // the columns, so the row holds only cells.
     cells(li) {
       li.classList.add('kit-cols-row');
-      [...li.children].filter(c => !c.classList.contains('kit-box')).forEach((cell, i) => {
+      li.setAttribute('role', 'row');
+      const box = li.querySelector(':scope > .kit-box');
+      if (box) {
+        const cell = h('span', { class: 'kit-cols-box', role: 'cell' });
+        box.replaceWith(cell);
+        cell.append(box);
+      }
+      [...li.children].filter(c => !c.classList.contains('kit-cols-box')).forEach((cell, i) => {
         const c = columns[i];
         if (!c) return;
+        cell.setAttribute('role', 'cell');
         cell.dataset.col = c.key;
         if (i > 0 && c.label) cell.dataset.label = c.label;
       });
@@ -277,7 +300,7 @@ function tickBoxes({ selection, id }, el, onPaint) {
     for (const [i, li] of rows) {
       const on = selection.has(i);
       li.classList.toggle('sel', on);
-      li.querySelector(':scope > .kit-box')?.setAttribute('aria-checked', String(on));
+      li.querySelector(':scope > .kit-box, :scope > .kit-cols-box > .kit-box')?.setAttribute('aria-checked', String(on));
     }
     for (const { box, ids } of heads) box.setAttribute('aria-checked', state(ids));
     onPaint?.();
@@ -497,7 +520,7 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
     }
     const sec = h('section', { class: 'kit-card kit-group', 'data-group': k },
       h('div', { class: 'kit-group-line' }, lead, headBox ? headBox(inGroup) : null, head, more),
-      rowList(rows, cols));
+      rowList(rows, cols, label));
     const foldKey = `${name}.folded.${k}`;
     const set = on => {
       sec.classList.toggle('kit-folded', on);
