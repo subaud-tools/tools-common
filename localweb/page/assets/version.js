@@ -55,7 +55,29 @@ export function versionField(o) {
     onclick: () => choose(r.version),
   }, h('span', { class: 'kit-ver-v' }, r.version), r.major ? h('span', { class: 'kit-pill kit-ver-major' }, 'major') : null, h('span', { class: 'kit-ver-sub' }, sub(r))));
   const typeSlot = h('div', { class: 'kit-ver-type-slot' });
-  const list = h('div', { class: 'kit-ver-list', role: 'listbox', 'aria-label': 'Releases' }, opts, typeSlot);
+  // The listbox is one Tab stop (the chosen release, else the first): ↑ ↓
+  // Home End move the focus and the stop, Enter and Space pick.
+  const list = h('div', { class: 'kit-ver-list', role: 'listbox', 'aria-label': 'Releases' }, opts);
+  const stop = b => {
+    for (const o2 of opts) o2.tabIndex = o2 === b ? 0 : -1;
+  };
+  list.addEventListener('keydown', e => {
+    const i = opts.indexOf(e.target);
+    if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    const to = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: opts.length - 1 }[e.key];
+    if (to !== undefined) {
+      e.preventDefault();
+      const b = opts[Math.max(0, Math.min(opts.length - 1, to))];
+      stop(b);
+      b.focus();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      choose(e.target.dataset.version);
+    }
+  });
+  // Space would press the button again on its keyup: the keydown picked it.
+  list.addEventListener('keyup', e => { if (e.key === ' ' && opts.includes(e.target)) e.preventDefault(); });
+  const pickBox = h('div', { class: 'kit-ver-pick' }, list, typeSlot);
 
   let now = null;
   if (installed || newest) {
@@ -67,12 +89,12 @@ export function versionField(o) {
       behind ? h('span', { class: 'kit-label-hidden' }, ' (newer than installed)') : null);
   }
 
-  const el = h('div', { class: 'kit-ver-field' }, h('div', { class: 'kit-ver-head' }, label, sw), list, now);
+  const el = h('div', { class: 'kit-ver-field' }, h('div', { class: 'kit-ver-head' }, label, sw), pickBox, now);
 
   const known = v => releases.some(r => r.version === v);
 
-  // typeRow is the last line of the list: Type a version…, the version typed
-  // (chosen) when the pin names none of the releases, or the field to type in.
+  // typeRow is the line under the listbox: Type a version…, the version typed
+  // (pressed) when the pin names none of the releases, or the field to type in.
   const typeRow = () => {
     if (typing) {
       const input = h('input', { class: 'kit-input mono', type: 'text', 'aria-label': 'Type a version', placeholder: newest ? `e.g. ${newest}` : 'e.g. 1.4.0', value: version && !known(version) ? version : '' });
@@ -94,7 +116,7 @@ export function versionField(o) {
     }
     const custom = pinned && version && !known(version);
     return h('button', {
-      class: 'kit-ver-opt kit-ver-type', type: 'button', role: 'option', 'aria-selected': String(!!custom),
+      class: 'kit-ver-opt kit-ver-type', type: 'button', 'aria-pressed': String(!!custom),
       onclick: () => { typing = true; paint(); typeSlot.querySelector('input').focus(); },
     }, custom ? [h('span', { class: 'kit-ver-v' }, version), h('span', { class: 'kit-ver-sub' }, 'typed')] : 'Type a version…');
   };
@@ -105,8 +127,10 @@ export function versionField(o) {
     rollBtn.setAttribute('aria-pressed', String(!pinned));
     pinBtn.classList.toggle('on', pinned);
     rollBtn.classList.toggle('on', !pinned);
-    list.hidden = !pinned;
+    pickBox.hidden = !pinned;
     for (const b of opts) b.setAttribute('aria-selected', String(pinned && b.dataset.version === version));
+    const had = opts.find(b => b.tabIndex === 0 && b === b.ownerDocument.activeElement);
+    stop(had || opts.find(b => b.getAttribute('aria-selected') === 'true') || opts[0]);
     typeSlot.replaceChildren(typeRow());
     if (back) typeSlot.firstChild.focus();
   }

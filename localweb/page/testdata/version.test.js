@@ -13,10 +13,11 @@ const field = (heard, o = {}) => versionField({ label: 'version in kempt.toml', 
 const parts = el => ({
   pinned: el.querySelector('.kit-ver-switch button[data-value="pinned"]'),
   rolling: el.querySelector('.kit-ver-switch button[data-value="rolling"]'),
+  pick: el.querySelector('.kit-ver-pick'),
   list: el.querySelector('.kit-ver-list'),
-  opts: [...el.querySelectorAll('.kit-ver-list [role="option"]:not(.kit-ver-type)')],
+  opts: [...el.querySelectorAll('.kit-ver-list [role="option"]')],
   type: el.querySelector('.kit-ver-type'),
-  input: el.querySelector('.kit-ver-list input'),
+  input: el.querySelector('.kit-ver-pick input'),
   now: el.querySelector('.kit-ver-now'),
 });
 const chosen = el => parts(el).opts.filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.querySelector('.kit-ver-v').textContent);
@@ -31,7 +32,9 @@ test('version: draws the switch, the releases with their dates, the major mark, 
   eq([p.pinned.textContent, p.pinned.getAttribute('aria-pressed'), p.rolling.textContent, p.rolling.getAttribute('aria-pressed')], ['Pinned', 'true', 'Rolling', 'false']);
   eq(el.querySelector('.kit-ver-switch').getAttribute('aria-labelledby'), el.querySelector('.kit-ver-label').id);
   eq(p.list.getAttribute('role'), 'listbox');
-  assert(!p.list.hidden, 'pinned: the releases show');
+  assert(!p.pick.hidden, 'pinned: the releases show');
+  assert(!p.list.contains(p.type) && p.pick.contains(p.type), 'Type a version… sits beside the listbox, not in it');
+  eq([p.type.tagName, p.type.getAttribute('role')], ['BUTTON', null]);
   eq(p.opts.map(b => b.querySelector('.kit-ver-v').textContent), ['0.8.3', '0.8.2', '0.8.1', '0.8.0']);
   eq(p.opts.map(b => b.querySelector('.kit-ver-sub').textContent), ['newest · 2026-12-02', '2026-11-28', '2026-11-20', '2026-11-02 · installed']);
   eq(p.opts.map(b => !!b.querySelector('.kit-pill.kit-ver-major')), [false, false, false, true], 'a major release is marked');
@@ -63,12 +66,12 @@ test('version: Rolling and back to Pinned each call onChange; the releases hide 
   parts(el).rolling.click();
   eq(heard, [{ pinned: false, version: null }]);
   eq([parts(el).pinned.getAttribute('aria-pressed'), parts(el).rolling.getAttribute('aria-pressed')], ['false', 'true']);
-  assert(parts(el).list.hidden, 'rolling: no releases');
+  assert(parts(el).pick.hidden, 'rolling: no releases');
   parts(el).rolling.click();
   eq(heard.length, 1, 'a press on the one on does nothing');
   parts(el).pinned.click();
   eq(heard, [{ pinned: false, version: null }, { pinned: true, version: '0.8.0' }], 'back at the version it had');
-  assert(!parts(el).list.hidden, 'the releases show again');
+  assert(!parts(el).pick.hidden, 'the releases show again');
   const fresh = [];
   const roll = field(fresh, { pinned: false, version: null }).el;
   parts(roll).pinned.click();
@@ -108,7 +111,7 @@ test('version: Type a version… takes a version on Enter, Esc puts it back', ()
   eq(heard, [{ pinned: true, version: '0.9.0-rc.1' }]);
   eq(chosen(el), [], 'no release is chosen');
   const typed = parts(el).type;
-  eq([typed.getAttribute('aria-selected'), typed.querySelector('.kit-ver-v').textContent, typed.querySelector('.kit-ver-sub').textContent], ['true', '0.9.0-rc.1', 'typed']);
+  eq([typed.getAttribute('aria-pressed'), typed.querySelector('.kit-ver-v').textContent, typed.querySelector('.kit-ver-sub').textContent], ['true', '0.9.0-rc.1', 'typed']);
   parts(el).opts[1].click();
   eq(heard[1], { pinned: true, version: '0.8.2' });
   eq(parts(el).type.textContent, 'Type a version…', 'a release picked: the typed one goes');
@@ -123,6 +126,37 @@ test('version: a pinned version no release names shows as typed; set redraws', (
   f.set({ pinned: true, version: '0.8.1' });
   eq(chosen(f.el), ['0.8.1']);
   f.set({ pinned: false, version: null });
-  assert(parts(f.el).list.hidden, 'set rolling');
+  assert(parts(f.el).pick.hidden, 'set rolling');
   eq(heard, [], 'set calls no onChange');
+});
+
+test('version: the releases are one Tab stop; ↑ ↓ Home End move, Enter and Space pick', () => {
+  const heard = [];
+  const el = field(heard).el;
+  fixture().append(el);
+  const stops = () => parts(el).opts.filter(b => b.tabIndex === 0).map(b => b.dataset.version);
+  eq(stops(), ['0.8.0'], 'the chosen release is the one stop');
+  eq(parts(el).opts.filter(b => b.tabIndex === -1).length, 3, 'the rest are out of the Tab order');
+  parts(el).opts[3].focus();
+  assert(key(parts(el).opts[3], 'ArrowUp') === false, '↑ is handled');
+  assert(document.activeElement === parts(el).opts[2], '↑ moves up');
+  eq(stops(), ['0.8.1'], 'the stop follows');
+  key(document.activeElement, 'Home');
+  assert(document.activeElement === parts(el).opts[0], 'Home: the first');
+  key(document.activeElement, 'ArrowUp');
+  assert(document.activeElement === parts(el).opts[0], '↑ on the first stays');
+  key(document.activeElement, 'End');
+  assert(document.activeElement === parts(el).opts[3], 'End: the last');
+  key(document.activeElement, 'ArrowDown');
+  assert(document.activeElement === parts(el).opts[3], '↓ on the last stays');
+  key(document.activeElement, 'ArrowUp');
+  key(document.activeElement, 'Enter');
+  eq(heard, [{ pinned: true, version: '0.8.1' }], 'Enter picks');
+  assert(document.activeElement === parts(el).opts[2], 'the focus stays on it');
+  key(document.activeElement, 'ArrowUp');
+  key(document.activeElement, ' ');
+  eq(heard[1], { pinned: true, version: '0.8.2' }, 'Space picks');
+  eq(heard.length, 2);
+  const none = field([], { version: '0.7.0' }).el;
+  eq([...none.querySelectorAll('.kit-ver-list [role="option"]')].map(b => b.tabIndex), [0, -1, -1, -1], 'no release chosen: the first is the stop');
 });

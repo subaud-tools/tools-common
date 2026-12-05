@@ -107,11 +107,13 @@
         <p class="mk-place">a picked node's fields; a version is a version field (version.js versionField)</p>
         <div class="kit-ver-field">
           <div class="kit-ver-head"><span class="kit-ver-label" id="mk-ver-label">version in kempt.toml</span><div class="kit-ver-switch" role="group" aria-labelledby="mk-ver-label"><button type="button" data-value="pinned" aria-pressed="true" class="on">Pinned</button><button type="button" data-value="rolling" aria-pressed="false">Rolling</button></div></div>
-          <div class="kit-ver-list" role="listbox" aria-label="Releases">
-            <button class="kit-ver-opt" type="button" role="option" data-version="0.8.3" aria-selected="false"><span class="kit-ver-v">0.8.3</span><span class="kit-ver-sub">newest · 2026-12-02</span></button>
-            <button class="kit-ver-opt" type="button" role="option" data-version="0.8.2" aria-selected="false"><span class="kit-ver-v">0.8.2</span><span class="kit-ver-sub">2026-11-28</span></button>
-            <button class="kit-ver-opt" type="button" role="option" data-version="0.8.0" aria-selected="true"><span class="kit-ver-v">0.8.0</span><span class="kit-pill kit-ver-major">major</span><span class="kit-ver-sub">2026-11-02 · installed</span></button>
-            <div class="kit-ver-type-slot"><button class="kit-ver-opt kit-ver-type" type="button" role="option" aria-selected="false">Type a version…</button></div>
+          <div class="kit-ver-pick">
+            <div class="kit-ver-list" role="listbox" aria-label="Releases">
+              <button class="kit-ver-opt" type="button" role="option" data-version="0.8.3" aria-selected="false" tabindex="-1"><span class="kit-ver-v">0.8.3</span><span class="kit-ver-sub">newest · 2026-12-02</span></button>
+              <button class="kit-ver-opt" type="button" role="option" data-version="0.8.2" aria-selected="false" tabindex="-1"><span class="kit-ver-v">0.8.2</span><span class="kit-ver-sub">2026-11-28</span></button>
+              <button class="kit-ver-opt" type="button" role="option" data-version="0.8.0" aria-selected="true" tabindex="0"><span class="kit-ver-v">0.8.0</span><span class="kit-pill kit-ver-major">major</span><span class="kit-ver-sub">2026-11-02 · installed</span></button>
+            </div>
+            <div class="kit-ver-type-slot"><button class="kit-ver-opt kit-ver-type" type="button" aria-pressed="false">Type a version…</button></div>
           </div>
           <p class="kit-ver-now">installed 0.8.0 · newest <span class="kit-ver-newest behind">0.8.3</span><span class="kit-label-hidden"> (newer than installed)</span></p>
         </div>
