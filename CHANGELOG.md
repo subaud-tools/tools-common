@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.162.1
+
+### Changed
+- `guide/walks/diazo.md`: the spec step's agent line adds a Summary first and a Screens section (`None: this work changes no screens`, with its Rests on line) before Left out, and the plan step's adds a Summary before Spec, so a fresh walk's prints pass diazo's shape check the first time.
+
 ## store 0.12.0
 
 ### Added
