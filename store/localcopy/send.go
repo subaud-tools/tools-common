@@ -65,7 +65,15 @@ func (s *Store) forward(f local.Forward) error {
 	if err != nil {
 		return err
 	}
-	seq, err := s.remote.Write(s.ctx, f.Write)
+	var seq int64
+	if f.File != nil {
+		var it wire.Item
+		if it, err = s.remote.PutFile(s.ctx, f.File.Path, f.File.Data); err == nil {
+			seq = it.Seq
+		}
+	} else {
+		seq, err = s.remote.Write(s.ctx, f.Write)
+	}
 	if err == nil {
 		return s.answered(f.ID, seq)
 	}
@@ -196,6 +204,9 @@ func (s *Store) answered(id, seq int64) error {
 // conditioned on, billet applied it, at that sequence. A change of deletes
 // alone is looked for by its tombstones (deletes).
 func (s *Store) lookup(f local.Forward) (int64, bool, error) {
+	if f.File != nil {
+		return s.file(f)
+	}
 	var at, past int64
 	puts := false
 	for _, op := range f.Write.Ops {
@@ -274,6 +285,27 @@ func (s *Store) deletes(f local.Forward, past int64) (int64, bool, error) {
 		at = c.Item.Seq
 	}
 	return at, at != 0, nil
+}
+
+// file looks for a file sent before in billet: billet applied it when
+// its pointer there has the file's hash at a sequence past the one billet
+// held when the change was made.
+func (s *Store) file(f local.Forward) (int64, bool, error) {
+	var want, have wire.FilePointer
+	if err := json.Unmarshal(f.Write.Ops[0].Put.Data, &want); err != nil {
+		return 0, false, err
+	}
+	it, err := s.remote.Get(s.ctx, wire.FileKey(f.File.Path))
+	if errors.Is(err, store.ErrNotFound) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, unreachable(err)
+	}
+	if it.Seq <= f.File.After || json.Unmarshal(it.Data, &have) != nil || have.Hash != want.Hash {
+		return 0, false, nil
+	}
+	return it.Seq, true, nil
 }
 
 // sameItem says billet's it holds what put put: its data, as JSON, and its

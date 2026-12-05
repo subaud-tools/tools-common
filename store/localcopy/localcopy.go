@@ -311,6 +311,21 @@ func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, e
 	return p, err
 }
 
+// SendFile makes the file's bytes and pointer a waiting change of the
+// copy's and returns at once, with no call to billet: every read of the
+// copy shows them at the sequence it returns, and the sender forwards them
+// to billet with PutFile, in order with every other waiting change. They
+// are kept on disk until billet has them.
+func (s *Store) SendFile(ctx context.Context, path string, data []byte) (store.Pending, error) {
+	s.mu.RLock()
+	p, err := s.cur.StageFile(ctx, path, data, s.now())
+	s.mu.RUnlock()
+	if err == nil {
+		s.poke()
+	}
+	return p, err
+}
+
 // Waiting is how many changes Send made that billet hasn't answered, and
 // when the oldest was made.
 func (s *Store) Waiting(ctx context.Context) (store.Waiting, error) {

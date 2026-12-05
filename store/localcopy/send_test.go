@@ -532,16 +532,21 @@ func TestARefusedDeleteAloneIsHandedBack(t *testing.T) {
 	}
 }
 
-// loseOne answers the first write billet applies with a cut connection,
-// as an answer lost on the way back.
+// loseOne answers the first write billet applies (op, or a write when
+// op is "") with a cut connection, as an answer lost on the way back.
 type loseOne struct {
+	op   wire.StateOp
 	mu   sync.Mutex
 	lost bool
 }
 
 func (l *loseOne) RoundTrip(r *http.Request) (*http.Response, error) {
+	op := l.op
+	if op == "" {
+		op = wire.OpWrite
+	}
 	resp, err := http.DefaultTransport.RoundTrip(r)
-	if err != nil || !strings.HasSuffix(r.URL.Path, "/"+string(wire.OpWrite)) {
+	if err != nil || !strings.HasSuffix(r.URL.Path, "/"+string(op)) {
 		return resp, err
 	}
 	l.mu.Lock()
@@ -573,22 +578,9 @@ func TestADeleteAloneWithItsAnswerLostIsFound(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := storetest.NewServer(t, storetest.Delay(delay))
 			l := &loseOne{lost: true}
-			lossy, err := billet.Open(billet.Machine(srv.URL, unsigned, &http.Client{Transport: l}), "ws", wire.Diazo, fast)
-			if err != nil {
-				t.Fatal(err)
-			}
-			st, err := localcopy.Open(context.Background(), filepath.Join(t.TempDir(), "diazo.db"), wire.Diazo, lossy,
-				local.Follow{Address: srv.URL, Workspace: "ws"},
-				localcopy.Options{Local: local.Options{Now: storetest.Clock(t).Now}, MinRetry: 20 * time.Millisecond, MaxRetry: 200 * time.Millisecond})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = st.Close() })
+			st := lossyCopy(t, srv, l)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			if err := st.Fill(ctx, nil); err != nil {
-				t.Fatal(err)
-			}
 			a := put(t, st, "a", `1`)
 			b := put(t, st, "b", `1`)
 			put(t, st, "c", `1`) // billet moves on past the conditions
@@ -628,4 +620,197 @@ func TestADeleteAloneWithItsAnswerLostIsFound(t *testing.T) {
 			}
 		})
 	}
+}
+
+// lossyCopy is a filled copy whose calls to billet go through l.
+func lossyCopy(t *testing.T, srv *storetest.Server, l *loseOne) *localcopy.Store {
+	t.Helper()
+	lossy, err := billet.Open(billet.Machine(srv.URL, unsigned, &http.Client{Transport: l}), "ws", wire.Diazo, fast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := localcopy.Open(context.Background(), filepath.Join(t.TempDir(), "diazo.db"), wire.Diazo, lossy,
+		local.Follow{Address: srv.URL, Workspace: "ws"},
+		localcopy.Options{Local: local.Options{Now: storetest.Clock(t).Now}, MinRetry: 20 * time.Millisecond, MaxRetry: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := st.Fill(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func sendFile(t *testing.T, st store.Store, path, body string) store.Pending {
+	t.Helper()
+	p, err := st.SendFile(context.Background(), path, []byte(body))
+	if err != nil {
+		t.Fatalf("SendFile %s: %v", path, err)
+	}
+	return p
+}
+
+// wantFile checks the copy shows path with body, at seq when seq isn't 0,
+// and returns its pointer item.
+func wantFile(t *testing.T, st store.Store, path, body string, seq int64) wire.Item {
+	t.Helper()
+	got, it, err := st.GetFile(context.Background(), path)
+	if err != nil || string(got) != body || (seq != 0 && it.Seq != seq) {
+		t.Fatalf("GetFile %s = %q, %+v, %v; want %q at %d", path, got, it, err, body, seq)
+	}
+	return it
+}
+
+// inBillet waits until billet holds path with body and the copy has
+// nothing waiting, and returns billet's pointer.
+func inBillet(t *testing.T, srv *storetest.Server, st store.Store, path, body string) wire.FilePointer {
+	t.Helper()
+	direct := remote(t, srv)
+	var p wire.FilePointer
+	wait(t, path+" in billet", func() bool {
+		got, it, err := direct.GetFile(context.Background(), path)
+		if err != nil || string(got) != body {
+			return false
+		}
+		return json.Unmarshal(it.Data, &p) == nil
+	})
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(context.Background())
+		return err == nil && w.Changes == 0
+	})
+	return p
+}
+
+// A file SendFile made reads back from the copy at once, before billet
+// answers, and reaches billet once it is back.
+func TestAFileSendReadsBackAtOnce(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	srv.Offline(true)
+	p := sendFile(t, st, "shots/a.png", "png")
+	if p.Ref == "" || p.Seq == 0 {
+		t.Fatalf("Pending = %+v, want a change and its sequence", p)
+	}
+	it := wantFile(t, st, "shots/a.png", "png", p.Seq)
+	if g, err := st.Get(context.Background(), it.Key); err != nil || g.Seq != p.Seq {
+		t.Fatalf("Get of the pointer = %+v, %v; want it at %d", g, err, p.Seq)
+	}
+	wantWaiting(t, st, 1)
+	time.Sleep(100 * time.Millisecond) // the sender tries, and fails
+	srv.Offline(false)
+	inBillet(t, srv, st, "shots/a.png", "png")
+	wantFile(t, st, "shots/a.png", "png", p.Seq)
+}
+
+// With billet's changes held from the copy, SendFile still answers at
+// once; once they come, billet holds the bytes and nothing waits.
+func TestAFileSendDoesntWaitForBillet(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	see := blind(srv)
+	start := time.Now()
+	p := sendFile(t, st, "shots/a.png", "png")
+	if took := time.Since(start); took >= 100*time.Millisecond {
+		t.Errorf("SendFile took %s with billet's changes held", took)
+	}
+	wantFile(t, st, "shots/a.png", "png", p.Seq)
+	see()
+	inBillet(t, srv, st, "shots/a.png", "png")
+	wait(t, "the echo in the copy", func() bool {
+		_, it, err := st.GetFile(context.Background(), "shots/a.png")
+		return err == nil && it.Seq == p.Seq
+	})
+}
+
+// A file and a later write to its pointer, made out of reach, reach
+// billet in order: billet's pointer has the file's hash and the commit.
+func TestAFileAndALaterPointerWriteGoInOrder(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx := context.Background()
+	if _, err := st.PutFile(ctx, "spec.md", []byte("old")); err != nil {
+		t.Fatal(err)
+	}
+	srv.Offline(true)
+	p := sendFile(t, st, "spec.md", "new")
+	it := wantFile(t, st, "spec.md", "new", p.Seq)
+	var ptr wire.FilePointer
+	if err := json.Unmarshal(it.Data, &ptr); err != nil {
+		t.Fatal(err)
+	}
+	ptr.Commit = "c0ffee"
+	data, _ := json.Marshal(ptr)
+	c, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: it.Key, Data: data}, If: &wire.Condition{Seq: p.Seq}}}})
+	if err != nil {
+		t.Fatalf("Send of the commit: %v", err)
+	}
+	wantWaiting(t, st, 2)
+	srv.Offline(false)
+	got := inBillet(t, srv, st, "spec.md", "new")
+	wait(t, "the commit in billet", func() bool {
+		_, bit, err := remote(t, srv).GetFile(ctx, "spec.md")
+		return err == nil && json.Unmarshal(bit.Data, &got) == nil && got.Commit == "c0ffee"
+	})
+	if got.Hash != ptr.Hash {
+		t.Fatalf("billet's pointer = %+v, want the file's hash %s", got, ptr.Hash)
+	}
+	it = wantFile(t, st, "spec.md", "new", c.Seq)
+	if !strings.Contains(string(it.Data), "c0ffee") {
+		t.Fatalf("the copy's pointer = %s, want the commit", it.Data)
+	}
+}
+
+// A file sent with its answer lost is found in billet by its hash, and
+// not put twice.
+func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	l := &loseOne{op: wire.OpFilePut, lost: true}
+	st := lossyCopy(t, srv, l)
+	// The same path held before with other bytes: its pointer must not
+	// pass for this file.
+	if _, err := st.PutFile(context.Background(), "spec.md", []byte("old")); err != nil {
+		t.Fatal(err)
+	}
+	refused := make(chan store.Refusal, 1)
+	st.OnRefused(func(_ context.Context, r store.Refusal) error {
+		refused <- r
+		return nil
+	})
+	l.mu.Lock()
+	l.lost = false
+	l.mu.Unlock()
+	srv.ResetCalls()
+	p := sendFile(t, st, "spec.md", "new")
+	inBillet(t, srv, st, "spec.md", "new")
+	if n := srv.Calls()[wire.OpFilePut]; n != 1 {
+		t.Fatalf("billet got %d file puts, want the one whose answer was lost", n)
+	}
+	select {
+	case r := <-refused:
+		t.Fatalf("handed back %+v", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	wantFile(t, st, "spec.md", "new", p.Seq)
+}
+
+// A file waiting through a restart reaches billet from the reopened copy.
+func TestAWaitingFileOutlivesARestart(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	st := filled(t, srv, path)
+	srv.Offline(true)
+	p := sendFile(t, st, "shots/a.png", "png")
+	time.Sleep(100 * time.Millisecond) // the sender tries, and fails
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st = reopen(t, srv, path)
+	wantFile(t, st, "shots/a.png", "png", p.Seq)
+	wantWaiting(t, st, 1)
+	srv.Offline(false)
+	inBillet(t, srv, st, "shots/a.png", "png")
+	wantFile(t, st, "shots/a.png", "png", p.Seq)
 }

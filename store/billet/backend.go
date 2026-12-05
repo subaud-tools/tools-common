@@ -190,6 +190,16 @@ func (s *Store) Send(ctx context.Context, w wire.WriteRequest) (store.Pending, e
 	return store.Pending{Seq: seq}, nil
 }
 
+// SendFile is PutFile: a file put on billet is billet's at once. Its
+// Pending names no change.
+func (s *Store) SendFile(ctx context.Context, path string, data []byte) (store.Pending, error) {
+	it, err := s.PutFile(ctx, path, data)
+	if err != nil {
+		return store.Pending{}, err
+	}
+	return store.Pending{Seq: it.Seq}, nil
+}
+
 // Waiting is how many changes wait for billet: none, on billet.
 func (s *Store) Waiting(context.Context) (store.Waiting, error) { return store.Waiting{}, nil }
 

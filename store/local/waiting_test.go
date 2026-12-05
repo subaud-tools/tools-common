@@ -206,3 +206,33 @@ func TestADeleteAloneIsStagedCarriedAndDone(t *testing.T) {
 		t.Fatalf("Get a after billet's later put = %+v, %v; want 9", it, err)
 	}
 }
+
+// A file SendFile staged survives a refill with its bytes, and still goes
+// to billet as a file.
+func TestAStagedFileIsCarried(t *testing.T) {
+	ctx := context.Background()
+	cur := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := cur.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	fresh := refill(t, cur)
+	p, err := cur.StageFile(ctx, "shots/a.png", []byte("png"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := batch(1, item("a", 1, `1`))
+	snap.Snapshot = true
+	if _, err := fresh.Apply(ctx, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Carry(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	if b, it, err := fresh.GetFile(ctx, "shots/a.png"); err != nil || string(b) != "png" || it.Seq != p.Seq {
+		t.Fatalf("GetFile after the refill = %q, %+v, %v; want png at %d", b, it, err, p.Seq)
+	}
+	f, ok, err := fresh.Next(ctx)
+	if err != nil || !ok || f.File == nil || f.File.Path != "shots/a.png" || string(f.File.Data) != "png" {
+		t.Fatalf("Next = %+v, %v, %v; want the file", f, ok, err)
+	}
+}
