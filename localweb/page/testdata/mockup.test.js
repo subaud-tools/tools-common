@@ -96,6 +96,22 @@ test('mockup: Next and Back step, disabling at the ends, the where and say hidde
   eq(shown(d), ['move']);
 });
 
+// A step that draws the kit's confirm sheet draws its backdrop, which covers
+// the window: the bar is mockup chrome and stays above it, so Next still works.
+test('mockup: Next works on a step that shows a sheet over its backdrop', async () => {
+  const { d, w } = await page(`
+<section data-step="ask" data-title="Delete asks"><div class="kit-card">rows</div>
+  <div class="kit-backdrop"></div>
+  <div class="kit-float kit-sheet" role="dialog"><p class="kit-sheet-head">Delete 2 profiles?</p></div>
+</section>
+<section data-step="done" data-title="Deleted"><div class="kit-card">gone</div></section>`);
+  const r = btn(d, 'Next').getBoundingClientRect();
+  const hit = d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  eq(hit && hit.className, 'kit-walk-next');
+  hit.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  eq(shown(d), ['done']);
+});
+
 test('mockup: the picker jumps to the step it names', async () => {
   const { d, w } = await page(STEPS);
   const sel = bar(d).querySelector('select');

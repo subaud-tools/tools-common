@@ -1744,12 +1744,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    as mockup chrome, not the tool: dark and mono at every theme. Each step's
    foot clears the bar (--kit-walk-h, the bar's height), and a press that goes
    to another step ([data-go]) is outlined dashed. On a phone the label goes
-   and the picker narrows, so the bar never runs past the window. */
+   and the picker narrows, so the bar never runs past the window. The bar
+   sits above every layer a mockup draws (a sheet's backdrop, the tour), so a
+   step that shows one can still be left. */
 .kit-walk-page section[data-step]:not(.kit-walk-on) { display: none; }
 .kit-walk-page section[data-step] { padding-bottom: calc(var(--kit-walk-h, 96px) + 16px); }
 .kit-walk-page [data-go] { outline: 2px dashed #3b6aa8; outline-offset: 3px; }
 .kit-walk {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; box-sizing: border-box;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; box-sizing: border-box;
   display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 14px;
   background: #1f2937; color: #f3f4f6; font: 13px/1.4 var(--kit-mono);
   box-shadow: 0 -4px 16px rgb(0 0 0 / 15%);
