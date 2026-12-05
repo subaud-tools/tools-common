@@ -1292,6 +1292,10 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-pickrow > .kit-box { position: absolute; left: 0; top: 13px; margin: 0; cursor: pointer; }
 .kit-pickrow.sel { background: color-mix(in srgb, var(--kit-signal) 8%, transparent); }
 .kit-group-line > .kit-box { margin: 0 4px 0 0; flex: none; cursor: pointer; }
+/* a pick on demand (kit-pick-ondemand) shows its boxes only while picking:
+   each row then hangs its box 12px into the card's padding, so it moves
+   right by the box's width alone, and back when the boxes go */
+.kit-pick-ondemand .kit-pickrow, .kit-pick-ondemand .kit-cols-head.kit-cols-pick { margin-left: -12px; }
 .kit-box[aria-checked="true"] { background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }
 .kit-group.kit-drop-before { box-shadow: 0 -2px 0 var(--kit-signal); }
