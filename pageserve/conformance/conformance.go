@@ -35,6 +35,7 @@ import (
 	tools "github.com/subaud-tools/tools-common"
 	"github.com/subaud-tools/tools-common/localweb"
 	"github.com/subaud-tools/tools-common/pageserve"
+	"github.com/subaud-tools/tools-common/testenv"
 )
 
 // Server tells Check how to start a tool's serve.
@@ -121,22 +122,24 @@ func runRule(t *testing.T, s Server, name string) error {
 
 // scratch is one rule's scratch directories and the copy of the binary it runs.
 type scratch struct {
-	s    Server
-	exe  string
-	home string // the serve's $HOME
-	live pageserve.Live
-	proc *process
+	s        Server
+	exe      string
+	home     string // the serve's $HOME
+	toolHome string // the serve's $<TOOL>_HOME, as homeVar names it
+	live     pageserve.Live
+	proc     *process
 }
 
 func newScratch(t *testing.T, s Server) *scratch {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv(strings.ToUpper(strings.ReplaceAll(s.Tool, "-", "_"))+"_HOME", filepath.Join(dir, "tool"))
+	toolHome := filepath.Join(dir, "tool")
+	t.Setenv(homeVar(s.Tool), toolHome)
 	home := filepath.Join(dir, "home")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	c := &scratch{s: s, exe: filepath.Join(dir, "bin", filepath.Base(s.Binary)), home: home, live: pageserve.LiveFor(s.Tool)}
+	c := &scratch{s: s, exe: filepath.Join(dir, "bin", filepath.Base(s.Binary)), home: home, toolHome: toolHome, live: pageserve.LiveFor(s.Tool)}
 	b, err := os.ReadFile(s.Binary)
 	if err != nil {
 		t.Fatal(err)
@@ -156,10 +159,18 @@ func newScratch(t *testing.T, s Server) *scratch {
 	return c
 }
 
-// env is the environment for the tool: its scratch home, with no harness
-// directory of the machine's to install into.
+// homeVar is the tool's own home variable, as tools-common derives it.
+func homeVar(tool string) string {
+	return strings.ToUpper(strings.ReplaceAll(tool, "-", "_")) + "_HOME"
+}
+
+// env is the environment for the tool: testenv's, rooted in its scratch home,
+// so nothing that names the machine's live setup (its config folder, billet
+// join, token, public domain) reaches it; then its own home, no harness
+// directory of the machine's to install into, and Server.Env.
 func (c *scratch) env() []string {
-	env := append(os.Environ(), "HOME="+c.home,
+	env := append(testenv.Env(os.Environ(), c.home),
+		homeVar(c.s.Tool)+"="+c.toolHome,
 		"CLAUDE_CONFIG_DIR="+filepath.Join(c.home, ".claude"),
 		"CODEX_HOME="+filepath.Join(c.home, ".codex"),
 		"PI_CODING_AGENT_DIR="+filepath.Join(c.home, ".pi", "agent"))
