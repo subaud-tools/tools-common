@@ -4,6 +4,16 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.156.0
+
+### Added
+- `gitenv`: the environment variables that point git at a repository other than the one `-C` names (`Selectors`, `Clean`), moved from tackle's `internal/sift/gitenv` so sift's code and `testenv` read one list.
+- `testenv`: the one list of live addresses a test must not inherit. `Main(m)` is what each test package's `TestMain` calls: it clears the git variables, points `HOME`, the `XDG_*` folders, `BILLET_HOME`, `SUBAUD_HOME`, `MUSTER_HOME` and `TMUX_TMPDIR` into one temp folder (with `MUSTER_NO_AUTOSPAWN=1`), blanks `TMUX`, `TMUX_PANE`, `SUBAUD_TOKEN`, `PAGE_PUBLIC_DOMAIN` and every other `*_HOME` except `CARGO_HOME`, `RUSTUP_HOME`, `JAVA_HOME` and `PNPM_HOME`, keeps the Go caches, and after the tests stops the tmux servers under its own socket folder. `Env` applies the same list for a child process; `GitRepo` and `AssertGitDirIn` fail a test whose git dir is outside its temp repo; `CheckEveryPackage` fails naming each test package whose `TestMain` doesn't call `Main`.
+
+### Changed
+- `pageserve/conformance`: the serve's environment is built with `testenv.Env`, so `XDG_*`, `BILLET_HOME`, `SUBAUD_TOKEN`, `SUBAUD_HOME`, `PAGE_PUBLIC_DOMAIN` and `TMUX` no longer pass through (on 2026-12-04 a run on a Mac joined to billet found the real join through `XDG_CONFIG_HOME` and wrote temp paths into the shared store). A tool whose conformance test relies on one of them passing through, such as `PAGE_PUBLIC_DOMAIN`, now sets it in `Server.Env`.
+- Every test package in the root module runs through `testenv.Main`, and `TestEveryPackageUsesTestenv` checks it.
+
 ## 0.155.1
 
 ### Changed
