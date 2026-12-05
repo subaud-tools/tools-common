@@ -157,6 +157,7 @@ func TestACopyBehindBilletIsNamedWithOneDump(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = rem.Close() })
 	st := watched(t, srv, rem, filepath.Join(t.TempDir(), "diazo.db"), &log)
 	ctx := context.Background()
 	put(t, remote(t, srv), "first", `1`) // one push reaches the copy
