@@ -872,6 +872,72 @@ func TestANewServeGetsTheLastActivity(t *testing.T) {
 	expectActivity(t, next, channelmcp.ActivityWorking)
 }
 
+// expectReports waits for f to receive each of the session's reports
+// (event, token pairs), in any order.
+func expectReports(t *testing.T, f *fakeServe, pairs ...string) {
+	t.Helper()
+	want := map[string]bool{}
+	for i := 0; i < len(pairs); i += 2 {
+		want[pairs[i]+" "+pairs[i+1]] = true
+	}
+	deadline := time.After(5 * time.Second)
+	for len(want) > 0 {
+		select {
+		case got := <-f.reports:
+			if got["session"] == "s-1" {
+				delete(want, got["event"]+" "+got["token"])
+			}
+		case <-deadline:
+			t.Fatalf("serve never received %v", want)
+		}
+	}
+}
+
+// A restarted serve gets the session's last wakeups again, as it does its
+// activity, even when the last said none is pending (the token ""): the
+// harness re-sends them only when it reconnects to the channel.
+func TestANewServeGetsTheLastWakeups(t *testing.T) {
+	first, next := newFakeServe(t), newFakeServe(t)
+	cl := first.client()
+	var moved atomic.Bool
+	cl.Find = func() (Entry, error) {
+		if moved.Load() {
+			return Entry{Base: next.srv.URL, Token: "tok", PID: 2}, nil
+		}
+		return Entry{Base: first.srv.URL, Token: "tok", PID: 1}, nil
+	}
+	c := connect(t, New(cullSpec(), Identity{Session: "s-1", Harness: "pi", Label: "pi · a", CWD: t.TempDir()}, cl))
+	c.notify("notifications/channels/report", map[string]any{"event": "activity", "working": false})
+	c.notify("notifications/channels/report", map[string]any{"event": "wakeups", "wakeups": []map[string]string{{"fire_at": "2026-12-06T10:00:00Z"}}})
+	c.notify("notifications/channels/report", map[string]any{"event": "wakeups", "wakeups": []map[string]string{}})
+	expectReports(t, first, "activity", channelmcp.ActivityIdle, "wakeups", "2026-12-06T10:00:00Z", "wakeups", "")
+	moved.Store(true)
+	first.stop()
+	expectReports(t, next, "activity", channelmcp.ActivityIdle, "wakeups", "")
+}
+
+// A wakeups report that fails while no serve runs reaches serve once it is
+// back, instead of being dropped.
+func TestAFailedWakeupsReachesServeWhenItIsBack(t *testing.T) {
+	f := newFakeServe(t)
+	cl := f.client()
+	var up atomic.Bool
+	var downFinds atomic.Int32
+	cl.Find = func() (Entry, error) {
+		if !up.Load() {
+			downFinds.Add(1)
+			return Entry{}, ErrNotRunning
+		}
+		return Entry{Base: f.srv.URL, Token: "tok", PID: 1}, nil
+	}
+	ch := New(cullSpec(), Identity{Session: "s-1", Harness: "pi", Label: "pi · a", CWD: t.TempDir()}, cl)
+	c := connect(t, ch)
+	c.notify("notifications/channels/report", map[string]any{"event": "wakeups", "wakeups": []map[string]string{{"fire_at": "2026-12-06T10:00:00Z"}}})
+	awaitFailedPost(t, ch, &downFinds)
+	up.Store(true)
+	expectReports(t, f, "wakeups", "2026-12-06T10:00:00Z")
+}
+
 // An activity report that fails while no serve runs reaches serve once it
 // is back, instead of being dropped.
 func TestAFailedActivityReachesServeWhenItIsBack(t *testing.T) {

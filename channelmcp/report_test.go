@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 type gotReport struct {
@@ -128,6 +129,72 @@ func TestMalformedActivityIsIgnoredAndLogged(t *testing.T) {
 	}
 	if n := strings.Count(logs.String(), "channelmcp: ignored report"); n != 4 {
 		t.Errorf("want 4 logged ignores, got %d:\n%s", n, logs.String())
+	}
+}
+
+// wakeups reaches OnReport with its fire times sorted, in UTC, comma-joined:
+// the list as sent may be in any order, and an empty one is "".
+func TestReportCallsOnReportForWakeups(t *testing.T) {
+	var got []gotReport
+	h := Handler{Name: "m", Version: "1", OnReport: func(e ReportEvent, token string) {
+		got = append(got, gotReport{e, token})
+	}}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups","wakeups":[{"fire_at":"2026-12-06T12:30:00+01:00","reason":"check CI"},{"fire_at":"2026-12-06T10:00:00.5Z"}]}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups","wakeups":[]}}`,
+	)
+	want := []gotReport{
+		{ReportWakeups, "2026-12-06T10:00:00.5Z,2026-12-06T11:30:00Z"},
+		{ReportWakeups, ""},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("OnReport calls = %+v, want %+v", got, want)
+	}
+}
+
+func TestMalformedWakeupsIsIgnoredAndLogged(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	var got []gotReport
+	h := Handler{Name: "m", Version: "1", OnReport: func(e ReportEvent, token string) {
+		got = append(got, gotReport{e, token})
+	}}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups"}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups","wakeups":null}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups","wakeups":[{"fire_at":"2026-12-06T10:00:00Z"},{"fire_at":"tomorrow"}]}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups","wakeups":[{"reason":"no time"}]}}`,
+	)
+	if len(got) != 0 {
+		t.Errorf("a malformed wakeups reached OnReport: %+v", got)
+	}
+	if n := strings.Count(logs.String(), "channelmcp: ignored report"); n != 4 {
+		t.Errorf("want 4 logged ignores, got %d:\n%s", n, logs.String())
+	}
+}
+
+func TestParseWakeupsReadsTheToken(t *testing.T) {
+	var token string
+	h := Handler{Name: "m", Version: "1", OnReport: func(_ ReportEvent, tok string) { token = tok }}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"wakeups","wakeups":[{"fire_at":"2026-12-06T12:30:00+01:00"},{"fire_at":"2026-12-06T10:00:00.5Z"}]}}`)
+	times, err := ParseWakeups(token)
+	if err != nil {
+		t.Fatalf("ParseWakeups(%q): %v", token, err)
+	}
+	want := []time.Time{
+		time.Date(2026, 12, 6, 10, 0, 0, 5e8, time.UTC),
+		time.Date(2026, 12, 6, 11, 30, 0, 0, time.UTC),
+	}
+	if len(times) != 2 || !times[0].Equal(want[0]) || !times[1].Equal(want[1]) {
+		t.Errorf("ParseWakeups(%q) = %v, want %v", token, times, want)
+	}
+	if times, err := ParseWakeups(""); times != nil || err != nil {
+		t.Errorf(`ParseWakeups("") = %v, %v, want nil, nil`, times, err)
+	}
+	if _, err := ParseWakeups("2026-12-06T10:00:00Z,soon"); err == nil {
+		t.Error("ParseWakeups took a token with a bad time")
 	}
 }
 
