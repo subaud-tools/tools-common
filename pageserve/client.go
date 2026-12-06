@@ -145,6 +145,10 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("%s serve: %d %s", e.Tool, e.Code, e.Msg) }
 
+// Status is the answer's code and message: what channelmcp.Reply reads to
+// pass a 409's reason on as it is, without importing pageserve.
+func (e *StatusError) Status() (code int, msg string) { return e.Code, e.Msg }
+
 // Do calls serve: method, path (with query), a JSON body (nil for none), and
 // decodes a JSON answer into out (nil to ignore). It returns the status code;
 // 204 leaves out untouched. It is DoLimit with an 8 MB limit.
