@@ -19,8 +19,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/subaud-tools/tools-common/gitenv"
 )
 
 // moved are the variables that name a live place, each pointed at a folder
@@ -63,7 +61,7 @@ var keep = []string{"CARGO_HOME", "RUSTUP_HOME", "JAVA_HOME", "PNPM_HOME"}
 // the like find them.
 func Env(base []string, home string) []string {
 	out := make([]string, 0, len(base)+len(moved)+len(set))
-	for _, kv := range gitenv.Clean(base) {
+	for _, kv := range withoutSelectors(base) {
 		k, _, _ := strings.Cut(kv, "=")
 		if !dropped(k) {
 			out = append(out, kv)

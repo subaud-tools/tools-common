@@ -4,6 +4,17 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.173.0
+
+### Added
+- `gitenv.Run(ctx, dir, opts, args...)`: git in dir with `Options.Env` as given (nil is `os.Environ()`) and `Options.Stdin`, returning stdout with only the trailing newlines trimmed, or an `*Error{Args, Stderr, Code, Err}` (`git <args>: exit <code>: <stderr>`, unwrapping to the command's error). On Unix git runs in a process group of its own, killed (SIGKILL) when the context ends, with a 2-second `WaitDelay`, so a hung ssh under it never outlives its context; elsewhere the context kills git alone.
+- `gitenv.CleanAll(env)`: every `GIT_*` variable but the `GIT_CONFIG*` ones dropped, then `GIT_TERMINAL_PROMPT=0` (diazo winddown's rule).
+- `gitenv.Pathspecs`: `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS`, `GIT_ICASE_PATHSPECS`.
+- The remote helpers from diazo, over `Run` and each taking the caller's `Options`: `OwnerRepo(url)` (owner/name of github.com's own URL forms, else ""), `PushURL` (origin's push URL with pushurl and pushInsteadOf applied; a `*NoOrigin` for a clone with none, a `*Rewritten` when an insteadOf rule would rewrite it again), `RemoteHead`, `DefaultBranch` (`ls-remote --symref` on the push URL), `PushBranch` (`--no-verify`, no tags, never forced) and `WorktreeOf` (the worktree with a branch checked out).
+
+### Changed
+- `gitenv.Clean(env)` also drops the `Pathspecs` and any `GIT_TERMINAL_PROMPT`, then sets `GIT_TERMINAL_PROMPT=0`. `testenv.Env`, `Main` and `GitRepo` keep dropping the `Selectors` alone, as before.
+
 ## 0.172.0
 
 ### Added
