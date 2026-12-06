@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## UNRELEASED
+## 0.172.0
 
 ### Added
 - `tmuxenv`: the family's tmux runner, from muster's `internal/tmuxenv` and cast's `Run`. `Run(ctx, socket, args...)` names the socket with `-S` when it holds a `/` and `-L` otherwise (nothing for ""), trims one trailing newline, and fails with an `*Error{Args, Stderr, Err}` reading `tmux <args>: <stderr>` that unwraps to the exec error; every call goes through `var Exec` (`exec.CommandContext`), which tests replace. With it: `Query`, `SocketFromEnv`, `SocketFrom` and `CanonicalSocketPath` (symlinks resolved, an unresolvable path kept), `SocketDir(uid)` honouring `TMUX_TMPDIR`, `LabelOption`, `SessionLabel`, `CurrentSessionName`, `CurrentSessionOption`, `SessionOption`, `SetSessionOption`, `UnsetSessionOption`, `SetSessionOptionOn`, `IsSessionAlive` (created 0 never alive), `SessionAttached`, and hail's `PaneAlive` with `IsNoServer`. muster's capture, ancestry and workspace code stay in muster.
