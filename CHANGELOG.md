@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.175.0
+
+### Added
+- `cast`: the shared cast client, the generic part of diazo's `internal/launch`. The JSON types cast's commands print: `Session` (diazo's model fields, hail's `state`, `unread` and `action_required`, the `busy_panes` diazo's machine verdict reads, and billet-agent's `last`), `List`, `Started`, `Defaults` and `ModelChoice`, `Switched` and `HeldSwitch`, `LiveSession` and `Restored`. The rules `FindSession`, `SameSocket` (cleaning both sides, as diazo's does), `SessionName` and `ModelName`. cast's exit codes `ExitUsage` (2: cast needs updating) and `ExitRunning` (3, from `cast new`, which `New` answers as `ErrRunning`). `type Command func(ctx, args ...string) *exec.Cmd` builds the command, so each caller starts cast its own way (diazo in a session of its own, billet-agent as the member with `runuser`, hail plainly), and `ListSessions`, `New`, `Split`, `Stop`, `ReadDefaults`, `FindWorkspace`, `SwitchModel`, `CancelModel`, `Live` and `Restore` run it, each returning its typed answer and cast's stdout as printed. A failed run is an `*Error` carrying the arguments, the exit code, stdout and stderr, so the caller keeps its own wording; stdout that isn't the command's JSON is an `*AnswerError`. `SwitchModel` reads an outcome even when cast exits non-zero (`still` exits 1), and its `Watch` hears stderr as it arrives (`HeldMark`) and caps stdout. A cast that exits 0 while a child still holds its output past the command's `WaitDelay` counts as exited 0.
+
 ## 0.174.0
 
 ### Added
