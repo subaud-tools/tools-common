@@ -292,7 +292,8 @@ func (c *Client) Listen(ctx context.Context, open func(), on func(typ string, da
 
 // Report hands serve one report from the harness about session: a send
 // held or landed (with its claim's token), the turn ended, or the session's
-// activity (token "working" or "idle").
+// activity (token "working" or "idle"), or its pending wake-ups (the token
+// channelmcp.ParseWakeups reads).
 func (c *Client) Report(ctx context.Context, session string, event channelmcp.ReportEvent, token string) error {
 	_, err := c.Do(ctx, http.MethodPost, "/api/agent/report", map[string]string{"session": session, "event": string(event), "token": token}, nil)
 	return err
