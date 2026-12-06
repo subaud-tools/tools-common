@@ -76,10 +76,10 @@
 
 7. **Leave a note that becomes a rule**
 
-   A note on a card can say something that holds for the whole plan, and the agent keeps it as a principle.
+   A note on a card can say something that holds for the whole feature, and the agent keeps it as a principle.
 
    ```
-   I left a note on diazo's page: keep every file short enough to read in a minute. Treat it as a rule for the whole plan.
+   I left a note on diazo's page: keep every file short enough to read in a minute. Treat it as a rule for the whole feature.
    ```
 
    **Claude runs:** `diazo_update`, which adds it under Principles and revises any card it changes.
