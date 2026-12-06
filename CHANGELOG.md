@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.176.0
+
+### Added
+- `channelmcp`: the `wakeups` report (`ReportWakeups`). A harness sends `{event: "wakeups", wakeups: [{fire_at: <RFC 3339>, reason?: ...}, ...]}` over `notifications/channels/report` whenever the session's pending wake-ups change and each time it connects, an empty list when none is pending, so a tool that can't read the harness's own state (diazo serve on a billet machine, which can't read pi-wakeup's files in each person's home) learns them. `OnReport` receives `ReportWakeups` with the fire times as the token: sorted, in UTC, RFC 3339 with nanoseconds, comma-joined, `""` for none. A missing or null `wakeups`, or any `fire_at` that isn't RFC 3339, makes the report malformed: it is ignored and logged, as activity's is. `ParseWakeups(token)` reads the token back into its times (`""` is nil), so diazo and other tools don't repeat the format. Only pi sends it: there is no `<tool> report wakeups`, and `ReportCommand` refuses it as before.
+
 ## 0.175.0
 
 ### Added
