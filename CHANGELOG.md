@@ -4,6 +4,23 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.174.0
+
+### Added
+- `peercred`: the process on the other end of a unix socket, read from the kernel with `syscall` alone. `UID(conn) (uint32, error)` uses SO_PEERCRED on Linux and LOCAL_PEERCRED on macOS (billet's two copies), and returns an error elsewhere; a connection that is no unix socket is an error. `Login(conn) (login, root, err)` is its login, with uid 0 `root` without a lookup (diazo's). Reading a peer on macOS doesn't turn on muster's or diazo's shared mode: each keeps its own Linux-only flag.
+- `channelmcp`: `Schema(s)`, `Pretty(v)` and `OneLine(s)`, the helpers five tools copied; `ReplyDescription`, `ReplySchema` and `ReplyTool(tool)`, a Send tool's `<tool>_reply` as cull and sift define it, byte for byte; and `Reply(ctx, tool, do, session, ids, state, text)`, its handler: no session id is `this <tool> channel has no session id …`, the body goes to serve's `POST /api/agent/reply` through `do` (a `pageserve.Client.Do`), a 409 comes back as serve's reason alone and the answer is the ids and the state.
+- `pageserve.StatusError.Status()`: the answer's code and message, which `channelmcp.Reply` reads without importing pageserve.
+
+## threadstore 0.2.0
+
+Requires tools-common v0.171.0 (was v0.40.0).
+
+### Added
+- `threadstore/agentapi`, cull's and sift's shared agent routes. `Sessions` keeps each session's harness and label over a `pageserve.Delivery` (`Touch`, `Present`, `Label`, `Harness`). `API` serves `Presence` (204, no deliver; `Root` makes it take the session's folder and refuse one that isn't absolute, as cull's does; without it a body naming root is refused, as sift's is), `Report` (held and landed need the Send's token; activity and unknown events are 204 and ignored; held, landed and turn_ended go to the tool's `ReportTx`) and `Reply` (the tool's `ReplyTx`; 204, a `threadstore.Refused` is 409 with its reason, any other error 500). Each hook is the tool's whole transaction, so cull's per-project events and sift's revision bump stay as they are. `BodyLimit` caps a body (1 MB unless set; sift's is 4 MB).
+
+### Changed
+- Comments say "the user" instead of a personal name (from tools-common 0.60.0, unreleased in threadstore until now). No code changed.
+
 ## 0.173.0
 
 ### Added

@@ -3,7 +3,7 @@ module github.com/subaud-tools/tools-common/threadstore
 go 1.26
 
 require (
-	github.com/subaud-tools/tools-common v0.40.0
+	github.com/subaud-tools/tools-common v0.171.0
 	github.com/subaud-tools/tools-common/sqlitedb v0.2.0
 )
 
