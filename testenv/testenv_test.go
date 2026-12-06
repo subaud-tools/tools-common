@@ -228,3 +228,20 @@ func TestEnvDropsTheLiveAddresses(t *testing.T) {
 		}
 	}
 }
+
+// Env drops only the git selectors: a test's git keeps the pathspec and
+// prompt variables it was given, and gets none it wasn't.
+func TestEnvDropsOnlyTheGitSelectors(t *testing.T) {
+	env := testenv.Env([]string{"GIT_DIR=/x", "GIT_LITERAL_PATHSPECS=1", "GIT_AUTHOR_NAME=a"}, t.TempDir())
+	if _, ok := lookup(env, "GIT_DIR"); ok {
+		t.Error("GIT_DIR kept")
+	}
+	for k, want := range map[string]string{"GIT_LITERAL_PATHSPECS": "1", "GIT_AUTHOR_NAME": "a"} {
+		if got, _ := lookup(env, k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if v, ok := lookup(env, "GIT_TERMINAL_PROMPT"); ok {
+		t.Errorf("GIT_TERMINAL_PROMPT = %q, want it unset", v)
+	}
+}

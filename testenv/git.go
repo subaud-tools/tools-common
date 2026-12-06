@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ func GitRepo(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
 	cmd := exec.Command("git", "init", "-q", dir)
-	cmd.Env = gitenv.Clean(os.Environ())
+	cmd.Env = withoutSelectors(os.Environ())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init %s: %v\n%s", dir, err, out)
 	}
@@ -48,4 +49,16 @@ func resolve(p string) string {
 		return r
 	}
 	return filepath.Clean(p)
+}
+
+// withoutSelectors is env without gitenv's Selectors, and nothing else
+// changed: a test's git keeps the rest of what it was given.
+func withoutSelectors(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); !slices.Contains(gitenv.Selectors, k) {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
