@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -117,17 +119,28 @@ func TestAFailureCarriesItsOutput(t *testing.T) {
 	}
 }
 
-// A cast that exits 0 while something it started still holds its output
-// past the command's WaitDelay has answered.
-func TestAnExitZeroPastTheWaitDelayStands(t *testing.T) {
-	cmd := func(ctx context.Context, args ...string) *exec.Cmd {
-		c := exec.CommandContext(ctx, "/bin/sh", "-c", `sleep 5 & printf '{"name":"ws","dir":"/u/ws"}'`)
+// stray is a Command whose cast prints stdout and exits 0 while a child it
+// started still holds its output past the command's WaitDelay.
+func stray(stdout string) cast.Command {
+	return func(ctx context.Context, args ...string) *exec.Cmd {
+		c := exec.CommandContext(ctx, "/bin/sh", "-c", `sleep 5 & printf '%s' "$1"`, "sh", stdout)
 		c.WaitDelay = 100 * time.Millisecond
 		return c
 	}
-	got, _, err := cast.FindWorkspace(context.Background(), cmd, "/u/ws")
-	if err != nil || got.Name != "ws" {
-		t.Fatalf("workspace %+v, err %v", got, err)
+}
+
+// Only a model switch takes an exit 0 past the WaitDelay as answered, as
+// diazo's hear and billet-agent's switch do; every other command reports
+// it, as billet-agent's launch, defaults, split, stop and cancel do.
+func TestAnExitZeroPastTheWaitDelayStandsOnlyForASwitch(t *testing.T) {
+	_, _, err := cast.FindWorkspace(context.Background(), stray(`{"name":"ws","dir":"/u/ws"}`), "/u/ws")
+	var e *cast.Error
+	if !errors.As(err, &e) || !errors.Is(err, exec.ErrWaitDelay) || e.Code != 0 {
+		t.Fatalf("workspace: err = %v, want *Error with ErrWaitDelay and code 0", err)
+	}
+	got, _, err := cast.SwitchModel(context.Background(), stray(`{"outcome":"switched"}`), "tools/x", "a/sonnet", cast.Watch{})
+	if err != nil || got.Outcome != "switched" {
+		t.Fatalf("switch: %+v (%v)", got, err)
 	}
 }
 
@@ -284,19 +297,75 @@ func TestASwitchRunsCastModel(t *testing.T) {
 	}
 }
 
-// A refusal has no outcome and its reason is cast's last stderr line; a
-// cast that exits 0 with no outcome is an *AnswerError.
+// A refusal has no outcome: Refused with cast's last stderr line, watched
+// or not, else the exit code; a cast that exits 0 with no outcome is an
+// *AnswerError.
 func TestASwitchRefusal(t *testing.T) {
-	cmd, _ := fake("", "noise\ncast: \"nope\" is not one of pi's models\n\n", 1)
-	got, _, err := cast.SwitchModel(context.Background(), cmd, "tools/x", "nope", cast.Watch{})
-	var e *cast.Error
-	if got != (cast.Switched{}) || !errors.As(err, &e) || cast.LastLine(string(e.Stderr)) != `cast: "nope" is not one of pi's models` {
-		t.Fatalf("refusal: %+v (%v)", got, err)
+	stderr := "noise\ncast: \"nope\" is not one of pi's models\n\n"
+	for name, w := range map[string]cast.Watch{"kept": {}, "watched": {Stderr: &bytes.Buffer{}}} {
+		cmd, _ := fake("", stderr, 1)
+		got, _, err := cast.SwitchModel(context.Background(), cmd, "tools/x", "nope", w)
+		var refused cast.Refused
+		var e *cast.Error
+		if got != (cast.Switched{}) || !errors.As(err, &refused) || refused.Reason != `cast: "nope" is not one of pi's models` ||
+			err.Error() != refused.Reason || !errors.As(err, &e) || e.Code != 1 {
+			t.Fatalf("%s: refusal: %+v (%v)", name, got, err)
+		}
+	}
+	cmd, _ := fake("", "", 1)
+	_, _, err := cast.SwitchModel(context.Background(), cmd, "tools/x", "nope", cast.Watch{})
+	var refused cast.Refused
+	if !errors.As(err, &refused) || refused.Reason != "cast model tools/x exited 1" {
+		t.Fatalf("a silent refusal: %v", err)
+	}
+	// cast not starting is no refusal.
+	if _, _, err := cast.SwitchModel(context.Background(), broken, "tools/x", "a/sonnet", cast.Watch{}); errors.As(err, &refused) {
+		t.Fatalf("no cast: %v", err)
 	}
 	cmd, _ = fake(`{"session":"tools/x"}`, "", 0)
 	var ae *cast.AnswerError
 	if _, _, err := cast.SwitchModel(context.Background(), cmd, "tools/x", "a/sonnet", cast.Watch{}); !errors.As(err, &ae) {
 		t.Fatalf("no outcome: %v", err)
+	}
+}
+
+// lines sends each write to it on a channel.
+type lines chan string
+
+func (l lines) Write(b []byte) (int, error) { l <- string(b); return len(b), nil }
+
+// A watched switch hears cast's stderr as it arrives, before cast exits,
+// and answers its stdout and exit when it does.
+func TestASwitchHearsStderrWhileCastRuns(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "go")
+	cmd := func(ctx context.Context, args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "/bin/sh", "-c",
+			`echo 'held: x' >&2; while [ ! -f "$0" ]; do sleep 0.01; done; echo '{"outcome":"still"}'; exit 1`, gate)
+	}
+	heard := make(lines, 4)
+	type ended struct {
+		sw  cast.Switched
+		err error
+	}
+	done := make(chan ended, 1)
+	go func() {
+		sw, _, err := cast.SwitchModel(context.Background(), cmd, "tools/x", "a/sonnet", cast.Watch{Stderr: heard})
+		done <- ended{sw, err}
+	}()
+	if l := <-heard; l != "held: x\n" {
+		t.Fatalf("heard %q", l)
+	}
+	select {
+	case e := <-done:
+		t.Fatalf("cast exited before its gate: %+v", e)
+	default:
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var e *cast.Error
+	if got := <-done; got.sw.Outcome != "still" || !errors.As(got.err, &e) || e.Code != 1 {
+		t.Fatalf("ended %+v", got)
 	}
 }
 

@@ -104,16 +104,17 @@ func LastLine(text string) string {
 
 // run runs cast with args, writing its stdout and stderr to the writers
 // given, and returns the run's error as an *Error (nil when cast exited
-// 0). A command that exited 0 but left something holding its output past
-// its WaitDelay counts as exited 0.
-func run(ctx context.Context, c Command, stdout, stderr io.Writer, args ...string) error {
+// 0). With lenient, a command that exited 0 but left something holding its
+// output past its WaitDelay counts as exited 0, as a model switch takes it;
+// otherwise that is an *Error with code 0 and exec.ErrWaitDelay.
+func run(ctx context.Context, c Command, lenient bool, stdout, stderr io.Writer, args ...string) error {
 	cmd := c(ctx, args...)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+	if lenient && errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
 		return nil
 	}
 	code := -1
@@ -131,7 +132,7 @@ func run(ctx context.Context, c Command, stdout, stderr io.Writer, args ...strin
 // carrying both outputs when it fails.
 func output(ctx context.Context, c Command, args ...string) ([]byte, error) {
 	var out, errb bytes.Buffer
-	err := run(ctx, c, &out, &errb, args...)
+	err := run(ctx, c, false, &out, &errb, args...)
 	var e *Error
 	if errors.As(err, &e) {
 		e.Stdout, e.Stderr = out.Bytes(), errb.Bytes()
@@ -427,8 +428,11 @@ type Watch struct {
 // SwitchModel runs `cast model <session> <model> --json`, which switches
 // the session's model, holding the switch while the agent is mid-turn. The
 // outcome is read whenever stdout has one, even when cast failed: still
-// exits 1 with its outcome printed. The caller checks the session and the
-// model first (SessionName, ModelName).
+// exits 1 with its outcome printed. cast exiting non-zero by itself with no
+// outcome is Refused, with its last stderr line (watched or not), else
+// "cast model <session> exited <code>". An exit 0 that something cast
+// started holds past the command's WaitDelay counts as exited 0. The
+// caller checks the session and the model first (SessionName, ModelName).
 func SwitchModel(ctx context.Context, c Command, session, model string, w Watch) (Switched, []byte, error) {
 	args := []string{"model", session, model, "--json"}
 	var out bytes.Buffer
@@ -437,23 +441,32 @@ func SwitchModel(ctx context.Context, c Command, session, model string, w Watch)
 		stdout = &head{max: w.MaxStdout, buf: &out}
 	}
 	var errb bytes.Buffer
-	stderr := w.Stderr
-	if stderr == nil {
-		stderr = &errb
+	tail := &lastLine{}
+	stderr := io.Writer(&errb)
+	if w.Stderr != nil {
+		stderr = w.Stderr
 	}
-	err := run(ctx, c, stdout, stderr, args...)
+	err := run(ctx, c, true, stdout, io.MultiWriter(tail, stderr), args...)
 	var e *Error
 	if errors.As(err, &e) {
 		e.Stdout, e.Stderr = out.Bytes(), errb.Bytes()
 	}
 	var sw Switched
-	if json.Unmarshal(out.Bytes(), &sw) != nil || sw.Outcome == "" {
-		sw = Switched{}
-		if err == nil {
-			err = &AnswerError{Args: args, Stdout: out.Bytes(), Err: errors.New("no outcome")}
-		}
+	if json.Unmarshal(out.Bytes(), &sw) == nil && sw.Outcome != "" {
+		return sw, out.Bytes(), err
 	}
-	return sw, out.Bytes(), err
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		err = &AnswerError{Args: args, Stdout: out.Bytes(), Err: errors.New("no outcome")}
+	case errors.As(e.Err, &exit):
+		reason := tail.line()
+		if reason == "" {
+			reason = fmt.Sprintf("cast model %s exited %d", session, e.Code)
+		}
+		err = Refused{Reason: reason, Err: e}
+	}
+	return Switched{}, out.Bytes(), err
 }
 
 // head keeps the first max bytes written to it and drops the rest.
@@ -523,4 +536,53 @@ func Restore(ctx context.Context, c Command, file string) (Restored, []byte, err
 	var r Restored
 	out, err := answer(ctx, c, &r, "restore", "--from", file, "--json")
 	return r, out, err
+}
+
+// Refused is cast refusing a switch, with its one-line reason; Err is the
+// run, for a caller that words the refusal itself.
+type Refused struct {
+	Reason string
+	Err    *Error
+}
+
+func (r Refused) Error() string { return r.Reason }
+
+func (r Refused) Unwrap() error {
+	if r.Err == nil {
+		return nil
+	}
+	return r.Err
+}
+
+// maxLine is the most of one stderr line lastLine keeps.
+const maxLine = 64 << 10
+
+// lastLine keeps the last line written to it that is not blank, ended or
+// not, each cut at maxLine.
+type lastLine struct {
+	cur  []byte
+	last string
+}
+
+func (l *lastLine) Write(b []byte) (int, error) {
+	for _, c := range b {
+		if c != '\n' {
+			if len(l.cur) < maxLine {
+				l.cur = append(l.cur, c)
+			}
+			continue
+		}
+		if s := strings.TrimSpace(string(l.cur)); s != "" {
+			l.last = s
+		}
+		l.cur = l.cur[:0]
+	}
+	return len(b), nil
+}
+
+func (l *lastLine) line() string {
+	if s := strings.TrimSpace(string(l.cur)); s != "" {
+		return s
+	}
+	return l.last
 }
