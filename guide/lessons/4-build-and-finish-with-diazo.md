@@ -57,31 +57,31 @@
    After you sign off, the agent writes a short wrap-up for you: what you can do now, what came out of it, and what went differently from the plan.
 
    ```
-   Write the wrap-up, and tell me what's waiting under Pick up next.
+   Write the wrap-up, and tell me what's waiting under Later.
    ```
 
-   **Claude runs:** writes `wrap-up.md` and prints it with `diazo_print_wrapup`, which marks the plan Completed.
+   **Claude runs:** writes `wrap-up.md` and prints it with `diazo_print_wrap_up`, which marks the feature Completed.
 
-   The license task you dropped in lesson 3 waits under Pick up next, with a Start a plan button for when you want it.
+   The license task you dropped in lesson 3 waits under Later, with a Start planning button for when you want it.
 
 6. **Share the record**
 
-   The Record switch on the plan's page shows the whole plan in one view, and the same record sits in the plan's folder as a page you can send, one that opens from disk with no server.
+   The Record switch on the feature's page shows the whole feature in one view, and the same record sits in the feature's folder as a page you can send, one that opens from disk with no server.
 
    ```
-   Commit the plan's folder in my practice repo, and tell me which file to send someone who wants to read the plan.
+   Commit the feature's folder in my practice repo, and tell me which file to send someone who wants to read it.
    ```
 
    **Claude runs:** commits the folder, then points you to its `record.html`; its `README.md` is the same record for reading on GitHub.
 
 7. **Pick it up in a new session**
 
-   A plan isn't tied to the session that started it: any session can open it again and carry on, and whatever you left unanswered comes to that session.
+   A feature isn't tied to the session that started it: any session can open it again and carry on, and whatever you left unanswered comes to that session.
 
    ```
-   Open a new cast session called practice/later with Claude in it. I'll ask it there to pick up my practice-repo plan.
+   Open a new cast session called practice/later with Claude in it. I'll ask it there to pick up my practice-repo feature.
    ```
 
    **Claude runs:** `cast new practice/later --agent claude`, which opens it in the background.
 
-   Switch to it and say "pick up my practice-repo plan with diazo"; it runs `diazo_open` on the same folder, and the page talks to it from then on.
+   Switch to it and say "pick up my practice-repo feature with diazo"; it runs `diazo_open` on the same folder, and the page talks to it from then on.

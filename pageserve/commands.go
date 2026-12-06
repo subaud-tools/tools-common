@@ -51,7 +51,7 @@ type Commands struct {
 	// reviewing-a-document). "": the tool's name.
 	SkillName string
 	// MoreSkills are further skills the tool ships beside its main one
-	// (diazo's writing-a-diazo-kind). `skills install` installs each beside the
+	// (diazo's writing-a-diazo-package). `skills install` installs each beside the
 	// main skill and the channel refreshes each installed copy, by the same
 	// rules. nil: the main skill alone.
 	MoreSkills []MoreSkill

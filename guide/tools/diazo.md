@@ -32,10 +32,10 @@ First. A change usually starts here: you plan on diazo's page, polish any writin
 
 ## Pointers
 
-- **Pick the kind, or let the agent.** New plan's Kind starts at Agent picks. You can change it while the plan is in its start; after that, Start fresh as… in the plan's ⋯ menu opens a new plan with a link back.
+- **Pick the kind, or let the agent.** New…'s Kind starts at Agent picks. You can change it while the work is in its start; after that, Start fresh as… in its ⋯ menu starts it again as another kind, with a link back.
 - **Decide on the page, not in chat.** The agent posts each choice as a card with its options and its recommendation; you pick there. If it asks you a decision in the terminal instead, tell it: "Ask me that on diazo's page."
 - **A feature grows in order.** First the agent says back what it understood, then the decisions, then a spec (what will change and why), then one or more plans of tasks. Each needs your approval before the next.
-- **You can cut tasks.** Before you approve a plan, drop any task you don't want; it becomes a follow-up for later.
+- **You can cut tasks.** Before you approve a plan, drop any task you don't want; it waits under Later.
 - **Your steps are listed.** Anything only you can do (a sign-in, a look at a page, a go-ahead to merge) shows under Your steps with how to do it.
 - **Save an idea for later** by asking the agent to save it as planned; it waits on the front page without counting as work for you.
-- **Share it.** The Record view shows the whole plan read-only, as one file you can send to someone.
+- **Share it.** The Record view shows the whole feature read-only, as one file you can send to someone.
