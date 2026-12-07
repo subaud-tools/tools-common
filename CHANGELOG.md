@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.177.0
+
+### Changed
+- `guide`: diazo's entry says the record lives in diazo's database and is published to your repo, names the four kinds (feature, investigation, system design, verification) with when to reach for each, and adds diazo on billet and the ask "Check with diazo that ‹what was built› works.". billet's entry covers workspaces without AWS, Settings and its sign-ins, billet-agent, and kempt and casebook on a workspace. "How they fit together" now answers which tool for which job and which kind of diazo work, and tells diazo's packages from kempt's.
+
 ## 0.176.0
 
 ### Added
