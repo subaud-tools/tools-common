@@ -6,6 +6,25 @@ You never need to learn a tool's commands. You tell your agent what you want in 
 
 So when a page is waiting on you, answer it there, not in the terminal. And when you press Send and nothing happens, the session behind that page has usually ended: ask any session to reopen it.
 
+## Which tool for which job
+
+- **cast, for a session per piece of work.** Each piece of work gets its own terminal session with the agent in it, and you open each one from cast's page. Start here whenever you sit down to work on something.
+- **diazo, for anything you want to see before it's built.** The agent lays out the choices on diazo's page, you decide, and nothing is built until you approve a plan. A one-line fix with one obvious answer doesn't need it: just ask.
+- **billet, for work off your laptop.** billet gives a project a workspace, a machine in your own AWS account with your repos and the suite on it, which you open from a browser or your phone. Reach for it when work should keep running while your laptop sleeps, or when several people share a project.
+- **galley, for writing people will read.** A README, a page or a spec goes to galley, where you mark it up and the agent revises it in rounds.
+- **kempt, to keep your machine current.** It installs each new release of the tools.
+
+## Which kind of diazo work
+
+Work in diazo has a kind, which sets the stages its page walks through. You pick it on New…, or leave it at Agent picks and the agent picks it from what you wrote.
+
+- **A feature** is a change you want built: a new page, a button that behaves differently, a redesign. Most work is a feature.
+- **An investigation** is for something broken that you can't explain. The agent collects facts and tests one explanation at a time; once the cause is confirmed, the fix goes to a new feature or is planned inside the investigation.
+- **A system design** is for an idea for a system of several parts while its shape is still open. You talk it through, and each part becomes a feature of its own when it's ready.
+- **A verification** checks that something already built works end to end, such as a release on the real machine or a check you put off until later. The agent runs every check it can and asks you to answer the rest with Passes, Fails or Skip; anything that failed gets one fix at the end.
+
+Each kind is one of diazo's packages: two files inside diazo that add the kind, one that sets its stages and one the agent reads to work it. They are not kempt's packages, which are the programs kempt installs on your machine.
+
 ## How a change usually goes
 
 1. **Plan it on diazo's page.** The agent lays out the choices, you decide, and you approve a plan.
@@ -19,7 +38,7 @@ Most changes don't need every step. A one-line fix needs none of them: just ask 
 ## Off to the side
 
 - **muda** looks at the pipeline itself: slow or wasteful CI, or cloud cost. Reach for it when delivery is the problem, not the change.
-- **cast** opens each workspace in its own session and window, with its pages beside the terminal. **scratch** holds quick notes and **creel** keeps secrets out of the chat.
+- **scratch** holds quick notes for the session you're in, and **creel** keeps secrets out of the chat.
 - **casebook** sorts old branches, pull requests and repos, **sift** tidies your agent's instruction files, and **cull** weeds out tests that don't earn their place.
 
 ## One at a time
