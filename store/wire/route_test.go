@@ -9,13 +9,14 @@ import (
 
 func TestStatePathNamesTheScopeAndTheOp(t *testing.T) {
 	for op, want := range map[StateOp]string{
-		OpGet:     "/api/state/ws-1/diazo/get",
-		OpQuery:   "/api/state/ws-1/diazo/query",
-		OpWrite:   "/api/state/ws-1/diazo/write",
-		OpChanges: "/api/state/ws-1/diazo/changes",
-		OpFilePut: "/api/state/ws-1/diazo/files/put",
-		OpFileGet: "/api/state/ws-1/diazo/files/get",
-		OpTicket:  "/api/state/ws-1/diazo/ticket",
+		OpGet:        "/api/state/ws-1/diazo/get",
+		OpQuery:      "/api/state/ws-1/diazo/query",
+		OpWrite:      "/api/state/ws-1/diazo/write",
+		OpChanges:    "/api/state/ws-1/diazo/changes",
+		OpFilePut:    "/api/state/ws-1/diazo/files/put",
+		OpFileGet:    "/api/state/ws-1/diazo/files/get",
+		OpFileCommit: "/api/state/ws-1/diazo/files/commit",
+		OpTicket:     "/api/state/ws-1/diazo/ticket",
 	} {
 		if got := StatePath("ws-1", Diazo, op); got != want {
 			t.Errorf("StatePath(%s) = %q, want %q", op, got, want)

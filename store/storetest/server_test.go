@@ -3,7 +3,10 @@ package storetest_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"strings"
@@ -71,18 +74,133 @@ func TestADeadSocketLeavesTheServer(t *testing.T) {
 // answer took.
 func call(t *testing.T, srv *storetest.Server, op wire.StateOp, body string) time.Duration {
 	t.Helper()
+	start := time.Now()
+	callStatus(t, srv, op, body, http.StatusOK)
+	return time.Since(start)
+}
+
+// callStatus posts body to op in workspace ws on srv, wants status, and
+// returns the answer.
+func callStatus(t *testing.T, srv *storetest.Server, op wire.StateOp, body string, status int) []byte {
+	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+wire.StatePath("ws", wire.Diazo, op), strings.NewReader(body))
 	req.Header.Set("X-Billet", "1")
-	start := time.Now()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != status {
+		t.Fatalf("%s answered %d %s, want %d", op, resp.StatusCode, b, status)
+	}
+	return b
+}
+
+func hexSHA(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// uploadLink asks srv for path's upload link for b.
+func uploadLink(t *testing.T, srv *storetest.Server, path string, b []byte) wire.FileLink {
+	t.Helper()
+	body, _ := json.Marshal(wire.FilePutRequest{Path: path, Size: int64(len(b)), SHA256: hexSHA(b)})
+	var resp wire.FilePutResponse
+	if err := json.Unmarshal(callStatus(t, srv, wire.OpFilePut, string(body), http.StatusOK), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Link.URL == "" || time.Until(resp.Link.Expires) <= 0 {
+		t.Fatalf("files/put answered %+v, want a link that hasn't expired", resp.Link)
+	}
+	return resp.Link
+}
+
+// putTo PUTs b to the link with its headers and returns the status.
+func putTo(t *testing.T, l wire.FileLink, b []byte) int {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPut, l.URL, bytes.NewReader(b))
+	for k, v := range l.Header {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("%s answered %d", op, resp.StatusCode)
+	return resp.StatusCode
+}
+
+// commit posts files/commit for path with b's size and hash and wants status.
+func commit(t *testing.T, srv *storetest.Server, path string, b []byte, status int) []byte {
+	t.Helper()
+	body, _ := json.Marshal(wire.FileCommitRequest{Path: path, Size: int64(len(b)), SHA256: hexSHA(b)})
+	return callStatus(t, srv, wire.OpFileCommit, string(body), status)
+}
+
+// An upload link takes only the bytes it was made for, and a commit writes
+// the pointer only for bytes that arrived with the size and hash it names:
+// every other commit is refused and writes nothing.
+func TestTheServerTakesOnlyTheBytesItSigned(t *testing.T) {
+	srv := storetest.NewServer(t)
+	good, other := []byte("the real bytes"), []byte("other bytes!!!")
+	// No upload yet: the commit is refused and there is no file.
+	commit(t, srv, "a.png", good, http.StatusBadRequest)
+	l := uploadLink(t, srv, "a.png", good)
+	if st := putTo(t, l, other); st != http.StatusBadRequest {
+		t.Fatalf("PUT of other bytes of the same size answered %d, want 400", st)
 	}
-	return time.Since(start)
+	if st := putTo(t, l, append(good, '!')); st/100 != 4 {
+		t.Fatalf("PUT of one byte more answered %d, want a refusal", st)
+	}
+	unsigned := l
+	unsigned.Header = nil
+	if st := putTo(t, unsigned, good); st/100 != 4 {
+		t.Fatalf("PUT without the checksum header answered %d, want a refusal", st)
+	}
+	commit(t, srv, "a.png", good, http.StatusBadRequest)
+	callStatus(t, srv, wire.OpFileGet, `{"path":"a.png"}`, http.StatusNotFound)
+
+	if st := putTo(t, l, good); st != http.StatusOK {
+		t.Fatalf("PUT of the bytes signed answered %d", st)
+	}
+	// A commit naming another hash, or another path, is still refused.
+	commit(t, srv, "a.png", other, http.StatusBadRequest)
+	commit(t, srv, "b.png", good, http.StatusBadRequest)
+	callStatus(t, srv, wire.OpFileGet, `{"path":"a.png"}`, http.StatusNotFound)
+
+	var c wire.FileCommitResponse
+	if err := json.Unmarshal(commit(t, srv, "a.png", good, http.StatusOK), &c); err != nil || c.Item.Key != wire.FileKey("a.png") || c.Item.Seq != 1 {
+		t.Fatalf("commit = %+v, %v; want the pointer at seq 1", c, err)
+	}
+	var g wire.FileGetResponse
+	if err := json.Unmarshal(callStatus(t, srv, wire.OpFileGet, `{"path":"a.png"}`, http.StatusOK), &g); err != nil || g.Item.Seq != 1 {
+		t.Fatalf("files/get = %+v, %v", g, err)
+	}
+	resp, err := http.Get(g.Link.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if b, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusOK || !bytes.Equal(b, good) {
+		t.Fatalf("GET of the download link = %d %q, want the bytes", resp.StatusCode, b)
+	}
+}
+
+// files/put checks the path, the size and the hash before it answers a
+// link, as billet does.
+func TestTheServerChecksAnUploadBeforeItLinks(t *testing.T) {
+	srv := storetest.NewServer(t)
+	x := hexSHA([]byte("x"))
+	for body, status := range map[string]int{
+		`{"path":"a.md","size":20000001,"sha256":"` + x + `"}`:           http.StatusRequestEntityTooLarge,
+		`{"path":"../a.md","size":1,"sha256":"` + x + `"}`:               http.StatusBadRequest,
+		`{"path":"a.md","size":1,"sha256":"abc"}`:                        http.StatusBadRequest,
+		`{"path":"a.md","size":-1,"sha256":"` + x + `"}`:                 http.StatusBadRequest,
+		`{"path":"a.md","size":1,"sha256":"` + strings.ToUpper(x) + `"}`: http.StatusBadRequest,
+	} {
+		callStatus(t, srv, wire.OpFilePut, body, status)
+	}
 }
 
 // A slow server answers every state call and sends every push no sooner
@@ -114,8 +232,9 @@ func TestADelayedServerIsSlowAndCountsItsCalls(t *testing.T) {
 	call(t, srv, wire.OpGet, `{"pk":"p","sk":"a"}`)
 	call(t, srv, wire.OpQuery, `{"pk":"p"}`)
 	call(t, srv, wire.OpChanges, `{"after":1}`)
-	call(t, srv, wire.OpFilePut, `{"path":"a.md","data":"eA=="}`)
-	call(t, srv, wire.OpFileGet, `{"path":"a.md"}`)
+	x := hexSHA([]byte("x"))
+	call(t, srv, wire.OpFilePut, `{"path":"a.md","size":1,"sha256":"`+x+`"}`)
+	callStatus(t, srv, wire.OpFileGet, `{"path":"a.md"}`, http.StatusNotFound)
 	want := map[wire.StateOp]int{wire.OpWrite: 1, wire.OpGet: 1, wire.OpQuery: 1, wire.OpChanges: 1, wire.OpFilePut: 1, wire.OpFileGet: 1}
 	if got := srv.Calls(); !maps.Equal(got, want) {
 		t.Fatalf("calls %v, want %v", got, want)

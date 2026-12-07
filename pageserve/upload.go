@@ -30,8 +30,8 @@ import (
 	"strings"
 )
 
-// MaxUpload caps one upload: 10 MB.
-const MaxUpload = 10 << 20
+// MaxUpload caps one upload: 20 MB (20 MiB).
+const MaxUpload = 20 << 20
 
 // UploadError is an upload refused for what it is: too big, or with no name
 // to save it under. Code is the HTTP status to answer with.
@@ -52,7 +52,7 @@ var shotExt = map[string]string{
 }
 
 // ReadUpload reads the request's body as one upload, at most MaxUpload
-// bytes; over it, an *UploadError of 413 "a file is at most 10 MB".
+// bytes; over it, an *UploadError of 413 "a file is at most 20 MB".
 func ReadUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxUpload))
 	var tooBig *http.MaxBytesError

@@ -108,6 +108,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"FilePointerInChanges", filePointerInChanges},
 		{"FilePathRefused", filePathRefused},
 		{"FileOverLimitRefused", fileOverLimitRefused},
+		{"FileLargeRoundTrip", fileLargeRoundTrip},
 		{"FileReplacedChangesHashClearsCommit", fileReplacedChangesHashClearsCommit},
 		{"FileCommitSetByConditionalWrite", fileCommitSetByConditionalWrite},
 		{"SendThenRead", sendThenRead},
@@ -793,6 +794,29 @@ func fileOverLimitRefused(t *testing.T, st store.Store) {
 	_, err := st.PutFile(context.Background(), "big.bin", make([]byte, wire.MaxFileBytes+1))
 	wantErr(t, err, store.ErrTooLarge)
 	fileRefusedWritesNothing(t, st, before, "big.bin")
+}
+
+// A file of 12 MB, well past what a JSON body through billet's Lambda could
+// carry, goes in and comes back whole, its pointer naming its hash and size.
+func fileLargeRoundTrip(t *testing.T, st store.Store) {
+	body := make([]byte, 12_000_000)
+	for i := range body {
+		body[i] = byte(i * 7 % 251)
+	}
+	put := putFile(t, st, "screenshots/big.png", body)
+	got, it, err := st.GetFile(context.Background(), "screenshots/big.png")
+	if err != nil {
+		t.Fatalf("GetFile: %v", err)
+	}
+	if !bytes.Equal(got, body) {
+		t.Fatalf("GetFile gave %d bytes, not the %d put", len(got), len(body))
+	}
+	want := wire.FilePointer{Path: "screenshots/big.png", Hash: sha(body), Size: int64(len(body))}
+	for name, i := range map[string]wire.Item{"PutFile": put, "GetFile": it} {
+		if p := pointer(t, i); p != want {
+			t.Fatalf("%s pointer = %+v, want %+v", name, p, want)
+		}
+	}
 }
 
 // recordCommit sets the pointer's commit the way a tool does: a

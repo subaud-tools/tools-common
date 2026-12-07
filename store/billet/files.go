@@ -1,15 +1,30 @@
 package billet
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
 
+	tools "github.com/subaud-tools/tools-common"
 	"github.com/subaud-tools/tools-common/store/wire"
 )
 
-// PutFile checks the path and the size, then sends the bytes to the state
-// API's files/put; billet stores them in its records bucket and writes the
-// pointer item, which reaches clients through the feed.
+// linkTimeout bounds one transfer over a file link: a 20 MB file on a slow
+// uplink takes longer than a state call's 30 seconds.
+const linkTimeout = 5 * time.Minute
+
+// PutFile checks the path and the size, asks the state API's files/put for
+// an upload link with the bytes' size and SHA-256, PUTs the bytes to it
+// (billet's records bucket), then calls files/commit, which checks what
+// arrived and writes the pointer item; that reaches clients through the
+// feed. The bytes never travel through the state API.
 func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Item, error) {
 	if err := wire.CheckFilePath(path); err != nil {
 		return wire.Item{}, err
@@ -17,15 +32,25 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	if len(data) > wire.MaxFileBytes {
 		return wire.Item{}, &wire.Error{Code: wire.CodeTooLarge, Message: fmt.Sprintf("a file of %d bytes, at most %d", len(data), wire.MaxFileBytes)}
 	}
-	var resp wire.FilePutResponse
-	if err := s.call(ctx, wire.OpFilePut, wire.FilePutRequest{Path: path, Data: data}, &resp); err != nil {
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	var put wire.FilePutResponse
+	if err := s.call(ctx, wire.OpFilePut, wire.FilePutRequest{Path: path, Size: int64(len(data)), SHA256: hash}, &put); err != nil {
 		return wire.Item{}, err
 	}
-	return resp.Item, nil
+	if _, err := s.overLink(ctx, http.MethodPut, put.Link, data, 0); err != nil {
+		return wire.Item{}, fmt.Errorf("upload %s: %w", path, err)
+	}
+	var done wire.FileCommitResponse
+	if err := s.call(ctx, wire.OpFileCommit, wire.FileCommitRequest{Path: path, Size: int64(len(data)), SHA256: hash}, &done); err != nil {
+		return wire.Item{}, err
+	}
+	return done.Item, nil
 }
 
-// GetFile reads the file's bytes and its pointer item through the state
-// API's files/get; ErrNotFound when there is none.
+// GetFile reads the file's pointer item and a download link through the
+// state API's files/get, then GETs the bytes from the link and checks their
+// size and SHA-256 against the pointer; ErrNotFound when there is no file.
 func (s *Store) GetFile(ctx context.Context, path string) ([]byte, wire.Item, error) {
 	if err := wire.CheckFilePath(path); err != nil {
 		return nil, wire.Item{}, err
@@ -34,8 +59,54 @@ func (s *Store) GetFile(ctx context.Context, path string) ([]byte, wire.Item, er
 	if err := s.call(ctx, wire.OpFileGet, wire.FileGetRequest{Path: path}, &resp); err != nil {
 		return nil, wire.Item{}, err
 	}
-	if resp.Data == nil {
-		resp.Data = []byte{}
+	var p wire.FilePointer
+	if err := json.Unmarshal(resp.Item.Data, &p); err != nil {
+		return nil, wire.Item{}, fmt.Errorf("download %s: the pointer is not a file pointer: %w", path, err)
 	}
-	return resp.Data, resp.Item, nil
+	data, err := s.overLink(ctx, http.MethodGet, resp.Link, nil, min(p.Size, wire.MaxFileBytes))
+	if err != nil {
+		return nil, wire.Item{}, fmt.Errorf("download %s: %w", path, err)
+	}
+	sum := sha256.Sum256(data)
+	if got := hex.EncodeToString(sum[:]); int64(len(data)) != p.Size || got != p.Hash {
+		return nil, wire.Item{}, fmt.Errorf("download %s: got %d bytes with SHA-256 %s, but its pointer names %d bytes with %s", path, len(data), got, p.Size, p.Hash)
+	}
+	return data, resp.Item, nil
+}
+
+// overLink sends one request to a file link with its headers: a PUT of
+// body, or a GET whose answer is read up to want+1 bytes. A status other
+// than 2xx is an error with the status and the start of the answer.
+func (s *Store) overLink(ctx context.Context, method string, l wire.FileLink, body []byte, want int64) ([]byte, error) {
+	if l.URL == "" {
+		return nil, fmt.Errorf("billet answered no link")
+	}
+	ctx, cancel := context.WithTimeout(ctx, linkTimeout)
+	defer cancel()
+	var rd io.Reader
+	if method == http.MethodPut {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, l.URL, rd)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range l.Header {
+		req.Header.Set(k, v)
+	}
+	hc := &http.Client{Transport: s.c.http.Transport}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, tools.Exitf(1, "could not reach the file link: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, fmt.Errorf("%s of the file link answered HTTP %d: %s", method, resp.StatusCode, strings.TrimSpace(string(excerpt)))
+	}
+	if method != http.MethodGet {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		return nil, nil
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, want+1))
 }

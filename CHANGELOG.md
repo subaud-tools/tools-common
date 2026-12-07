@@ -4,6 +4,20 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.15.0
+
+Breaking: the state API's file ops change meaning in place, so this store needs a billet that serves them (billet's next release), and an older store can't save or open files against that billet. Files already stored are untouched.
+
+### Changed
+- `store/wire`: a file's bytes no longer travel in JSON. `MaxFileBytes` is 20,000,000 (was 4,000,000). `FilePutRequest` carries `Path`, `Size` and `SHA256` (lower-case hex) instead of `Data`, and `FilePutResponse` answers a `Link`, a `FileLink` (`URL`, the `Header` the request must send, `Expires`). The new op `OpFileCommit` (`files/commit`, `FileCommitRequest` with the same path, size and hash, `FileCommitResponse` with the pointer `Item`) writes the pointer once bytes of that size and hash arrived, and is refused with `bad_request` otherwise. `FileGetResponse` answers the pointer `Item` and a download `Link` instead of `Data`.
+- `store/billet`: `PutFile` hashes the bytes, calls `files/put`, PUTs them to the link with its headers, then calls `files/commit` and returns its pointer; a link that refuses the PUT is an error with its status and the start of its answer, and nothing is committed. `GetFile` calls `files/get`, GETs the link and checks the bytes' size and SHA-256 against the pointer. A transfer over a link may take 5 minutes. A file over the cap is refused naming it before any call, as before.
+- `store/storetest`: the server serves file links from its own HTTP server (`LinkTTL`, 15 minutes), taking a PUT only of the size and SHA-256 it signed (with S3's `x-amz-checksum-sha256` header) and committing only matching bytes. The conformance suite adds a 12 MB round trip. `store/local` takes the new cap.
+
+## 0.178.0
+
+### Changed
+- `pageserve`: `MaxUpload` is 20 MB (`20 << 20`, was 10 MB), so a pasted or dropped file up to 20 MB is taken; the refusal reads `a file is at most 20 MB`. PAGE-STANDARD says 20 MB.
+
 ## 0.177.0
 
 ### Changed
