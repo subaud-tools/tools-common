@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -39,6 +41,14 @@ import (
 // connection at a snapshot page, and count tickets, pings and snapshots.
 // With Delay it is as slow as billet over the internet, and it counts its
 // state calls by kind (Calls).
+//
+// It moves files as billet does, over links to its own HTTP server in place
+// of S3: files/put answers an upload link (good for LinkTTL, any number of
+// times) that takes a PUT only of the size and SHA-256 it was made for, with
+// the x-amz-checksum-sha256 header S3 checks; files/commit writes the
+// pointer only when the bytes uploaded for the path have the size and hash
+// it names, and refuses with bad_request otherwise; files/get answers a
+// download link to the committed bytes.
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
@@ -70,6 +80,36 @@ type Server struct {
 	issued      int
 	pings       int
 	keyOnly     int
+	links       map[string]fileLink   // by token
+	uploaded    map[fileRef]fileBytes // what each path's upload link took
+}
+
+// LinkTTL is how long a file link the server answers lasts, as billet's.
+const LinkTTL = 15 * time.Minute
+
+// linkPrefix starts every file link's path.
+const linkPrefix = "/files/"
+
+// fileRef names one file: its scope and path.
+type fileRef struct {
+	scope scope
+	path  string
+}
+
+// fileLink is one link the server answered: an upload of size bytes with
+// hash sha (hex), or a download.
+type fileLink struct {
+	file    fileRef
+	upload  bool
+	size    int64
+	sha     string
+	expires time.Time
+}
+
+// fileBytes is an upload that arrived.
+type fileBytes struct {
+	data []byte
+	sha  string
 }
 
 // snapshot is one snapshot being paged: its items and the From its last
@@ -116,13 +156,15 @@ func Delay(d time.Duration) Option { return func(s *Server) { s.delay = d } }
 func NewServer(t *testing.T, opts ...Option) *Server {
 	s := &Server{t: t, stores: map[scope]*local.Store{}, heads: map[scope]int64{},
 		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100,
-		snapItems: 1000, snaps: map[string]*snapshot{}, calls: map[wire.StateOp]int{}}
+		snapItems: 1000, snaps: map[string]*snapshot{}, calls: map[wire.StateOp]int{},
+		links: map[string]fileLink{}, uploaded: map[fileRef]fileBytes{}}
 	for _, o := range opts {
 		o(s)
 	}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/socket", s.serveSocket)
+	mux.HandleFunc(linkPrefix, s.serveLink)
 	mux.HandleFunc("/", s.serve)
 	s.srv = httptest.NewServer(mux)
 	s.URL = s.srv.URL
@@ -320,7 +362,7 @@ func (s *Server) Pings() int {
 }
 
 // Calls is how many state calls of each kind (get, query, write, changes,
-// files/put, files/get, ticket) have arrived since the start or the last
+// files/put, files/commit, files/get, ticket) have arrived since the start or the last
 // ResetCalls; a kind with none is absent. Each is counted as it arrives,
 // before any delay.
 func (s *Server) Calls() map[wire.StateOp]int {
@@ -601,8 +643,31 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if !decode(&req) {
 			return
 		}
-		// The local store checks the path and the size before it writes.
-		it, err := st.PutFile(ctx, req.Path, req.Data)
+		if err := checkUpload(req.Path, req.Size, req.SHA256); err != nil {
+			answerError(w, err)
+			return
+		}
+		sum, _ := hex.DecodeString(req.SHA256)
+		link := s.link(fileLink{file: fileRef{sc, req.Path}, upload: true, size: req.Size, sha: req.SHA256})
+		link.Header = map[string]string{checksumHeader: base64.StdEncoding.EncodeToString(sum)}
+		answer(w, http.StatusOK, wire.FilePutResponse{Link: link})
+	case wire.OpFileCommit:
+		var req wire.FileCommitRequest
+		if !decode(&req) {
+			return
+		}
+		if err := checkUpload(req.Path, req.Size, req.SHA256); err != nil {
+			answerError(w, err)
+			return
+		}
+		s.mu.Lock()
+		up, ok := s.uploaded[fileRef{sc, req.Path}]
+		s.mu.Unlock()
+		if !ok || int64(len(up.data)) != req.Size || up.sha != req.SHA256 {
+			answerError(w, &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("no upload of %s with %d bytes and SHA-256 %s", req.Path, req.Size, req.SHA256)})
+			return
+		}
+		it, err := st.PutFile(ctx, req.Path, up.data)
 		if err != nil {
 			answerError(w, err)
 			return
@@ -610,18 +675,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.heads[sc] = max(s.heads[sc], it.Seq)
 		s.mu.Unlock()
-		answer(w, http.StatusOK, wire.FilePutResponse{Item: it})
+		answer(w, http.StatusOK, wire.FileCommitResponse{Item: it})
 	case wire.OpFileGet:
 		var req wire.FileGetRequest
 		if !decode(&req) {
 			return
 		}
-		data, it, err := st.GetFile(ctx, req.Path)
+		_, it, err := st.GetFile(ctx, req.Path)
 		if err != nil {
 			answerError(w, err)
 			return
 		}
-		answer(w, http.StatusOK, wire.FileGetResponse{Data: data, Item: it})
+		answer(w, http.StatusOK, wire.FileGetResponse{Item: it, Link: s.link(fileLink{file: fileRef{sc, req.Path}})})
 	case wire.OpChanges:
 		var req wire.ChangesRequest
 		if !decode(&req) {
@@ -679,6 +744,108 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "no such op " + string(op)})
 	}
+}
+
+// checksumHeader is the header an upload link's PUT carries: the bytes'
+// SHA-256, base64, as S3 takes it.
+const checksumHeader = "x-amz-checksum-sha256"
+
+// checkUpload checks a files/put or files/commit request as billet does:
+// the path, a size from 0 to wire.MaxFileBytes, and a lower-case hex
+// SHA-256.
+func checkUpload(path string, size int64, sha string) error {
+	if err := wire.CheckFilePath(path); err != nil {
+		return err
+	}
+	if size < 0 {
+		return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("a file of %d bytes", size)}
+	}
+	if size > wire.MaxFileBytes {
+		return &wire.Error{Code: wire.CodeTooLarge, Message: fmt.Sprintf("a file of %d bytes, at most %d", size, wire.MaxFileBytes)}
+	}
+	if b, err := hex.DecodeString(sha); err != nil || len(b) != sha256.Size || strings.ToLower(sha) != sha {
+		return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("SHA-256 %q is not 64 lower-case hex digits", sha)}
+	}
+	return nil
+}
+
+// link keeps l under a new token for LinkTTL and answers its link.
+func (s *Server) link(l fileLink) wire.FileLink {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	tk := hex.EncodeToString(b)
+	l.expires = time.Now().Add(LinkTTL)
+	s.mu.Lock()
+	s.links[tk] = l
+	s.mu.Unlock()
+	return wire.FileLink{URL: s.URL + linkPrefix + tk, Header: map[string]string{}, Expires: l.expires}
+}
+
+// linkRefused answers a link's request the way S3 refuses one: an XML
+// error with its code.
+func linkRefused(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/xml")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, "<Error><Code>%s</Code><Message>%s</Message></Error>", code, msg)
+}
+
+// serveLink serves a file link: a PUT to an upload link of exactly the
+// bytes it was made for, or a GET of a download link's committed bytes.
+func (s *Server) serveLink(w http.ResponseWriter, r *http.Request) {
+	if s.cutOff(w) {
+		return
+	}
+	tk := strings.TrimPrefix(r.URL.Path, linkPrefix)
+	s.mu.Lock()
+	l, ok := s.links[tk]
+	s.mu.Unlock()
+	switch {
+	case !ok:
+		linkRefused(w, http.StatusForbidden, "AccessDenied", "no such link")
+		return
+	case time.Now().After(l.expires):
+		linkRefused(w, http.StatusForbidden, "AccessDenied", "Request has expired")
+		return
+	case l.upload && r.Method != http.MethodPut, !l.upload && r.Method != http.MethodGet:
+		linkRefused(w, http.StatusForbidden, "SignatureDoesNotMatch", "the link was signed for another method")
+		return
+	}
+	if !l.upload {
+		s.mu.Lock()
+		st := s.stores[l.file.scope]
+		s.mu.Unlock()
+		data, _, err := st.GetFile(r.Context(), l.file.path)
+		if err != nil {
+			linkRefused(w, http.StatusNotFound, "NoSuchKey", err.Error())
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+		_, _ = w.Write(data)
+		return
+	}
+	sum, _ := hex.DecodeString(l.sha)
+	if r.ContentLength != l.size {
+		linkRefused(w, http.StatusForbidden, "SignatureDoesNotMatch", fmt.Sprintf("Content-Length %d, signed for %d", r.ContentLength, l.size))
+		return
+	}
+	if r.Header.Get(checksumHeader) != base64.StdEncoding.EncodeToString(sum) {
+		linkRefused(w, http.StatusForbidden, "SignatureDoesNotMatch", "the checksum header is not the one signed")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, l.size+1))
+	if err != nil {
+		linkRefused(w, http.StatusBadRequest, "IncompleteBody", err.Error())
+		return
+	}
+	got := sha256.Sum256(data)
+	if int64(len(data)) != l.size || hex.EncodeToString(got[:]) != l.sha {
+		linkRefused(w, http.StatusBadRequest, "BadDigest", "The SHA256 you specified did not match the calculated checksum.")
+		return
+	}
+	s.mu.Lock()
+	s.uploaded[l.file] = fileBytes{data: data, sha: l.sha}
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusOK)
 }
 
 // changesPage reads the batches after the cursor, at most limit of them and

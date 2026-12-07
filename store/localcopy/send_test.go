@@ -763,11 +763,11 @@ func TestAFileAndALaterPointerWriteGoInOrder(t *testing.T) {
 	}
 }
 
-// A file sent with its answer lost is found in billet by its hash, and
-// not put twice.
+// A file sent with its commit's answer lost is found in billet by its
+// hash, and not committed twice.
 func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
 	srv := storetest.NewServer(t, storetest.Delay(delay))
-	l := &loseOne{op: wire.OpFilePut, lost: true}
+	l := &loseOne{op: wire.OpFileCommit, lost: true}
 	st := lossyCopy(t, srv, l)
 	// The same path held before with other bytes: its pointer must not
 	// pass for this file.
@@ -785,8 +785,8 @@ func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
 	srv.ResetCalls()
 	p := sendFile(t, st, "spec.md", "new")
 	inBillet(t, srv, st, "spec.md", "new")
-	if n := srv.Calls()[wire.OpFilePut]; n != 1 {
-		t.Fatalf("billet got %d file puts, want the one whose answer was lost", n)
+	if n := srv.Calls()[wire.OpFileCommit]; n != 1 {
+		t.Fatalf("billet got %d file commits, want the one whose answer was lost", n)
 	}
 	select {
 	case r := <-refused:

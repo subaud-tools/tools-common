@@ -335,10 +335,11 @@ type TicketResponse struct {
 	Expires time.Time `json:"expires"`
 }
 
-// MaxFileBytes is the largest file a FilePutRequest may carry: its bytes
-// travel base64 in JSON (4 MB becomes about 5.3 MB), which must stay under a
-// Lambda's 6 MB request and response payload.
-const MaxFileBytes = 4_000_000
+// MaxFileBytes is the largest file the store keeps. The bytes travel on a
+// short-lived link (FileLink) straight to and from billet's records bucket,
+// never in a JSON body, so the cap is the store's own choice and no longer
+// a Lambda's 6 MB payload.
+const MaxFileBytes = 20_000_000
 
 // FilePartition is the partition every file's pointer item lives in.
 const FilePartition = "file"
@@ -358,14 +359,43 @@ type FilePointer struct {
 	Commit string `json:"commit"`
 }
 
-// FilePutRequest stores a file's bytes at path within the tool's scope.
-type FilePutRequest struct {
-	Path string `json:"path"`
-	Data []byte `json:"data"`
+// FileLink is a short-lived link a file's bytes move over: the client sends
+// one request to URL (a PUT of exactly the bytes it named for an upload, a
+// GET for a download) with every header in Header, before Expires. Go's
+// http client sets Content-Length from the body itself.
+type FileLink struct {
+	URL     string            `json:"url"`
+	Header  map[string]string `json:"header"`
+	Expires time.Time         `json:"expires"`
 }
 
-// FilePutResponse is the pointer item billet wrote for the file.
+// FilePutRequest asks for an upload link for a file of Size bytes whose
+// SHA-256 is SHA256 (lower-case hex) at path within the tool's scope. The
+// path and the size are checked before a link is made; nothing is written
+// until FileCommitRequest.
+type FilePutRequest struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// FilePutResponse is the link to PUT the bytes to. It takes only bytes of
+// the size and SHA-256 the request named.
 type FilePutResponse struct {
+	Link FileLink `json:"link"`
+}
+
+// FileCommitRequest writes the pointer for the bytes uploaded to path, once
+// they are there with this size and SHA-256 (lower-case hex); a commit with
+// no such upload is refused with bad_request and writes nothing.
+type FileCommitRequest struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// FileCommitResponse is the pointer item billet wrote for the file.
+type FileCommitResponse struct {
 	Item Item `json:"item"`
 }
 
@@ -374,10 +404,11 @@ type FileGetRequest struct {
 	Path string `json:"path"`
 }
 
-// FileGetResponse is the file's bytes and its pointer item.
+// FileGetResponse is the file's pointer item and a link to GET its bytes
+// from; the client checks them against the pointer's size and hash.
 type FileGetResponse struct {
-	Data []byte `json:"data"`
-	Item Item   `json:"item"`
+	Item Item     `json:"item"`
+	Link FileLink `json:"link"`
 }
 
 // The error codes a call answers with. not_found is also the answer to a

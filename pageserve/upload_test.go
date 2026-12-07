@@ -112,18 +112,18 @@ func TestSaveUploadCannotWriteThroughASymlinkOutOfTheFolder(t *testing.T) {
 	}
 }
 
-func TestReadUploadRefusesAFileOver10MB(t *testing.T) {
+func TestReadUploadRefusesAFileOver20MB(t *testing.T) {
 	read := func(n int) ([]byte, error) {
 		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(make([]byte, n)))
 		return ReadUpload(httptest.NewRecorder(), r)
 	}
-	if b, err := read(MaxUpload); err != nil || len(b) != MaxUpload {
-		t.Fatalf("10 MB: %d bytes, %v", len(b), err)
+	if b, err := read(20 << 20); err != nil || len(b) != 20<<20 {
+		t.Fatalf("20 MB: %d bytes, %v", len(b), err)
 	}
-	_, err := read(MaxUpload + 1)
+	_, err := read(20<<20 + 1)
 	var ue *UploadError
-	if !errors.As(err, &ue) || ue.Code != http.StatusRequestEntityTooLarge || ue.Error() != "a file is at most 10 MB" {
-		t.Fatalf("over 10 MB: %v, want 413 a file is at most 10 MB", err)
+	if !errors.As(err, &ue) || ue.Code != http.StatusRequestEntityTooLarge || ue.Error() != "a file is at most 20 MB" {
+		t.Fatalf("over 20 MB: %v, want 413 a file is at most 20 MB", err)
 	}
 }
 

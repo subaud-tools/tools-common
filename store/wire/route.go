@@ -18,8 +18,13 @@ import (
 //     get (GetRequest, GetResponse), query (QueryRequest, QueryResponse),
 //     write (WriteRequest, WriteResponse), changes (ChangesRequest,
 //     ChangesResponse), files/put (FilePutRequest, FilePutResponse),
-//     files/get (FileGetRequest, FileGetResponse) and ticket (TicketRequest,
+//     files/commit (FileCommitRequest, FileCommitResponse), files/get
+//     (FileGetRequest, FileGetResponse) and ticket (TicketRequest,
 //     TicketResponse).
+//   - A file's bytes never travel in these bodies: files/put answers a link
+//     the client PUTs the bytes to (with the link's headers), then
+//     files/commit checks what arrived and writes the pointer; files/get
+//     answers the pointer and a link the client GETs the bytes from.
 //   - Every call carries the header X-Billet: 1.
 //   - A state refusal is always an Error body, with the status StatusOf its
 //     code: 400 bad_request, 403 forbidden (a machine of another workspace),
@@ -38,19 +43,20 @@ type StateOp string
 
 // The state API's ops.
 const (
-	OpGet     StateOp = "get"
-	OpQuery   StateOp = "query"
-	OpWrite   StateOp = "write"
-	OpChanges StateOp = "changes"
-	OpFilePut StateOp = "files/put"
-	OpFileGet StateOp = "files/get"
-	OpTicket  StateOp = "ticket"
+	OpGet        StateOp = "get"
+	OpQuery      StateOp = "query"
+	OpWrite      StateOp = "write"
+	OpChanges    StateOp = "changes"
+	OpFilePut    StateOp = "files/put"
+	OpFileCommit StateOp = "files/commit"
+	OpFileGet    StateOp = "files/get"
+	OpTicket     StateOp = "ticket"
 )
 
 // Values lists the ops.
 func (StateOp) Values() []string {
 	return []string{string(OpGet), string(OpQuery), string(OpWrite), string(OpChanges),
-		string(OpFilePut), string(OpFileGet), string(OpTicket)}
+		string(OpFilePut), string(OpFileCommit), string(OpFileGet), string(OpTicket)}
 }
 
 // StatePrefix is the start of every state API path.

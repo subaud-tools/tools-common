@@ -112,7 +112,7 @@ func TestTheCallBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantCalls(t, srv, "a printed file", map[wire.StateOp]int{wire.OpFilePut: 1, wire.OpFileGet: 1})
+	wantCalls(t, srv, "a printed file", map[wire.StateOp]int{wire.OpFilePut: 1, wire.OpFileCommit: 1, wire.OpFileGet: 1})
 
 	srv.ResetCalls()
 	if it, err := st.Get(ctx, key("a")); err != nil || string(it.Data) != "1" {
