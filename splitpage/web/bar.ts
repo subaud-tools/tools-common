@@ -23,6 +23,22 @@ export interface BarView {
   home(): string;
 }
 
+// listenForAsksAt opens the kit's masked sheet for the signed-in person's
+// asks for a secret on a hosted place (its home billet's start page, an
+// absolute address): the split page listens itself, since the kit pages in
+// its frames don't. The kit's asks.js is loaded from the page's server at
+// run time (esbuild leaves /_kit/ out of the bundle); on this machine's own
+// split page (home "/") nothing loads and nothing is asked. The secret's
+// source is the tool whose page this is: the place's tool on this host,
+// cast's.
+function listenForAsksAt(p: Place): void {
+  if (!/^https?:\/\//.test(p.home)) return;
+  const tool = p.tools?.find((t) => t.href !== '' && new URL(t.href, location.href).origin === location.origin)?.name ?? 'cast';
+  import('/_kit/asks.js')
+    .then((m) => m.listenForAsks({ home: p.home, workspace: p.workspace, tool }))
+    .catch((err: unknown) => console.warn('splitpage: the kit’s ask listener didn’t load:', err));
+}
+
 // startBar draws the bar's place. leave takes the page to a tool's front
 // page: the split page is left, its terminal's session keeps running.
 export function startBar(session: string, leave: (href: string) => void): BarView {
@@ -249,6 +265,7 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
     }
     drawMenu(place);
     view.draw(last.list, last.pagesShow);
+    listenForAsksAt(place);
   })();
 
   return view;

@@ -1124,6 +1124,29 @@ if (phone) {
     assert(doc().getElementById('start-again').hidden, 'Start it again offered with no restart');
     assert(doc().getElementById('stopped-text').textContent.includes('stopped'), 'the notice text');
   });
+
+  test('on a hosted place the split page opens the masked sheet once, and the kit page framed in it opens none', async () => {
+    await load('/?session=asks');
+    const address = `${location.origin}/test/asksframe.html`;
+    const res = await post('/api/split/open', { session: 'asks', address, title: 'Kit page' });
+    assert(res.ok, `open: ${res.status}`);
+    const f = await until(() => doc().querySelector('#frames iframe.shown'), 'the kit page shows');
+    await until(() => f.contentWindow?.barDone, 'the framed bar has its place');
+    const s = await until(() => doc().querySelector('.kit-sheet'), 'the sheet opens on the split page');
+    const head = s.querySelector('.kit-sheet-head').textContent;
+    assert(head === 'Your agent wants a secret', `title: ${head}`);
+    const line = s.querySelector('.kit-sheet-body p').textContent;
+    assert(line === 'Your agent in tools-workspace (diazo data science kind) asked for this to run the live W&B test.', `line: ${line}`);
+    const [name, value] = s.querySelectorAll('input');
+    assert(name.value === 'WANDB_API_KEY' && name.readOnly && value.type === 'password', 'the name and the masked field');
+    await sleep(2300); // the split page asks the feed again
+    assert(doc().querySelectorAll('.kit-sheet').length === 1, 'one sheet on the split page');
+    assert(!f.contentDocument.querySelector('.kit-sheet'), 'none in the frame');
+    assert(f.contentWindow.asksListener === null && f.contentWindow.asksCalls === 0, 'the framed page never asks the feed');
+    const asked = win().performance.getEntriesByType('resource').filter((e) => e.name.endsWith('/_billet/asks')).length;
+    assert(asked >= 2, `the split page asked the feed ${asked} times`);
+    await post('/api/split/close', { session: 'asks', id: (await tabs_('asks')).tabs[0].id });
+  });
 }
 
 async function run() {

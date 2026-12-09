@@ -195,6 +195,39 @@ export function confirm(o: { title: string; body?: Node | string; action: { labe
 /** Whether any sheet is open (the keyboard layer suspends page keys while one is). */
 export function sheetOpen(): boolean;
 
+// ---- asks.js
+
+/** A running ask listener (listenForAsks). */
+export interface AsksHandle {
+  /** Asks the feed now (it also asks every two seconds while the page is visible); settles once the sheets follow it. */
+  poll(): Promise<void>;
+  /** Stops polling and closes an open sheet without answering it. */
+  stop(): void;
+}
+
+/** One open ask for a secret, as billet-agent's feed (GET /_billet/asks on the page's own host) lists them for the signed-in person, oldest first. */
+export interface SecretAsk {
+  id: string;
+  /** The secret's name: read-only on the sheet, and the name billet saves it under. */
+  name: string;
+  /** The work that asked (a session's title), in brackets after the workspace. */
+  work: string;
+  /** Why the agent asked, appended to the sheet's line ("… asked for this to run the live W&B test."). */
+  why?: string;
+  /** The workspace that asked; the place's workspace when left out. */
+  workspace?: string;
+}
+
+/**
+ * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), the vault hint, Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
+ * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin with credentials 'include' and X-Billet: 1, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "billet couldn't save it: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
+ * Returns null, making no request, when home is not an absolute http(s) address (a device, a laptop's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
+ */
+export function listenForAsks(o: {
+  home: string; workspace: string; tool: string;
+  fetch?: typeof fetch; setTimeout?: (f: () => void, ms: number) => unknown; clearTimeout?: (id: unknown) => void;
+}): AsksHandle | null;
+
 // ---- dom.js
 
 type Child = Node | string | number | null | undefined | false;
@@ -222,6 +255,8 @@ export interface BarHandle {
   beta: Promise<void>;
   /** Settles once the bar has added the hosted machine's place from the same guide answer to the brand's ▾ (after the lists and a line: a heading "<workspace> workspace", then "⌂ Workspace tools" linking to place.launcher.href when the place has a launcher, then the place's tools in order, the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley; each opens in the top window, and the page's own, the launcher on its own page, carries aria-current="page" and a "here" chip, span.kit-bar-here), or knows there is none, as on a device or inside a frame (cast's split page, whose own bar carries them). The bar never draws the workspace, a ⌂ or a switch itself. */
   place: Promise<void>;
+  /** Settles with the ask listener the bar started from the guide's place (listenForAsks, with the place's home and workspace and the guide's tool), or null with no place or inside a frame. */
+  asks: Promise<AsksHandle | null>;
   /** The theme control (o.theme, else the kit's), in the ⋯'s tray; a plain button (no element inside) reads "Light / dark". */
   themeControl: HTMLElement;
   /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
@@ -280,6 +315,8 @@ export function bar(o: {
   signIn?: { fetch?: typeof fetch; setTimeout?: (fn: () => void, ms: number) => unknown; close?(): void; reload?(): void };
   /** Where the bar loads the guide for the beta mark and the place (tests); /api/kit/guide by default. */
   guideUrl?: string;
+  /** Swaps the ask listener's requests and timers (tests): listenForAsks' fetch, setTimeout and clearTimeout. */
+  asks?: { fetch?: typeof fetch; setTimeout?: (f: () => void, ms: number) => unknown; clearTimeout?: (id: unknown) => void };
 }): BarHandle;
 
 export interface BandHandle {
