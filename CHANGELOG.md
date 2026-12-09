@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.180.2
+
+### Fixed
+- `localweb/page`: when the masked sheet's Save comes back signed out (billet's sign-in cookie lasts an hour and only billet's own page renewed it), the sheet renews the sign-in once through billet's `/api/session/refresh` and saves again, as billet's start page does. Needs billet 0.109.1, whose refresh answers a workspace tool's page.
+
 ## 0.180.1
 
 ### Fixed
