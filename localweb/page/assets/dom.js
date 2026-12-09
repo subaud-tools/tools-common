@@ -3,6 +3,7 @@ import { MESSAGE_STATES } from './msgstate.js';
 import { submitOnEnter } from './enter.js';
 import { openGuide, guideForBar, markIfBeta } from './guide.js';
 import { rowMenu } from './frontpage.js';
+import { listenForAsks } from './asks.js';
 
 // DOM builders for the kit's components. Each returns plain elements styled by
 // kit.css; the CSS classes are the contract and also work from static HTML.
@@ -217,6 +218,15 @@ export function bar(o) {
     for (const t of p.tools || []) items.push({ label: t.current ? here(t.name) : t.name, href: t.href, target: '_top', current: !!t.current, action: 'kit-tool' });
     drawBrandMenu(items);
   });
+  // On a hosted workspace the top window listens for the signed-in person's
+  // asks for a secret and opens the masked sheet for each (asks.js); a page
+  // in a frame leaves it to cast's split page around it. o.asks swaps
+  // listenForAsks' fetch and timers (tests).
+  const asks = guide.then(d => {
+    const p = d && d.place;
+    if (!p || window.self !== window.top) return null;
+    return listenForAsks({ home: p.home, workspace: p.workspace, tool: d.tool || o.brand.name, ...(o.asks || {}) });
+  });
   // The ⋯'s tray: the status while the bar is folded, the live pill, a
   // line, Guide and theme.
   const more = barMore(() => [[...(el.hasAttribute('data-fold') && status.textContent ? [status] : []), pill], [guideControl, themeControl]]);
@@ -305,6 +315,7 @@ export function bar(o) {
   const handle = {
     beta,
     place,
+    asks,
     el,
     themeControl,
     guideControl,

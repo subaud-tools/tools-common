@@ -129,6 +129,11 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		if session == "x" {
 			p.Launcher = &PlaceLauncher{Href: "https://ws.example.test/"}
 		}
+		// Session asks is on a hosted workspace: its home is billet's start
+		// page, so the page listens for asks (testdata/billet-asks.json).
+		if session == "asks" {
+			p.Home = "https://billet.example.test/?w=tools-workspace"
+		}
 		return p, true
 	})
 	tabs.Start(func(_ context.Context, name string) (string, error) {
@@ -275,10 +280,14 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 	}
 }
 
-// withTestdata serves the page, and testdata under /test/.
+// withTestdata serves the page, testdata under /test/, and billet-agent's
+// feed of open asks (GET /_billet/asks) as testdata/billet-asks.json.
 type withTestdata struct{ page fs.FS }
 
 func (w withTestdata) Open(name string) (fs.File, error) {
+	if name == "_billet/asks" {
+		return os.DirFS("testdata").Open("billet-asks.json")
+	}
 	if rest, ok := strings.CutPrefix(name, "test/"); ok {
 		return os.DirFS("testdata").Open(rest)
 	}

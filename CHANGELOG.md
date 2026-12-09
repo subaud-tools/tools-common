@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.179.0
+
+### Added
+- `localweb/page`: `asks.js`, the masked sheet for an agent's ask for a secret on a hosted workspace (re-exported from `kit.js`, typed in `kit.d.ts`). `listenForAsks({ home, workspace, tool })` polls billet-agent's `GET /_billet/asks` on the page's own host every two seconds while the page is visible, and once more when it comes back; it expects a JSON list of the signed-in person's open asks, oldest first, each `{id, name, work, why?, workspace?}`. An ask with no sheet open opens one (`sheet`, `canDismiss` no, so Esc and the backdrop don't close it): "Your agent wants a secret", "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name read-only, Value a password field with autocomplete off, the vault hint, Save, Cancel and the error line. Save PUTs `{value, source: <tool>}` to billet's `/api/me/secrets/<name>` at the origin of the place's home, with `credentials: 'include'` and `X-Billet: 1`, the one request that carries the value; a 2xx POSTs `{"answer": "saved"}` to `/_billet/asks/<id>/answer`, empties the field and closes; a refusal keeps it open with "billet couldn't save it: " and billet's JSON `error` (a 401: "you're signed out. Sign in again and press Save."). Cancel answers `cancelled`. A sheet whose ask has left the feed closes at the next poll. With a home that isn't an absolute http(s) address it returns null and asks nothing; one listener runs per window.
+- `bar` starts it once the guide's `place` arrives, in the top window only (none inside a frame), and its handle's `asks` settles with the listener or null; `o.asks` swaps its fetch and timers for tests.
+- `splitpage`: on a hosted place (an absolute `home`) the split page loads `/_kit/asks.js` at run time (kept out of the bundle with esbuild's `--external:/_kit/*`, typed from `kit.d.ts` through `tsconfig.json`'s `paths`) and listens itself, with the place's tool on its own host (cast) as the source; its own split page on a laptop (home `/`) loads and asks nothing.
+
 ## store 0.15.0
 
 Breaking: the state API's file ops change meaning in place, so this store needs a billet that serves them (billet's next release), and an older store can't save or open files against that billet. Files already stored are untouched.

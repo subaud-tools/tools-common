@@ -1598,7 +1598,8 @@ test('dom: the bar asks the guide once for the beta mark and the place', async (
     const b = bar({ brand: { name: 'galley' } });
     fixture().append(b.el);
     await Promise.all([b.beta, b.place]);
-    eq(asked, ['/api/kit/guide'], 'one fetch, of the default guide');
+    (await b.asks).stop(); // the hosted bar's ask listener (asks.test.js)
+    eq(asked.filter(u => u !== '/_billet/asks'), ['/api/kit/guide'], 'one fetch, of the default guide');
     assert(b.el.querySelector('.kit-brand').textContent.endsWith(' · beta'), 'the beta mark');
     eq(brandMenu(b).map(l => l[1]), ['luminarymeridian workspace', 'diazo', 'cast', 'galley'], 'and the tools, from the same answer');
   } finally {

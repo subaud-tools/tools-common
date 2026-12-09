@@ -13967,6 +13967,11 @@ function show(s15, view) {
 
 // bar.ts
 var api = "/api/split/";
+function listenForAsksAt(p) {
+  if (!/^https?:\/\//.test(p.home)) return;
+  const tool = p.tools?.find((t) => t.href !== "" && new URL(t.href, location.href).origin === location.origin)?.name ?? "cast";
+  import("/_kit/asks.js").then((m) => m.listenForAsks({ home: p.home, workspace: p.workspace, tool })).catch((err) => console.warn("splitpage: the kit’s ask listener didn’t load:", err));
+}
 function startBar(session2, leave) {
   const brand = document.getElementById("bar-brand");
   const brandMenu = document.getElementById("bar-brand-menu");
@@ -14164,6 +14169,7 @@ function startBar(session2, leave) {
     }
     drawMenu(place);
     view.draw(last.list, last.pagesShow);
+    listenForAsksAt(place);
   })();
   return view;
 }

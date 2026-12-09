@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kit page</title>
+<link rel="stylesheet" href="/_kit/kit.css">
+<body>
+<!-- suite.js opens this as a tab of a hosted split page: a kit page whose
+     bar has a hosted place (from the guide answer below), framed. It counts
+     its own requests to the ask feed, which must stay at none. -->
+<script type="module">
+window.asksCalls = 0;
+const real = window.fetch;
+window.fetch = (url, init) => {
+  if (String(url).includes('/_billet/asks')) window.asksCalls++;
+  return real(url, init);
+};
+const { bar } = await import('/_kit/dom.js');
+const place = { workspace: 'tools-workspace', home: 'https://billet.example.test/?w=tools-workspace', tools: [{ name: 'diazo', href: 'https://diazo.tools-workspace.example.test/', current: true }] };
+const guide = 'data:application/json,' + encodeURIComponent(JSON.stringify({ tool: 'diazo', tools: [], place }));
+const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: guide });
+document.body.append(b.el);
+await b.place;
+window.asksListener = await b.asks;
+window.barDone = true;
+</script>
