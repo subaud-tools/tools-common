@@ -81,7 +81,7 @@ test('asks: with no why the line ends at "this"; the ask\'s workspace wins', asy
 test('asks: no hosted place, no request and no sheet', async () => {
   const n = net();
   n.feed = [ask('a1', 'K')];
-  for (const home of [undefined, '', '/', 'file:///x']) {
+  for (const home of [undefined, '', '/', 'file:///x', 'http://billet.example.test/']) {
     eq(listenForAsks({ home, workspace: 'w', tool: 'cast', fetch: n.fetch }), null, `home ${home}`);
   }
   await flush();
@@ -139,6 +139,34 @@ test('asks: Save sends the value in one request, to billet, then answers saved a
     await l.poll();
     assert(!sheetEl(), 'an answered ask still in the feed does not open again');
     eq(n.calls.filter(c => c.url.includes(SECRET) || c.body.includes(SECRET)).length, 1, 'still one request with the value');
+  } finally { l.stop(); }
+});
+
+test('asks: an answer that fails to arrive is sent again at the next poll, without reopening the sheet', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'WANDB_API_KEY')];
+  const base = n.fetch;
+  let failNext = true;
+  n.fetch = (url, init) => {
+    if (String(url).startsWith('/_billet/asks/') && failNext) {
+      failNext = false;
+      n.calls.push({ url: String(url), method: init.method, init, body: String(init.body) });
+      return Promise.reject(new Error('network'));
+    }
+    return base(url, init);
+  };
+  const { l } = listen(n);
+  try {
+    await flush();
+    valueInput().value = SECRET;
+    button('Save').click();
+    await flush();
+    assert(!sheetEl(), 'the sheet closes after the save');
+    await l.poll();
+    await flush();
+    assert(!sheetEl(), 'the sheet does not open again');
+    eq(answers(n), [['/_billet/asks/a1/answer', 'POST', { answer: 'saved' }], ['/_billet/asks/a1/answer', 'POST', { answer: 'saved' }]], 'the answer is sent again');
+    eq(n.calls.filter(c => c.url.includes(SECRET) || c.body.includes(SECRET)).length, 1, 'the value is not sent again');
   } finally { l.stop(); }
 });
 

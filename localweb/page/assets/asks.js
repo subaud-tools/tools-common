@@ -39,7 +39,7 @@ export function listenForAsks(o = {}) {
   } catch {
     return null;
   }
-  if (billet.protocol !== 'https:' && billet.protocol !== 'http:') return null;
+  if (billet.protocol !== 'https:') return null; // the value only ever travels over https
   const doFetch = o.fetch || ((...a) => fetch(...a));
   const setT = o.setTimeout || ((f, ms) => setTimeout(f, ms));
   const clearT = o.clearTimeout || (id => clearTimeout(id));
@@ -51,6 +51,7 @@ export function listenForAsks(o = {}) {
   let polling = null;
   let open = null; // { ask, sheet, input }
   const answered = new Set(); // ids answered here, until they leave the feed
+  const unsent = new Map(); // id -> answer whose post didn't arrive: sent again each poll while the ask is open
 
   const visible = () => doc.visibilityState !== 'hidden';
   const schedule = () => {
@@ -86,6 +87,10 @@ export function listenForAsks(o = {}) {
   function sync(list) {
     const ids = new Set(list.map(a => String(a.id)));
     for (const id of answered) if (!ids.has(id)) answered.delete(id);
+    for (const [id, what] of unsent) {
+      if (!ids.has(id)) unsent.delete(id);
+      else void answer({ id }, what);
+    }
     if (open && !ids.has(String(open.ask.id))) close();
     if (open) return;
     const next = list.find(a => !answered.has(String(a.id)));
@@ -93,13 +98,15 @@ export function listenForAsks(o = {}) {
   }
 
   function answer(ask, what) {
-    answered.add(String(ask.id));
-    return Promise.resolve(doFetch(`${FEED}/${encodeURIComponent(ask.id)}/answer`, {
+    const id = String(ask.id);
+    answered.add(id);
+    unsent.set(id, what);
+    return Promise.resolve(doFetch(`${FEED}/${encodeURIComponent(id)}/answer`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ answer: what }),
-    })).catch(() => {});
+    })).then(res => { if (res && res.ok) unsent.delete(id); }, () => {});
   }
 
   function close() {
