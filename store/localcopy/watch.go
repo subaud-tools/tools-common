@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,45 +31,62 @@ type step struct {
 	gen    uint64
 }
 
-// answer is billet's newest answer to a change of the copy's: the change,
-// billet's sequence it took, and when the answer came.
+// answer is billet's answer to a change of the copy's: the change, billet's
+// sequence it took, and when the answer came.
 type answer struct {
 	id, bseq int64
 	at       time.Time
 }
 
-// tracker holds each worker's step, billet's newest answer and the copy's
-// cursor under its own lock, never the store's mu or state, so a stall
-// holding those can't stop the watcher reading them.
+// tracker holds each worker's step, billet's answers the copy's cursor
+// hasn't reached and that cursor under its own lock, never the store's mu or
+// state, so a stall holding those can't stop the watcher reading them. The
+// answers are bounded by the copy's own changes billet took and the copy
+// hasn't applied.
 type tracker struct {
-	mu     sync.Mutex
-	steps  [workers]step
-	answer answer
-	cursor int64
+	mu      sync.Mutex
+	steps   [workers]step
+	answers []answer // in order of billet's sequence, each past cursor
+	cursor  int64
 }
 
-// answered records billet's answer to change id at bseq, when it is the
-// newest.
+// answered records billet's answer to change id at bseq, unless the copy's
+// cursor has already passed it.
 func (t *tracker) answered(id, bseq int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if bseq > t.answer.bseq {
-		t.answer = answer{id: id, bseq: bseq, at: time.Now()}
+	if bseq <= t.cursor {
+		return
 	}
+	i := len(t.answers)
+	for i > 0 && t.answers[i-1].bseq > bseq {
+		i--
+	}
+	t.answers = slices.Insert(t.answers, i, answer{id: id, bseq: bseq, at: time.Now()})
 }
 
-// moved records the copy's cursor.
+// moved records the copy's cursor and drops the answers it has reached.
 func (t *tracker) moved(cursor int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.cursor = cursor
+	n := 0
+	for n < len(t.answers) && t.answers[n].bseq <= cursor {
+		n++
+	}
+	t.answers = slices.Delete(t.answers, 0, n)
 }
 
-// behind is billet's newest answer and the copy's cursor.
-func (t *tracker) behind() (answer, int64) {
+// behind is billet's oldest answer the copy's cursor hasn't reached (the
+// zero answer when none), the newest one's sequence (0 when none) and the
+// cursor.
+func (t *tracker) behind() (oldest answer, newest, cursor int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.answer, t.cursor
+	if len(t.answers) == 0 {
+		return answer{}, 0, t.cursor
+	}
+	return t.answers[0], t.answers[len(t.answers)-1].bseq, t.cursor
 }
 
 // set records that worker began name at cursor now; "" is idle.
@@ -118,11 +136,13 @@ func (s *Store) idle(worker int) {
 // watch checks each worker's step every opts.StepCheck until the store
 // closes. A step that has run past opts.StepLimit is logged with its start
 // and cursor, once per stall: again only after that worker's step has moved
-// and stuck once more. So is a change billet answered more than
-// opts.StepLimit ago at a sequence the copy's cursor hasn't reached (its push
-// never came, with every worker idle), with when billet's feed connected,
+// and stuck once more. So is the oldest change billet answered at a
+// sequence the copy's cursor hasn't reached, once that answer is
+// opts.StepLimit old (its push never came, with every worker idle, however
+// many changes the copy sends meanwhile), with when billet's feed connected,
 // last read a frame and last got a push: again only once the cursor has
-// reached that sequence and the copy falls behind once more. The whole
+// reached every answer held while the stall was on (catching up is not a
+// second stall) and the copy falls behind once more. The whole
 // process's goroutine dump follows, once for the stall: a worker stuck behind
 // one already reported and still stuck (the feed waiting to hand a batch to a
 // stuck follower) gets its line and no second dump. It neither cancels nor
@@ -132,7 +152,7 @@ func (s *Store) watch() {
 	tick := time.NewTicker(s.opts.StepCheck)
 	defer tick.Stop()
 	var told [workers]uint64 // the gen of each worker's step last reported
-	var toldBehind int64     // billet's sequence the copy was last reported behind, until it reaches it
+	var toldBehind int64     // the newest answer's sequence held while the copy was reported behind, until it reaches it
 	for {
 		select {
 		case <-tick.C:
@@ -158,12 +178,13 @@ func (s *Store) watch() {
 			s.logf("%s stuck for %s: %s, since %s, at cursor %d", workerName[w], time.Since(st.start).Round(time.Millisecond),
 				st.name, st.start.Format(time.RFC3339), st.cursor)
 		}
-		if a, cursor := s.steps.behind(); toldBehind > 0 && cursor >= toldBehind {
+		if a, newest, cursor := s.steps.behind(); toldBehind > 0 && cursor >= toldBehind {
 			toldBehind = 0
 		} else if toldBehind > 0 {
 			ongoing = true
+			toldBehind = max(toldBehind, newest)
 		} else if a.bseq > cursor && time.Since(a.at) >= s.opts.StepLimit {
-			toldBehind = a.bseq
+			toldBehind = newest
 			stuck = append(stuck, "copy")
 			connected, frame, push := s.remote.FeedHeard()
 			s.logf("copy behind billet: billet answered change %d at %d %s ago, copy at cursor %d; feed connected %s, last frame %s, last push %s",
