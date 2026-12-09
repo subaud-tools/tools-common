@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.180.1
+
+### Fixed
+- `localweb/page`: the masked sheet's Save sends `x-amz-content-sha256`, the SHA-256 of its body, as billet's own page does. CloudFront signs requests to billet's API function with origin access control and refused the sheet's PUT without it, which the browser reported as "billet couldn't be reached". The hint names billet's Settings page, where secrets now live.
+
 ## 0.180.0
 
 ### Added

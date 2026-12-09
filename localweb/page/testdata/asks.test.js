@@ -60,7 +60,7 @@ test('asks: an open ask opens the masked sheet, drawn as the mockup', async () =
     eq(['data-1p-ignore', 'data-op-ignore', 'data-lpignore', 'data-bwignore', 'data-form-type', 'autocapitalize'].map(a => value.getAttribute(a)), ['', '', 'true', '', 'other', 'none'], 'password managers skip the value');
     eq(value.spellcheck, false, 'no spellcheck');
     eq([...s.querySelectorAll('.kit-field-label')].map(x => x.textContent), ['Name', 'Value']);
-    eq(s.querySelector('.kit-field-hint').textContent, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Account page.');
+    eq(s.querySelector('.kit-field-hint').textContent, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Settings page.');
     eq([...s.querySelectorAll('.kit-btns button')].map(b => b.textContent), ['Save', 'Cancel']);
     assert(s.querySelector('.kit-sheet-error'), 'the error line');
     assert(document.activeElement === value, 'focus on the value');
@@ -130,6 +130,8 @@ test('asks: Save sends the value in one request, to billet, then answers saved a
     const put = withValue[0];
     eq([put.url, put.method, put.init.credentials], ['https://billet.example.test/api/me/secrets/WANDB_API_KEY', 'PUT', 'include']);
     eq([put.init.headers['X-Billet'], put.init.headers['Content-Type']], ['1', 'application/json']);
+    const want = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(put.body)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    eq(put.init.headers['x-amz-content-sha256'], want, 'the body\'s SHA-256, which CloudFront\'s origin access control needs');
     eq(JSON.parse(put.body), { value: SECRET, source: 'diazo' });
     eq(answers(n), [['/_billet/asks/a%201/answer', 'POST', { answer: 'saved' }]]);
     assert(!sheetEl(), 'the sheet closes');
