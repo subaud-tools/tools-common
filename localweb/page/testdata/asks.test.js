@@ -21,7 +21,11 @@ function net() {
       const json = (o, status = 200) => Promise.resolve(new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } }));
       if (u === '/_billet/asks') return typeof n.feed === 'number' ? json({ error: 'no' }, n.feed) : json(n.feed);
       if (u.startsWith('/_billet/asks/')) return Promise.resolve(new Response(null, { status: 204 }));
+      if (u === 'https://billet.example.test/api/session/refresh' && n.refresh !== undefined) {
+        return Promise.resolve(new Response(null, { status: n.refresh }));
+      }
       if (u.startsWith('https://billet.example.test/api/me/secrets/')) {
+        if (Array.isArray(n.save)) { const next = n.save.shift(); return json(next.body, next.status); }
         if (n.save instanceof Error) return Promise.reject(n.save);
         return json(n.save.body, n.save.status);
       }
@@ -171,6 +175,28 @@ test('asks: an answer that fails to arrive is sent again at the next poll, witho
     assert(!sheetEl(), 'the sheet does not open again');
     eq(answers(n), [['/_billet/asks/a1/answer', 'POST', { answer: 'saved' }], ['/_billet/asks/a1/answer', 'POST', { answer: 'saved' }]], 'the answer is sent again');
     eq(n.calls.filter(c => c.url.includes(SECRET) || c.body.includes(SECRET)).length, 1, 'the value is not sent again');
+  } finally { l.stop(); }
+});
+
+test('asks: a save that comes back signed out renews the sign-in once and saves', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'K')];
+  n.refresh = 204;
+  n.save = [{ status: 401, body: { error: 'sign in again' } }, { status: 201, body: { result: 'added' } }];
+  const { l } = listen(n);
+  try {
+    await flush();
+    valueInput().value = SECRET;
+    button('Save').click();
+    await flush();
+    const renew = n.calls.filter(c => c.url === 'https://billet.example.test/api/session/refresh');
+    eq(renew.length, 1, 'one refresh');
+    eq([renew[0].method, renew[0].init.credentials, renew[0].init.headers['X-Billet']], ['POST', 'include', '1']);
+    assert(/^[0-9a-f]{64}$/.test(renew[0].init.headers['x-amz-content-sha256']), 'the empty body\'s hash');
+    assert(!renew[0].body.includes(SECRET), 'the refresh carries no value');
+    eq(n.calls.filter(c => c.body.includes(SECRET) || c.url.includes(SECRET)).map(c => c.url), ['https://billet.example.test/api/me/secrets/K', 'https://billet.example.test/api/me/secrets/K'], 'the value only in the two saves');
+    assert(!sheetEl(), 'saved and closed');
+    eq(answers(n), [['/_billet/asks/a1/answer', 'POST', { answer: 'saved' }]]);
   } finally { l.stop(); }
 });
 

@@ -27,6 +27,14 @@ const EVERY = 2000;
 // again) stops it, so one window never shows two sheets for one ask.
 let running = null;
 
+// sha256 is text's SHA-256 in hex: CloudFront signs requests to billet's
+// API function with origin access control, and Lambda then needs every
+// request's body hash in x-amz-content-sha256 (billet's own page sends it).
+async function sha256(text) {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return [...sum].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 // listenForAsks starts listening for o.home (the place's home, billet's start
 // page), o.workspace (the place's workspace, named on the sheet when the ask
 // names none) and o.tool (the page's tool, sent as the secret's source). It
@@ -149,16 +157,17 @@ export function listenForAsks(o = {}) {
       let because = '';
       try {
         const body = JSON.stringify({ value: mine.input.value, source: o.tool || '' });
-        // CloudFront signs requests to billet's API function with origin
-        // access control, and Lambda then needs every body's SHA-256 in
-        // x-amz-content-sha256 (billet's own page sends it too).
-        const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
-        const res = await doFetch(new URL(`/api/me/secrets/${encodeURIComponent(ask.name)}`, billet.origin).href, {
+        const put = async () => doFetch(new URL(`/api/me/secrets/${encodeURIComponent(ask.name)}`, billet.origin).href, {
           method: 'PUT',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'X-Billet': '1', 'x-amz-content-sha256': [...sum].map(b => b.toString(16).padStart(2, '0')).join('') },
+          headers: { 'Content-Type': 'application/json', 'X-Billet': '1', 'x-amz-content-sha256': await sha256(body) },
           body,
         });
+        let res = await put();
+        // billet's sign-in cookie lasts an hour and only billet's own page
+        // renewed it: a save that comes back signed out renews it once, as
+        // that page does (session.js), and saves again.
+        if (res.status === 401 && (await renew())) res = await put();
         if (res.ok) {
           if (open === mine) close();
           void answer(ask, 'saved');
@@ -172,6 +181,19 @@ export function listenForAsks(o = {}) {
         saveBtn.disabled = false;
       }
       if (open === mine) s.error(`billet couldn't save it: ${because}`);
+    }
+
+    async function renew() {
+      try {
+        const r = await doFetch(new URL('/api/session/refresh', billet.origin).href, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-Billet': '1', 'x-amz-content-sha256': await sha256('') },
+        });
+        return r.ok;
+      } catch {
+        return false;
+      }
     }
 
     function cancel() {
