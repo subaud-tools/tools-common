@@ -4,6 +4,15 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.180.0
+
+### Added
+- `localweb/page`: `textField`'s `secret` option, a masked field for a secret's value: `type="password"`, `autocomplete="off"`, no spellcheck, `autocapitalize="none"`, and the attributes password managers skip a field by: `data-1p-ignore` and `data-op-ignore` (1Password's documented pair), `data-lpignore="true"` (LastPass), `data-bwignore` (Bitwarden) and `data-form-type="other"` (Dashlane). Typed in `kit.d.ts`.
+- `localweb/page`: `tickList({ items: [{label, detail?, value, checked?}], onChange? })`, ticks one per line in `div.kit-tick-list`, stacked 8px apart at every width, each the kit's `tick` with its words and an optional muted detail (`.kit-meta`) under them; a long label wraps inside the list. `onChange` gets the tick's value and checked. It returns `{el, ticks}`, each tick `{el, input}`. Re-exported from `kit.js`, typed in `kit.d.ts`.
+
+### Changed
+- `localweb/page`: the masked sheet's Value field is `textField` with `secret`, so 1Password, LastPass, Bitwarden and Dashlane no longer offer to save the secret as a login.
+
 ## 0.179.0
 
 ### Added
