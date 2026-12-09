@@ -131,7 +131,7 @@ export function listenForAsks(o = {}) {
         h('p', null, 'Your agent in ', h('b', null, ask.workspace || o.workspace || ''), `${work} asked for this${why}${end}`),
         name.el,
         value.el,
-        h('p', { class: 'kit-field-hint' }, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Account page.'),
+        h('p', { class: 'kit-field-hint' }, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Settings page.'),
       ],
       actions: [{ label: 'Save', fill: true, run: () => void save() }, { label: 'Cancel', run: cancel }],
       canDismiss: () => false,
@@ -148,11 +148,16 @@ export function listenForAsks(o = {}) {
       s.error();
       let because = '';
       try {
+        const body = JSON.stringify({ value: mine.input.value, source: o.tool || '' });
+        // CloudFront signs requests to billet's API function with origin
+        // access control, and Lambda then needs every body's SHA-256 in
+        // x-amz-content-sha256 (billet's own page sends it too).
+        const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
         const res = await doFetch(new URL(`/api/me/secrets/${encodeURIComponent(ask.name)}`, billet.origin).href, {
           method: 'PUT',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'X-Billet': '1' },
-          body: JSON.stringify({ value: mine.input.value, source: o.tool || '' }),
+          headers: { 'Content-Type': 'application/json', 'X-Billet': '1', 'x-amz-content-sha256': [...sum].map(b => b.toString(16).padStart(2, '0')).join('') },
+          body,
         });
         if (res.ok) {
           if (open === mine) close();
