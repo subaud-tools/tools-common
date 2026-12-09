@@ -543,6 +543,8 @@ export interface TextFieldOptions {
   mono?: boolean;
   hint?: string;
   id?: string;
+  /** A masked field for a secret's value: type password, autocomplete off, no spellcheck or autocapitalize, and the attributes password managers skip a field by (data-1p-ignore, data-op-ignore, data-lpignore="true", data-bwignore, data-form-type="other"). Ignored with lines. */
+  secret?: boolean;
   onInput?(value: string): void;
 }
 
@@ -559,6 +561,22 @@ export function tick(o: {
   value?: string;
   onChange?(checked: boolean): void;
 }): { el: HTMLLabelElement; input: HTMLInputElement };
+
+/** One tick of a tickList. */
+export interface TickListItem {
+  label: Node | string;
+  /** A muted line (span.kit-meta) under the words. */
+  detail?: string;
+  /** The input's value attribute. */
+  value: string;
+  checked?: boolean;
+}
+
+/** Ticks one per line in div.kit-tick-list, stacked one under another at every width, 8px apart: each a tick (label.kit-tick) with its words and an optional muted detail under them. onChange gets the tick's value and checked on every change. ticks follow items' order; read each input's checked and value. */
+export function tickList(o: {
+  items: TickListItem[];
+  onChange?(value: string, checked: boolean): void;
+}): { el: HTMLDivElement; ticks: { el: HTMLLabelElement; input: HTMLInputElement }[] };
 
 /** One choice of a pickField. */
 export interface PickChoice {

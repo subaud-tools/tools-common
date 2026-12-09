@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
-import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick } from '/_kit/dom.js';
+import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList } from '/_kit/dom.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
@@ -2273,6 +2273,19 @@ test('dom: textField omits its hint and takes mono', () => {
   assert(textField({ label: 'a' }).input.id !== textField({ label: 'b' }).input.id, 'each its own id');
 });
 
+test('dom: textField with secret is a masked field password managers skip', () => {
+  const f = textField({ label: 'Value', mono: true, secret: true });
+  fixture().append(f.el);
+  const i = f.input;
+  eq([i.tagName, i.type, i.className, i.getAttribute('autocomplete'), i.spellcheck, i.getAttribute('autocapitalize')],
+    ['INPUT', 'password', 'kit-input mono', 'off', false, 'none']);
+  eq(['data-1p-ignore', 'data-op-ignore', 'data-bwignore'].map(a => i.hasAttribute(a)), [true, true, true], '1Password and Bitwarden skip it');
+  eq([i.getAttribute('data-lpignore'), i.getAttribute('data-form-type')], ['true', 'other'], 'LastPass and Dashlane skip it');
+  const plain = textField({ label: 'Name' }).input;
+  eq([plain.type, plain.hasAttribute('data-1p-ignore'), plain.hasAttribute('autocomplete')], ['text', false, false], 'without secret, a plain text field');
+  fixture().replaceChildren();
+});
+
 test('dom: textField with lines is a label over a textarea with the input look', () => {
   const got = [];
   const f = textField({ label: 'Config', lines: 6, mono: true, value: 'a\nb', onInput: v => got.push(v) });
@@ -3072,4 +3085,36 @@ test('dom: a kit-tick centres its box on its words', () => {
   }
   t.el.querySelector('span').click();
   eq([t.input.checked, seen], [false, [false]], 'a press on the words ticks the box and calls onChange');
+});
+
+test('dom: tickList stacks one tick per line, each with its words and a muted detail', () => {
+  const fx = fixture();
+  const seen = [];
+  const l = tickList({
+    items: [
+      { label: 'tools', detail: 'subaud-tools · 3 people', value: 'tools', checked: true },
+      { label: 'a much longer workspace name that wraps on a phone', value: 'long' },
+      { label: 'timewalk', detail: 'stopped', value: 'timewalk' },
+    ],
+    onChange: (value, checked) => seen.push([value, checked]),
+  });
+  fx.append(l.el);
+  try {
+    eq([l.el.tagName, l.el.className, l.ticks.length], ['DIV', 'kit-tick-list', 3]);
+    eq(l.ticks.map(t => [t.el.className, t.input.type, t.input.value, t.input.checked]),
+      [['kit-tick', 'checkbox', 'tools', true], ['kit-tick', 'checkbox', 'long', false], ['kit-tick', 'checkbox', 'timewalk', false]]);
+    const d = l.ticks[0].el.querySelector('.kit-meta');
+    eq(d && d.textContent, 'subaud-tools · 3 people', 'the detail, muted');
+    eq(cs(d).color, cs(fx.appendChild(h('span', { class: 'kit-meta' }))).color, 'in the kit\'s muted meta');
+    assert(!l.ticks[1].el.querySelector('.kit-meta'), 'no detail, no meta');
+    for (const w of [1280, 390]) {
+      fx.style.width = w + 'px';
+      const rows = l.ticks.map(t => t.el.getBoundingClientRect());
+      for (let k = 1; k < rows.length; k++) assert(rows[k].top >= rows[k - 1].bottom, `at ${w}, row ${k} is under row ${k - 1} (${rows[k].top} vs ${rows[k - 1].bottom})`);
+      eq(new Set(rows.map(r => Math.round(r.left))).size, 1, `at ${w}, the rows share a left edge`);
+      assert(rows.every(r => r.right <= l.el.getBoundingClientRect().right + 0.5), `at ${w}, every row fits the list`);
+    }
+    l.ticks[2].el.querySelector('span').click();
+    eq([l.ticks[2].input.checked, seen], [true, [['timewalk', true]]], 'a press on the words ticks it and calls onChange');
+  } finally { fx.style.width = ''; fx.replaceChildren(); }
 });

@@ -656,6 +656,12 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 
 /* a checkbox and its words in one label (dom.js tick), the box centred on them */
 .kit-tick { display: inline-flex; gap: 8px; align-items: center; }
+/* ticks one per line (dom.js tickList), each with its words and a muted
+   detail under them; a long label wraps inside the list */
+.kit-tick-list { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.kit-tick-list > .kit-tick { max-width: 100%; }
+.kit-tick-list > .kit-tick > span { min-width: 0; overflow-wrap: anywhere; }
+.kit-tick-list .kit-meta { display: block; padding-top: 2px; }
 
 /* the kit's dropdown (dom.js pickField): a kit-input button with a chevron
    that opens the row menu's surface in the top layer, placed by pickField

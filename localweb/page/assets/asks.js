@@ -123,10 +123,7 @@ export function listenForAsks(o = {}) {
     const end = /[.!?]$/.test(why) ? '' : '.';
     const name = textField({ label: 'Name', value: ask.name, mono: true });
     name.input.readOnly = true;
-    const value = textField({ label: 'Value', mono: true });
-    value.input.type = 'password';
-    value.input.setAttribute('autocomplete', 'off');
-    value.input.spellcheck = false;
+    const value = textField({ label: 'Value', mono: true, secret: true });
     let busy = false;
     const s = sheet({
       title: 'Your agent wants a secret',

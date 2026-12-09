@@ -938,13 +938,23 @@ export function settingLine(o) {
 // textField is a label over a text input, with an optional hint line under it;
 // onInput gets the value on every input. mono sets the input in the mono face
 // (a repo, a code). lines of 2 or more draws a textarea of that many rows in
-// place of the input (a pasted config). It returns { el, input }.
+// place of the input (a pasted config). secret makes it a masked field for a
+// secret's value: a password input with no autocomplete, spellcheck or
+// capitals, carrying the attributes password managers skip a field by
+// (1Password's data-1p-ignore and data-op-ignore, LastPass's data-lpignore,
+// Bitwarden's data-bwignore, Dashlane's data-form-type="other"), so none
+// offers to save it as a login. It returns { el, input }.
 export function textField(o) {
   const cls = 'kit-input' + (o.mono ? ' mono' : '');
   const id = o.id || `kit-field-${++fieldIds}`;
   const input = o.lines >= 2
     ? h('textarea', { class: cls, id, rows: o.lines, value: o.value || '', placeholder: o.placeholder || '' })
-    : h('input', { class: cls, type: 'text', id, value: o.value || '', placeholder: o.placeholder || '' });
+    : h('input', { class: cls, type: o.secret ? 'password' : 'text', id, value: o.value || '', placeholder: o.placeholder || '' });
+  if (o.secret && input.tagName === 'INPUT') {
+    input.spellcheck = false;
+    for (const [k, v] of [['autocomplete', 'off'], ['autocapitalize', 'none'], ['data-1p-ignore', ''], ['data-op-ignore', ''],
+      ['data-lpignore', 'true'], ['data-bwignore', ''], ['data-form-type', 'other']]) input.setAttribute(k, v);
+  }
   if (o.onInput) input.addEventListener('input', () => o.onInput(input.value));
   const el = h('div', { class: 'kit-field' },
     h('label', { class: 'kit-field-label', for: input.id }, o.label),
@@ -959,6 +969,21 @@ export function tick(o) {
   const input = h('input', { type: 'checkbox', checked: !!o.checked, value: o.value !== undefined ? o.value : null });
   if (o.onChange) input.addEventListener('change', () => o.onChange(input.checked));
   return { el: h('label', { class: 'kit-tick' }, input, h('span', null, o.label)), input };
+}
+
+// tickList is a list of ticks, one per line, stacked one under another at
+// every width: each a tick with its words and, given detail, a muted line
+// (kit-meta) under them. onChange gets the tick's value and checked on every
+// change. It returns { el, ticks }, each tick { el, input }, so the caller
+// reads input.checked and input.value.
+export function tickList(o) {
+  const ticks = (o.items || []).map(it => {
+    const t = tick({ label: it.label, value: it.value, checked: it.checked,
+      onChange: o.onChange ? checked => o.onChange(t.input.value, checked) : undefined });
+    if (it.detail) t.el.querySelector('span').append(h('span', { class: 'kit-meta' }, it.detail));
+    return t;
+  });
+  return { el: h('div', { class: 'kit-tick-list' }, ticks.map(t => t.el)), ticks };
 }
 
 // The one pop-out open on the page (a row's ⋯ menu, a dropdown): opening

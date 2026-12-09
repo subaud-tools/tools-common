@@ -57,6 +57,8 @@ test('asks: an open ask opens the masked sheet, drawn as the mockup', async () =
     const [name, value] = s.querySelectorAll('input');
     eq([name.value, name.readOnly, name.type], ['WANDB_API_KEY', true, 'text'], 'the name, read-only');
     eq([value.value, value.type, value.getAttribute('autocomplete')], ['', 'password', 'off'], 'the value, masked');
+    eq(['data-1p-ignore', 'data-op-ignore', 'data-lpignore', 'data-bwignore', 'data-form-type', 'autocapitalize'].map(a => value.getAttribute(a)), ['', '', 'true', '', 'other', 'none'], 'password managers skip the value');
+    eq(value.spellcheck, false, 'no spellcheck');
     eq([...s.querySelectorAll('.kit-field-label')].map(x => x.textContent), ['Name', 'Value']);
     eq(s.querySelector('.kit-field-hint').textContent, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Account page.');
     eq([...s.querySelectorAll('.kit-btns button')].map(b => b.textContent), ['Save', 'Cancel']);
