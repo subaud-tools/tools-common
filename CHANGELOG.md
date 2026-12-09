@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.16.0
+
+### Changed
+- `store/localcopy`: the watcher names a copy behind billet from the oldest answer of billet's that the copy's cursor hasn't reached, not the newest. A copy whose pushes stopped while it kept sending writes now logs "copy behind billet" within `StepLimit`; before, billet's newest answer stayed fresh and the line never came (70 minutes on timewalk on 9 December). It logs once per stall: again only after the copy has caught up past every answer held during the stall and falls behind once more, so a recovery that catches up in batches logs no second line. It still only reports.
+
 ## 0.180.2
 
 ### Fixed

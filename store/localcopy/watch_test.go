@@ -44,6 +44,19 @@ func (l *logged) count(s string) int {
 	return n
 }
 
+// stuck is every line but the goroutine dumps.
+func (l *logged) stuck() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for _, line := range l.lines {
+		if !strings.HasPrefix(line, "goroutine dump") {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
 // watched opens a filled copy at path on srv, through rem, whose watcher
 // reports a step past 300ms into log.
 func watched(t *testing.T, srv *storetest.Server, rem *billet.Store, path string, log *logged) *localcopy.Store {
@@ -185,5 +198,76 @@ func TestACopyBehindBilletIsNamedWithOneDump(t *testing.T) {
 	}
 	if n := log.count("goroutine dump"); n != 1 {
 		t.Fatalf("%d goroutine dumps, want 1", n)
+	}
+}
+
+// A copy behind billet is named while it keeps sending changes, so billet's
+// newest answer stays fresh: the line names the oldest change billet answered
+// that the copy hasn't reached, once for the stall, and once more for the next
+// stall after the copy caught up.
+func TestACopyBehindBilletWhileItSendsIsNamed(t *testing.T) {
+	srv := storetest.NewServer(t)
+	var log logged
+	rem, err := billet.Open(billet.Machine(srv.URL, unsigned, nil), "ws", wire.Diazo, fast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rem.Close() })
+	st := watched(t, srv, rem, filepath.Join(t.TempDir(), "diazo.db"), &log)
+	ctx := context.Background()
+	put(t, remote(t, srv), "first", `1`) // one push reaches the copy
+	wait(t, "the first push", func() bool { _, err := st.Get(ctx, key("first")); return err == nil })
+	defer srv.ReleasePushes(false) // a failing check never leaves the pushes held
+	time.Sleep(200 * time.Millisecond)
+	dumps := log.count("goroutine dump") // a slow start may have had its own
+
+	sent := 0 // the copy's changes so far: the nth has id n
+	send := func() {
+		sent++
+		if _, err := st.Send(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key(fmt.Sprintf("k%d", sent)), Data: json.RawMessage(`1`)}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// stall holds pushes and sends a change every 100ms until the line
+	// naming the stall's first change is logged, which must come within
+	// the step limit and a few checks of it.
+	stall := func(lines int) {
+		t.Helper()
+		srv.HoldPushes()
+		want := fmt.Sprintf("copy behind billet: billet answered change %d at", sent+1)
+		for end := time.Now().Add(2 * time.Second); log.count(want) == 0; time.Sleep(100 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("no line holds %q: %q", want, log.lines)
+			}
+			send()
+		}
+		if n := log.count("copy behind billet"); n != lines {
+			t.Fatalf("%d copy-behind lines, want %d: %q", n, lines, log.lines)
+		}
+	}
+	catchUp := func() {
+		t.Helper()
+		srv.ReleasePushes(false)
+		last := key(fmt.Sprintf("k%d", sent))
+		wait(t, "the copy to apply the held changes", func() bool { _, err := st.Get(ctx, last); return err == nil })
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	stall(1)
+	for range 5 { // still behind, still sending: no second line
+		send()
+		time.Sleep(100 * time.Millisecond)
+	}
+	catchUp()
+	if n := log.count("copy behind billet"); n != 1 {
+		t.Fatalf("%d copy-behind lines, want 1", n)
+	}
+	if n := log.count("goroutine dump") - dumps; n != 1 {
+		t.Fatalf("%d goroutine dumps for the stall, want 1: %q", n, log.stuck())
+	}
+	stall(2)
+	catchUp()
+	if n := log.count("copy behind billet"); n != 2 {
+		t.Fatalf("%d copy-behind lines, want 2", n)
 	}
 }
