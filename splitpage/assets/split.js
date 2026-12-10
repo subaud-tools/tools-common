@@ -14246,17 +14246,20 @@ function signInAddress(header, page) {
 }
 function frameSignIn(data, home) {
   if (typeof data !== "object" || data === null) return null;
+  const at4 = httpAddress(home);
+  if (at4 === null || new URL(at4).protocol !== "https:") return null;
   const { type, to } = data;
   const address = type === "kit.signin" ? httpAddress(to) : null;
-  if (address === null) return null;
-  const at4 = httpAddress(home);
-  return at4 === null || new URL(at4).origin === new URL(address).origin ? address : null;
+  return address !== null && new URL(at4).origin === new URL(address).origin ? address : null;
 }
 var textTypes = /* @__PURE__ */ new Set(["", "text", "search", "url", "tel", "email", "password", "number"]);
 function typedBox(box) {
   if (box.readOnly || box.disabled) return false;
   if (box.localName === "input" && !textTypes.has(box.type.toLowerCase())) return false;
   return box.value !== box.defaultValue;
+}
+function goesBySelf(o2) {
+  return o2.whole && o2.tabs === 0 && !o2.typed;
 }
 
 // tabs.ts
@@ -14461,7 +14464,7 @@ function typedOnPage() {
 function goToSignIn() {
   if (signInTo !== "") leave(signInAddress(signInTo, location.href));
 }
-function endSignIn(to, typedInFrame) {
+function endSignIn(to) {
   if (signInTo !== "") return;
   signInTo = to;
   let whole = true;
@@ -14470,20 +14473,20 @@ function endSignIn(to, typedInFrame) {
   } catch {
     whole = false;
   }
-  const going = whole && !typedInFrame && !typedOnPage();
+  const going = goesBySelf({ whole, tabs: tabs?.list().tabs?.length ?? 0, typed: typedOnPage() });
   bar?.signInEnded(going, goToSignIn);
   if (going) goToSignIn();
 }
 function signedOut(res) {
   const to = signInHeader(res.headers);
   if (to === null) return false;
-  endSignIn(to, false);
+  endSignIn(to);
   return true;
 }
 addEventListener("message", (ev) => {
   if (!tabs?.from(ev.source)) return;
   const to = frameSignIn(ev.data, bar?.home() ?? "");
-  if (to !== null) endSignIn(to, ev.data.typed === true);
+  if (to !== null) endSignIn(to);
 });
 function leave(href) {
   const stand = window.splitPageLeave;

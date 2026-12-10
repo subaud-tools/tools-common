@@ -44,14 +44,17 @@ export function signInAddress(header: string, page: string): string {
 // frameSignIn is the address a frame's {type: "kit.signin", to} names (the
 // kit's signin.js posts it when a kit page in a frame finds its sign-in
 // ended), or null when the message is not one: to must be an http(s)
-// address, on the origin of the place's home when that is an address.
+// address on the origin of the place's home, which must be an absolute
+// https address (billet's start page). A split page with no billet home (on
+// this machine, home "/") ignores every kit.signin, so a frame that went
+// elsewhere can't move the whole tab.
 export function frameSignIn(data: unknown, home: string): string | null {
   if (typeof data !== 'object' || data === null) return null;
+  const at = httpAddress(home);
+  if (at === null || new URL(at).protocol !== 'https:') return null;
   const { type, to } = data as { type?: unknown; to?: unknown };
   const address = type === 'kit.signin' ? httpAddress(to) : null;
-  if (address === null) return null;
-  const at = httpAddress(home);
-  return at === null || new URL(at).origin === new URL(address).origin ? address : null;
+  return address !== null && new URL(at).origin === new URL(address).origin ? address : null;
 }
 
 // What typedBox reads of a textarea or an input.
@@ -72,4 +75,12 @@ export function typedBox(box: TypedBox): boolean {
   if (box.readOnly || box.disabled) return false;
   if (box.localName === 'input' && !textTypes.has(box.type.toLowerCase())) return false;
   return box.value !== box.defaultValue;
+}
+
+// goesBySelf says whether the split page goes to billet's sign-in by itself:
+// only as the whole tab (whole), with no tool tab open (tabs) and no typed
+// text on its own page. A tool frame is another origin whose boxes it can't
+// read, so with any tab open it shows Sign in and waits for the press.
+export function goesBySelf(o: { whole: boolean; tabs: number; typed: boolean }): boolean {
+  return o.whole && o.tabs === 0 && !o.typed;
 }

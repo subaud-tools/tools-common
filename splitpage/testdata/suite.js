@@ -1150,21 +1150,29 @@ if (phone) {
 
   // Last: a page whose billet sign-in ended stays that way.
   test('when billet’s sign-in ends, the bar says so once, the terminal keeps its output, and Sign in moves the whole tab', async () => {
+    // A split page with no billet home (session s1's is "/") ignores every kit.signin.
+    await load('/?session=s1');
+    const local = (await (await post('/api/split/open', { session: 's1', address: `${send}?local`, title: 'Local' })).json()).selected;
+    await tell(local, { post: { type: 'kit.signin', to: 'https://billet.example.test/?w=tools-workspace' } });
+    await sleep(300);
+    assert(doc().querySelectorAll('#bar .kit-live').length === 0, 'a local split page showed the pill');
+    barTab(local).querySelector('.tab-close').click();
+    await until(() => !barTab(local), 'the local tab closes');
     await load('/?session=signin');
     const leaves = [];
     win().splitPageLeave = (href) => leaves.push(href);
     const pills = () => [...doc().querySelectorAll('#bar .kit-live')];
     const to = 'https://billet.example.test/?w=tools-workspace';
     // Only its own frames are heard.
-    win().postMessage({ type: 'kit.signin', to, typed: false }, '*');
+    win().postMessage({ type: 'kit.signin', to }, '*');
     await sleep(200);
     assert(pills().length === 0, 'a window that is not one of its frames is ignored');
     let res = await post('/api/split/open', { session: 'signin', address: send, title: 'One' });
     const a = (await res.json()).selected;
     res = await post('/api/split/open', { session: 'signin', address: `${send}?two`, title: 'Two' });
     const b = (await res.json()).selected;
-    await tell(a, { post: { type: 'kit.signin', to, typed: false } });
-    await tell(b, { post: { type: 'kit.signin', to, typed: false } });
+    await tell(a, { post: { type: 'kit.signin', to } });
+    await tell(b, { post: { type: 'kit.signin', to } });
     await until(() => pills().length > 0, 'the pill shows');
     // The reconnect's check gets billet's answer too.
     await until(() => split().canSend(), 'the replay is written');

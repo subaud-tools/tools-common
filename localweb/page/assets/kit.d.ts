@@ -116,11 +116,10 @@ export interface SignInState {
 /** The parts of a window signin.js uses (a fake one in tests). */
 export type SignInWindow = Pick<Window, 'top' | 'self' | 'parent' | 'document'> & { location: Pick<Location, 'href' | 'assign'> };
 
-/** The message a page in a frame posts to its parent (cast's split page) when its billet sign-in ends: to is the header's address, typed whether a box on the page holds typed text. */
+/** The message a page in a frame posts to its parent (cast's split page) when its billet sign-in ends: to is the header's address. */
 export interface SignInMessage {
   type: 'kit.signin';
   to: string;
-  typed: boolean;
 }
 
 /** The answer's X-Billet-Signin when it is an http(s) address, else null. */

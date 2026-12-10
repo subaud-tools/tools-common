@@ -17,8 +17,9 @@
 //   button that does the same (goToSignIn). billet's start page signs the
 //   browser in again and comes back to the address;
 // - in a frame (cast's split page), the page draws nothing and posts
-//   {type: "kit.signin", to: <the header>, typed} to its parent, which shows
-//   it once in its own bar and moves the whole tab.
+//   {type: "kit.signin", to: <the header>} to its parent, which shows it
+//   once in its own bar and moves the whole tab (by itself only with no tool
+//   page in a frame, since it can't read a frame's boxes).
 //
 // The state is per window. A caller passes its own window (o.window) only in
 // tests; pages use the global one.
@@ -124,12 +125,11 @@ export function endSignIn(header, win) {
   } catch {
     framed = true;
   }
-  const typed = typedText(w.document);
-  const st = { to: header, going: !framed && !typed, framed };
+  const st = { to: header, going: !framed && !typedText(w.document), framed };
   states.set(w, st);
   if (framed) {
     try {
-      w.parent.postMessage({ type: 'kit.signin', to: header, typed }, '*');
+      w.parent.postMessage({ type: 'kit.signin', to: header }, '*');
     } catch {
       // a parent gone: nothing to tell
     }

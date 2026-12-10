@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { frameSignIn, signInAddress, signInHeader, socketScheme, type TypedBox, typedBox } from './socket.ts';
+import { frameSignIn, goesBySelf, signInAddress, signInHeader, socketScheme, type TypedBox, typedBox } from './socket.ts';
 
 test('an https page opens its terminal socket over wss', () => {
   assert.equal(socketScheme('https:'), 'wss:');
@@ -31,13 +31,25 @@ test('Sign in goes to billet’s start page with then=open and to= the split pag
   assert.equal(bare.searchParams.get('then'), 'open');
 });
 
-test('a frame’s kit.signin counts only with an http(s) address on the place’s home, when it has one', () => {
-  assert.equal(frameSignIn({ type: 'kit.signin', to: home, typed: false }, home), home);
-  assert.equal(frameSignIn({ type: 'kit.signin', to: home }, '/'), home);
+test('a frame’s kit.signin counts only with an http(s) address on the place’s https home', () => {
+  assert.equal(frameSignIn({ type: 'kit.signin', to: home }, home), home);
   assert.equal(frameSignIn({ type: 'kit.signin', to: 'https://evil.example/' }, home), null);
-  assert.equal(frameSignIn({ type: 'kit.signin', to: 'javascript:alert(1)' }, '/'), null);
+  assert.equal(frameSignIn({ type: 'kit.signin', to: 'javascript:alert(1)' }, home), null);
   assert.equal(frameSignIn({ type: 'kit.shown', to: home }, home), null);
   assert.equal(frameSignIn('kit.signin', home), null);
+});
+
+test('with no billet home (a local split page) every kit.signin is ignored', () => {
+  assert.equal(frameSignIn({ type: 'kit.signin', to: home }, '/'), null);
+  assert.equal(frameSignIn({ type: 'kit.signin', to: home }, ''), null);
+  assert.equal(frameSignIn({ type: 'kit.signin', to: 'http://billet.subaud.io/?w=tools' }, 'http://billet.subaud.io/?w=tools'), null);
+});
+
+test('the split page goes to sign-in by itself only as the whole tab, with no tool tab open and nothing typed on it', () => {
+  assert.equal(goesBySelf({ whole: true, tabs: 0, typed: false }), true);
+  assert.equal(goesBySelf({ whole: true, tabs: 1, typed: false }), false, 'a tool frame may hold a note it can’t read');
+  assert.equal(goesBySelf({ whole: true, tabs: 0, typed: true }), false);
+  assert.equal(goesBySelf({ whole: false, tabs: 0, typed: false }), false);
 });
 
 test('a box holds typed text when its value differs from what it was drawn with', () => {

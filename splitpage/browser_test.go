@@ -131,7 +131,8 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		}
 		// Session asks is on a hosted workspace: its home is billet's start
 		// page, so the page listens for asks (testdata/billet-asks.json).
-		if session == "asks" {
+		// Session signin is too: a frame's kit.signin counts only there.
+		if session == "asks" || session == "signin" {
 			p.Home = "https://billet.example.test/?w=tools-workspace"
 		}
 		return p, true

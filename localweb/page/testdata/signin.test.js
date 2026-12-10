@@ -122,7 +122,7 @@ test('signin: in a frame the page tells its parent and goes nowhere', async () =
   const err = await failure(createApi({ fetch: f.fetch, window: win }).get('/plan'));
   assert(err.isSignInEnded, 'sign-in ended');
   eq(win.assigned, []);
-  eq(win.posted, [{ data: { type: 'kit.signin', to: HOME, typed: false }, origin: '*' }]);
+  eq(win.posted, [{ data: { type: 'kit.signin', to: HOME }, origin: '*' }]);
   eq(signInEnded(win).framed, true);
 });
 

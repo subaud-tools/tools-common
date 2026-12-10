@@ -31,7 +31,7 @@ import {
   widthKey,
 } from './layout.ts';
 import { sentText } from './relay.ts';
-import { frameSignIn, signInAddress, signInHeader, socketScheme, typedBox } from './socket.ts';
+import { frameSignIn, goesBySelf, signInAddress, signInHeader, socketScheme, typedBox } from './socket.ts';
 import { startTabs, type TabsView } from './tabs.ts';
 
 const fontFamily =
@@ -95,11 +95,11 @@ function showNotice(text: string, button: HTMLButtonElement | null = null): void
 
 // billet's sign-in for the workspace ended (socket.ts): the split page's own
 // answers (its reconnect's check among them) and its frames' kit pages (the
-// kit's {type: "kit.signin", to, typed}) tell it, and it says so once in its
-// bar. As the kit does on a page of its own: when the split page is the
-// whole tab and no box holds typed text (its own, or the frame's that told
-// it), it goes to billet's start page by itself, coming back to its own
-// address; otherwise Sign in waits for a press. Either moves the whole tab.
+// kit's {type: "kit.signin", to}) tell it, and it says so once in its bar.
+// It goes to billet's start page by itself, coming back to its own address,
+// only as the whole tab with no tool tab open and no typed text on its own
+// page (goesBySelf): a tool frame's boxes are another origin's, out of its
+// reach. Otherwise Sign in waits for a press. Either moves the whole tab.
 // The terminal keeps its last output.
 let signInTo = '';
 function typedOnPage(): boolean {
@@ -113,7 +113,7 @@ function typedOnPage(): boolean {
 function goToSignIn(): void {
   if (signInTo !== '') leave(signInAddress(signInTo, location.href));
 }
-function endSignIn(to: string, typedInFrame: boolean): void {
+function endSignIn(to: string): void {
   if (signInTo !== '') return;
   signInTo = to;
   let whole = true;
@@ -122,7 +122,7 @@ function endSignIn(to: string, typedInFrame: boolean): void {
   } catch {
     whole = false;
   }
-  const going = whole && !typedInFrame && !typedOnPage();
+  const going = goesBySelf({ whole, tabs: tabs?.list().tabs?.length ?? 0, typed: typedOnPage() });
   bar?.signInEnded(going, goToSignIn);
   if (going) goToSignIn();
 }
@@ -130,13 +130,13 @@ function endSignIn(to: string, typedInFrame: boolean): void {
 function signedOut(res: Response): boolean {
   const to = signInHeader(res.headers);
   if (to === null) return false;
-  endSignIn(to, false);
+  endSignIn(to);
   return true;
 }
 addEventListener('message', (ev) => {
   if (!tabs?.from(ev.source)) return; // only its own frames' pages
   const to = frameSignIn(ev.data, bar?.home() ?? '');
-  if (to !== null) endSignIn(to, (ev.data as { typed?: unknown }).typed === true);
+  if (to !== null) endSignIn(to);
 });
 
 // leave takes the whole tab to href. The browser suite stands in its own
