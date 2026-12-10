@@ -35,6 +35,39 @@ test('wizard: the band holds the title, "step N of M" and the track, done before
   assert(w.band.el.querySelector('.kit-band-under .kit-stages'), 'the track is on the band\'s second line');
 });
 
+test('wizard: steps that carry a state draw those states, a step with none to come', () => {
+  const steps = [
+    { key: 'aws', label: 'Your AWS', state: 'done' },
+    { key: 'github', label: 'GitHub' },
+    { key: 'claude', label: 'Claude', state: 'now' },
+    { key: 'openai', label: 'OpenAI', state: 'done' },
+    { key: 'ready', label: 'Ready', state: '' },
+  ];
+  const w = make({ steps, at: 'ready', question: 'Q' });
+  eq(stages(w), [['aws', 'done', null], ['github', '', null], ['claude', 'now', 'step'], ['openai', 'done', null], ['ready', '', null]]);
+  eq(card(w).querySelector('.kit-wiz-step').textContent, 'Ready · step 5 of 5', 'at still names the card and the count');
+  w.show({ at: 'size', question: 'Q', steps: STEPS });
+  eq(stages(w).map(s => s[1]), ['done', 'now', '', '', ''], 'steps with no state go back to done before, now, to come');
+});
+
+test('wizard: an at that names no step draws no current stage and no count, the card under its own label', () => {
+  const steps = [{ key: 'aws', label: 'Your AWS', state: 'done' }, { key: 'github', label: 'GitHub' }, { key: 'ready', label: 'Ready' }];
+  const w = make({ steps, at: 'install', label: 'Install · stopped', question: 'The install stopped', back: { run() {} } });
+  eq(stages(w), [['aws', 'done', null], ['github', '', null], ['ready', '', null]]);
+  assert(!w.band.el.querySelector('.kit-band-line .kit-meta'), 'no "step N of M" in the band');
+  eq([...card(w).children].slice(0, 2).map(x => [x.tagName, x.className, x.textContent]), [
+    ['P', 'kit-wiz-step', 'Install · stopped'],
+    ['H2', 'kit-wiz-q', 'The install stopped'],
+  ]);
+  eq(foot(w), [['BUTTON', 'kit-btn', 'Back']]);
+  const bare = make({ at: 'install', question: 'Q' });
+  eq(stages(bare).map(s => s[1]), ['', '', '', '', ''], 'with no states either, every stage is to come');
+  assert(!card(bare).querySelector('.kit-wiz-step'), 'no label, no top line');
+  w.show({ at: 'github', question: 'Q', steps: STEPS.slice(0, 2).concat({ key: 'github', label: 'GitHub' }) });
+  eq(w.band.el.querySelector('.kit-band-line .kit-meta').textContent, 'step 3 of 3', 'the count is back on a step');
+  eq(card(w).querySelector('.kit-wiz-step').textContent, 'GitHub · step 3 of 3');
+});
+
 test('wizard: one card in the middle, the step label, the question and the why', () => {
   const w = make({ at: 'size', question: 'How big a machine?', why: 'You pay for it only while it runs.' });
   eq([w.el.tagName, w.el.classList.contains('kit-mid')], ['MAIN', true]);
