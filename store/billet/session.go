@@ -49,6 +49,11 @@ type Session struct {
 	Refresh  string    `json:"refreshToken"`
 	Expires  time.Time `json:"expires"` // the access token's
 	Ends     time.Time `json:"ends"`    // the sign-in's: billet signin again after
+	// Refused is Cognito's reason for refusing this entry's refresh token
+	// ("RefreshTokenReuseException: Refresh token reuse detected"), kept so
+	// the token is asked about once: only a new sign-in, which replaces the
+	// entry, mends it. Empty for a sign-in in use.
+	Refused string `json:"refused,omitempty"`
 }
 
 // sessionsPath is session.json's path.
@@ -194,6 +199,12 @@ func deploymentURL(key string) (string, error) {
 // signed in, a sign-in that has ended, a refused token refresh, or the
 // API's 401 to a person. A server that can't be reached is not ErrSignIn.
 var ErrSignIn = errors.New("sign in again")
+
+// refusedSignIn is the error for a sign-in whose refresh token Cognito
+// refused, with Cognito's reason.
+func refusedSignIn(key string, s Session) error {
+	return signInAgain("the sign-in to "+key+" was refused ("+s.Refused+")", key, s.Email)
+}
 
 // signInAgain is the error given when there is no usable sign-in for
 // address: what happened, then the command that fixes it.

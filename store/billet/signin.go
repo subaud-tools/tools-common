@@ -177,8 +177,11 @@ func (a *Auth) WhoAmI() (string, Session, error) {
 // fresh is the sign-in for address ("" is the default) with an access
 // token good for at least refreshBefore: one with less left gets new tokens
 // from Cognito (refresh), and the rotated refresh token is saved. A refresh
-// Cognito refuses says to sign in again, naming Cognito's reason; one that
-// fails otherwise (throttled, unreachable) is an error that is not ErrSignIn.
+// Cognito refuses says to sign in again, naming Cognito's reason, and is
+// recorded in session.json: every later call, from any process, says the
+// same without calling Cognito, until a new sign-in replaces the entry. One
+// that fails otherwise (throttled, unreachable) is an error that is not
+// ErrSignIn, and is not recorded.
 func (a *Auth) fresh(ctx context.Context, address string) (string, Session, error) {
 	all, err := loadSessions()
 	if err != nil {
@@ -194,6 +197,9 @@ func (a *Auth) fresh(ctx context.Context, address string) (string, Session, erro
 	}
 	if time.Until(s.Expires) >= a.refreshBefore() {
 		return key, s, nil
+	}
+	if s.Refused != "" {
+		return key, Session{}, refusedSignIn(key, s)
 	}
 	return a.refresh(ctx, key)
 }
@@ -221,6 +227,9 @@ func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error)
 	if time.Until(s.Expires) >= a.refreshBefore() {
 		return key, s, nil // refreshed by another while this one waited
 	}
+	if s.Refused != "" {
+		return key, Session{}, refusedSignIn(key, s) // refused to another while this one waited
+	}
 	if !s.Ends.IsZero() && time.Now().After(s.Ends) {
 		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
 	}
@@ -230,7 +239,13 @@ func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error)
 	}
 	if err != nil {
 		if refusedRefresh(err) {
-			return key, Session{}, signInAgain("the sign-in to "+key+" was refused ("+err.Error()+")", key, s.Email)
+			// Recorded so no process asks Cognito about this refresh token
+			// again. A failed write changes nothing but that: the next call
+			// asks once more.
+			s.Refused = err.Error()
+			all.Sessions[key] = s
+			_ = saveSessions(all)
+			return key, Session{}, refusedSignIn(key, s)
 		}
 		return key, Session{}, fmt.Errorf("refresh the sign-in to %s: %w", key, err)
 	}
