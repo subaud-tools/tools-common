@@ -654,6 +654,10 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-input:focus-visible { outline: 1px solid var(--kit-signal); outline-offset: 0; }
 .kit-field-hint { font-size: 13px; color: var(--kit-muted); margin: 6px 0 0; }
 
+/* the add-workspace form (dom.js addWorkspaceForm), inset under the field
+   that opens it: a rule down its left edge */
+.kit-add-inset { margin: 10px 0 0 12px; padding-left: 12px; border-left: 2px solid var(--kit-line); }
+
 /* a checkbox and its words in one label (dom.js tick), the box centred on them */
 .kit-tick { display: inline-flex; gap: 8px; align-items: center; }
 /* ticks one per line (dom.js tickList), each with its words and a muted

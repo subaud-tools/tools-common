@@ -1359,6 +1359,93 @@ export function pickField(o) {
   return { el, button: btn, get value() { return value; }, set };
 }
 
+// The last part of a folder's path (~/code/shop-api/ gives shop-api), which a
+// new workspace's name starts as.
+const lastPart = path => String(path || '').split(/[/\\]+/).filter(Boolean).pop() || '';
+
+const NEW_WORKSPACE = 'A new workspace. The name starts as the folder’s; change it to the project’s.';
+const LOCAL_PLACE = 'Kept on this laptop only';
+
+// What the name's hint says of a workspace that already has that name: what
+// it joins and which folders it has, or, its folders not given, only that
+// the folder is added to it.
+function joinsHint(w) {
+  const has = w.folders || [];
+  if (!has.length) return `Adds this folder to ${w.name}`;
+  const list = has.length === 1 ? has[0] : has.slice(0, -1).join(', ') + ' and ' + has[has.length - 1];
+  return `Joins ${w.name}, which has ${list}. Work started in ${has.length === 1 ? 'either folder' : 'any of them'} is filed under ${w.name}.`;
+}
+
+// addWorkspaceForm is the one form every tool adds a workspace with (a
+// workspace is a name one or more folders share), built from textField and
+// pickField: Folder (mono, a path), then Workspace name, which starts as the
+// folder's last part and follows the folder until the person types a name
+// (an emptied name follows again; a name given in o.name is the person's).
+// Its hint says the workspace is new, or, when the name is one of
+// o.workspaces (each a name, or { name, folders }), what the folder joins.
+// With o.places (pickField choices; an empty list too) and a new name, a
+// third field, Specs and plans go to, picks one: "Kept on this laptop only"
+// (value '') first and chosen, then the places, with o.placesHint under it;
+// while the name is a workspace's the field is hidden and place is ''.
+// The form is inset under the field that opens it (kit-add-inset: a rule
+// down its left edge); inset false draws it flush, for a card of its own.
+// onChange hears { folder, name, place } on every change, the name trimmed;
+// the form saves nothing. o.error, or setError(text), puts a line under
+// Folder (the hint line, role alert, since a field has no error look), which
+// a change to the folder clears before onChange, so onChange may set it
+// again. setPlaces(places, hint) replaces the places (those of the folder
+// typed), keeping the pick when it is still there, without onChange. It
+// returns { el, value, setError, setPlaces }.
+export function addWorkspaceForm(o = {}) {
+  const known = (o.workspaces || []).map(w => (typeof w === 'string' ? { name: w } : w));
+  let typed = !!o.name;
+  let place = '';
+  const error = h('p', { class: 'kit-field-hint', role: 'alert' });
+  const folder = textField({ label: 'Folder', mono: true, value: o.folder || '', onInput: () => {
+    if (!typed) name.input.value = lastPart(folder.input.value);
+    setError('');
+    changed();
+  } });
+  folder.el.append(error);
+  const name = textField({ label: 'Workspace name', value: o.name || lastPart(o.folder), hint: NEW_WORKSPACE, onInput: v => {
+    typed = v !== '';
+    changed();
+  } });
+  const hint = name.el.querySelector('.kit-field-hint');
+  const el = h('div', { class: 'kit-add-workspace' + (o.inset === false ? '' : ' kit-add-inset') }, folder.el, name.el);
+  let pick = null;
+  const joins = () => known.find(w => w.name === name.input.value.trim());
+  const value = () => ({ folder: folder.input.value, name: name.input.value.trim(), place: pick && !pick.el.hidden ? place : '' });
+  function setError(text) {
+    error.textContent = text || '';
+    error.hidden = !text;
+  }
+  function draw() {
+    const w = joins();
+    hint.textContent = w ? joinsHint(w) : NEW_WORKSPACE;
+    if (pick) pick.el.hidden = !!w;
+  }
+  function changed() {
+    draw();
+    if (o.onChange) o.onChange(value());
+  }
+  function setPlaces(places, placesHint) {
+    if (pick) pick.el.remove();
+    pick = null;
+    if (!places) return;
+    if (!places.some(c => c.value === place)) place = '';
+    pick = pickField({ label: 'Specs and plans go to', choices: [{ value: '', label: LOCAL_PLACE }, ...places], value: place,
+      onPick: v => { place = v; changed(); } });
+    if (placesHint) pick.el.append(h('p', { class: 'kit-field-hint' }, placesHint));
+    el.append(pick.el);
+    draw();
+  }
+  setError(o.error);
+  setPlaces(o.places, o.placesHint);
+  draw();
+  return { el, get value() { return value(); }, setError, setPlaces };
+}
+
 // The chip press being handled: a chipPick of the same label drawn during it
 // is the redraw, and takes the focus back.
 let chipPress = null;

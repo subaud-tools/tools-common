@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.183.0
+
+### Added
+- `localweb/page`: `addWorkspaceForm(o)`, the one form every tool adds a workspace with (a workspace is a name one or more folders share), built from `textField` and `pickField`; typed in `kit.d.ts`, on the mockup starter and in `PAGE-STANDARD.md`. **Folder** (mono, a path), then **Workspace name**, which starts as the folder's last path part and follows the folder until the person types in the name. Its hint reads "A new workspace. The name starts as the folder’s; change it to the project’s.", or, when the name is one of `o.workspaces` (a name, or `{ name, folders }`), "Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop." ("Adds this folder to shop" for a workspace given without folders). With `o.places` and a new name, **Specs and plans go to** is a `pickField` with "Kept on this laptop only" first and chosen, then the places, and `o.placesHint` under it; while the name is a workspace's it is hidden. The form is inset under the field that opens it (`.kit-add-inset`, the one new rule; `inset: false` draws it flush in a card of its own), draws no button and saves nothing: `o.onChange` hears `{ folder, name, place }`. `o.error` or the returned `setError(text)` puts a line under Folder (a hint line with `role="alert"`: the kit's fields have no error look), cleared when the folder changes; `setPlaces(places, hint)` replaces the places for the folder typed. It returns `{ el, value, setError, setPlaces }`.
+
 ## store 0.18.0
 
 ### Added

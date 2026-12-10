@@ -669,6 +669,53 @@ export interface PickMore {
  */
 export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
 
+/** A workspace addWorkspaceForm knows: its name and, when given, the folders it has, which the name's hint lists. */
+export interface KnownWorkspace { name: string; folders?: string[] }
+
+/** What addWorkspaceForm answers: the folder as typed, the name trimmed, and the place picked ('' is kept on this laptop only, and also while the field isn't shown). */
+export interface AddWorkspaceValue { folder: string; name: string; place: string }
+
+/** The options of addWorkspaceForm. */
+export interface AddWorkspaceFormOptions {
+  /** The folder the form starts with. */
+  folder?: string;
+  /** The name the form starts with; given, it counts as typed and no longer follows the folder. Left out, the folder's last part. */
+  name?: string;
+  /** The workspaces there are: a name that is one of them (exactly, trimmed) joins it. A string is a name alone. */
+  workspaces?: Array<string | KnownWorkspace>;
+  /** Where a new workspace's specs and plans can go besides this laptop. Given (an empty list too), the form draws Specs and plans go to while the name is new; left out, never (cast). A choice's value must not be ''. */
+  places?: PickChoice[];
+  /** A muted line under Specs and plans go to (Or a repo in this folder: acme/shop-api.). */
+  placesHint?: string;
+  /** A line under Folder to start with (Not a folder.). */
+  error?: string;
+  /** false draws the form flush, without the inset's rule: for a card of its own. Left out, inset. */
+  inset?: boolean;
+  /** Hears the three values on every change: a typed folder or name, a picked place. */
+  onChange?(value: AddWorkspaceValue): void;
+}
+
+export interface AddWorkspaceForm {
+  /** div.kit-add-workspace, with kit-add-inset unless inset is false. */
+  el: HTMLDivElement;
+  /** The three values now. */
+  readonly value: AddWorkspaceValue;
+  /** Puts text under Folder, or with '' takes it away. A change to the folder takes it away too, before onChange. */
+  setError(text?: string): void;
+  /** Replaces the places and the line under them (those of the folder typed), keeping the pick when it is still among them, without calling onChange. Without places the field is taken out. */
+  setPlaces(places?: PickChoice[], placesHint?: string): void;
+}
+
+/**
+ * The one form every tool adds a workspace with (a workspace is a name one or more folders share), built from textField and pickField: div.kit-add-workspace holding Folder (mono, a path), then Workspace name, then, given places and a new name, Specs and plans go to.
+ * The name starts as the folder's last path part (~/code/shop-api/ gives shop-api) and follows the folder until the person types in the name; a name they empty follows again.
+ * The name's hint reads "A new workspace. The name starts as the folder’s; change it to the project’s.", or, when the name is one of workspaces, "Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop." (two or more folders: "… and ~/code/shop-web. Work started in any of them is filed under shop."); a workspace given without folders reads "Adds this folder to shop".
+ * Specs and plans go to is a pickField with "Kept on this laptop only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
+ * The form is inset under the field that opens it (kit-add-inset: 10px under it, 12px in, a 2px rule down its left edge). It draws no button and saves nothing: onChange hears { folder, name, place } and the page adds the workspace.
+ * An error (error, setError) is a p.kit-field-hint with role alert under Folder: the kit's fields have no error look of their own.
+ */
+export function addWorkspaceForm(o?: AddWorkspaceFormOptions): AddWorkspaceForm;
+
 /** One chip of a chipPick. */
 export interface PickChip {
   value: string;

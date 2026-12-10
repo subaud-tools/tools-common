@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
-import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList } from '/_kit/dom.js';
+import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm } from '/_kit/dom.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
@@ -2271,6 +2271,108 @@ test('dom: textField omits its hint and takes mono', () => {
   eq([f.input.className, f.input.value, f.input.placeholder], ['kit-input mono', '', '']);
   assert(cs(f.input).fontFamily.includes('Mono'), 'mono');
   assert(textField({ label: 'a' }).input.id !== textField({ label: 'b' }).input.id, 'each its own id');
+});
+
+const typeIn = (input, v) => { input.value = v; input.dispatchEvent(new Event('input')); };
+const SHOP = [{ name: 'shop', folders: ['~/code/shop-api'] }, { name: 'docs', folders: ['~/a', '~/b'] }, { name: 'bare' }];
+const PLACES = [{ value: 'acme/shop-api', label: 'acme/shop-api' }];
+
+test('dom: addWorkspaceForm is Folder, Workspace name and Specs and plans go to, inset, from textField and pickField', () => {
+  const got = [];
+  const f = addWorkspaceForm({ workspaces: SHOP, places: PLACES, placesHint: 'Or a repo in this folder: acme/shop-api.', onChange: v => got.push(v) });
+  fixture().append(f.el);
+  eq(f.el.className, 'kit-add-workspace kit-add-inset');
+  eq([cs(f.el).marginTop, cs(f.el).marginLeft, cs(f.el).paddingLeft, cs(f.el).borderLeftWidth, cs(f.el).borderLeftStyle], ['10px', '12px', '12px', '2px', 'solid']);
+  const fields = [...f.el.children];
+  eq(fields.map(x => x.className), ['kit-field', 'kit-field', 'kit-field']);
+  eq(fields.map(x => x.querySelector('.kit-field-label').textContent), ['Folder', 'Workspace name', 'Specs and plans go to']);
+  const [folder, name] = f.el.querySelectorAll('input');
+  eq([folder.className, name.className, folder.value, name.value], ['kit-input mono', 'kit-input', '', '']);
+  eq(fields[1].querySelector('.kit-field-hint').textContent, 'A new workspace. The name starts as the folder’s; change it to the project’s.');
+  eq(fields[2].querySelector('.kit-pick-label').textContent, 'Kept on this laptop only');
+  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only', 'acme/shop-api']);
+  eq(fields[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
+  eq(f.value, { folder: '', name: '', place: '' });
+  typeIn(folder, '~/code/shop-api/');
+  eq(name.value, 'shop-api', 'the name starts as the folder\'s last part');
+  eq(got, [{ folder: '~/code/shop-api/', name: 'shop-api', place: '' }]);
+  fields[2].querySelector('.kit-pick-btn').click();
+  fields[2].querySelectorAll('.kit-pick-opt')[1].click();
+  eq(got[1], { folder: '~/code/shop-api/', name: 'shop-api', place: 'acme/shop-api' });
+  eq(f.value, got[1]);
+  fixture().replaceChildren();
+});
+
+test('dom: addWorkspaceForm\'s name follows the folder until the person types in the name', () => {
+  const got = [];
+  const f = addWorkspaceForm({ onChange: v => got.push(v) });
+  fixture().append(f.el);
+  eq(f.el.children.length, 2, 'no places, no third field');
+  const [folder, name] = f.el.querySelectorAll('input');
+  typeIn(folder, '/Users/a/web');
+  typeIn(folder, 'C:\\code\\api');
+  eq(name.value, 'api');
+  typeIn(name, 'shop');
+  typeIn(folder, '~/code/other');
+  eq(name.value, 'shop', 'a typed name stays');
+  eq(got[got.length - 1], { folder: '~/code/other', name: 'shop', place: '' });
+  typeIn(name, '');
+  typeIn(folder, '~/code/again');
+  eq(name.value, 'again', 'an emptied name follows again');
+  const set = addWorkspaceForm({ folder: '~/code/shop-web', name: 'shop' });
+  const [f2, n2] = set.el.querySelectorAll('input');
+  typeIn(f2, '~/code/x');
+  eq(n2.value, 'shop', 'a name given at the start is the person\'s');
+  eq(addWorkspaceForm({ folder: '~/code/shop-web' }).value.name, 'shop-web');
+  fixture().replaceChildren();
+});
+
+test('dom: addWorkspaceForm with a name that is a workspace says what it joins and hides Specs and plans go to', () => {
+  const got = [];
+  const f = addWorkspaceForm({ folder: '~/code/shop-web', workspaces: SHOP, places: PLACES, onChange: v => got.push(v) });
+  fixture().append(f.el);
+  const [, name] = f.el.querySelectorAll('input');
+  const hint = () => f.el.children[1].querySelector('.kit-field-hint').textContent;
+  const place = f.el.children[2];
+  place.querySelector('.kit-pick-btn').click();
+  place.querySelectorAll('.kit-pick-opt')[1].click();
+  eq(place.hidden, false);
+  typeIn(name, 'shop');
+  eq(hint(), 'Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop.');
+  eq([place.hidden, cs(place).display], [true, 'none']);
+  eq(got[got.length - 1], { folder: '~/code/shop-web', name: 'shop', place: '' }, 'no place while it joins');
+  typeIn(name, 'docs');
+  eq(hint(), 'Joins docs, which has ~/a and ~/b. Work started in any of them is filed under docs.');
+  typeIn(name, 'bare');
+  eq(hint(), 'Adds this folder to bare');
+  typeIn(name, 'shop2');
+  eq(hint(), 'A new workspace. The name starts as the folder’s; change it to the project’s.');
+  eq(place.hidden, false);
+  eq(f.value.place, 'acme/shop-api', 'the place picked comes back');
+  eq(addWorkspaceForm({ name: 'shop', workspaces: ['shop'] }).el.children[1].querySelector('.kit-field-hint').textContent, 'Adds this folder to shop');
+  fixture().replaceChildren();
+});
+
+test('dom: addWorkspaceForm shows an error under Folder until the folder changes, and takes new places', () => {
+  const f = addWorkspaceForm({ folder: '~/nope', error: 'Not a folder.', places: [] });
+  fixture().append(f.el);
+  const err = f.el.children[0].querySelector('.kit-field-hint');
+  eq([err.textContent, err.getAttribute('role'), err.hidden], ['Not a folder.', 'alert', false]);
+  f.setError('');
+  eq([err.textContent, err.hidden], ['', true]);
+  f.setError('That folder is already in workspace shop.');
+  eq(err.hidden, false);
+  typeIn(f.el.querySelector('input'), '~/code/shop-api');
+  eq(err.hidden, true, 'a change to the folder clears it');
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only']);
+  f.setPlaces(PLACES, 'Or a repo in this folder: acme/shop-api.');
+  eq(f.el.children.length, 3);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only', 'acme/shop-api']);
+  eq(f.el.children[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
+  eq(f.value.place, '');
+  f.setPlaces(undefined);
+  eq(f.el.children.length, 2);
+  fixture().replaceChildren();
 });
 
 test('dom: textField with secret is a masked field password managers skip', () => {

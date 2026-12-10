@@ -1,5 +1,5 @@
 import { demoRecord, DEMO } from './record.js';
-import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton, copyButton } from '/_kit/kit.js';
+import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton, copyButton, addWorkspaceForm } from '/_kit/kit.js';
 
 const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14161d"/><path d="M13 22H28M13 32H26M13 42H28" stroke="#9aa0ab" stroke-width="3.6" stroke-linecap="round"/><path d="M13 22H28" stroke="#d98f66" stroke-width="3.6" stroke-linecap="round"/><path d="M33 17V47" stroke="#d98f66" stroke-width="2.4"/><rect x="38" y="18" width="14" height="28" rx="3" fill="none" stroke="#d98f66" stroke-width="2.4"/></svg>`;
 const mark = () => {
@@ -471,6 +471,27 @@ function sendPage(long) {
   return f;
 }
 
+// addWorkspaceForm's three states: a new name with places, a name that is a
+// workspace's (the place not asked), and no places, flush with an error.
+function addWorkspaceDemo() {
+  const workspaces = [{ name: 'shop', folders: ['~/code/shop-api'] }, { name: 'subaud-start', folders: ['~/subaud-start'] }];
+  const places = [{ value: 'acme/shop-api', label: 'acme/shop-api' }];
+  const opener = () => pickField({ label: 'Workspace', value: 'add', choices: [{ value: 'shop', label: 'shop' }, { value: 'add', label: 'Add workspace…' }] }).el;
+  const under = (state, form) => {
+    const el = opener();
+    el.append(form.el);
+    return card({ head: 'Add workspace: ' + state, body: [h('div', { dataset: { addWorkspace: state } }, el)] });
+  };
+  return [
+    under('new', addWorkspaceForm({ folder: '~/code/shop-api', name: 'shop-api', workspaces, places, placesHint: 'Or a repo in this folder: acme/shop-api.' })),
+    under('joins', addWorkspaceForm({ folder: '~/code/shop-web', name: 'shop', workspaces, places })),
+    card({ head: 'Add workspace: no places', body: [h('div', { dataset: { addWorkspace: 'plain' } },
+      addWorkspaceForm({ folder: '~/code/shop-docs', name: 'shop', inset: false, error: 'That folder is already in workspace shop.',
+        workspaces: [{ name: 'shop', folders: ['~/code/shop-api', '~/code/shop-web'] }] }).el,
+      buttons([{ label: 'Add workspace', fill: true, run() {} }]))] }),
+  ];
+}
+
 // The dropdown with a more line and the chip groups (pickField's more and
 // labelHidden, chipPick one-of, many-of and with a remove press), each redrawn
 // from the state its press changes, as a tool's page does.
@@ -647,6 +668,7 @@ function shapePage() {
     card({ head: 'Repos', body: [
       textField({ label: 'Add a repo', placeholder: 'owner/name', mono: true, hint: 'Everyone in the workspace gets it.' }).el,
     ] }),
+    ...addWorkspaceDemo(),
     ...repoPickDemo(),
     chipsDemo(),
     tagsDemo(),
