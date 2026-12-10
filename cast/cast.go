@@ -18,9 +18,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -279,6 +281,9 @@ type NewOptions struct {
 	Conversation string
 	// Command is typed in place of the agent's command line.
 	Command []string
+	// Env is set in the session's environment, each sent as
+	// --env=KEY=VALUE in key order.
+	Env map[string]string
 }
 
 // Started is `cast new --json`'s answer, on exit 0 and on ExitRunning
@@ -314,6 +319,10 @@ func New(ctx context.Context, c Command, session string, o NewOptions) (Started,
 	if o.Conversation != "" {
 		args = append(args, "--conversation="+o.Conversation)
 	}
+	for _, k := range slices.Sorted(maps.Keys(o.Env)) {
+		args = append(args, "--env="+k+"="+o.Env[k])
+	}
+	// --command takes the rest of the line, so it goes last.
 	if len(o.Command) > 0 {
 		args = append(append(args, "--command"), o.Command...)
 	}

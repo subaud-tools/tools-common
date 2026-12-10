@@ -77,6 +77,22 @@ func TestNewGetsOnlyWhatItIsGiven(t *testing.T) {
 	}
 }
 
+// The session's environment goes to cast as --env=KEY=VALUE, sorted by
+// key, after the other flags and before --command, which takes the rest.
+func TestNewSendsEnvSorted(t *testing.T) {
+	cmd, calls := fake(newJSON, "", 0)
+	if _, _, err := cast.New(context.Background(), cmd, "tools-workspace/large-designs", cast.NewOptions{Prompt: "plan it", Env: map[string]string{"B": "2", "A": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, calls, []string{"new", "tools-workspace/large-designs", "--json", "--prompt=plan it", "--env=A=1", "--env=B=2"})
+
+	cmd, calls = fake(newJSON, "", 0)
+	if _, _, err := cast.New(context.Background(), cmd, "w/x", cast.NewOptions{Command: []string{"sleep", "30"}, Env: map[string]string{"A": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, calls, []string{"new", "w/x", "--json", "--env=A=1", "--command", "sleep", "30"})
+}
+
 // Exit 3 is a session already running: ErrRunning, with cast's answer read.
 func TestNewOfARunningSessionIsErrRunning(t *testing.T) {
 	cmd, _ := fake(strings.Replace(newJSON, `"created":true`, `"created":false`, 1), `{"code":3,"error":"already exists"}`, 3)
