@@ -57,3 +57,21 @@ func TestForFolderOutsideEveryWorkspace(t *testing.T) {
 		t.Fatalf("For err = %v, want ErrNoWorkspace", err)
 	}
 }
+
+func TestForFolderOfANamedWorkspaceIsTheWrittenName(t *testing.T) {
+	home := setup(t)
+	for _, d := range []string{"code/shop-api/cmd", "code/shop-web"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config/cast/roots"), []byte("~/GitHub\nworkspace(shop):~/code/shop-api\nworkspace(shop):~/code/shop-web\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"code/shop-api/cmd", "code/shop-web"} {
+		got, err := For(filepath.Join(home, d))
+		if err != nil || got != "shop" {
+			t.Errorf("For(%s) = %q, %v; want shop", d, got, err)
+		}
+	}
+}

@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.18.0
+
+### Added
+- `store/castroots`: a workspace is a name several folders can share. The roots file takes two more lines beside a bare path and `workspace:<path>`: `workspace(<name>):<path>` (the folder is one of the folders of the workspace `<name>`) and `plans(<name>):<owner>/<repo>` (the place that workspace's specs and plans are published). A name is letters, digits, `.`, `-` and `_`; a line that only looks like one of these is read as a bare path, as before. `Line` gains `Name` (empty when none is written) and `Place`, and a plans line is the new `KindPlans`, with an empty `Path`. `Load` fills the new `Roots.Named`: each written workspace as a `Workspace` with its `Name`, its `Folders` in file order and its `Place`; `Roots.Workspaces` is still every workspace line's folder. `NameFor` answers the written name for a folder under any of the workspace's folders, `DirFor` its first folder, and the new `Workspaces()` lists every workspace, the written ones and then each root's folders. A file written before reads as it did, but for one case: of two workspace folders one inside the other, `NameFor` now answers the deepest, where it answered the first in the file.
+- `store/castroots`: `AddWorkspace(folder, name, place)` writes a folder into the roots file: `workspace(<name>):<folder>`, or `workspace:<folder>` when the name is the folder's base name, with the folder as given (`~/code/shop-api` stays so), and `plans(<name>):<place>` after it for a workspace the file does not have yet. It makes the file when missing, writes nothing when the folder is already in that workspace, refuses a folder that does not exist or that another workspace's line names (`ErrHeld`), keeps every other line byte for byte, and replaces the file through a temp file and a rename (a roots file that is a link stays a link).
+- `store/workspace`: `For` answers the written name for a folder of a named workspace.
+
 ## store 0.17.1
 
 ### Fixed
