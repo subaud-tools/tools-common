@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.17.0
+
+### Fixed
+- `store/billet`: a sign-in's refresh holds `session.json`'s lock from its read to its write, and a process that waited on the lock uses the tokens the first one stored instead of refreshing again. billet's app client rotates refresh tokens (only the newest is good, and a spent one used again revokes the sign-in), so two processes refreshing at once kept one rotated token and dropped the other; when Cognito had kept the dropped one, the next refresh was a reuse and signed the machine out. On 10 December three refreshed in one second on a Mac and its sign-in, good until 9 January, was revoked an hour later.
+- `store/billet`: a refresh Cognito refuses says to sign in again with Cognito's reason ("the sign-in to <address> was refused (RefreshTokenReuseException: Refresh token reuse detected)"), no longer "has ended", which is now said only when the sign-in's own end has passed. A refresh that is throttled, that Cognito fails, or that can't reach Cognito is an error that is not `ErrSignIn`: the store tries again and the feed reconnects, and `session.json` keeps the refresh token.
+
 ## 0.182.0
 
 ### Added

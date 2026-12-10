@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -175,8 +176,9 @@ func (a *Auth) WhoAmI() (string, Session, error) {
 
 // fresh is the sign-in for address ("" is the default) with an access
 // token good for at least refreshBefore: one with less left gets new tokens
-// from Cognito, and the rotated refresh token is saved. A refused refresh
-// says to sign in again.
+// from Cognito (refresh), and the rotated refresh token is saved. A refresh
+// Cognito refuses says to sign in again, naming Cognito's reason; one that
+// fails otherwise (throttled, unreachable) is an error that is not ErrSignIn.
 func (a *Auth) fresh(ctx context.Context, address string) (string, Session, error) {
 	all, err := loadSessions()
 	if err != nil {
@@ -193,30 +195,69 @@ func (a *Auth) fresh(ctx context.Context, address string) (string, Session, erro
 	if time.Until(s.Expires) >= a.refreshBefore() {
 		return key, s, nil
 	}
+	return a.refresh(ctx, key)
+}
+
+// refresh trades key's refresh token for new tokens, holding session.json's
+// lock from its read to its write. billet's app client rotates refresh
+// tokens: each refresh issues a new one and leaves only the newest usable,
+// and a spent one used again revokes the sign-in. So only one process
+// refreshes at a time, and one that waited on the lock uses the tokens the
+// other stored rather than spending the refresh token a second time.
+func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error) {
+	unlock, err := lockSessions()
+	if err != nil {
+		return key, Session{}, err
+	}
+	defer unlock()
+	all, err := loadSessions()
+	if err != nil {
+		return key, Session{}, err
+	}
+	s, ok := all.Sessions[key]
+	if !ok || s.Refresh == "" {
+		return key, Session{}, signInAgain("not signed in to "+orUnknown(key), key, "")
+	}
+	if time.Until(s.Expires) >= a.refreshBefore() {
+		return key, s, nil // refreshed by another while this one waited
+	}
 	if !s.Ends.IsZero() && time.Now().After(s.Ends) {
 		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
 	}
 	t, err := a.cognito().Refresh(ctx, s.Region, s.ClientID, s.Refresh)
-	if err != nil || t.Access == "" {
-		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
+	if err == nil && t.Access == "" {
+		err = &cognitoError{Type: "NoTokens", Message: "the refresh answered with no access token", Status: http.StatusBadRequest}
 	}
-	used := s.Refresh
+	if err != nil {
+		if refusedRefresh(err) {
+			return key, Session{}, signInAgain("the sign-in to "+key+" was refused ("+err.Error()+")", key, s.Email)
+		}
+		return key, Session{}, fmt.Errorf("refresh the sign-in to %s: %w", key, err)
+	}
 	s.Access, s.Expires = t.Access, expiry(t.ExpiresIn)
 	if t.Refresh != "" {
 		s.Refresh = t.Refresh
 	}
-	// session.json may have changed while Cognito answered: keep what
-	// changed, and store the new tokens only if the sign-in is still the
-	// one refreshed (not signed out, nor signed in again).
-	if err := updateSessions(func(all *sessionFile) error {
-		if cur, ok := all.Sessions[key]; ok && cur.Refresh == used {
-			all.Sessions[key] = s
-		}
-		return nil
-	}); err != nil {
+	all.Sessions[key] = s
+	if err := saveSessions(all); err != nil {
 		return key, Session{}, err
 	}
 	return key, s, nil
+}
+
+// refusedRefresh says Cognito refused the refresh token itself (expired,
+// revoked, reused): only a new sign-in mends it. A throttle, Cognito's own
+// failure or a network error is not a refusal; the caller tries again.
+func refusedRefresh(err error) bool {
+	var ce *cognitoError
+	if !errors.As(err, &ce) {
+		return false
+	}
+	switch ce.Type {
+	case "TooManyRequestsException", "LimitExceededException", "InternalErrorException":
+		return false
+	}
+	return ce.Status >= 400 && ce.Status < 500
 }
 
 // getJSON reads a JSON answer from a deployment.
@@ -235,6 +276,17 @@ func (a *Auth) getJSON(ctx context.Context, url string, v any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(v)
 }
+
+// cognitoError is Cognito's answer to a call it refused: its exception type
+// (RefreshTokenReuseException, NotAuthorizedException, ...), its message and
+// the HTTP status.
+type cognitoError struct {
+	Type    string
+	Message string
+	Status  int
+}
+
+func (e *cognitoError) Error() string { return e.Type + ": " + e.Message }
 
 // cognitoHTTP calls Cognito's JSON API directly. The four calls a public
 // app client makes take no AWS signature, so it needs no AWS SDK (billet's
@@ -354,7 +406,7 @@ func (c cognitoHTTP) call(ctx context.Context, region, target string, in, out an
 		if e.Type == "" {
 			e.Type = fmt.Sprintf("HTTP %d", resp.StatusCode)
 		}
-		return fmt.Errorf("%s: %s", e.Type, e.Message)
+		return &cognitoError{Type: e.Type, Message: e.Message, Status: resp.StatusCode}
 	}
 	if out == nil {
 		return nil

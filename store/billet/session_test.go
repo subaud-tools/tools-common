@@ -84,19 +84,19 @@ func TestSetDefaultRefusesAnAddressWithNoSignIn(t *testing.T) {
 	}
 }
 
-// A default set while a refresh waits on Cognito stays set, and the
-// refresh's rotated token is kept too.
+// A default set while a refresh waits on Cognito waits for the refresh to
+// store its tokens, then is set: both are kept.
 func TestSetDefaultDuringARefreshKeepsBoth(t *testing.T) {
 	a, f := withFake(t)
 	twoSignIns(t)
 	f.refreshOut = Tokens{Access: "access-a2", Refresh: "refresh-a2", ExpiresIn: 3600}
-	var setErr error
-	f.during = func() { setErr = a.SetDefault("b.example") }
+	setErr := make(chan error, 1)
+	f.during = func() { go func() { setErr <- a.SetDefault("b.example") }() }
 	if _, _, err := a.fresh(context.Background(), "a.example"); err != nil {
 		t.Fatal(err)
 	}
-	if setErr != nil {
-		t.Fatal(setErr)
+	if err := <-setErr; err != nil {
+		t.Fatal(err)
 	}
 	s := readSessions(t)
 	if s.Default != "b.example" || s.Sessions["a.example"].Refresh != "refresh-a2" {

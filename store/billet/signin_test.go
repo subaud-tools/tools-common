@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,7 @@ type fakeCognito struct {
 	calls      []string
 	refreshOut Tokens
 	refuse     bool
+	fail       error         // a refresh's error, when not refuse
 	slow       time.Duration // how long a refresh takes
 	during     func()        // runs inside a refresh, while it waits on Cognito
 }
@@ -50,7 +52,10 @@ func (f *fakeCognito) Refresh(_ context.Context, region, clientID, refresh strin
 		f.during()
 	}
 	if f.refuse {
-		return Tokens{}, errors.New("NotAuthorizedException: Refresh Token has expired")
+		return Tokens{}, &cognitoError{Type: "NotAuthorizedException", Message: "Refresh Token has expired", Status: 400}
+	}
+	if f.fail != nil {
+		return Tokens{}, f.fail
 	}
 	return f.refreshOut, nil
 }
@@ -195,6 +200,120 @@ func TestARefusedRefreshSaysToSignInAgain(t *testing.T) {
 	_, _, err := a.fresh(context.Background(), "b.example")
 	if err == nil || !strings.Contains(err.Error(), "billet signin b.example court@subaud.io") {
 		t.Fatalf("err %v, want it to say billet signin b.example court@subaud.io", err)
+	}
+}
+
+// rotatingCognito refreshes as billet's app client does: each refresh
+// issues a new refresh token, only the newest is good, and a spent one
+// revokes the sign-in.
+type rotatingCognito struct {
+	fakeCognito
+	current string
+	issued  int
+	revoked bool
+}
+
+func (r *rotatingCognito) Refresh(_ context.Context, region, clientID, refresh string) (Tokens, error) {
+	r.record("refresh " + region + " " + clientID + " " + refresh)
+	time.Sleep(r.slow)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.revoked || refresh != r.current {
+		r.revoked = true
+		return Tokens{}, &cognitoError{Type: "RefreshTokenReuseException", Message: "Refresh token reuse detected", Status: 400}
+	}
+	r.issued++
+	r.current = fmt.Sprintf("refresh-%d", r.issued+1)
+	return Tokens{Access: fmt.Sprintf("access-%d", r.issued+1), Refresh: r.current, ExpiresIn: 3600}, nil
+}
+
+// Several processes whose token runs low at once refresh it once: the rest
+// wait on session.json's lock and use the tokens the first stored, so no
+// rotated refresh token is lost and none is spent twice.
+func TestRefreshesAtOnceSpendTheRefreshTokenOnce(t *testing.T) {
+	t.Setenv("BILLET_HOME", t.TempDir())
+	r := &rotatingCognito{current: "refresh-1"}
+	r.slow = 50 * time.Millisecond
+	if err := saveSessions(sessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+		Access: "access-1", Refresh: "refresh-1", Expires: time.Now().Add(2 * time.Minute), Ends: time.Now().Add(24 * time.Hour),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	const n = 3
+	var wg sync.WaitGroup
+	got := make([]string, n)
+	errs := make([]error, n)
+	for i := range n {
+		a := &Auth{Cognito: r} // one per process
+		wg.Go(func() {
+			_, s, err := a.fresh(context.Background(), "")
+			got[i], errs[i] = s.Access, err
+		})
+	}
+	wg.Wait()
+	for i := range n {
+		if errs[i] != nil || got[i] != "access-2" {
+			t.Fatalf("process %d: access %q, err %v", i, got[i], errs[i])
+		}
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("cognito calls %q, want one", r.calls)
+	}
+	// The stored refresh token is the newest: the next refresh works.
+	r.slow = 0
+	stored := readSessions(t).Sessions["b.example"]
+	stored.Expires = time.Now()
+	if err := saveSessions(sessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": stored}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, s, err := (&Auth{Cognito: r}).fresh(context.Background(), ""); err != nil || s.Access != "access-3" {
+		t.Fatalf("next refresh: access %q, err %v", s.Access, err)
+	}
+}
+
+// A refresh Cognito refuses says to sign in again and names Cognito's
+// reason, so a reused token doesn't read as an expired sign-in.
+func TestARefusedRefreshNamesCognitosReason(t *testing.T) {
+	t.Setenv("BILLET_HOME", t.TempDir())
+	r := &rotatingCognito{current: "refresh-2"}
+	if err := saveSessions(sessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+		Access: "access-1", Refresh: "refresh-1", Expires: time.Now(), Ends: time.Now().Add(24 * time.Hour),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := (&Auth{Cognito: r}).fresh(context.Background(), "")
+	if !errors.Is(err, ErrSignIn) || !strings.Contains(err.Error(), "RefreshTokenReuseException") ||
+		strings.Contains(err.Error(), "has ended") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+// A throttled refresh, or one that can't reach Cognito, is not a reason
+// to sign in again: it is an error the caller tries again after, and
+// session.json keeps the refresh token.
+func TestARefreshThatFailsOtherwiseIsNotErrSignIn(t *testing.T) {
+	for _, fail := range []error{
+		&cognitoError{Type: "TooManyRequestsException", Message: "Rate exceeded", Status: 400},
+		&cognitoError{Type: "InternalErrorException", Message: "", Status: 500},
+		errors.New("dial tcp: no route to host"),
+	} {
+		a, f := withFake(t)
+		f.fail = fail
+		if err := saveSessions(sessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+			Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+			Access: "access-1", Refresh: "refresh-1", Expires: time.Now(), Ends: time.Now().Add(24 * time.Hour),
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := a.fresh(context.Background(), "")
+		if err == nil || errors.Is(err, ErrSignIn) || !strings.Contains(err.Error(), fail.Error()) {
+			t.Fatalf("%v: err %v", fail, err)
+		}
+		if stored := readSessions(t).Sessions["b.example"]; stored.Refresh != "refresh-1" {
+			t.Fatalf("%v: stored %+v", fail, stored)
+		}
 	}
 }
 
