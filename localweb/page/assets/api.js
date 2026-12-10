@@ -16,12 +16,28 @@
 // event instead, which comes while this serve still runs the old code: say a
 // newer build is installed, but don't reload then, since the same page comes
 // back. newBuild() calls onNewBuild, for a page that has heard it another way.
+//
+// An answer carrying billet's X-Billet-Signin (signin.js) means the billet
+// workspace's sign-in ended, whatever its status: the request throws an
+// ApiError whose isSignInEnded is true and whose message is "Your billet
+// sign-in ended", never the answer's body, and signin.js stops the page's
+// live updates and goes to sign in or has the bar offer it. opts.window is
+// the window it acts on (tests); pages leave it out.
+import { signInSeen, SIGNIN_TEXT } from './signin.js';
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  #signInEnded;
+
+  constructor(status, message, o = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.#signInEnded = !!o.signInEnded;
+  }
+
+  /** The answer carried billet's X-Billet-Signin: the workspace's sign-in ended. */
+  get isSignInEnded() {
+    return this.#signInEnded;
   }
 
   /** 401: this page's cookie no longer matches the server's token: signed out. */
@@ -62,6 +78,7 @@ export function createApi(opts = {}) {
       firstBuild ??= build;
       if (build !== firstBuild) newBuild();
     }
+    if (signInSeen(res, opts.window)) throw new ApiError(res.status, SIGNIN_TEXT, { signInEnded: true });
     const text = res.status === 204 ? '' : await res.text();
     if (!res.ok) {
       let message = text.trim();
