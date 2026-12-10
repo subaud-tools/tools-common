@@ -21,6 +21,12 @@ export interface BarView {
   draw(list: TabList, pagesShow: boolean): void;
   // home is the place's home, or '' before the place is heard or with none.
   home(): string;
+  // signInEnded shows, once, that the billet workspace's sign-in ended, in
+  // the kit's red signed-out pill before the Terminal button: "Your billet
+  // sign-in ended:" with Sign in, whose press runs press, or "Your billet
+  // sign-in ended: taking you to sign in…" while going. Later calls do
+  // nothing.
+  signInEnded(going: boolean, press: () => void): void;
 }
 
 // listenForAsksAt opens the kit's masked sheet for the signed-in person's
@@ -41,7 +47,9 @@ function listenForAsksAt(p: Place): void {
 
 // startBar draws the bar's place. leave takes the page to a tool's front
 // page: the split page is left, its terminal's session keeps running.
-export function startBar(session: string, leave: (href: string) => void): BarView {
+// signedOut hears every answer the bar gets and says whether it was billet's
+// sign-in answer (entry.ts then shows it with signInEnded).
+export function startBar(session: string, leave: (href: string) => void, signedOut: (res: Response) => boolean): BarView {
   const brand = document.getElementById('bar-brand') as HTMLAnchorElement;
   const brandMenu = document.getElementById('bar-brand-menu')!;
   const note = document.getElementById('tool-note')!;
@@ -52,6 +60,7 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
   let pending = ''; // the tool pressed, until its call answers
   let last: { list: TabList; pagesShow: boolean } = { list: { session, tabs: [], selected: '' }, pagesShow: false };
   let noteFor = ''; // the selected tab when the note last showed: a new one clears it
+  let signInPill: HTMLElement | null = null;
 
   const say = (text: string): void => {
     noteText.textContent = text;
@@ -102,6 +111,12 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session, name: tool.name }),
       });
+      // billet's sign-in answer: the pill says so, nothing here does
+      if (signedOut(res)) {
+        pending = '';
+        say('');
+        return;
+      }
       if (res.ok) {
         const list = (await res.json()) as TabList;
         pressed.up = true;
@@ -168,6 +183,30 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
     },
     home() {
       return place?.home ?? '';
+    },
+    signInEnded(going, press) {
+      if (signInPill) return;
+      const pill = document.createElement('span');
+      pill.className = 'kit-live kit-signedout';
+      pill.dataset.state = 'signin';
+      pill.setAttribute('role', 'status');
+      // The kit hides a .kit-live on a kit-bar's line, since its bar's ⋯
+      // holds it; this bar has no ⋯, so the pill shows on the line.
+      pill.style.display = 'flex';
+      const words = document.createElement('span');
+      words.className = 'kit-live-text';
+      words.textContent = going ? 'Your billet sign-in ended: taking you to sign in…' : 'Your billet sign-in ended:';
+      pill.append(document.createElement('i'), words);
+      if (!going) {
+        const btn = document.createElement('button');
+        btn.className = 'kit-signin';
+        btn.type = 'button';
+        btn.textContent = 'Sign in';
+        btn.addEventListener('click', press);
+        pill.append(btn);
+      }
+      document.getElementById('term-toggle')!.before(pill);
+      signInPill = pill;
     },
   };
 
@@ -258,7 +297,7 @@ export function startBar(session: string, leave: (href: string) => void): BarVie
   void (async () => {
     try {
       const res = await fetch(`${api}place?session=${encodeURIComponent(session)}`);
-      if (!res.ok) return; // no place: only the Terminal button
+      if (signedOut(res) || !res.ok) return; // no place: only the Terminal button
       place = (await res.json()) as Place;
     } catch {
       return;

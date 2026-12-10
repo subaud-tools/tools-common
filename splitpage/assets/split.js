@@ -13972,7 +13972,7 @@ function listenForAsksAt(p) {
   const tool = p.tools?.find((t) => t.href !== "" && new URL(t.href, location.href).origin === location.origin)?.name ?? "cast";
   import("/_kit/asks.js").then((m) => m.listenForAsks({ home: p.home, workspace: p.workspace, tool })).catch((err) => console.warn("splitpage: the kit’s ask listener didn’t load:", err));
 }
-function startBar(session2, leave) {
+function startBar(session2, leave2, signedOut2) {
   const brand = document.getElementById("bar-brand");
   const brandMenu = document.getElementById("bar-brand-menu");
   const note = document.getElementById("tool-note");
@@ -13983,6 +13983,7 @@ function startBar(session2, leave) {
   let pending = "";
   let last = { list: { session: session2, tabs: [], selected: "" }, pagesShow: false };
   let noteFor = "";
+  let signInPill = null;
   const say = (text) => {
     noteText.textContent = text;
     note.hidden = text === "";
@@ -14011,7 +14012,7 @@ function startBar(session2, leave) {
     pressed.up = tool.up;
     if (tool.up && tool.href !== "") {
       pending = "";
-      leave(tool.href);
+      leave2(tool.href);
       return;
     }
     say(`Starting ${tool.name}…`);
@@ -14021,12 +14022,17 @@ function startBar(session2, leave) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session: session2, name: tool.name })
       });
+      if (signedOut2(res)) {
+        pending = "";
+        say("");
+        return;
+      }
       if (res.ok) {
         const list = await res.json();
         pressed.up = true;
         pending = "";
         say("");
-        leave(startedAt(list, tool.href));
+        leave2(startedAt(list, tool.href));
         return;
       }
       const why = (await res.text()).trim();
@@ -14079,6 +14085,28 @@ function startBar(session2, leave) {
     },
     home() {
       return place?.home ?? "";
+    },
+    signInEnded(going, press) {
+      if (signInPill) return;
+      const pill = document.createElement("span");
+      pill.className = "kit-live kit-signedout";
+      pill.dataset.state = "signin";
+      pill.setAttribute("role", "status");
+      pill.style.display = "flex";
+      const words = document.createElement("span");
+      words.className = "kit-live-text";
+      words.textContent = going ? "Your billet sign-in ended: taking you to sign in…" : "Your billet sign-in ended:";
+      pill.append(document.createElement("i"), words);
+      if (!going) {
+        const btn = document.createElement("button");
+        btn.className = "kit-signin";
+        btn.type = "button";
+        btn.textContent = "Sign in";
+        btn.addEventListener("click", press);
+        pill.append(btn);
+      }
+      document.getElementById("term-toggle").before(pill);
+      signInPill = pill;
     }
   };
   const drawMenu = (p) => {
@@ -14162,7 +14190,7 @@ function startBar(session2, leave) {
   void (async () => {
     try {
       const res = await fetch(`${api}place?session=${encodeURIComponent(session2)}`);
-      if (!res.ok) return;
+      if (signedOut2(res) || !res.ok) return;
       place = await res.json();
     } catch {
       return;
@@ -14196,6 +14224,39 @@ function sentText(data, origin, tab) {
 // socket.ts
 function socketScheme(protocol) {
   return protocol === "https:" ? "wss:" : "ws:";
+}
+var httpAddress = (v3) => {
+  if (typeof v3 !== "string" || v3 === "") return null;
+  try {
+    return /^https?:$/.test(new URL(v3).protocol) ? v3 : null;
+  } catch {
+    return null;
+  }
+};
+function signInHeader(headers) {
+  return httpAddress(headers.get("X-Billet-Signin"));
+}
+function signInAddress(header, page) {
+  const back = new URL(page);
+  back.searchParams.delete("t");
+  const u = new URL(header);
+  u.searchParams.set("then", "open");
+  u.searchParams.set("to", back.href);
+  return u.href;
+}
+function frameSignIn(data, home) {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, to } = data;
+  const address = type === "kit.signin" ? httpAddress(to) : null;
+  if (address === null) return null;
+  const at4 = httpAddress(home);
+  return at4 === null || new URL(at4).origin === new URL(address).origin ? address : null;
+}
+var textTypes = /* @__PURE__ */ new Set(["", "text", "search", "url", "tel", "email", "password", "number"]);
+function typedBox(box) {
+  if (box.readOnly || box.disabled) return false;
+  if (box.localName === "input" && !textTypes.has(box.type.toLowerCase())) return false;
+  return box.value !== box.defaultValue;
 }
 
 // tabs.ts
@@ -14389,6 +14450,46 @@ function showNotice(text, button = null) {
   notice.hidden = false;
   button?.focus();
 }
+var signInTo = "";
+function typedOnPage() {
+  for (const el2 of document.querySelectorAll("textarea, input")) {
+    if (el2.classList.contains("xterm-helper-textarea")) continue;
+    if (typedBox({ localName: el2.localName, type: el2.getAttribute("type") ?? "", value: el2.value, defaultValue: el2.defaultValue, readOnly: el2.readOnly, disabled: el2.disabled })) return true;
+  }
+  return false;
+}
+function goToSignIn() {
+  if (signInTo !== "") leave(signInAddress(signInTo, location.href));
+}
+function endSignIn(to, typedInFrame) {
+  if (signInTo !== "") return;
+  signInTo = to;
+  let whole = true;
+  try {
+    whole = window.top === window.self;
+  } catch {
+    whole = false;
+  }
+  const going = whole && !typedInFrame && !typedOnPage();
+  bar?.signInEnded(going, goToSignIn);
+  if (going) goToSignIn();
+}
+function signedOut(res) {
+  const to = signInHeader(res.headers);
+  if (to === null) return false;
+  endSignIn(to, false);
+  return true;
+}
+addEventListener("message", (ev) => {
+  if (!tabs?.from(ev.source)) return;
+  const to = frameSignIn(ev.data, bar?.home() ?? "");
+  if (to !== null) endSignIn(to, ev.data.typed === true);
+});
+function leave(href) {
+  const stand = window.splitPageLeave;
+  if (stand) stand(href);
+  else location.assign(href);
+}
 var serverGone = false;
 function sayServerGone() {
   serverGone = true;
@@ -14545,6 +14646,7 @@ function startTerminal() {
             headers: { "Content-Type": image.type },
             body: image
           });
+          if (signedOut(res)) return;
           if (!res.ok) {
             console.warn(`splitpage: the pasted image wasn’t saved: ${res.status} ${await res.text()}`);
             return;
@@ -14596,7 +14698,8 @@ function startTerminal() {
         return;
     }
     try {
-      await fetch(withSession("/api/split/tabs"));
+      const res = await fetch(withSession("/api/split/tabs"));
+      if (signedOut(res)) return;
       term.write(`\r
 [${ev.reason || "connection lost"}: reload to reconnect]\r
 `);
@@ -14609,6 +14712,7 @@ function startTerminal() {
     void (async () => {
       try {
         const res = await fetch(withSession("/api/split/restart"), { method: "POST" });
+        if (signedOut(res)) return;
         if (res.ok) {
           notice.hidden = true;
           term.focus();
@@ -14681,11 +14785,7 @@ tabs = startTabs(session, (prev, next, again) => {
   if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
-bar = startBar(session, (href) => {
-  const stand = window.splitPageLeave;
-  if (stand) stand(href);
-  else location.assign(href);
-});
+bar = startBar(session, leave, signedOut);
 draw();
 startTerminal();
 startDivider();
