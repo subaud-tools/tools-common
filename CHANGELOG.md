@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.18.1
+
+### Fixed
+- `store/billet`: a refresh token Cognito refused is asked about once. A refused refresh (a `*CognitoError` 4xx that is not a throttle) is now recorded in `session.json`, under its lock, as the entry's new `refused` field (`Session.Refused`: Cognito's reason, "RefreshTokenReuseException: Refresh token reuse detected"). While an entry carries it, every call that needs new tokens, from any process on the machine, gets the same sign-in-again error ("the sign-in to <address> was refused (<reason>): run billet signin ...", still `ErrSignIn`) without calling Cognito; a process that waited on the lock while another was refused reads the record and makes no call either. A new sign-in replaces the entry, so its refresh token is asked about again; a sign-out removes it. A throttle, Cognito's own failure or a network error is not recorded and is tried again, as before. Before, nothing was written on a refusal, and `store/localcopy`'s follower (and its sender, when a change waits) tries again after every error, a sign-in to renew among them, from 1 second doubling to once a minute, so each long-running server on a signed-out machine asked Cognito about the same dead token once a minute for as long as it ran. On 10 December a Mac's sign-in was revoked and, in the 26 minutes until the person signed in again, its servers made about 108 more refused `GetTokensFromRefreshToken` calls, one every 14 seconds; an earlier, longer lockout reached about 2,700 and Cognito began throttling. A `session.json` with no refused entry is written byte for byte as before, and a binary built on an older store ignores the field.
+
 ## 0.184.0
 
 ### Added

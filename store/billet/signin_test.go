@@ -457,3 +457,79 @@ func TestAnUnusableSignInIsErrSignIn(t *testing.T) {
 		t.Fatalf("could not reach: %v, want an error that is not ErrSignIn", err)
 	}
 }
+
+// expiredSignIn stores a sign-in to b.example whose access token has run
+// out, with the given refresh token.
+func expiredSignIn(t *testing.T, refresh string) {
+	t.Helper()
+	if err := updateSessions(func(all *sessionFile) error {
+		all.Sessions["b.example"] = Session{Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+			Access: "access-1", Refresh: refresh, Expires: time.Now().Add(-time.Minute), Ends: time.Now().Add(24 * time.Hour)}
+		all.Default = "b.example"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A refresh token Cognito refused is asked about once: every later call,
+// from any process, says to sign in again with Cognito's reason and makes
+// no call to Cognito.
+func TestARefusedRefreshTokenIsAskedAboutOnce(t *testing.T) {
+	t.Setenv("BILLET_HOME", t.TempDir())
+	r := &rotatingCognito{current: "refresh-2"} // refresh-1 is spent
+	expiredSignIn(t, "refresh-1")
+	for i := range 4 {
+		a := &Auth{Cognito: r} // one per process
+		_, _, err := a.fresh(context.Background(), "")
+		if !errors.Is(err, ErrSignIn) || !strings.Contains(err.Error(),
+			"the sign-in to b.example was refused (RefreshTokenReuseException: Refresh token reuse detected): run billet signin b.example court@subaud.io") {
+			t.Fatalf("call %d: err %v", i+1, err)
+		}
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("cognito calls %q, want one", r.calls)
+	}
+	if _, s, err := (&Auth{Cognito: r}).WhoAmI(); err != nil || s.Email != "court@subaud.io" || !strings.Contains(s.Refused, "RefreshTokenReuseException") {
+		t.Fatalf("whoami %+v, err %v", s, err)
+	}
+}
+
+// A new sign-in to the address replaces the refused one: its refresh token
+// is asked about again.
+func TestANewSignInAfterARefusedRefreshWorksAgain(t *testing.T) {
+	a, f := withFake(t)
+	f.refuse = true
+	expiredSignIn(t, "refresh-1")
+	if _, _, err := a.fresh(context.Background(), ""); !errors.Is(err, ErrSignIn) {
+		t.Fatalf("err %v", err)
+	}
+	expiredSignIn(t, "refresh-9") // as Finish writes it: a whole new entry
+	f.refuse, f.refreshOut = false, Tokens{Access: "access-2", Refresh: "refresh-10", ExpiresIn: 3600}
+	_, s, err := (&Auth{Cognito: f}).fresh(context.Background(), "")
+	if err != nil || s.Access != "access-2" || s.Refused != "" {
+		t.Fatalf("after the new sign-in: %+v, err %v", s, err)
+	}
+	if want := "refresh eu-west-1 client-9 refresh-9"; len(f.calls) != 2 || f.calls[1] != want {
+		t.Fatalf("cognito calls %q, want a second: %s", f.calls, want)
+	}
+}
+
+// A throttled refresh is not a refusal: nothing is recorded and the next
+// call asks Cognito again.
+func TestAThrottledRefreshIsAskedAgain(t *testing.T) {
+	a, f := withFake(t)
+	f.fail = &CognitoError{Type: "TooManyRequestsException", Message: "Rate exceeded", Status: 400}
+	expiredSignIn(t, "refresh-1")
+	if _, _, err := a.fresh(context.Background(), ""); err == nil || errors.Is(err, ErrSignIn) {
+		t.Fatalf("throttled: err %v", err)
+	}
+	if stored := readSessions(t).Sessions["b.example"]; stored.Refused != "" {
+		t.Fatalf("stored %+v", stored)
+	}
+	f.fail, f.refreshOut = nil, Tokens{Access: "access-2", Refresh: "refresh-2", ExpiresIn: 3600}
+	_, s, err := (&Auth{Cognito: f}).fresh(context.Background(), "")
+	if err != nil || s.Access != "access-2" || len(f.calls) != 2 {
+		t.Fatalf("next: access %q, err %v, calls %q", s.Access, err, f.calls)
+	}
+}
