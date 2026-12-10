@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.181.0
+
+### Added
+- `cast`: `NewOptions.Env`, set in the new session's environment. `New` sends each entry as `--env=KEY=VALUE`, sorted by key, after the other flags and before `--command`. Needs a cast that takes `cast new --env`; an older cast refuses it with exit 2.
+
 ## store 0.16.0
 
 ### Changed
