@@ -31,7 +31,7 @@ import {
   widthKey,
 } from './layout.ts';
 import { sentText } from './relay.ts';
-import { socketScheme } from './socket.ts';
+import { frameSignIn, goesBySelf, signInAddress, signInHeader, socketScheme, typedBox } from './socket.ts';
 import { startTabs, type TabsView } from './tabs.ts';
 
 const fontFamily =
@@ -91,6 +91,60 @@ function showNotice(text: string, button: HTMLButtonElement | null = null): void
   takeHere.hidden = button !== takeHere;
   notice.hidden = false;
   button?.focus();
+}
+
+// billet's sign-in for the workspace ended (socket.ts): the split page's own
+// answers (its reconnect's check among them) and its frames' kit pages (the
+// kit's {type: "kit.signin", to}) tell it, and it says so once in its bar.
+// It goes to billet's start page by itself, coming back to its own address,
+// only as the whole tab with no tool tab open and no typed text on its own
+// page (goesBySelf): a tool frame's boxes are another origin's, out of its
+// reach. Otherwise Sign in waits for a press. Either moves the whole tab.
+// The terminal keeps its last output.
+let signInTo = '';
+function typedOnPage(): boolean {
+  for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input')) {
+    // xterm's own box only ever holds what is on its way to the program
+    if (el.classList.contains('xterm-helper-textarea')) continue;
+    if (typedBox({ localName: el.localName, type: el.getAttribute('type') ?? '', value: el.value, defaultValue: el.defaultValue, readOnly: el.readOnly, disabled: el.disabled })) return true;
+  }
+  return false;
+}
+function goToSignIn(): void {
+  if (signInTo !== '') leave(signInAddress(signInTo, location.href));
+}
+function endSignIn(to: string): void {
+  if (signInTo !== '') return;
+  signInTo = to;
+  let whole = true;
+  try {
+    whole = window.top === window.self;
+  } catch {
+    whole = false;
+  }
+  const going = goesBySelf({ whole, tabs: tabs?.list().tabs?.length ?? 0, typed: typedOnPage() });
+  bar?.signInEnded(going, goToSignIn);
+  if (going) goToSignIn();
+}
+// signedOut says whether res is billet's sign-in answer, and shows it if so.
+function signedOut(res: Response): boolean {
+  const to = signInHeader(res.headers);
+  if (to === null) return false;
+  endSignIn(to);
+  return true;
+}
+addEventListener('message', (ev) => {
+  if (!tabs?.from(ev.source)) return; // only its own frames' pages
+  const to = frameSignIn(ev.data, bar?.home() ?? '');
+  if (to !== null) endSignIn(to);
+});
+
+// leave takes the whole tab to href. The browser suite stands in its own
+// (window.splitPageLeave) to see a leave the browser doesn't follow.
+function leave(href: string): void {
+  const stand = (window as { splitPageLeave?: (href: string) => void }).splitPageLeave;
+  if (stand) stand(href);
+  else location.assign(href);
 }
 
 // Reloading can't help once the server has gone, so this is the page's last
@@ -286,6 +340,7 @@ function startTerminal(): void {
             headers: { 'Content-Type': image.type },
             body: image,
           });
+          if (signedOut(res)) return;
           if (!res.ok) {
             console.warn(`splitpage: the pasted image wasn’t saved: ${res.status} ${await res.text()}`);
             return;
@@ -346,8 +401,11 @@ function startTerminal(): void {
         return;
     }
     // Only a server that still answers can be reconnected to by reloading.
+    // billet's sign-in answer is no server's: the bar says so, and the
+    // terminal keeps what it showed.
     try {
-      await fetch(withSession('/api/split/tabs'));
+      const res = await fetch(withSession('/api/split/tabs'));
+      if (signedOut(res)) return;
       term.write(`\r\n[${ev.reason || 'connection lost'}: reload to reconnect]\r\n`);
     } catch {
       sayServerGone();
@@ -359,6 +417,7 @@ function startTerminal(): void {
     void (async () => {
       try {
         const res = await fetch(withSession('/api/split/restart'), { method: 'POST' });
+        if (signedOut(res)) return;
         if (res.ok) {
           notice.hidden = true;
           term.focus();
@@ -449,13 +508,7 @@ tabs = startTabs(session, (prev, next, again) => {
 });
 // The brand, or a tool in its ▾, leaves the split page for the tool's front
 // page, as the terminal's × leaves it: the session keeps running.
-// The browser suite stands in its own leave (window.splitPageLeave) to see a
-// leave the browser doesn't follow.
-bar = startBar(session, (href) => {
-  const stand = (window as { splitPageLeave?: (href: string) => void }).splitPageLeave;
-  if (stand) stand(href);
-  else location.assign(href);
-});
+bar = startBar(session, leave, signedOut);
 draw();
 startTerminal();
 startDivider();

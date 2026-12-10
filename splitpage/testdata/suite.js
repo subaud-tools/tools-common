@@ -1147,6 +1147,62 @@ if (phone) {
     assert(asked >= 2, `the split page asked the feed ${asked} times`);
     await post('/api/split/close', { session: 'asks', id: (await tabs_('asks')).tabs[0].id });
   });
+
+  // Last: a page whose billet sign-in ended stays that way.
+  test('when billet’s sign-in ends, the bar says so once, the terminal keeps its output, and Sign in moves the whole tab', async () => {
+    // A split page with no billet home (session s1's is "/") ignores every kit.signin.
+    await load('/?session=s1');
+    const local = (await (await post('/api/split/open', { session: 's1', address: `${send}?local`, title: 'Local' })).json()).selected;
+    await tell(local, { post: { type: 'kit.signin', to: 'https://billet.example.test/?w=tools-workspace' } });
+    await sleep(300);
+    assert(doc().querySelectorAll('#bar .kit-live').length === 0, 'a local split page showed the pill');
+    barTab(local).querySelector('.tab-close').click();
+    await until(() => !barTab(local), 'the local tab closes');
+    await load('/?session=signin');
+    const leaves = [];
+    win().splitPageLeave = (href) => leaves.push(href);
+    const pills = () => [...doc().querySelectorAll('#bar .kit-live')];
+    const to = 'https://billet.example.test/?w=tools-workspace';
+    // Only its own frames are heard.
+    win().postMessage({ type: 'kit.signin', to }, '*');
+    await sleep(200);
+    assert(pills().length === 0, 'a window that is not one of its frames is ignored');
+    let res = await post('/api/split/open', { session: 'signin', address: send, title: 'One' });
+    const a = (await res.json()).selected;
+    res = await post('/api/split/open', { session: 'signin', address: `${send}?two`, title: 'Two' });
+    const b = (await res.json()).selected;
+    await tell(a, { post: { type: 'kit.signin', to } });
+    await tell(b, { post: { type: 'kit.signin', to } });
+    await until(() => pills().length > 0, 'the pill shows');
+    // The reconnect's check gets billet's answer too.
+    await until(() => split().canSend(), 'the replay is written');
+    const before = screen();
+    await post('/api/test/signin-ended');
+    const socket = split().socket;
+    await post('/api/test/drop');
+    await until(() => socket.readyState === WebSocket.CLOSED, 'the connection is lost');
+    await sleep(400);
+    assert(pills().length === 1, `${pills().length} pills`);
+    const after = screen();
+    assert(after.trimEnd() === before.trimEnd(), `the terminal was written to: ${JSON.stringify(after.slice(before.trimEnd().length))}`);
+    assert(!after.includes('reload to reconnect') && !after.includes('<'), 'no raw answer in the terminal');
+    const p = pills()[0];
+    assert(p.classList.contains('kit-signedout') && p.dataset.state === 'signin', 'the red signed-out pill');
+    const words = p.querySelector('.kit-live-text').textContent;
+    assert(words === 'Your billet sign-in ended:', `words: ${words}`);
+    const btn = p.querySelector('button.kit-signin');
+    assert(btn && btn.textContent === 'Sign in', 'Sign in');
+    assert(p.getBoundingClientRect().width > 0 && btn.getBoundingClientRect().width > 0, 'it shows on the bar');
+    // Framed here by run.html, the split page isn't the whole tab: it waits for the press.
+    assert(leaves.length === 0, `it went by itself: ${leaves}`);
+    btn.click();
+    assert(leaves.length === 1, `${leaves.length} leaves`);
+    const went = new URL(leaves[0]);
+    assert(went.origin + went.pathname === 'https://billet.example.test/' && went.searchParams.get('w') === 'tools-workspace', `to billet: ${leaves[0]}`);
+    const back = new URL(win().location.href);
+    back.searchParams.delete('t');
+    assert(went.searchParams.get('then') === 'open' && went.searchParams.get('to') === back.href, `back to the split page: ${leaves[0]}`);
+  });
 }
 
 async function run() {

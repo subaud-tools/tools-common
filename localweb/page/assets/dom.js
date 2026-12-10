@@ -4,6 +4,7 @@ import { submitOnEnter } from './enter.js';
 import { openGuide, guideForBar, markIfBeta } from './guide.js';
 import { rowMenu } from './frontpage.js';
 import { listenForAsks } from './asks.js';
+import { signInEnded, onSignInEnded, goToSignIn, SIGNIN_TEXT } from './signin.js';
 
 // DOM builders for the kit's components. Each returns plain elements styled by
 // kit.css; the CSS classes are the contract and also work from static HTML.
@@ -128,6 +129,9 @@ export function bar(o) {
   const setT = env.setTimeout || ((f, ms) => setTimeout(f, ms));
   const closeTab = env.close || (() => window.close());
   const reload = env.reload || (() => location.reload());
+  // The window whose billet sign-in the pill shows (signin.js): o.signIn's
+  // window in tests, else the page's.
+  const signInWin = env.window || globalThis.window;
   function signInButton() {
     const btn = h('button', { class: 'kit-signin', type: 'button' }, 'Sign in again');
     btn.addEventListener('click', async () => {
@@ -354,6 +358,26 @@ export function bar(o) {
     },
     setLive(s, text) {
       pill.hidden = false;
+      // Once billet's sign-in for the workspace ended (signin.js), the pill
+      // says so whatever else is asked of it: the red signed-out pill with
+      // "Your billet sign-in ended:" and Sign in (which goes to billet's
+      // start page, coming back here), or "…: taking you to sign in…" while
+      // the page goes by itself.
+      const ended = signInEnded(signInWin);
+      if (s === 'signin' || ended) {
+        pill.dataset.state = 'signin';
+        pill.classList.add('kit-signedout');
+        more.dot.hidden = false;
+        more.dot.dataset.state = 'signedout';
+        if (ended?.going) {
+          pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, `${SIGNIN_TEXT}: taking you to sign in…`));
+          return;
+        }
+        const go = () => (signInEnded(signInWin) ? goToSignIn(signInWin) : reload());
+        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, `${SIGNIN_TEXT}:`),
+          h('button', { class: 'kit-signin', type: 'button', onclick: go }, 'Sign in'));
+        return;
+      }
       pill.dataset.state = s;
       // setLive('stale') with no text is what every tool's onStale (and
       // onStatus, on live()'s stale) calls on a 401: the page is signed out,
@@ -388,6 +412,11 @@ export function bar(o) {
   }
   handle.setSection(o.active);
   handle.setPrimary(o.primary || null);
+  // A page's sign-in ending shows on its bar, whichever request heard it;
+  // a page in a frame draws nothing (its parent, cast's split page, does).
+  onSignInEnded(st => {
+    if (!st.framed) handle.setLive('signin');
+  }, signInWin);
   return handle;
 }
 

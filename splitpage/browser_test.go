@@ -131,7 +131,8 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		}
 		// Session asks is on a hosted workspace: its home is billet's start
 		// page, so the page listens for asks (testdata/billet-asks.json).
-		if session == "asks" {
+		// Session signin is too: a frame's kit.signin counts only there.
+		if session == "asks" || session == "signin" {
 			p.Home = "https://billet.example.test/?w=tools-workspace"
 		}
 		return p, true
@@ -170,6 +171,21 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		tabs.Handler().ServeHTTP(w, r)
 	})
 	api.HandleFunc("POST /api/test/diazo-down", func(http.ResponseWriter, *http.Request) { diazoDown.Store(true) })
+	// Once the suite says so, session signin's tabs answer as CloudFront does
+	// for a workspace address whose cookie ran out: 403, billet's sign-in page
+	// and X-Billet-Signin, the reconnect's check included.
+	var signInEnded atomic.Bool
+	api.HandleFunc("POST /api/test/signin-ended", func(http.ResponseWriter, *http.Request) { signInEnded.Store(true) })
+	api.HandleFunc("GET /api/split/tabs", func(w http.ResponseWriter, r *http.Request) {
+		if signInEnded.Load() && r.URL.Query().Get("session") == "signin" {
+			w.Header().Set("X-Billet-Signin", "https://billet.example.test/?w=tools-workspace")
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, "<!doctype html><title>Sign in</title><p>billet sign-in page</p>")
+			return
+		}
+		tabs.Handler().ServeHTTP(w, r)
+	})
 	api.HandleFunc("GET /api/test/tool-calls", func(w http.ResponseWriter, _ *http.Request) {
 		toolMu.Lock()
 		defer toolMu.Unlock()
@@ -209,6 +225,8 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 	api.HandleFunc("POST /api/test/release", func(http.ResponseWriter, *http.Request) { term.release() })
 	api.HandleFunc("POST /api/test/stop", func(http.ResponseWriter, *http.Request) { term.closeNewest(CloseStopped) })
 	api.HandleFunc("POST /api/test/replace", func(http.ResponseWriter, *http.Request) { term.closeNewest(CloseReplaced) })
+	// A connection lost: a close code the page has no notice for.
+	api.HandleFunc("POST /api/test/drop", func(http.ResponseWriter, *http.Request) { term.closeNewest(4000) })
 	api.HandleFunc("GET /api/test/resizes", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(term.sizes())

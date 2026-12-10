@@ -82,7 +82,9 @@ export class ApiError extends Error {
   status: number;
   /** status 401: this page's cookie no longer matches the server's token (signed out). The name is kept from when a 401 meant a restart. */
   readonly isStale: boolean;
-  constructor(status: number, message: string);
+  /** The answer carried billet's X-Billet-Signin (signin.js): the billet workspace's sign-in ended. Its message is then "Your billet sign-in ended", never the answer's body, and status is the answer's (403). */
+  readonly isSignInEnded: boolean;
+  constructor(status: number, message: string, o?: { signInEnded?: boolean });
 }
 
 export interface Api {
@@ -94,13 +96,53 @@ export interface Api {
   newBuild(): void;
 }
 
-/** JSON over the tool's /api/. 204 or an empty body resolves null; non-2xx throws ApiError. onStale runs once, on the first 401. onNewBuild runs once, when a response's X-Tool-Build differs from the first this page saw, or on api.newBuild(). */
-export function createApi(opts?: { base?: string; token?: string; fetch?: typeof fetch; onStale?(err: ApiError): void; onNewBuild?(): void }): Api;
+/** JSON over the tool's /api/. 204 or an empty body resolves null; non-2xx throws ApiError. onStale runs once, on the first 401. onNewBuild runs once, when a response's X-Tool-Build differs from the first this page saw, or on api.newBuild(). Every answer goes to signInSeen: one carrying X-Billet-Signin, whatever its status, throws an ApiError whose isSignInEnded is true. window is the window signin.js acts on (tests); pages leave it out. */
+export function createApi(opts?: { base?: string; token?: string; fetch?: typeof fetch; onStale?(err: ApiError): void; onNewBuild?(): void; window?: SignInWindow }): Api;
+
+// ---- signin.js
+
+/** The header billet puts on its sign-in answer (CloudFront's 403 for a workspace address whose cookie ran out): billet's start page for the workspace, https://billet.subaud.io/?w=<workspace>. */
+export const SIGNIN_HEADER: 'X-Billet-Signin';
+/** "Your billet sign-in ended": an ApiError's message, and the bar's words, once an answer carried the header. */
+export const SIGNIN_TEXT: 'Your billet sign-in ended';
+
+/** A window's billet sign-in once it ended: to is the header's address; going, the top window with no typed text went to sign in by itself; framed, a page in a frame told its parent instead. */
+export interface SignInState {
+  to: string;
+  going: boolean;
+  framed: boolean;
+}
+
+/** The parts of a window signin.js uses (a fake one in tests). */
+export type SignInWindow = Pick<Window, 'top' | 'self' | 'parent' | 'document'> & { location: Pick<Location, 'href' | 'assign'> };
+
+/** The message a page in a frame posts to its parent (cast's split page) when its billet sign-in ends: to is the header's address. */
+export interface SignInMessage {
+  type: 'kit.signin';
+  to: string;
+}
+
+/** The answer's X-Billet-Signin when it is an http(s) address, else null. */
+export function signInHeader(res: Response | null | undefined): string | null;
+/** header (billet's start page, with or without ?w=) with then=open and to added. */
+export function signInAddress(header: string, to: string): string;
+/** Whether a box on the page holds text that differs from what it was drawn with: a textarea or text-like input whose value differs from its defaultValue (read-only and disabled ones aside), or a contenteditable whose text changed since it first took the focus (one never focused counts as drawn). */
+export function typedText(doc?: Pick<Document, 'querySelectorAll'>): boolean;
+/** The window's state once an answer carried the header, else null. */
+export function signInEnded(win?: SignInWindow): SignInState | null;
+/** Calls fn when the window's sign-in ends, at once when it already has; returns a function that stops it. */
+export function onSignInEnded(fn: (st: SignInState) => void, win?: SignInWindow): () => void;
+/** Takes the window to billet's start page (the header's address, then=open, to= its address); nothing before the sign-in ended. */
+export function goToSignIn(win?: SignInWindow): void;
+/** Ends the window's sign-in with header's address, the first time only: every live() of the window stops with status signin; in a frame it posts a SignInMessage to its parent and draws nothing; in the top window with no typedText it goes to sign in (going), else the bar offers Sign in. Returns the state. */
+export function endSignIn(header: string, win?: SignInWindow): SignInState;
+/** Ends the window's sign-in when res carries X-Billet-Signin, and says whether it did. createApi and live() call it on every answer. */
+export function signInSeen(res: Response | null | undefined, win?: SignInWindow): boolean;
 
 // ---- live.js
 
-/** stale: a poll got 401 (this page's cookie no longer matches the token: signed out); the client has stopped for good. */
-export type LiveStatus = 'live' | 'polling' | 'down' | 'stale';
+/** stale: a poll got 401 (this page's cookie no longer matches the token: signed out); the client has stopped for good. signin: an answer carried billet's X-Billet-Signin (signin.js), a poll's or any of the page's requests'; the client has stopped for good, and one started after starts stopped. */
+export type LiveStatus = 'live' | 'polling' | 'down' | 'stale' | 'signin';
 
 export interface LiveEvent<T = unknown> {
   type: string;
@@ -271,7 +313,7 @@ export interface BarHandle {
   setCount(id: string, count?: string | number | null): void;
   /** tone: muted (default), signal, or danger (e.g. "offline · 3 queued"). */
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
-  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. */
+  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or "Your billet sign-in ended: taking you to sign in…" while the page goes by itself; the ⋯'s dot is signedout. */
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
@@ -312,7 +354,7 @@ export function bar(o: {
   /** No longer shown: a 401 shows the kit's "signed out" pill, and the newer-build notice passes its own text. Kept so tools that set it still type-check. */
   staleText?: string;
   /** Swaps what Sign in again uses after its press (tests): the requests, the one-second checks, and closing or reloading the tab. */
-  signIn?: { fetch?: typeof fetch; setTimeout?: (fn: () => void, ms: number) => unknown; close?(): void; reload?(): void };
+  signIn?: { fetch?: typeof fetch; setTimeout?: (fn: () => void, ms: number) => unknown; close?(): void; reload?(): void; window?: SignInWindow };
   /** Where the bar loads the guide for the beta mark and the place (tests); /api/kit/guide by default. */
   guideUrl?: string;
   /** Swaps the ask listener's requests and timers (tests): listenForAsks' fetch, setTimeout and clearTimeout. */

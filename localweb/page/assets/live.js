@@ -42,6 +42,12 @@
 // becomes "stale" and the client stops for good (no stream, no polls). The
 // bar's setLive('stale') with no text shows it signed out, with Sign in again.
 //
+// A poll answered with billet's X-Billet-Signin (signin.js: the billet
+// workspace's sign-in ended) stops the client for good with status "signin",
+// never "down", and so does an answer to any of the page's requests with it
+// (createApi's): every live() of the window stops, and one started after
+// starts stopped, with status "signin". The bar's setLive('signin') shows it.
+//
 // The client closes a broken stream itself and reopens it with the newest
 // cursor, rather than letting the browser retry with a stale Last-Event-ID.
 //
@@ -63,6 +69,7 @@
 // fetches its plan first), so live.js listens from the moment it loads and
 // keeps the last word per window.
 import { spotlight, clearSpotlight, resumeSpotlight } from './spotlight.js';
+import { signInSeen, onSignInEnded } from './signin.js';
 
 const shownBy = new WeakMap(); // window -> {shown, heard: Set of callbacks}
 
@@ -199,6 +206,8 @@ export function live(opts) {
     let body;
     try {
       const res = await doFetch(withQuery(opts.poll), { credentials: 'same-origin' });
+      // the sign-in ended: onSignInEnded below stops it
+      if (signInSeen(res, win)) return;
       if (res.status === 401) {
         // stale whatever the epoch: a stream that opened meanwhile is dead too
         if (stopped) return;
@@ -253,12 +262,23 @@ export function live(opts) {
 
   function halt() {
     stopped = true;
+    unhear();
     cancelPoll();
     if (es) es.close();
     es = null;
     if (doc) doc.removeEventListener('visibilitychange', refresh);
     if (win) shown.heard.delete(refresh);
   }
+
+  let unhear = () => {};
+  let ended = false;
+  unhear = onSignInEnded(() => {
+    ended = true;
+    if (stopped) return;
+    setStatus('signin');
+    halt();
+  }, win);
+  if (ended) return { tab: () => tab, cursor: () => cursor, stop: halt };
 
   if (doc) doc.addEventListener('visibilitychange', refresh);
   if (win) shown.heard.add(refresh);
