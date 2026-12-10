@@ -52,7 +52,7 @@ func (f *fakeCognito) Refresh(_ context.Context, region, clientID, refresh strin
 		f.during()
 	}
 	if f.refuse {
-		return Tokens{}, &cognitoError{Type: "NotAuthorizedException", Message: "Refresh Token has expired", Status: 400}
+		return Tokens{}, &CognitoError{Type: "NotAuthorizedException", Message: "Refresh Token has expired", Status: 400}
 	}
 	if f.fail != nil {
 		return Tokens{}, f.fail
@@ -220,7 +220,7 @@ func (r *rotatingCognito) Refresh(_ context.Context, region, clientID, refresh s
 	defer r.mu.Unlock()
 	if r.revoked || refresh != r.current {
 		r.revoked = true
-		return Tokens{}, &cognitoError{Type: "RefreshTokenReuseException", Message: "Refresh token reuse detected", Status: 400}
+		return Tokens{}, &CognitoError{Type: "RefreshTokenReuseException", Message: "Refresh token reuse detected", Status: 400}
 	}
 	r.issued++
 	r.current = fmt.Sprintf("refresh-%d", r.issued+1)
@@ -295,8 +295,8 @@ func TestARefusedRefreshNamesCognitosReason(t *testing.T) {
 // session.json keeps the refresh token.
 func TestARefreshThatFailsOtherwiseIsNotErrSignIn(t *testing.T) {
 	for _, fail := range []error{
-		&cognitoError{Type: "TooManyRequestsException", Message: "Rate exceeded", Status: 400},
-		&cognitoError{Type: "InternalErrorException", Message: "", Status: 500},
+		&CognitoError{Type: "TooManyRequestsException", Message: "Rate exceeded", Status: 400},
+		&CognitoError{Type: "InternalErrorException", Message: "", Status: 500},
 		errors.New("dial tcp: no route to host"),
 	} {
 		a, f := withFake(t)

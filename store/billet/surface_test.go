@@ -17,7 +17,7 @@ func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 		"Auth", "Auth.Person", "Auth.SetDefault", "Auth.SignIns", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
 		"BusyRefusal", "BusyRefusal.Error", "ChangeJoins",
 		"Client", "Client.Address", "Client.Call",
-		"Cognito", "DoneEjecting", "ErrSignIn", "Join", "Joins", "Joins.For", "Joins.Overlaps", "LoadJoins", "Machine", "Open",
+		"Cognito", "CognitoError", "CognitoError.Error", "DoneEjecting", "ErrSignIn", "Join", "Joins", "Joins.For", "Joins.Overlaps", "LoadJoins", "Machine", "Open",
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
 		"SaveJoins", "SaveJoinsAt", "Session", "SignIn", "Signer",

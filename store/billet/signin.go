@@ -226,7 +226,7 @@ func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error)
 	}
 	t, err := a.cognito().Refresh(ctx, s.Region, s.ClientID, s.Refresh)
 	if err == nil && t.Access == "" {
-		err = &cognitoError{Type: "NoTokens", Message: "the refresh answered with no access token", Status: http.StatusBadRequest}
+		err = &CognitoError{Type: "NoTokens", Message: "the refresh answered with no access token", Status: http.StatusBadRequest}
 	}
 	if err != nil {
 		if refusedRefresh(err) {
@@ -249,7 +249,7 @@ func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error)
 // revoked, reused): only a new sign-in mends it. A throttle, Cognito's own
 // failure or a network error is not a refusal; the caller tries again.
 func refusedRefresh(err error) bool {
-	var ce *cognitoError
+	var ce *CognitoError
 	if !errors.As(err, &ce) {
 		return false
 	}
@@ -277,16 +277,18 @@ func (a *Auth) getJSON(ctx context.Context, url string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
-// cognitoError is Cognito's answer to a call it refused: its exception type
+// CognitoError is Cognito's answer to a call it refused: its exception type
 // (RefreshTokenReuseException, NotAuthorizedException, ...), its message and
-// the HTTP status.
-type cognitoError struct {
+// the HTTP status. A Cognito's Refresh returns one for a refusal: a 4xx that
+// is not a throttle says to sign in again, and any other error is one the
+// caller tries again after.
+type CognitoError struct {
 	Type    string
 	Message string
 	Status  int
 }
 
-func (e *cognitoError) Error() string { return e.Type + ": " + e.Message }
+func (e *CognitoError) Error() string { return e.Type + ": " + e.Message }
 
 // cognitoHTTP calls Cognito's JSON API directly. The four calls a public
 // app client makes take no AWS signature, so it needs no AWS SDK (billet's
@@ -406,7 +408,7 @@ func (c cognitoHTTP) call(ctx context.Context, region, target string, in, out an
 		if e.Type == "" {
 			e.Type = fmt.Sprintf("HTTP %d", resp.StatusCode)
 		}
-		return &cognitoError{Type: e.Type, Message: e.Message, Status: resp.StatusCode}
+		return &CognitoError{Type: e.Type, Message: e.Message, Status: resp.StatusCode}
 	}
 	if out == nil {
 		return nil

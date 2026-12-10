@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.17.1
+
+### Fixed
+- `store/billet`: `CognitoError` is exported, so a `Cognito` other than the built-in one (a test's fake) can refuse a refresh: return a `*CognitoError` with a 4xx `Status` to say to sign in again. Since 0.17.0 any other error from `Refresh` is one the caller tries again after.
+
 ## store 0.17.0
 
 ### Fixed
