@@ -263,7 +263,7 @@
 </section>
 </div>
 
-<!-- The kit wizard (wizard.js): several questions one after another, one to a screen, here as a walkthrough of its three steps. The band holds the title, "step N of M" and the track; the one card holds the step's label, the question, the why, choice tiles (tiles.js) or a body, and the foot: Next (only when given), Back (Cancel on the first step), Skip and a hint. A command to run is a copy box (dom.js copyBox); a value to copy beside other text takes the copy icon (dom.js copyButton). -->
+<!-- The kit wizard (wizard.js): several questions one after another, one to a screen, here as a walkthrough of its three steps. The band holds the title, "step N of M" and the track; the one card holds the step's label, the question, the why, choice tiles (tiles.js) or a body, and the foot: Next (only when given), Back (Cancel on the first step), Skip and a hint. A step may carry its own state (done, now, or none for to come), and then the track draws the states given in place of done-before-this-one; a card that is no step has no "step N of M", no current stage, and a top line of its own ("Install · stopped"). A command to run is a copy box (dom.js copyBox); a value to copy beside other text takes the copy icon (dom.js copyButton). -->
 <div id="wizard" aria-label="Wizard">
 <section data-step="pick" data-title="A pick among a few: choice tiles" data-where="Your device">
   <div class="kit-app">

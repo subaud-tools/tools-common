@@ -2350,6 +2350,8 @@ export function choiceTiles(o: ChoiceTilesOptions): ChoiceTiles;
 export interface WizardStepKey {
   key: string;
   label: string;
+  /** The step's own state on the track, as a stage's: done (✓), now (the current one) or '' (to come). When any step of the list carries one, the track draws the given states and a step with none is to come; when none does, the steps before at are done and at is now. */
+  state?: 'done' | 'now' | '';
 }
 
 /** A press in a wizard's foot: its words, and what it does. */
@@ -2360,8 +2362,10 @@ export interface WizardPress {
 
 /** One step of a wizard: what show() takes, and wizard() with the flow's title and steps. */
 export interface WizardStep {
-  /** The key of the step shown. */
-  at: string;
+  /** The key of the step shown. A key that names no step (or none) is a card that is no step: no stage is now by position, no "step N of M" is written, and the card's top line is label. */
+  at?: string;
+  /** The card's top line (p.kit-wiz-step) when at names no step ("Install · stopped"); left out, no line. Unused when at names a step, whose top line is the step's label and "step N of M". */
+  label?: string;
   /** The one question, in h2.kit-wiz-q. */
   question: string;
   /** A muted line under the question saying why it is asked. */
@@ -2389,7 +2393,7 @@ export interface WizardStep {
 export interface Wizard {
   /** The centre (main.kit-read.kit-col.kit-mid, named by the title) holding the step's card: put it after the bar and band.el in a kit-app. */
   el: HTMLElement;
-  /** The band's handle: band.el is the band, its title the flow's, beside it "step N of M", under it the stage track. */
+  /** The band's handle: band.el is the band, its title the flow's, beside it "step N of M" (nothing for a card that is no step), under it the stage track. */
   band: BandHandle;
   /** Draws another step in place: a new card in the old one's place, the track and "step N of M" moved, the band itself kept. When the focus was in the old card (a tile or Next was pressed), it goes to the new question. */
   show(step: WizardStep): void;
@@ -2397,6 +2401,6 @@ export interface Wizard {
 
 /**
  * The kit wizard: a flow that asks several things one after another, one question to a screen, built on band, stageTrack, frame and choiceTiles.
- * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after). The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
+ * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after; or each step's own state, when any step carries one). A card whose at names no step has no "step N of M", no stage now by position, and its label as the top line. The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
  */
 export function wizard(o: WizardStep & { title: string; steps: WizardStepKey[] }): Wizard;

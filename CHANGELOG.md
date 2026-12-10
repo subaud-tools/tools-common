@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.184.0
+
+### Added
+- `localweb/page`: a `wizard` step may carry its own state, and a card may be no step. Each of `steps` is `{ key, label, state? }`, `state` one of a stage's `'done'`, `'now'` or `''` (to come): when any step of the list carries a `state`, the track draws the given states and a step with none is to come; when none does, the positional rule stands (done before `at`, now on it, nothing after), so a wizard written before draws as it did. There is no skipped state: a caller shows a skipped step in its label ("– Your AWS"). When `at` names no step of the list (or is left out), the card is no step: no stage is made now by position, the band has no "step N of M", and the card's top line (`p.kit-wiz-step`) is the new `label` given with the card (`show({ at: 'install', label: 'Install · stopped', question: … })`), or is not drawn when no `label` is given; Back's default label there is Back. Before, such an `at` drew the first step. `label` is unused when `at` names a step. Typed in `kit.d.ts` (`WizardStepKey.state`, `WizardStep.label`, `WizardStep.at` now optional), in `PAGE-STANDARD.md` and on the layout starter's wizard page.
+
 ## 0.183.0
 
 ### Added

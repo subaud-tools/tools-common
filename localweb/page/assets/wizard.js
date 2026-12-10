@@ -9,7 +9,13 @@ import { stageTrack } from './track.js';
 import { choiceTiles } from './tiles.js';
 
 // wizard draws the band and the centre for a step. title and steps
-// ({ key, label }) stay for the whole flow; at names the step shown. The rest
+// ({ key, label }) stay for the whole flow; at names the step shown. A step
+// may carry its own state ('done', 'now' or '', as a stage's): when any does,
+// the track draws the given states (a step with none is to come), and when
+// none does, the steps before at are done and at is now. An at that names no
+// step is a card that is no step: no stage is now by position, no "step N of
+// M" is written, and the card's top line is the label given with it ("Install
+// · stopped"), or none. The rest
 // is the step's own: question, why, tiles (choiceTiles' options, named by the
 // question unless they bring a label), body (a node or nodes), next and skip
 // ({ label, run }), back ({ label, run }, or false or left out for none) and
@@ -25,19 +31,20 @@ export function wizard(o) {
   let card = null;
 
   const draw = s => {
-    const i = Math.max(0, steps.findIndex(x => x.key === s.at));
-    const n = `step ${i + 1} of ${steps.length}`;
-    top.setBeside([h('span', { class: 'kit-meta' }, n)]);
+    const i = steps.findIndex(x => x.key === s.at);
+    const n = i < 0 ? '' : `step ${i + 1} of ${steps.length}`;
+    const given = steps.some(x => x.state != null);
+    top.setBeside(n ? [h('span', { class: 'kit-meta' }, n)] : []);
     top.setUnder([stageTrack({
       label: s.trackLabel || 'Where it stands',
-      stages: steps.map((x, j) => ({ key: x.key, label: x.label, state: j < i ? 'done' : j === i ? 'now' : '' })),
+      stages: steps.map((x, j) => ({ key: x.key, label: x.label, state: given ? x.state || '' : j < i ? 'done' : j === i ? 'now' : '' })),
     })]);
     const back = s.back ? h('button', { class: 'kit-btn', type: 'button', onclick: () => s.back.run() }, s.back.label || (i === 0 ? 'Cancel' : 'Back')) : null;
     const next = s.next ? h('button', { class: 'kit-btn fill', type: 'button', onclick: () => s.next.run() }, s.next.label || 'Next') : null;
     const skip = s.skip ? h('button', { class: 'kit-btn', type: 'button', onclick: () => s.skip.run() }, s.skip.label || 'Skip') : null;
     const q = h('h2', { class: 'kit-wiz-q', tabindex: '-1' }, s.question);
     const fresh = h('section', { class: 'kit-card kit-wiz' },
-      h('p', { class: 'kit-wiz-step' }, `${steps[i].label} · ${n}`),
+      i < 0 ? (s.label ? h('p', { class: 'kit-wiz-step' }, s.label) : null) : h('p', { class: 'kit-wiz-step' }, `${steps[i].label} · ${n}`),
       q,
       s.why ? h('p', { class: 'kit-wiz-why' }, s.why) : null,
       s.tiles ? choiceTiles({ label: s.question, ...s.tiles }).el : null,
