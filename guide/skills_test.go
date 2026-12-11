@@ -72,14 +72,20 @@ func TestSkillsRenderFromTheContent(t *testing.T) {
 		if x.Beta {
 			head = "### " + x.Name + " (beta)\n"
 		}
+		if x.Extra {
+			head = strings.TrimSuffix(head, "\n") + " (extra)\n"
+		}
 		if !strings.Contains(using, head) || !strings.Contains(using, x.Summary) {
 			t.Errorf("using-the-tools has no section %q for %s with its summary", head, x.Name)
 		}
 	}
-	for _, want := range []string{"record.json", "How a change usually goes", "one-line fix", "say it is beta the first time you introduce it"} {
+	for _, want := range []string{"record.json", "How a change usually goes", "one-line fix", "say it is beta the first time you introduce it", "kempt adopt", "command -v"} {
 		if !strings.Contains(using, want) {
 			t.Errorf("using-the-tools does not say %q", want)
 		}
+	}
+	if strings.Contains(using, "### diazo (extra)") {
+		t.Error("diazo is not an extra")
 	}
 	if strings.Contains(using, "lesson") {
 		t.Error("using-the-tools still offers lessons; the walk replaced them")
