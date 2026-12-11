@@ -2,6 +2,7 @@
 name: imprint
 summary: Lets your agent do the npm steps (log in, publish, set a trusted publisher, deprecate) and tells you when each one has landed.
 weight: light
+extra: true
 asks:
   - Publish this package to npm with imprint.
   - Make ‹owner/repo›'s release workflow the trusted publisher for ‹package›.

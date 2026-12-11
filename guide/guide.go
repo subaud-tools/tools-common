@@ -38,6 +38,7 @@ type Tool struct {
 	Name     string   // command name, the file's name
 	Summary  string   // what it is, in one sentence
 	Core     bool     // a full section (weight: core) or a short entry (weight: light)
+	Extra    bool     // extra: true, not installed with the family; kempt adopts it on the person's yes
 	Beta     bool     // beta: true, it works but is still changing; the kit badges it
 	Asks     []string // things to say to the agent
 	When     string   // markdown: when to reach for it
@@ -385,6 +386,14 @@ func parseTool(file, text string) (Tool, []error) {
 	case len(b) == 1 && b[0] == "false":
 	default:
 		bad("beta is true or false, not %s", strings.Join(b, " "))
+	}
+	switch x := front["extra"]; {
+	case x == nil:
+	case len(x) == 1 && x[0] == "true":
+		t.Extra = true
+	case len(x) == 1 && x[0] == "false":
+	default:
+		bad("extra is true or false, not %s", strings.Join(x, " "))
 	}
 	t.Asks = front["asks"]
 	if t.Core {

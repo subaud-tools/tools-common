@@ -34,6 +34,21 @@ func TestDataListsInstalledTools(t *testing.T) {
 	}
 }
 
+// The extras are casebook, muda, sift, imprint and cull; the flag reaches the
+// Guide data.
+func TestExtraTools(t *testing.T) {
+	d, err := Data("diazo", func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range d.Tools {
+		want := slices.Contains([]string{"casebook", "muda", "sift", "imprint", "cull"}, x.Name)
+		if x.Extra != want {
+			t.Errorf("%s: extra %v in the Guide data, want %v", x.Name, x.Extra, want)
+		}
+	}
+}
+
 // The beta tools are exactly casebook, sift, cull and muda: a change to the
 // list is a reviewed one-line diff here, and the flag reaches the Guide data.
 func TestBetaTools(t *testing.T) {
