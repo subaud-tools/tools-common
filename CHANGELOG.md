@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.185.0
 
 ### Added
 - guide: an optional `extra: true` in a tool's front matter, parsed into `Tool.Extra` and carried to the Guide data as `extra`, as `beta` is. casebook, muda, sift, imprint and cull are extras. The using-the-tools skill puts "(extra)" after an extra's name and tells the agent to check its command is on the PATH before using it and, if it isn't, to ask and then run `kempt adopt <name>` and `kempt apply -yes`.
