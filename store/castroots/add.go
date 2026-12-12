@@ -17,17 +17,9 @@ var ErrHeld = errors.New("the folder is in another workspace")
 // names a place (owner/repo), its plans line after it. An empty name is
 // folder's base name.
 //
-// The line is workspace(<name>):<folder>, or workspace:<folder> when name
-// is the folder's base name; folder is written as given (~/code/shop-api
-// stays so). The file is made when missing, every line it has is kept
-// byte for byte, and the new file replaces it by a rename.
-//
-// Nothing is written when a line already puts folder in that workspace,
-// nor is a place then, or for a workspace the file already has: place is
-// only a new workspace's. Refused: a folder that does not exist or is not
-// given from / or ~, a folder another workspace's line names (ErrHeld; a
-// folder inside another workspace's folder is fine), a name that is not a
-// plain name, and a place that is not owner/repo.
+// The lines are WithWorkspace's, with ~ as this process's $HOME (Expand);
+// the file is made when missing and the new file replaces it by a rename.
+// Refused besides as WithWorkspace refuses: a folder that does not exist.
 func AddWorkspace(folder, name, place string) error {
 	folder = strings.TrimSpace(folder)
 	if folder == "" {
@@ -40,19 +32,6 @@ func AddWorkspace(folder, name, place string) error {
 	if fi, err := os.Stat(target); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%s is not a folder", folder)
 	}
-	base := filepath.Base(target)
-	if name == "" {
-		name = base
-	}
-	// A base name is written with no brackets, so only a name that goes in
-	// brackets (the line's, or the plans line's) has to be a plain one.
-	if (name != base || place != "") && !plainName(name) {
-		return fmt.Errorf("%q is not a workspace name: use letters, digits, '.', '-' and '_'", name)
-	}
-	if place != "" && !plainPlace(place) {
-		return fmt.Errorf("%q is not a place: write it owner/repo", place)
-	}
-
 	path := Path()
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real // a roots file that is a link stays one
@@ -61,6 +40,53 @@ func AddWorkspace(folder, name, place string) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	out, changed, err := WithWorkspace(data, folder, name, place, Expand)
+	if err != nil || !changed {
+		return err
+	}
+	return replaceFile(path, out)
+}
+
+// WithWorkspace is the roots file data with folder written as a folder of
+// the workspace name, and for a workspace data does not have yet that
+// names a place (owner/repo), its plans line after it, and whether that
+// changed anything. An empty name is folder's base name. expand turns a
+// written path into a whole one: Expand for this process, or a caller's
+// own for another person's file (billet-agent writes as the person).
+//
+// The line is workspace(<name>):<folder>, or workspace:<folder> when name
+// is the folder's base name; folder is written as given (~/code/shop-api
+// stays so). Every line data has is kept byte for byte.
+//
+// Nothing changes when a line already puts folder in that workspace, nor
+// is a place then, or for a workspace data already has: place is only a
+// new workspace's. Refused: a folder not given from / or ~, a folder
+// another workspace's line names (ErrHeld; a folder inside another
+// workspace's folder is fine), a name that is not a plain name, and a
+// place that is not owner/repo. Whether folder exists is the caller's to
+// check.
+func WithWorkspace(data []byte, folder, name, place string, expand func(string) string) ([]byte, bool, error) {
+	folder = strings.TrimSpace(folder)
+	if folder == "" {
+		return nil, false, errors.New("no folder to add")
+	}
+	target := expand(folder)
+	if !filepath.IsAbs(target) {
+		return nil, false, fmt.Errorf("%s is not a folder's whole path", folder)
+	}
+	base := filepath.Base(target)
+	if name == "" {
+		name = base
+	}
+	// A base name is written with no brackets, so only a name that goes in
+	// brackets (the line's, or the plans line's) has to be a plain one.
+	if (name != base || place != "") && !plainName(name) {
+		return nil, false, fmt.Errorf("%q is not a workspace name: use letters, digits, '.', '-' and '_'", name)
+	}
+	if place != "" && !plainPlace(place) {
+		return nil, false, fmt.Errorf("%q is not a place: write it owner/repo", place)
+	}
+
 	isNew := true
 	targets := forms(target)
 	for _, l := range Parse(data) {
@@ -70,7 +96,7 @@ func AddWorkspace(folder, name, place string) error {
 				isNew = false
 			}
 		case KindWorkspace:
-			p := Expand(l.Path)
+			p := expand(l.Path)
 			held := lineName(l, p)
 			if held == name {
 				isNew = false
@@ -79,9 +105,9 @@ func AddWorkspace(folder, name, place string) error {
 				continue
 			}
 			if held == name {
-				return nil
+				return data, false, nil
 			}
-			return fmt.Errorf("%s is already in the workspace %s: %w", folder, held, ErrHeld)
+			return nil, false, fmt.Errorf("%s is already in the workspace %s: %w", folder, held, ErrHeld)
 		}
 	}
 
@@ -98,7 +124,7 @@ func AddWorkspace(folder, name, place string) error {
 	if isNew && place != "" {
 		b.WriteString("plans(" + name + "):" + place + "\n")
 	}
-	return replaceFile(path, []byte(b.String()))
+	return []byte(b.String()), true, nil
 }
 
 // same reports whether two folders' forms share one.
