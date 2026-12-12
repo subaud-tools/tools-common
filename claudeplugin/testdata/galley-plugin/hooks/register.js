@@ -13,7 +13,9 @@
 //   BIN report activity working|idle
 //                               the session started or stopped working: a turn
 //                               or a subagent is running, or none is (and once
-//                               at session start)
+//                               at session start); sent again every 5 minutes
+//                               while working, so the server can tell a long
+//                               turn from a session that went quiet
 
 const NAME = "galley"
 const BIN = "galley"
@@ -34,6 +36,9 @@ const MAX_DELAY = 60000
 // running turn to complete: the line is held.
 const HELD_AFTER = 1000
 
+// While working, activity is reported again this often (a heartbeat).
+const BEAT_EVERY = 300000
+
 let pending = []
 let generation = 0
 let current = null
@@ -48,6 +53,9 @@ let landed = false
 let turning = false
 const agents = new Set()
 let working = null
+// beat is the heartbeat chain's generation: a chain ends when it is no longer
+// the current one, which a new chain or the work ending makes so.
+let beat = 0
 // reports runs each report after the one before it has exited: each is its
 // own process calling the tool's server, so started together they could
 // arrive in either order.
@@ -59,12 +67,31 @@ function queueReport($, args) {
 }
 
 // activity reports `activity working|idle` when the session's state differs
-// from the last one reported, or always when force is set.
+// from the last one reported, or always when force is set. Turning working
+// starts the heartbeat; turning idle ends it.
 function activity($, force) {
   const now = turning || agents.size > 0
   if (!force && now === working) return
+  const was = working
   working = now
   queueReport($, ['activity', now ? 'working' : 'idle'])
+  if (!now) beat += 1
+  else if (!was) startBeat($)
+}
+
+// startBeat reports working again every BEAT_EVERY while the session is
+// working, on a chain of $.clock.after that ends with the work.
+function startBeat($) {
+  beat += 1
+  const gen = beat
+  const next = () => {
+    $.clock.after(BEAT_EVERY, () => {
+      if (gen !== beat || !(turning || agents.size > 0)) return
+      activity($, true)
+      if (gen === beat) next()
+    })
+  }
+  next()
 }
 
 // report runs `BIN report ...args` in this session. A failure goes to the

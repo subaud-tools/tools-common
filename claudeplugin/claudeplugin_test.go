@@ -110,6 +110,8 @@ type modRun struct {
 	// Watches is each watch's argv.
 	Watches  [][]string `json:"watches"`
 	Restarts int        `json:"restarts"`
+	// Beats is how many 5-minute beats were scheduled on $.clock.after.
+	Beats int `json:"beats"`
 	// Reports is each `BIN report ...` the mod ran, with its env, apart from
 	// `report activity`, which goes to Activity.
 	Reports []struct {
@@ -146,7 +148,8 @@ type modOpts struct {
 // runMod runs a rendered register.js under node with a fake mods API: each
 // spawned watch prints out on stdout, then exits 0. It reports every
 // submitted prompt, how many times watch was spawned and how many restarts
-// were scheduled on $.clock.after. A $.clock.after callback due in under 2 s
+// were scheduled on $.clock.after (a 300000 ms beat is kept for tick() and
+// counted in Beats, not as a restart). A $.clock.after callback due in under 2 s
 // (shorter than any restart delay) runs on a real timer, and the harness waits
 // for it and for every submit before turn.complete and before it reports; a
 // restart is counted and not run. $.env.get finds nothing (plain Claude Code),
@@ -175,8 +178,10 @@ import { register } from './register.mjs'
 const hooks = {}
 register((name, fn) => { hooks[name] = fn })
 const out = ` + strconvQuote(out) + `
-const run = { submitted: [], watches: [], spawns: 0, restarts: 0, reports: [], logs: [], order: [], activity: [] }
+const run = { submitted: [], watches: [], spawns: 0, restarts: 0, beats: 0, reports: [], logs: [], order: [], activity: [] }
 const waits = []
+const beatFns = []
+const tick = async () => { const fn = beatFns.shift(); if (fn) await fn(); await settle() }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function settle() {
   await sleep(200)
@@ -212,6 +217,11 @@ const $ = {
   } },
   ui: { log(text) { run.logs.push(text) } },
   clock: { after(ms, fn) {
+    if (ms === 300000) {
+      run.beats++
+      beatFns.push(fn)
+      return
+    }
     if (ms >= 2000) {
       run.restarts++
       return
@@ -738,5 +748,75 @@ func TestAssertCurrentCatchesAModLeftInANoModPlugin(t *testing.T) {
 	AssertCurrent(r, dir, s)
 	if len(r.errs) != 0 {
 		t.Fatalf("a NoMod plugin with no hooks directory reported drift: %v", r.errs)
+	}
+}
+
+// TestModHasABeatEvery5Minutes: the mod names the interval it re-reports on.
+func TestModHasABeatEvery5Minutes(t *testing.T) {
+	files, err := Render(galley)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if js := string(files["hooks/register.js"]); !strings.Contains(js, "BEAT_EVERY = 300000") {
+		t.Fatal("register.js lacks BEAT_EVERY = 300000")
+	}
+}
+
+// TestModReportsWorkingAgainOnEachBeat: while a turn runs, each beat reports
+// working again, and the next is scheduled; the one restart is the watch's.
+func TestModReportsWorkingAgainOnEachBeat(t *testing.T) {
+	r := activityRun(t, `
+await fire('turn.start', { turnId: 't1', text: 'hi' })
+await tick()
+await tick()
+`, modOpts{})
+	if want := []string{"idle", "working", "working", "working"}; !slices.Equal(r.Activity, want) {
+		t.Fatalf("activity %q, want %q", r.Activity, want)
+	}
+	if r.Beats != 3 || r.Restarts != 1 {
+		t.Fatalf("beats %d restarts %d, want 3 and 1 (the watch's own restart)", r.Beats, r.Restarts)
+	}
+}
+
+// TestModBeatEndsWithTheWork: a beat due after the turn completed reports
+// nothing and schedules nothing; a turn that starts again beats on its own
+// chain, and the old chain's beat does not double it.
+func TestModBeatEndsWithTheWork(t *testing.T) {
+	r := activityRun(t, `
+await fire('turn.start', { turnId: 't1', text: 'hi' })
+await fire('turn.complete', { turnId: 't1' })
+await tick()
+`, modOpts{})
+	if want := []string{"idle", "working", "idle"}; !slices.Equal(r.Activity, want) {
+		t.Fatalf("activity %q, want %q", r.Activity, want)
+	}
+	if r.Beats != 1 {
+		t.Fatalf("beats %d, want 1", r.Beats)
+	}
+	r = activityRun(t, `
+await fire('turn.start', { turnId: 't1', text: 'hi' })
+await fire('turn.complete', { turnId: 't1' })
+await fire('turn.start', { turnId: 't2', text: 'hi' })
+await tick()
+await tick()
+`, modOpts{})
+	if want := []string{"idle", "working", "idle", "working", "working"}; !slices.Equal(r.Activity, want) {
+		t.Fatalf("activity %q, want %q", r.Activity, want)
+	}
+}
+
+// TestModBeatContinuesForASubagentAfterTheTurn: a subagent keeps the beat
+// going after its turn ends, and its end stops it.
+func TestModBeatContinuesForASubagentAfterTheTurn(t *testing.T) {
+	r := activityRun(t, `
+await fire('turn.start', { turnId: 't1', text: 'hi' })
+await fire('agent.spawn', { prompt: 'p' }, { model: 'm', agentId: 'a1' })
+await fire('turn.complete', { turnId: 't1' })
+await tick()
+await fire('turn.complete', { turnId: 'x', agentId: 'a1' })
+await tick()
+`, modOpts{})
+	if want := []string{"idle", "working", "working", "idle"}; !slices.Equal(r.Activity, want) {
+		t.Fatalf("activity %q, want %q", r.Activity, want)
 	}
 }

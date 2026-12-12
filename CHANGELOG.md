@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.186.0
+
+### Changed
+- claudeplugin: the Claude Code mod reports `activity working` again every 5 minutes (`BEAT_EVERY = 300000`) while a turn or a subagent runs, on a chain of `$.clock.after` that ends when the session goes idle, so a long turn can be told from a session that went quiet. Plugins that render the mod pick it up on their next `CLAUDEPLUGIN_UPDATE=1 go test ./...`.
+
 ## 0.185.0
 
 ### Added
