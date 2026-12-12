@@ -60,7 +60,11 @@ func dumpDOM(t *testing.T, url string, extra ...string) (string, error) {
 	chrome := needChrome(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	args := []string{"--disable-gpu", "--no-first-run", "--no-default-browser-check",
+	// --use-mock-keychain and --password-store=basic: Chrome with a fresh
+	// profile asks the macOS keychain for its "Chrome Safe Storage" key at
+	// start, and on a developer's Mac each launch raised a "Keychain Not
+	// Found" dialog on their screen (13 at once, 11 December 2026).
+	args := []string{"--disable-gpu", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic",
 		"--user-data-dir=" + profileDir(t), "--virtual-time-budget=15000"}
 	args = append(append(args, extra...), "--dump-dom", url)
 	if !strings.Contains(filepath.Base(chrome), "headless-shell") {

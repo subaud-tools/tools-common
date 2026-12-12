@@ -272,7 +272,11 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 	}
 	run := "http://" + srv.Addr() + "/test/run.html?" + q.Encode()
 
-	args := []string{"--disable-gpu", "--no-first-run", "--no-default-browser-check",
+	// --use-mock-keychain and --password-store=basic: Chrome with a fresh
+	// profile asks the macOS keychain for its "Chrome Safe Storage" key at
+	// start, and on a developer's Mac each launch raised a "Keychain Not
+	// Found" dialog on their screen (13 at once, 11 December 2026).
+	args := []string{"--disable-gpu", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic",
 		"--user-data-dir=" + profileDir(t), run}
 	if !strings.Contains(filepath.Base(chrome), "headless-shell") {
 		args = append([]string{"--headless=new"}, args...)

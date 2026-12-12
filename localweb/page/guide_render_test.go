@@ -88,7 +88,8 @@ func TestGuideRendersAtDesktopAndPhone(t *testing.T) {
 func shot(t *testing.T, url, path, size string) {
 	t.Helper()
 	chrome := needChrome(t)
-	args := []string{"--disable-gpu", "--no-first-run", "--hide-scrollbars", "--user-data-dir=" + profileDir(t),
+	// The keychain flags: see dumpDOM.
+	args := []string{"--disable-gpu", "--no-first-run", "--use-mock-keychain", "--password-store=basic", "--hide-scrollbars", "--user-data-dir=" + profileDir(t),
 		"--virtual-time-budget=5000", size, "--screenshot=" + path, url}
 	if !strings.Contains(filepath.Base(chrome), "headless-shell") {
 		args = append([]string{"--headless=new"}, args...)
