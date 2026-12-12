@@ -1,0 +1,150 @@
+package settingslist
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Folder is the folder under kempt's config dir where each tool's kempt
+// package places its list: <kempt's config dir>/settings/<tool>.json.
+const Folder = "settings"
+
+// FileName is the name of tool's list in Folder.
+func FileName(tool string) string { return tool + ".json" }
+
+// Validate says whether l is a list kempt can show: Tool and Section set;
+// every Setting with Key, Name, Line, File, Path and a known Kind, with
+// Options for a choice and only for a choice; every Elsewhere with Key, Name
+// and Where, and Open set exactly when Link is; Keys unique across Settings
+// and Elsewhere. Each error names the key it is about.
+func Validate(l List) error {
+	if l.Tool == "" {
+		return errors.New("settings list: tool is not set")
+	}
+	if l.Section == "" {
+		return fmt.Errorf("settings list %s: section is not set", l.Tool)
+	}
+	seen := map[string]bool{}
+	key := func(k string) error {
+		if k == "" {
+			return fmt.Errorf("settings list %s: a setting has no key", l.Tool)
+		}
+		if seen[k] {
+			return fmt.Errorf("settings list %s: key %q is used twice", l.Tool, k)
+		}
+		seen[k] = true
+		return nil
+	}
+	for _, s := range l.Settings {
+		if err := key(s.Key); err != nil {
+			return err
+		}
+		for _, f := range []struct{ name, v string }{
+			{"name", s.Name}, {"line", s.Line}, {"file", s.File}, {"path", s.Path},
+		} {
+			if f.v == "" {
+				return fmt.Errorf("settings list %s: setting %q has no %s", l.Tool, s.Key, f.name)
+			}
+		}
+		if !slices.Contains(s.Kind.Values(), string(s.Kind)) {
+			return fmt.Errorf("settings list %s: setting %q has unknown kind %q", l.Tool, s.Key, s.Kind)
+		}
+		if s.Kind == Choice && len(s.Options) == 0 {
+			return fmt.Errorf("settings list %s: choice setting %q has no options", l.Tool, s.Key)
+		}
+		if s.Kind != Choice && len(s.Options) > 0 {
+			return fmt.Errorf("settings list %s: setting %q has options but is not a choice", l.Tool, s.Key)
+		}
+	}
+	for _, e := range l.Elsewhere {
+		if err := key(e.Key); err != nil {
+			return err
+		}
+		if e.Name == "" {
+			return fmt.Errorf("settings list %s: elsewhere %q has no name", l.Tool, e.Key)
+		}
+		if e.Where == "" {
+			return fmt.Errorf("settings list %s: elsewhere %q has no where", l.Tool, e.Key)
+		}
+		if (e.Link == "") != (e.Open == "") {
+			return fmt.Errorf("settings list %s: elsewhere %q needs link and open together", l.Tool, e.Key)
+		}
+	}
+	return nil
+}
+
+// Encode is l as the bytes a tool writes: validated, indented JSON with a
+// trailing newline, so the same list always gives the same bytes.
+func Encode(l List) ([]byte, error) {
+	if err := Validate(l); err != nil {
+		return nil, err
+	}
+	b, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// Load reads every *.json list in dir, sorted by Section then Tool. A missing
+// dir is no lists and no error; a file that doesn't decode (unknown fields
+// refused), validate, or whose Tool isn't its name is an error naming the
+// file, so kempt can show it rather than drop it.
+func Load(dir string) ([]List, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var lists []List
+	for _, p := range paths {
+		l, err := loadFile(p)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		lists = append(lists, l)
+	}
+	slices.SortFunc(lists, func(a, b List) int {
+		return cmp.Or(cmp.Compare(a.Section, b.Section), cmp.Compare(a.Tool, b.Tool))
+	})
+	return lists, nil
+}
+
+func loadFile(path string) (List, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return List{}, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var l List
+	if err := dec.Decode(&l); err != nil {
+		return List{}, err
+	}
+	if err := Validate(l); err != nil {
+		return List{}, err
+	}
+	if want := strings.TrimSuffix(filepath.Base(path), ".json"); l.Tool != want {
+		return List{}, fmt.Errorf("tool %q is not the file's name %q", l.Tool, want)
+	}
+	return l, nil
+}
+
+// Matches is the one find rule: query, ignoring case, in a setting's name or
+// line, and nothing else. kempt calls it for each Setting, each Elsewhere and
+// the kit's own controls (light or dark); it never sees a value, so a value
+// can't be searched.
+func Matches(name, line, query string) bool {
+	q := strings.ToLower(query)
+	return strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(line), q)
+}
