@@ -1199,6 +1199,41 @@ test('sortedList: given a band, its switch goes in the band\'s sort place and no
   fresh();
 });
 
+test('sortedList: one order draws no sort switch, over the cards or in the band', () => {
+  fresh();
+  const one = [docOrders[0]];
+  const plain = sorted({ orders: one });
+  eq(plain.el.querySelectorAll('.kit-sort').length, 0, 'no switch over the cards');
+  eq([...plain.el.children].map(c => c.className), ['kit-card']);
+  const b = band({ title: 'Documents' });
+  let calls = 0;
+  const set = b.setSort;
+  b.setSort = n => { calls++; return set(n); };
+  const list = sorted({ orders: one, band: b });
+  eq(calls, 0, 'band.setSort is not called');
+  eq(b.el.querySelectorAll('.kit-sort, .kit-pick-compact').length, 0, 'no switch or picker in the band');
+  eq(list.el.querySelectorAll('.kit-sort').length, 0);
+  fresh();
+});
+
+test('sortedList: two orders still draw the switch', () => {
+  fresh();
+  eq(sorted().el.querySelectorAll('.kit-sort').length, 1);
+  fresh();
+});
+
+test('sortedList: note is a muted line right under the title, inside the card', () => {
+  fresh();
+  const list = sorted({ title: n => `${n} documents`, note: 'Changed here by hand' });
+  const card = list.el.querySelector('.kit-card');
+  const note = card.querySelector(':scope > p.kit-meta');
+  assert(note, 'p.kit-meta in the card');
+  eq(note.textContent, 'Changed here by hand');
+  assert(card.firstChild.classList.contains('kit-group-head') && card.firstChild.nextSibling === note, 'right after the title');
+  assert(!sorted({ title: n => `${n}` }).el.querySelector('.kit-card > p.kit-meta'), 'no note, no line');
+  fresh();
+});
+
 test('sortedList: given a band, on a wide page the chips show and the picker is hidden', async () => {
   fresh();
   const doc = await sortWindow(1280);

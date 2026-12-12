@@ -138,6 +138,9 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // content is a link stretched over the whole row (its ::after), and the
 // click goes no further than the box.
 //
+// note, a string, is a muted line (p.kit-meta) right under the card's title.
+// A list given one order draws no sort switch (over its cards or in the band).
+//
 // groupings, [{ value, label, groups }] (groups null for none), puts a group
 // switch before the sort switch (in the band's sort place, with its own
 // compact picker for a phone); a press regroups in place as set(items,
@@ -157,7 +160,7 @@ export function sortSwitch({ orders, chosen, onPick, label = 'sort' }) {
 // columnheader, cell). Each cell gets data-col, and data-label but on the
 // first column and an unlabelled one: on a phone the header hides and each
 // row folds to one line per cell, its label before it.
-export function sortedList({ name, orders, items, row, empty, label, title, groups, band, pick, groupings, columns }) {
+export function sortedList({ name, orders, items, row, empty, label, title, note, groups, band, pick, groupings, columns }) {
   const key = `${name}.sort`;
   const known = v => orders.some(o => o.value === v);
   let chosen = known(remembered.get(key)) ? remembered.get(key) : orders[0].value;
@@ -174,11 +177,12 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     by = groupings.find(g => g.value === gchosen).groups;
   }
   const sortLabel = () => (groupings && by ? 'sort in groups' : label || 'sort');
-  const picker = band ? pickField({ label: sortLabel(), labelHidden: true, size: 'compact', choices: orders.map(o => ({ value: o.value, label: o.label })), value: chosen, onPick: choose }) : null;
-  const place = band ? h('div', { class: 'kit-band-sort' }) : null;
-  const gpicker = band && groupings ? pickField({ label: 'group', labelHidden: true, size: 'compact', choices: groupings.map(g => ({ value: g.value, label: g.label })), value: gchosen, onPick: chooseGroup }) : null;
+  const sortable = orders.length > 1;
+  const picker = band && sortable ? pickField({ label: sortLabel(), labelHidden: true, size: 'compact', choices: orders.map(o => ({ value: o.value, label: o.label })), value: chosen, onPick: choose }) : null;
+  const place = band && sortable ? h('div', { class: 'kit-band-sort' }) : null;
+  const gpicker = band && sortable && groupings ? pickField({ label: 'group', labelHidden: true, size: 'compact', choices: groupings.map(g => ({ value: g.value, label: g.label })), value: gchosen, onPick: chooseGroup }) : null;
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;
-  if (band) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
+  if (band && sortable) band.setSort(gplace ? h('div', { class: 'kit-band-sorts' }, gplace, place) : place);
   // on: the boxes and actions are drawn (always, but with pick.onDemand
   // only after picking(true))
   let on = !!pick && !pick.onDemand;
@@ -196,9 +200,9 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     const { compare } = orders.find(o => o.value === chosen);
     // the group switch is made first: a press on it takes the focus back to it
     let gsw = groupings ? sortSwitch({ orders: groupings, chosen: gchosen, label: 'group', onPick: chooseGroup }) : null;
-    const made = sortSwitch({ orders, chosen, label: sortLabel(), onPick: choose });
+    const made = sortable ? sortSwitch({ orders, chosen, label: sortLabel(), onPick: choose }) : null;
     let sw = made;
-    if (band) {
+    if (band && sortable) {
       picker.set(chosen);
       picker.el.querySelector('.kit-field-label').textContent = sortLabel();
       into(place, made, picker.el);
@@ -227,6 +231,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, grou
     el.replaceChildren(...switches,
       h('section', { class: 'kit-card' },
         headBox ? h('div', { class: 'kit-group-line' }, headBox, heading) : heading,
+        note && !by ? h('p', { class: 'kit-meta' }, note) : null,
         rows.length ? rowList(rows, cols) : h('p', { class: 'kit-empty' }, empty)));
     t?.end(now);
   };
