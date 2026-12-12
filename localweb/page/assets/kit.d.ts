@@ -13,6 +13,8 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 /** The look of every page, from ~/.config/subaud/pages.json, which your kempt layer writes; boot.js applies it before first paint. */
 export interface Theme {
   get(): ThemeMode;
+  /** Force a look on this page alone, never stored (a tool's ?theme= screenshots). */
+  set(mode: ThemeMode): void;
 }
 
 /** Read the page's look (boot.js set it as the root's data-theme; absent is the system); a control, when given, shows it in its title and opens the settings at Pages (/api/kit/settings?of=pages) on click. Nothing is stored in the browser. */

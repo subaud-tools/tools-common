@@ -13,7 +13,7 @@ tags and PRs.
 
 ### Changed
 - `localweb/page`: every page's look is one file, `~/.config/subaud/pages.json` (`{"look": "light" | "dark" | "system"}`), written by your kempt layer. `page.With` serves `/_kit/boot.js` with that look filled in at each request (no Last-Modified), so it applies before first paint; `FS()`'s boot.js stays static and follows the system. boot.js no longer reads `data-tool` or localStorage.
-- `localweb/page`: **breaking** `initTheme(tool, control)` reads the look from the root's `data-theme` and never reads or writes localStorage; `Theme` keeps only `get()` (`set` and `cycle` are gone: a page that forced a look for screenshots sets `document.documentElement.dataset.theme` itself). The control's title reads `Light or dark: <mode>, set in Layers under Pages` and a click opens `/api/kit/settings?of=pages`.
+- `localweb/page`: `initTheme(tool, control)` reads the look from the root's `data-theme` and never reads or writes localStorage. `Theme.set` still forces a look, on that page alone and never stored, so a tool's `?theme=` screenshots keep working; **breaking** `Theme.cycle` is gone (no tool calls it). The control's title reads `Light or dark: <mode>, set in Layers under Pages` and a click opens `/api/kit/settings?of=pages`.
 
 ## 0.191.0
 

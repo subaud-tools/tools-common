@@ -21,5 +21,19 @@ export function initTheme(tool, control) {
     control.dataset.mode = mode;
     control.addEventListener('click', () => location.assign(LOOK_SETTINGS));
   }
-  return { get: current };
+  return {
+    get: current,
+    // set forces a look on this page alone, never stored: a tool's ?theme=
+    // screenshots use it. The look you keep is set in Layers under Pages.
+    set(m) {
+      if (!['system', 'light', 'dark'].includes(m)) throw new Error(`unknown theme mode: ${m}`);
+      const root = document.documentElement;
+      if (m === 'system') root.removeAttribute('data-theme');
+      else root.dataset.theme = m;
+      if (control) {
+        control.title = `Light or dark: ${m}, set in Layers under Pages`;
+        control.dataset.mode = m;
+      }
+    },
+  };
 }
