@@ -59,6 +59,10 @@ package above never pulls them in.
 - `github.com/subaud-tools/tools-common/store` (`store/vX.Y.Z`) is the store
   every shared-state tool writes against, over local SQLite or billet; see
   [The shared store](#the-shared-store-store).
+  Its `store/toolkeys` is the one place a person's keys are kept: billet's
+  vault with billet (the secrets socket on a workspace, `billet secret` on a
+  joined laptop), creel's `keys.env` on this computer without, with no
+  fallback between them (`Here`, `Read`, `ReadFor`, `Write`, `Line`, `Name`).
 
 ## Usage
 

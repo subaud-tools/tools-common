@@ -11,6 +11,8 @@ tags and PRs.
 - `store/castroots`: `WithPlace(data, name, place) ([]byte, bool, error)` sets a workspace's place: the first `plans(<name>):` line is rewritten in place, or one is added after the workspace's last line; every other line is kept byte for byte, and nothing changes when it already says `place`. Refused for a name or place that is not plain, or a workspace no line names.
 - `store/who`: `Name(ctx)` answers who you are: on a billet workspace machine (a join whose `Folder` is `/`) this account's login, else `git config --global user.name`, trimmed; an error when neither gives one.
 
+- `store/toolkeys`, the one place a person's keys are kept for every tool. `Here()` is this machine's `Place`: `billetVault` on a billet workspace (billet-agent's secrets socket exists) or a laptop with a billet join (`store/billet.LoadJoins`), else `thisComputer`. `Read(ctx, name)` and `Write(ctx, name, value)` read and save the caller's own key there: the secrets socket on a workspace (where `Write` is `ErrNoWriteHere`), `billet secret NAME` and `billet secret set NAME` (the value on stdin) on a joined laptop, and creel's `keys.env` (0600 in a 0700 folder, creel's line format and atomic upsert) without billet. `ReadFor(ctx, name, login)` is a member's key for the shared serve on a workspace. There is no fallback between places: billet signed out (exit 3) is an error saying to sign in, never not set. `Line(place, name)` is the page's words for where a key is kept, and `Name(s)` the key-name rule. creel's socket reader and `billet secret` reader (exit codes, 30-second limit, 64 KiB bound) move here from tackle. No value is in an error or argv. It sits in the store module because the root stays stdlib-only and it reads billet's joins.
+
 ## 0.192.0
 
 ### Added
