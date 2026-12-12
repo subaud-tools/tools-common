@@ -85,7 +85,7 @@ func linksAPI(t *testing.T, status int) (*Client, *[]map[string]string) {
 		w.WriteHeader(status)
 		switch status {
 		case http.StatusOK:
-			_ = json.NewEncoder(w).Encode(map[string]string{"url": "https://hail.tools/dl/" + in["path"] + "?Signature=S"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"url": "https://hail.subaud.tools/dl/" + in["path"] + "?Signature=S"})
 		case http.StatusUnauthorized:
 			_, _ = w.Write([]byte(`{"error": "sign_in", "account": "https://subaud.tools/account/"}`))
 		case http.StatusForbidden:
@@ -114,7 +114,7 @@ func TestLinkAsksWithTheMachinesToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if url != "https://hail.tools/dl/hail/latest?Signature=S" {
+	if url != "https://hail.subaud.tools/dl/hail/latest?Signature=S" {
 		t.Fatalf("url = %q", url)
 	}
 	if len(*asked) != 1 || (*asked)[0]["product"] != "hail" || (*asked)[0]["path"] != "hail/latest" || (*asked)[0]["bearer"] != testToken {

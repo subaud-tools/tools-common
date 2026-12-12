@@ -16,7 +16,7 @@ import (
 )
 
 func newTestApp() *App {
-	return New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "0.1.0", Commit: "abc"}})
+	return New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0", Commit: "abc"}})
 }
 
 func TestDispatch(t *testing.T) {
@@ -111,7 +111,7 @@ func TestDispatchJSONErrorEnvelope(t *testing.T) {
 
 func TestCommandRichFieldsAndGroups(t *testing.T) {
 	a := New(Config{
-		Name: "kempt", Domain: "kempt.tools",
+		Name: "kempt", Domain: "kempt.subaud.tools",
 		Version: Version{Number: "0.3.0"},
 		Groups:  []Group{{Key: "core", Heading: "Core"}},
 	})

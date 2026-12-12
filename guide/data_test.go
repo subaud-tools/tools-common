@@ -23,7 +23,7 @@ func TestDataListsInstalledTools(t *testing.T) {
 	if d.Tool != "diazo" || d.Family != "https://subaud.tools" || d.Fit == "" {
 		t.Fatalf("%+v", d)
 	}
-	if d.Tools[1].Guide != "https://galley.tools/guide/" || d.Tools[0].Guide != "" {
+	if d.Tools[1].Guide != "https://galley.subaud.tools/guide/" || d.Tools[0].Guide != "" {
 		t.Errorf("guide pages: %q %q", d.Tools[1].Guide, d.Tools[0].Guide)
 	}
 	if !d.Tools[0].Core || d.Tools[3].Core || len(d.Tools[0].Asks) == 0 || d.Tools[0].Pointers == "" {

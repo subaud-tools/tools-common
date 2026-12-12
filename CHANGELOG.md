@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.191.0
+
+### Changed
+- `guide`: the public guide links name the tools' new addresses: `https://casebook.subaud.tools/guide/`, `https://galley.subaud.tools/guide/` and `https://kempt.subaud.tools/guide/` (the old `<tool>.tools` pages redirect there). The `Config.Domain` example in `app.go` and the README is now `kempt.subaud.tools`.
+
 ## 0.190.0
 
 ### Added

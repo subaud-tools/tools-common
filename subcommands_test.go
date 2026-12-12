@@ -8,7 +8,7 @@ import (
 )
 
 func subApp(ran *[]string) *App {
-	a := New(Config{Name: "galley", Domain: "galley.tools", Version: Version{Number: "1.0.0"}})
+	a := New(Config{Name: "galley", Domain: "galley.subaud.tools", Version: Version{Number: "1.0.0"}})
 	a.Register(Command{
 		Name:        "ledger",
 		Summary:     "galley's memory",

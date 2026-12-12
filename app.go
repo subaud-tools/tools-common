@@ -7,7 +7,7 @@
 //
 //	app := tools.New(tools.Config{
 //		Name:    "kempt",
-//		Domain:  "kempt.tools",
+//		Domain:  "kempt.subaud.tools",
 //		Version: tools.Version{Number: version, Commit: commit, Date: date},
 //	})
 //	app.Register(tools.Command{Name: "sync", Summary: "...", Run: runSync})
@@ -58,7 +58,7 @@ type Command struct {
 // Config configures a family App.
 type Config struct {
 	Name    string  // e.g. "kempt"
-	Domain  string  // e.g. "kempt.tools"
+	Domain  string  // e.g. "kempt.subaud.tools"
 	Version Version // the tool's own ldflags-stamped values
 	Groups  []Group // optional; empty → flat usage
 	About   string  // optional overview: shown by `help` above the command list and as the man DESCRIPTION

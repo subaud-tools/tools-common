@@ -9,7 +9,7 @@ import (
 const aboutText = "galley — review before the one-way door.\n\nPull is the better loop."
 
 func aboutApp() *App {
-	return New(Config{Name: "galley", Domain: "galley.tools", Version: Version{Number: "1.0.0"}, About: aboutText})
+	return New(Config{Name: "galley", Domain: "galley.subaud.tools", Version: Version{Number: "1.0.0"}, About: aboutText})
 }
 
 func TestHelpShowsAboutAboveCommands(t *testing.T) {
@@ -42,13 +42,13 @@ func TestManDescriptionIsAbout(t *testing.T) {
 	if !strings.Contains(s, ".SH DESCRIPTION\ngalley \\(em review before the one\\-way door.") && !strings.Contains(s, ".SH DESCRIPTION\ngalley — review before the one\\-way door.") {
 		t.Fatalf("man DESCRIPTION must be About:\n%s", s)
 	}
-	if strings.Contains(s, "Commands for galley (galley.tools).") {
+	if strings.Contains(s, "Commands for galley (galley.subaud.tools).") {
 		t.Fatal("About replaces the default description")
 	}
 }
 
 func TestNoAboutKeepsDefaults(t *testing.T) {
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "1.0.0"}})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "1.0.0"}})
 	var out, errw bytes.Buffer
 	a.Dispatch([]string{"help"}, &out, &errw)
 	if !strings.HasPrefix(out.String(), "usage: kempt") {
@@ -56,7 +56,7 @@ func TestNoAboutKeepsDefaults(t *testing.T) {
 	}
 	out.Reset()
 	a.Dispatch([]string{"man"}, &out, &errw)
-	if !strings.Contains(out.String(), "Commands for kempt (kempt.tools).") {
+	if !strings.Contains(out.String(), "Commands for kempt (kempt.subaud.tools).") {
 		t.Fatal("default man description changed")
 	}
 }

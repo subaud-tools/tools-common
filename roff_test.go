@@ -24,7 +24,7 @@ func TestRoffEscapeNeutralizesLeadingDotAndQuotes(t *testing.T) {
 }
 
 func TestManKeepsQuotedSynopsisWhole(t *testing.T) {
-	page := ManPage("muster", "muster.tools", nil, []Command{{Name: "send", Synopsis: `send <target> "body"`, Summary: "send"}})
+	page := ManPage("muster", "muster.subaud.tools", nil, []Command{{Name: "send", Synopsis: `send <target> "body"`, Summary: "send"}})
 	if !strings.Contains(page, `.B send <target> \(dqbody\(dq`) {
 		t.Fatalf("synopsis quotes not escaped:\n%s", page)
 	}

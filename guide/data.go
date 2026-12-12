@@ -7,9 +7,9 @@ const FamilySite = "https://subaud.tools"
 
 // publicGuides are the tools with a public guide page.
 var publicGuides = map[string]string{
-	"casebook": "https://casebook.tools/guide/",
-	"galley":   "https://galley.tools/guide/",
-	"kempt":    "https://kempt.tools/guide/",
+	"casebook": "https://casebook.subaud.tools/guide/",
+	"galley":   "https://galley.subaud.tools/guide/",
+	"kempt":    "https://kempt.subaud.tools/guide/",
 }
 
 // GuideData is what the Guide tab draws: the tool you're in, the installed

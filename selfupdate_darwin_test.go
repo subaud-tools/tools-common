@@ -17,7 +17,7 @@ func TestUpdateRefusesABinaryWithoutTheFamilysAppleSignature(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "kempt")
 	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "0.1.0"}})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}})
 	a.setDLHost(srv.URL)
 	a.exePath = func() (string, error) { return exe, nil }
 	a.checkReceipt = testKeys.Check // the signer check stays the one New set
