@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"sync"
 )
 
@@ -37,7 +38,7 @@ type Handler struct {
 	Name         string
 	Version      string
 	Instructions string
-	Tools        []Tool
+	Tools        []Tool // the list tools/list answers until SetTools replaces it
 	Call         func(name string, args json.RawMessage) (string, error)
 	// OnReport receives each report a harness sends back (see ReportEvent),
 	// in the order sent, on Run's loop: keep it short. Nil ignores reports.
@@ -72,6 +73,9 @@ type Server struct {
 	out   chan rpcMsg   // notifications, drained by the emitter goroutine
 	done  chan struct{} // closed by Close: the emitter returns, Notify refuses
 	once  sync.Once
+
+	toolsMu sync.Mutex
+	tools   []Tool // what tools/list answers: Handler.Tools, then SetTools'
 }
 
 // ErrClosed is Notify's answer once Close has run.
@@ -82,7 +86,7 @@ var ErrClosed = errors.New("channelmcp: server closed")
 // synchronous write would park the carrier on the client's schedule.
 // Draining through one channel also keeps notifications in the order made.
 func New(h Handler) *Server {
-	s := &Server{h: h, ready: make(chan struct{}), out: make(chan rpcMsg, 16), done: make(chan struct{})}
+	s := &Server{h: h, ready: make(chan struct{}), out: make(chan rpcMsg, 16), done: make(chan struct{}), tools: h.Tools}
 	go func() {
 		for {
 			select {
@@ -186,6 +190,34 @@ func (s *Server) Notify(content string, meta map[string]string) error {
 	}
 }
 
+// SetTools replaces the list tools/list answers, for this Server's
+// connection alone, and sends notifications/tools/list_changed after every
+// notification queued before it, so the client lists again. Safe to call
+// from a tool's Call and concurrently with tools/list. Before Run attaches
+// the writer it only replaces the list (no client has listed yet). After
+// Close it returns ErrClosed and changes nothing.
+func (s *Server) SetTools(tools []Tool) error {
+	select {
+	case <-s.done:
+		return ErrClosed
+	default:
+	}
+	s.toolsMu.Lock()
+	s.tools = slices.Clone(tools)
+	s.toolsMu.Unlock()
+	select {
+	case <-s.ready:
+	default:
+		return nil
+	}
+	select {
+	case s.out <- rpcMsg{Method: "notifications/tools/list_changed"}:
+		return nil
+	case <-s.done:
+		return ErrClosed
+	}
+}
+
 // Run reads requests until EOF. Closing the ready latch here, after the
 // writer is attached and under the same lock, is what lets Notify be called
 // from the first instant of the process: it parks until this line has run.
@@ -237,7 +269,7 @@ func (s *Server) answer(msg rpcMsg) error {
 			"protocolVersion": p.ProtocolVersion,
 			"capabilities": map[string]any{
 				"experimental": map[string]any{"claude/channel": map[string]any{}},
-				"tools":        map[string]any{},
+				"tools":        map[string]any{"listChanged": true},
 			},
 			"serverInfo":   map[string]any{"name": s.h.Name, "version": s.h.Version},
 			"instructions": s.h.Instructions,
@@ -245,8 +277,11 @@ func (s *Server) answer(msg rpcMsg) error {
 	case "ping":
 		return s.send(rpcMsg{ID: msg.ID, Result: map[string]any{}})
 	case "tools/list":
-		tools := make([]map[string]any, 0, len(s.h.Tools))
-		for _, t := range s.h.Tools {
+		s.toolsMu.Lock()
+		list := s.tools
+		s.toolsMu.Unlock()
+		tools := make([]map[string]any, 0, len(list))
+		for _, t := range list {
 			tools = append(tools, map[string]any{
 				"name":        t.Name,
 				"description": t.Description,

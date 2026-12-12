@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.188.0
+
+### Added
+- `channelmcp`: `(*Server).SetTools(tools []Tool) error` replaces the list tools/list answers and sends `notifications/tools/list_changed`, queued after every notification sent before it, so the client lists again. Safe from a tool's `Call` and alongside tools/list. Before `Run` attaches the writer it only replaces the list; after `Close` it returns `ErrClosed`. initialize now declares `capabilities.tools.listChanged: true`. A server that never calls SetTools answers as before.
+- `pageserve`: a tool's `Spec.Call` changes its own connection's tools with `ch.Server.SetTools`; on a shared channel each session's connection has its own Server, so another session's list is untouched.
+
 ## 0.186.0
 
 ### Changed
