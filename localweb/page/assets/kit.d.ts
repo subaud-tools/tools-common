@@ -7,17 +7,15 @@
 
 // ---- theme.js
 
-/** system follows prefers-color-scheme; light and dark are remembered overrides. */
+/** system follows prefers-color-scheme; light and dark are set in Layers under Pages. */
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+/** The look of every page, from ~/.config/subaud/pages.json, which your kempt layer writes; boot.js applies it before first paint. */
 export interface Theme {
   get(): ThemeMode;
-  set(mode: ThemeMode): void;
-  /** system → light → dark → system; returns the new mode. */
-  cycle(): ThemeMode;
 }
 
-/** Apply the remembered mode (localStorage["<tool>.theme"]); a control, when given, cycles on click. */
+/** Read the page's look (boot.js set it as the root's data-theme; absent is the system); a control, when given, shows it in its title and opens the settings at Pages (/api/kit/settings?of=pages) on click. Nothing is stored in the browser. */
 export function initTheme(tool: string, control?: HTMLElement | null): Theme;
 
 // ---- keys.js

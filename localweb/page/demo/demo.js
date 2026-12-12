@@ -703,9 +703,9 @@ const b = bar({
   status: view === 'label' ? 'blind · jev hidden' : 'synced 4m ago · courts-macbook-pro-2',
   primary: view === 'label' ? { label: 'Next unlabeled', run() {} } : null,
 });
-const theme = initTheme('kitdemo', b.themeControl);
 const forced = new URLSearchParams(location.search).get('theme');
-if (forced) theme.set(forced); // screenshots: ?theme=light|dark
+if (forced === 'light' || forced === 'dark') document.documentElement.dataset.theme = forced; // screenshots: ?theme=light|dark
+initTheme('kitdemo', b.themeControl);
 b.setLive('live');
 // The "also open" button: other work a click away, listed when pressed.
 // keepElsewhere calls this whenever the list may have changed.

@@ -310,7 +310,7 @@ test('dom: noteField', () => {
 });
 
 test('dom: styles apply', () => {
-  initTheme('dom').set('light');
+  document.documentElement.dataset.theme = 'light';
   const fx = fixture();
   const b = bar({ brand: { name: 'x' }, sections: [{ id: 's', label: 's' }], primary: { label: 'Go', run() {} } });
   const c = card({ head: 'h', body: 'b' });
@@ -324,7 +324,7 @@ test('dom: styles apply', () => {
   assert(!/Mono|monospace/.test(cs(l.el.querySelector('.kit-title')).fontFamily), 'titles are sans');
   assert(/Mono|monospace/.test(cs(b.el.querySelector('.kit-ctl')).fontFamily), 'controls are mono');
   eq(cs(l.el.querySelector('.kit-title')).fontSize, '14.5px');
-  initTheme('dom').set('system');
+  document.documentElement.removeAttribute('data-theme');
 });
 
 test('dom: setItems reports a selection it changed', () => {
@@ -373,7 +373,7 @@ test('dom: bar signed-out pill and status tone', () => {
   assert(!pill.classList.contains('kit-signedout'), 'signed-out look cleared');
   eq(bar({ brand: { name: 'y' } }).el.querySelector('.kit-live').hidden, true);
 
-  initTheme('dom').set('light');
+  document.documentElement.dataset.theme = 'light';
   b.setStatus('offline · 3 queued', { tone: 'danger' });
   const st = b.el.querySelector('.kit-status');
   eq(st.dataset.tone, 'danger');
@@ -383,7 +383,7 @@ test('dom: bar signed-out pill and status tone', () => {
   b.setStatus('synced');
   assert(!st.hasAttribute('data-tone'), 'no tone = muted default');
   eq(cs(st).color, 'rgb(89, 96, 111)');
-  initTheme('dom').set('system');
+  document.documentElement.removeAttribute('data-theme');
 });
 
 test('dom: selection by id beyond the rendered page', () => {
@@ -1237,7 +1237,7 @@ for (const w of [1280, 390]) {
 
 test('dom: the ⋯ carries a dot in the live state\'s tone: green live, red down or signed out', async () => {
   const doc = await bandWindow(1280);
-  initTheme('dom').set('light');
+  document.documentElement.dataset.theme = 'light';
   const b = bar({ brand: { name: 'diazo' } });
   doc.body.append(b.el);
   await settle();
@@ -1262,7 +1262,7 @@ test('dom: the ⋯ carries a dot in the live state\'s tone: green live, red down
     eq([first.className, first.querySelector('.kit-live-text').textContent, first.querySelector('.kit-signin').textContent], ['kit-live kit-signedout', 'Signed out:', 'Sign in again'], 'signed out, its first line');
     closeTray(doc);
   } finally {
-    initTheme('dom').set('system');
+    document.documentElement.removeAttribute('data-theme');
     fixture().replaceChildren();
   }
 });
@@ -1388,8 +1388,11 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in 
     assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
     for (const n of [pill, b.guideControl, themeBtn]) assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
     insideWindow(doc, tray, 'the tray');
-    themeBtn.click();
-    eq(theme.get(), 'light', 'theme cycles');
+    const went = [];
+    const stop = e => { const u = new URL(e.destination.url); went.push(u.pathname + u.search); e.preventDefault(); };
+    navigation.addEventListener('navigate', stop);
+    try { themeBtn.click(); } finally { navigation.removeEventListener('navigate', stop); }
+    eq([went, theme.get()], [['/api/kit/settings?of=pages'], 'system'], 'Light / dark opens the settings at Pages');
     assert(tray.matches(':popover-open'), 'the tray stays open for the theme');
     b.setLive('stale');
     pill.querySelector('.kit-signin').click();
@@ -1403,7 +1406,6 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in 
     eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-7), ['kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
   } finally {
     window.fetch = real;
-    theme.set('system');
     fixture().replaceChildren();
   }
 });
