@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.19.0
+
+### Added
+- `store/castroots`: `WithWorkspace(data, folder, name, place, expand) ([]byte, bool, error)` is the roots file's writer over the file's bytes: the new bytes and whether they changed, with every rule `AddWorkspace` has (a folder already in that workspace leaves the file as it is, a folder another workspace names is `ErrHeld`, a place only for a new workspace). `expand` turns a written path into a whole one, so a caller writing another person's file (billet-agent, as the person) expands `~` as that person. Whether the folder exists stays the caller's to check. `AddWorkspace` stats the folder, reads the file, calls it with `Expand` and replaces the file as before.
+- `store/castroots`: `WithPlace(data, name, place) ([]byte, bool, error)` sets a workspace's place: the first `plans(<name>):` line is rewritten in place, or one is added after the workspace's last line; every other line is kept byte for byte, and nothing changes when it already says `place`. Refused for a name or place that is not plain, or a workspace no line names.
+- `store/who`: `Name(ctx)` answers who you are: on a billet workspace machine (a join whose `Folder` is `/`) this account's login, else `git config --global user.name`, trimmed; an error when neither gives one.
+
 ## 0.192.0
 
 ### Added
