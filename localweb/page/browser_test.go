@@ -2,6 +2,7 @@ package page
 
 import (
 	"context"
+	"encoding/json"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -211,3 +212,42 @@ func TestJSTree(t *testing.T)       { runBrowser(t, "tree") }
 func TestJSVersion(t *testing.T)    { runBrowser(t, "version") }
 func TestJSBarFold(t *testing.T)    { runBrowser(t, "barfold", "--window-size=1700,1000") }
 func TestJSAsks(t *testing.T)       { runBrowser(t, "asks") }
+
+// TestBootLookBeforeModules: a page served with the look dark in pages.json
+// has data-theme="dark" before any module runs (no flash), and pressing the
+// Light / dark control opens the settings at Pages and stores nothing.
+func TestBootLookBeforeModules(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("SUBAUD_HOME", "")
+	if err := os.MkdirAll(filepath.Dir(LookPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(LookPath(), []byte(`{"look":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := serveTestdata(t)
+	dom, err := dumpDOM(t, srv.URL+"/look.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := resultRE.FindStringSubmatch(dom)
+	if m == nil {
+		t.Fatalf("no result in page:\n%s", dom)
+	}
+	var got struct {
+		Before, Mode string
+		Went, Stored []string
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Before != "dark" || got.Mode != "dark" {
+		t.Errorf("look before modules %q, initTheme %q; want dark and dark", got.Before, got.Mode)
+	}
+	if len(got.Went) != 1 || got.Went[0] != "/api/kit/settings?of=pages" {
+		t.Errorf("the control went to %v, want /api/kit/settings?of=pages", got.Went)
+	}
+	if len(got.Stored) != 0 {
+		t.Errorf("localStorage holds %v after the control was pressed; want nothing", got.Stored)
+	}
+}

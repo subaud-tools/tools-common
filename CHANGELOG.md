@@ -8,6 +8,12 @@ tags and PRs.
 
 ### Added
 - `pageserve`: every serve answers `GET /api/kit/settings?of=<section>` (`SettingsPath`), behind the page's token like the rest of its API: it starts kempt's serve when it isn't running (`StartTool("kempt")`) and answers 303 to kempt's entry URL plus `#layers?filter=settings&of=<section>`; 400 for a section that isn't a plain name (lower-case letters, digits, hyphens), 502 with why when kempt can't start. `SettingsAddress(section)` builds the address. A tool's ⚙ row is `frame({ settings: { href: '/api/kit/settings?of=<section>' } })`; `kit.d.ts`'s `FrameSettings` and laying-out-a-page say so.
+- `settingslist`: `Setup(base fs.FS, l List) (fs.FS, string, error)` puts a tool's encoded list into its setup bundle at `settings/<tool>.json` and returns the `[[packages.integration.managed-file]]` step placing it at `~/.config/kempt/settings/<tool>.json`. `settingslist/cmd/check <dir>` loads a folder of lists and fails, naming the file and its first differing line, on any list that isn't `Encode`'s exact bytes.
+- `localweb/page`: `LookPath()` (`~/.config/subaud/pages.json`) and `Look()` (`"light"`, `"dark"`, or `""` for no file or `"system"`).
+
+### Changed
+- `localweb/page`: every page's look is one file, `~/.config/subaud/pages.json` (`{"look": "light" | "dark" | "system"}`), written by your kempt layer. `page.With` serves `/_kit/boot.js` with that look filled in at each request (no Last-Modified), so it applies before first paint; `FS()`'s boot.js stays static and follows the system. boot.js no longer reads `data-tool` or localStorage.
+- `localweb/page`: `initTheme(tool, control)` reads the look from the root's `data-theme` and never reads or writes localStorage. `Theme.set` still forces a look, on that page alone and never stored, so a tool's `?theme=` screenshots keep working; **breaking** `Theme.cycle` is gone (no tool calls it). The control's title reads `Light or dark: <mode>, set in Layers under Pages` and a click opens `/api/kit/settings?of=pages`.
 
 ## 0.191.0
 

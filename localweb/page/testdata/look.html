@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="/_kit/boot.js"></script>
+<script>window.lookBeforeModules = document.documentElement.dataset.theme || '';</script>
+<link rel="stylesheet" href="/_kit/kit.css">
+<body>
+<button id="look" class="kit-ctl" type="button">Light / dark</button>
+<script type="module">
+// TestBootLookBeforeModules: the look pages.json holds, applied by boot.js
+// before any module runs; pressing the control remembers nothing.
+import { initTheme } from '/_kit/theme.js';
+const went = [];
+navigation.addEventListener('navigate', e => {
+  const u = new URL(e.destination.url);
+  went.push(u.pathname + u.search);
+  e.preventDefault();
+});
+const btn = document.getElementById('look');
+const theme = initTheme('look', btn);
+btn.click();
+const out = document.createElement('pre');
+out.id = 'result';
+out.textContent = JSON.stringify({ before: window.lookBeforeModules, mode: theme.get(), went, stored: Object.keys(localStorage) });
+document.body.append(out);
+</script>

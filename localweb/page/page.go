@@ -33,7 +33,8 @@ func FS() fs.FS {
 }
 
 // With returns an fs.FS that serves the tool's own assets at / and the kit's
-// under /_kit/. The kit wins on the prefix; a tool file at _kit/... is
+// under /_kit/, with /_kit/boot.js carrying the look in LookPath, read at
+// each open (look.go). The kit wins on the prefix; a tool file at _kit/... is
 // unreachable. tool may be nil for a page made only of kit files.
 func With(tool fs.FS) fs.FS { return overlay{tool: tool, kit: FS()} }
 
@@ -58,6 +59,9 @@ func (o overlay) Open(name string) (fs.File, error) {
 		return o.openRoot()
 	}
 	if k, ok := kitName(name); ok {
+		if k == bootName {
+			return openBoot(o.kit)
+		}
 		f, err := o.kit.Open(k)
 		if err != nil || k != "." {
 			return f, err
