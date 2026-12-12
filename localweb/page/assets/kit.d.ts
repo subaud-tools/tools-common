@@ -612,9 +612,11 @@ export interface TickListItem {
   /** The input's value attribute. */
   value: string;
   checked?: boolean;
+  /** Fixed: the input is disabled, so it can't change and onChange never fires for it; its words read muted. */
+  disabled?: boolean;
 }
 
-/** Ticks one per line in div.kit-tick-list, stacked one under another at every width, 8px apart: each a tick (label.kit-tick) with its words and an optional muted detail under them. onChange gets the tick's value and checked on every change. ticks follow items' order; read each input's checked and value. */
+/** Ticks one per line in div.kit-tick-list, stacked one under another at every width, 8px apart: each a tick (label.kit-tick) with its words and an optional muted detail under them, a disabled one fixed and muted. onChange gets the tick's value and checked on every change. ticks follow items' order; read each input's checked and value. */
 export function tickList(o: {
   items: TickListItem[];
   onChange?(value: string, checked: boolean): void;
