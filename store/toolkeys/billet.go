@@ -109,9 +109,13 @@ func runBillet(ctx context.Context, name string, stdin io.Reader, args ...string
 	cmd.Stdin = stdin
 	cmd.Stderr = io.Discard     // never read, never kept
 	cmd.WaitDelay = time.Second // a stalled child's own children can't hold its pipe open
-	out, err := cmd.Output()
+	out := &boundedWriter{max: maxSecret + 1, over: cancel}
+	cmd.Stdout = out
+	err = cmd.Run()
 	var ee *exec.ExitError
 	switch {
+	case out.overflow:
+		return nil, fmt.Errorf("could not read %s from billet: its answer is too long", name)
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("could not reach %s in billet: `billet secret` did not answer within %s", name, billetSecretTimeout)
 	case errors.As(err, &ee) && ee.ExitCode() == exitSignedOut:
@@ -121,8 +125,33 @@ func runBillet(ctx context.Context, name string, stdin io.Reader, args ...string
 	case err != nil:
 		return nil, fmt.Errorf("could not reach %s in billet: `billet secret` did not run", name)
 	}
-	return out, nil
+	return out.buf.Bytes(), nil
 }
+
+// boundedWriter keeps at most max bytes; a write past that drops the rest,
+// sets overflow and calls over (which kills the process), so an endless
+// answer is never buffered.
+type boundedWriter struct {
+	buf      bytes.Buffer
+	max      int
+	overflow bool
+	over     func()
+}
+
+func (w *boundedWriter) Write(p []byte) (int, error) {
+	if w.overflow {
+		return 0, errTooLong
+	}
+	if w.buf.Len()+len(p) > w.max {
+		w.overflow = true
+		w.over()
+		return 0, errTooLong
+	}
+	return w.buf.Write(p)
+}
+
+// errTooLong stops the copy from billet's stdout; it holds no output.
+var errTooLong = errors.New("answer too long")
 
 // exitError is `billet secret` exiting other than 0 or 3.
 type exitError struct {

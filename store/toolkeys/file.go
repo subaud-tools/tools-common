@@ -3,7 +3,8 @@ package toolkeys
 // creel's keys on this computer: one file, keys.env in creel's config
 // folder, in creel's .env line format (NAME=value, one layer of matching
 // quotes stripped on read) and written with creel's atomic upsert, 0600 in a
-// 0700 folder.
+// 0700 folder, under a flock on keys.env.lock. A line's trailing \r (a file
+// saved with CRLF endings) is not part of its value.
 
 import (
 	"errors"
@@ -12,12 +13,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	tools "github.com/subaud-tools/tools-common"
 )
 
 // keysPath is creel's keys on this computer.
 func keysPath() string { return filepath.Join(tools.ConfigDir("creel"), "keys.env") }
+
+// rename is os.Rename; tests make it fail.
+var rename = os.Rename
 
 // fileError is an error from reading or writing keys.env: its path and the
 // system's reason, never the file's contents.
@@ -41,6 +46,7 @@ func readFile(path, name string) (string, bool, error) {
 	}
 	prefix := name + "="
 	for _, ln := range strings.Split(string(b), "\n") {
+		ln = strings.TrimSuffix(ln, "\r")
 		if strings.HasPrefix(ln, prefix) {
 			return unquote(strings.TrimPrefix(ln, prefix)), true, nil
 		}
@@ -74,6 +80,11 @@ func writeFile(path, name, value string) error {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return fileError("write", path, err)
 	}
+	unlock, err := lockKeys(path)
+	if err != nil {
+		return fileError("write", path, err)
+	}
+	defer unlock()
 	b, err := os.ReadFile(path) //nolint:gosec // G304: creel's own keys file
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fileError("write", path, err)
@@ -107,40 +118,56 @@ func writeFile(path, name, value string) error {
 	return nil
 }
 
-// atomicWrite writes content to a temp file next to path (created 0600) and
-// renames it over path. A temp file a killed write left behind holds a whole
-// keys file, so it is removed first.
-func atomicWrite(path, content string) error {
-	dir := filepath.Dir(path)
-	if entries, err := os.ReadDir(dir); err == nil {
-		for _, e := range entries {
-			if n := e.Name(); strings.HasPrefix(n, ".creel-") && strings.HasSuffix(n, ".tmp") {
-				_ = os.Remove(filepath.Join(dir, n))
-			}
-		}
+// lockKeys takes an exclusive flock on keys.env.lock beside path (0600, in
+// creel's 0700 folder), held by the caller across read, update and rename so
+// concurrent writers, in this process or another, never lose an update.
+func lockKeys(path string) (func(), error) {
+	f, err := os.OpenFile(path+".lock", os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // G304: creel's own lock file
+	if err != nil {
+		return nil, err
 	}
-	tmp, err := os.CreateTemp(dir, ".creel-*.tmp")
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil { //nolint:gosec // G115: a file descriptor fits an int
+		_ = f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:gosec // G115: a file descriptor fits an int
+		_ = f.Close()
+	}, nil
+}
+
+// atomicWrite writes content to a temp file of this writer's own next to
+// path (created 0600) and renames it over path. The temp file holds every
+// key, so it is removed on every path that doesn't rename it; another
+// writer's temp file is never touched.
+func atomicWrite(path, content string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".creel-*.tmp")
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
-	cleanup := func(e error) error {
+	renamed := false
+	defer func() {
 		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return e
-	}
+		if !renamed {
+			_ = os.Remove(tmpName)
+		}
+	}()
 	if err := tmp.Chmod(0o600); err != nil {
-		return cleanup(err)
-	}
-	if _, err := tmp.WriteString(content); err != nil {
-		return cleanup(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return cleanup(err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
 		return err
 	}
-	return os.Rename(tmpName, path)
+	if _, err := tmp.WriteString(content); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := rename(tmpName, path); err != nil {
+		return err
+	}
+	renamed = true
+	return nil
 }
