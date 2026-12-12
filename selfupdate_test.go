@@ -101,7 +101,7 @@ func signReceipt(key ed25519.PrivateKey, rcpt []byte) []byte {
 }
 
 func newUpdateApp(t *testing.T, srv *httptest.Server, current, exe string) *App {
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: current}})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: current}})
 	a.setDLHost(srv.URL)
 	a.exePath = func() (string, error) { return exe, nil }
 	trustTestKeys(a)
@@ -238,7 +238,7 @@ func linksServer(t *testing.T, files *httptest.Server, product string, status in
 func gatedApp(t *testing.T, gated bool, links *httptest.Server, signedIn bool, exe string) *App {
 	t.Helper()
 	t.Setenv(auth.TokenEnv, "")
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "0.1.0"}, Gated: gated})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}, Gated: gated})
 	tokenPath := filepath.Join(t.TempDir(), "token")
 	if signedIn {
 		if err := os.WriteFile(tokenPath, []byte("sbt_T\n"), 0o600); err != nil {
@@ -284,7 +284,7 @@ func TestAToolAsksForItsProductsLinks(t *testing.T) {
 	exe := filepath.Join(t.TempDir(), "cull")
 	_ = os.WriteFile(exe, []byte("old"), 0o755)
 	t.Setenv(auth.TokenEnv, "sbt_T")
-	a := New(Config{Name: "cull", Product: "tackle", Domain: "tackle.tools", Version: Version{Number: "0.1.0"}, Gated: true})
+	a := New(Config{Name: "cull", Product: "tackle", Domain: "tackle.subaud.tools", Version: Version{Number: "0.1.0"}, Gated: true})
 	a.auth = &auth.Client{API: links.URL, Path: filepath.Join(t.TempDir(), "token")}
 	a.exePath = func() (string, error) { return exe, nil }
 	trustTestKeys(a)
@@ -354,7 +354,7 @@ func TestAnUngatedToolNeverAsksForLinks(t *testing.T) {
 // A signed link's query is a credential for five minutes: a failed
 // connection must not print it.
 func TestAFailedDownloadNamesTheFileWithoutTheSignature(t *testing.T) {
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "0.1.0"}})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}})
 	_, err := a.download("http://127.0.0.1:1/dl/kempt/latest?Expires=1&Signature=SECRET&Key-Pair-Id=K")
 	if err == nil {
 		t.Fatal("no error")
@@ -433,7 +433,7 @@ func TestNoNoticePrintsNothingAndNeverFailsTheUpdate(t *testing.T) {
 }
 
 func TestAnUnreachableNoticePrintsNothing(t *testing.T) {
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "0.1.0"}})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}})
 	a.setDLHost("http://127.0.0.1:1")
 	var errw bytes.Buffer
 	a.PrintNotice(&errw)
@@ -457,7 +457,7 @@ func TestAnUngatedToolRefusedByAGatedSiteNamesTheInstall(t *testing.T) {
 				t.Fatalf("exit 0: %s", errw.String())
 			}
 			msg := errw.String()
-			for _, want := range []string{fmt.Sprintf("HTTP %d", status), "install kempt again with `curl -fsSL https://kempt.tools/install.sh | sh`", "it signs this machine in if it needs to"} {
+			for _, want := range []string{fmt.Sprintf("HTTP %d", status), "install kempt again with `curl -fsSL https://kempt.subaud.tools/install.sh | sh`", "it signs this machine in if it needs to"} {
 				if !strings.Contains(msg, want) {
 					t.Errorf("errw %q lacks %q", msg, want)
 				}

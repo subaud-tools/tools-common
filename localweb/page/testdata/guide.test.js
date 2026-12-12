@@ -11,7 +11,7 @@ const data = () => ({
     { name: 'diazo', summary: 'The planning page.', core: true, asks: ['Plan this with diazo: ‹idea›.', 'What waits on me?'],
       when: '- A change with a choice.', skip: '- A one-line fix.', where: 'First.', pointers: '- **Decide on the page.**' },
     { name: 'galley', summary: 'Revise a document.', core: true, asks: ['Let\'s use galley.'], when: '- Prose.', skip: '- Code.',
-      where: 'After the plan.', pointers: '- Revise.', guide: 'https://galley.tools/guide/' },
+      where: 'After the plan.', pointers: '- Revise.', guide: 'https://galley.subaud.tools/guide/' },
     { name: 'sift', summary: 'Audits instruction files.', core: false, asks: ['Run a sift round.'], when: '- Big files.' },
   ],
 });
@@ -72,7 +72,7 @@ test('guide: another tool opens in the main pane, with its public guide page', (
   fixture().append(v);
   v.querySelector('[data-pick="galley"]').click();
   eq(v.querySelector('.kit-guide-main h2').textContent, 'galley');
-  eq(v.querySelector('.kit-guide-main a.kit-guide-public').getAttribute('href'), 'https://galley.tools/guide/');
+  eq(v.querySelector('.kit-guide-main a.kit-guide-public').getAttribute('href'), 'https://galley.subaud.tools/guide/');
   v.querySelector('[data-pick="sift"]').click();
   const main = v.querySelector('.kit-guide-main');
   assert(text(main).includes('Big files.') && !main.querySelector('.kit-guide-more'), 'a light entry has no More');

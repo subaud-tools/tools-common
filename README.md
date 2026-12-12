@@ -81,7 +81,7 @@ var (
 func main() {
 	app := tools.New(tools.Config{
 		Name:    "kempt",
-		Domain:  "kempt.tools",
+		Domain:  "kempt.subaud.tools",
 		Version: tools.Version{Number: version, Commit: commit, Date: date},
 	})
 

@@ -9,7 +9,7 @@ import (
 )
 
 func aliasApp(got *[]string) *App {
-	a := New(Config{Name: "muster", Domain: "muster.tools", Version: Version{Number: "1.0.0"}})
+	a := New(Config{Name: "muster", Domain: "muster.subaud.tools", Version: Version{Number: "1.0.0"}})
 	a.Register(Command{
 		Name:     "inbox",
 		Aliases:  []string{"get_inbox"},
@@ -57,7 +57,7 @@ func TestUsageListsCanonicalNameOnly(t *testing.T) {
 	a := aliasApp(&got)
 	var out, errw bytes.Buffer
 	a.Dispatch([]string{"help"}, &out, &errw)
-	man := ManPage("muster", "muster.tools", nil, a.commands())
+	man := ManPage("muster", "muster.subaud.tools", nil, a.commands())
 	for name, s := range map[string]string{"usage": out.String(), "man": man} {
 		if !strings.Contains(s, "inbox") {
 			t.Fatalf("%s lacks inbox: %q", name, s)

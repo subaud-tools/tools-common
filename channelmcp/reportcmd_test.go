@@ -19,7 +19,7 @@ type delivered struct {
 func reportApp(t *testing.T, fail error) (*tools.App, *[]delivered) {
 	t.Helper()
 	var got []delivered
-	app := tools.New(tools.Config{Name: "diazo", Domain: "diazo.tools"})
+	app := tools.New(tools.Config{Name: "diazo", Domain: "diazo.subaud.tools"})
 	app.Register(ReportCommand(func(session string, e ReportEvent, token string) error {
 		got = append(got, delivered{session, e, token})
 		return fail

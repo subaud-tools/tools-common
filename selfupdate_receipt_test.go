@@ -213,7 +213,7 @@ func TestAnAppTrustsOnlyTheFamilysKeys(t *testing.T) {
 	defer srv.Close()
 	exe := filepath.Join(t.TempDir(), "kempt")
 	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: "0.1.0"}})
+	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}})
 	a.setDLHost(srv.URL)
 	a.exePath = func() (string, error) { return exe, nil }
 
@@ -250,7 +250,7 @@ func TestUpdateLeavesABuildNewerThanTheLatestRelease(t *testing.T) {
 			exe := filepath.Join(dir, "kempt")
 			_ = os.WriteFile(exe, []byte("old"), 0o755)
 			// The App is as New built it: no check is swapped.
-			a := New(Config{Name: "kempt", Domain: "kempt.tools", Version: Version{Number: c.installed}})
+			a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: c.installed}})
 			a.setDLHost(srv.URL)
 			a.exePath = func() (string, error) { return exe, nil }
 

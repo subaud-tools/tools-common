@@ -69,7 +69,7 @@ func TestHelpForRendersSynopsisHelpFlags(t *testing.T) {
 func TestManPageStructure(t *testing.T) {
 	cmds := []Command{{Name: "send", Summary: "send a message", Synopsis: "send <target>", Help: "Sends it.", Group: "talk"}}
 	groups := []Group{{Key: "talk", Heading: "Talk"}}
-	m := ManPage("muster", "muster.tools", groups, cmds)
+	m := ManPage("muster", "muster.subaud.tools", groups, cmds)
 	for _, want := range []string{`.TH MUSTER 1`, "NAME", "SYNOPSIS", "send", "Sends it."} {
 		if !strings.Contains(m, want) {
 			t.Fatalf("man page missing %q:\n%s", want, m)
@@ -92,7 +92,7 @@ func TestManPageListsFlagsWithoutHelp(t *testing.T) {
 			return fs
 		},
 	}}
-	m := ManPage("kempt", "kempt.tools", nil, cmds)
+	m := ManPage("kempt", "kempt.subaud.tools", nil, cmds)
 	if !strings.Contains(m, "json") {
 		t.Fatalf("man page missing flag json:\n%s", m)
 	}
