@@ -3246,8 +3246,7 @@ for (const w of [1280, 390]) {
   test(`dom: a card line with row slots at ${w}px: a long text wraps beside the slots on a wide window, above them on a phone`, async () => {
     const { put } = await settingWindow(w);
     const long = 'a folder with a very long name that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on and on';
-    const line = cardLine({ main: long });
-    line.append(rowSlots([h('button', { class: 'kit-btn', type: 'button' }, 'Open'), h('button', { class: 'kit-btn', type: 'button' }, 'Remove')], [96, 96]));
+    const line = cardLine({ main: long, meta: rowSlots([h('button', { class: 'kit-btn', type: 'button' }, 'Open'), h('button', { class: 'kit-btn', type: 'button' }, 'Remove')], [96, 96]) });
     const c = put([line]);
     const main = line.querySelector('.kit-card-line-main'), slots = line.querySelector('.kit-row-slots');
     const m = main.getBoundingClientRect(), s = slots.getBoundingClientRect();
