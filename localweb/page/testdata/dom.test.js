@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
 import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm } from '/_kit/dom.js';
+import { rowSlots } from '/_kit/frontpage.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
@@ -3240,3 +3241,24 @@ test('dom: a tickList item that is disabled is fixed', () => {
     eq(cs(l.ticks[0].el).cursor, 'default', 'with no pointer');
   } finally { fx.replaceChildren(); }
 });
+
+for (const w of [1280, 390]) {
+  test(`dom: a card line with row slots at ${w}px: a long text wraps beside the slots on a wide window, above them on a phone`, async () => {
+    const { put } = await settingWindow(w);
+    const long = 'a folder with a very long name that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on and on';
+    const line = cardLine({ main: long });
+    line.append(rowSlots([h('button', { class: 'kit-btn', type: 'button' }, 'Open'), h('button', { class: 'kit-btn', type: 'button' }, 'Remove')], [96, 96]));
+    const c = put([line]);
+    const main = line.querySelector('.kit-card-line-main'), slots = line.querySelector('.kit-row-slots');
+    const m = main.getBoundingClientRect(), s = slots.getBoundingClientRect();
+    if (w > 640) {
+      assert(m.height > 30, `the text wraps (${m.height}px high)`);
+      assert(m.right <= s.left + 0.5 && Math.abs(m.top - s.top) < 20, 'the slots sit beside the text, at its right');
+      assert(Math.abs(s.right - line.getBoundingClientRect().right) < 1, 'the slots end at the line\'s right');
+    } else {
+      assert(s.top >= m.bottom - 0.5, 'the slots go under the text');
+    }
+    assert(c.ownerDocument.documentElement.scrollWidth <= w, 'nothing runs past the window');
+    fixture().replaceChildren();
+  });
+}
