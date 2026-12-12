@@ -37,9 +37,11 @@ import (
 type Spec struct {
 	Tool         string // the tool's name, as its MCP server and in logs
 	Version      string
-	Instructions string // the standing rules the agent gets with the channel
-	Tools        []channelmcp.Tool
-	// Call runs one of Tools for the agent.
+	Instructions string            // the standing rules the agent gets with the channel
+	Tools        []channelmcp.Tool // each connection's first list
+	// Call runs one of Tools for the agent. ch.Server.SetTools replaces the
+	// list for ch's connection alone (a shared channel's other sessions keep
+	// theirs) and tells the agent, which lists again.
 	Call func(ctx context.Context, ch *Channel, name string, args json.RawMessage) (string, error)
 	// Root resolves the session's project from its folder: the loop runs only
 	// when it does, and presence and the claim name the session's folder as

@@ -262,3 +262,75 @@ func TestFlushWaitsForQueuedNotificationsToBeWritten(t *testing.T) {
 		t.Fatalf("Flush after Close: %v", err)
 	}
 }
+
+// A client re-lists only when the server says its list can change, so
+// initialize declares tools.listChanged.
+func TestInitializeDeclaresTheToolListCanChange(t *testing.T) {
+	w, sc := drive(t, Handler{Name: "m", Version: "1"})
+	send(t, w, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
+	m := read(t, sc)
+	res, _ := m["result"].(map[string]any)
+	caps, _ := res["capabilities"].(map[string]any)
+	tools, _ := caps["tools"].(map[string]any)
+	if tools["listChanged"] != true {
+		t.Errorf("tools.listChanged not declared: %v", caps)
+	}
+}
+
+// SetTools replaces the list tools/list answers and tells the client with
+// notifications/tools/list_changed, after the notifications queued before it.
+func TestSetToolsReplacesTheListAndSaysSoInOrder(t *testing.T) {
+	clientOut, serverIn := io.Pipe()
+	serverOut, clientIn := io.Pipe()
+	s := New(Handler{Name: "m", Version: "1", Tools: []Tool{{Name: "first", InputSchema: json.RawMessage(`{"type":"object"}`)}}})
+	go func() { _ = s.Run(clientOut, clientIn) }()
+	t.Cleanup(func() { _ = serverIn.Close() })
+	sc := bufio.NewScanner(serverOut)
+	sc.Buffer(make([]byte, 1<<20), 1<<24)
+
+	if err := s.Notify("before", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTools([]Tool{{Name: "second", InputSchema: json.RawMessage(`{"type":"object"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(t, sc); m["method"] != "notifications/claude/channel" {
+		t.Fatalf("first frame is not the earlier notification: %v", m)
+	}
+	if m := read(t, sc); m["method"] != "notifications/tools/list_changed" || m["id"] != nil {
+		t.Fatalf("second frame is not list_changed: %v", m)
+	}
+	send(t, serverIn, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
+	read(t, sc)
+	if !strings.Contains(sc.Text(), `"second"`) || strings.Contains(sc.Text(), `"first"`) {
+		t.Errorf("tools/list after SetTools: %s", sc.Text())
+	}
+}
+
+// Before Run attaches the writer there is no client to tell: SetTools only
+// replaces the list, and the first tools/list answers it.
+func TestSetToolsBeforeRunOnlyReplacesTheList(t *testing.T) {
+	s := New(Handler{Name: "m", Version: "1", Tools: []Tool{{Name: "first"}}})
+	if err := s.SetTools([]Tool{{Name: "second"}}); err != nil {
+		t.Fatal(err)
+	}
+	clientOut, serverIn := io.Pipe()
+	serverOut, clientIn := io.Pipe()
+	go func() { _ = s.Run(clientOut, clientIn) }()
+	t.Cleanup(func() { _ = serverIn.Close() })
+	sc := bufio.NewScanner(serverOut)
+	send(t, serverIn, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	m := read(t, sc)
+	if m["id"] != float64(1) || !strings.Contains(sc.Text(), `"second"`) {
+		t.Errorf("first frame after SetTools before Run: %s", sc.Text())
+	}
+}
+
+// After Close, SetTools refuses at once, as Notify does.
+func TestSetToolsAfterCloseIsErrClosed(t *testing.T) {
+	s := New(Handler{Name: "m", Version: "1"})
+	s.Close()
+	if err := s.SetTools(nil); !errors.Is(err, ErrClosed) {
+		t.Errorf("SetTools after Close: %v", err)
+	}
+}

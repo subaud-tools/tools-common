@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -442,4 +443,57 @@ func TestASharedChannelEndsAHeldSessionAtHoldFor(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the shared channel didn't exit at HoldFor")
 	}
+}
+
+// A tool's Call changes its own connection's tool list through ch.Server:
+// on a shared channel the session that called it is told and lists the new
+// tools, and another session keeps its list and hears nothing.
+func TestASharedSessionChangesOnlyItsOwnToolList(t *testing.T) {
+	spec := cullSpec()
+	spec.Call = func(_ context.Context, ch *Channel, _ string, _ json.RawMessage) (string, error) {
+		return "", ch.Server.SetTools(append(slices.Clone(spec.Tools), channelmcp.Tool{Name: "cull_more", InputSchema: json.RawMessage(`{"type":"object"}`)}))
+	}
+	sock := startShared(t, newFakeServe(t), spec)
+	a := dialShared(t, sock, Hello{Session: "s-a", CWD: shortDir(t), Harness: "pi", PID: 11})
+	b := dialShared(t, sock, Hello{Session: "s-b", CWD: shortDir(t), Harness: "pi", PID: 11})
+	a.mu.Lock()
+	a.changed = make(chan struct{}, 4)
+	a.mu.Unlock()
+	b.mu.Lock()
+	b.changed = make(chan struct{}, 4)
+	b.mu.Unlock()
+
+	a.call("tools/call", map[string]any{"name": "cull_where", "arguments": map[string]any{}})
+	select {
+	case <-a.changed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the calling session was not told its tool list changed")
+	}
+	if got := toolNames(t, a); !slices.Equal(got, []string{"cull_where", "cull_more"}) {
+		t.Errorf("calling session lists %v", got)
+	}
+	if got := toolNames(t, b); !slices.Equal(got, []string{"cull_where"}) {
+		t.Errorf("other session lists %v", got)
+	}
+	select {
+	case <-b.changed:
+		t.Error("the other session was told its tool list changed")
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+func toolNames(t *testing.T, c *mcpClient) []string {
+	t.Helper()
+	m := c.call("tools/list", nil)
+	var r struct {
+		Tools []struct{ Name string } `json:"tools"`
+	}
+	if err := json.Unmarshal(m.Result, &r); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tl := range r.Tools {
+		names = append(names, tl.Name)
+	}
+	return names
 }

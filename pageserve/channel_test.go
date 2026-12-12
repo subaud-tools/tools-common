@@ -222,6 +222,8 @@ type mcpClient struct {
 	wait   map[int]chan rpc
 	events chan pushed
 	logs   *syncBuf
+	// changed gets each notifications/tools/list_changed, when set (under mu).
+	changed chan struct{}
 }
 
 func connect(t *testing.T, ch *Channel) *mcpClient {
@@ -268,6 +270,14 @@ func (c *mcpClient) read(r io.Reader) {
 				var ev pushed
 				_ = json.Unmarshal(m.Params, &ev)
 				c.events <- ev
+			}
+			if m.Method == "notifications/tools/list_changed" {
+				c.mu.Lock()
+				changed := c.changed
+				c.mu.Unlock()
+				if changed != nil {
+					changed <- struct{}{}
+				}
 			}
 			continue
 		}
