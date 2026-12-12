@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.192.0
+
+### Added
+- `pageserve`: every serve answers `GET /api/kit/settings?of=<section>` (`SettingsPath`), behind the page's token like the rest of its API: it starts kempt's serve when it isn't running (`StartTool("kempt")`) and answers 303 to kempt's entry URL plus `#layers?filter=settings&of=<section>`; 400 for a section that isn't a plain name (lower-case letters, digits, hyphens), 502 with why when kempt can't start. `SettingsAddress(section)` builds the address. A tool's ⚙ row is `frame({ settings: { href: '/api/kit/settings?of=<section>' } })`; `kit.d.ts`'s `FrameSettings` and laying-out-a-page say so.
+
 ## 0.191.0
 
 ### Changed
