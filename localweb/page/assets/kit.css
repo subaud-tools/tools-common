@@ -588,6 +588,13 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-card-line:first-child { border-top: 0; padding-top: 0; }
 .kit-card-line:last-child { padding-bottom: 0; }
 .kit-card-line-main { min-width: 0; overflow-wrap: anywhere; }
+/* with row slots beside it the text takes the room they leave and wraps
+   there, instead of pushing them to the next line; on a phone it takes the
+   whole line and the slots go under it, as rowSlots does */
+.kit-card-line:has(> .kit-row-slots) > .kit-card-line-main { flex: 1 1 0; }
+@media (width <= 640px) {
+  .kit-card-line:has(> .kit-row-slots) > .kit-card-line-main { flex-basis: 100%; }
+}
 .kit-card-line-side { font: 12px var(--kit-mono); color: var(--kit-muted); }
 .kit-card-line-meta { font: inherit; white-space: nowrap; }
 .kit-card-line-act { font: 12px var(--kit-mono); }
