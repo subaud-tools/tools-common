@@ -24,36 +24,44 @@ func gitHome(t *testing.T, name string) string {
 	return h
 }
 
-func TestNameIsGitsUserNameWithNoWorkspaceMachineJoin(t *testing.T) {
-	gitHome(t, "Jawhny")
-	got, err := Name(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "Jawhny" {
-		t.Fatalf("Name = %q, want Jawhny", got)
-	}
-}
-
-func TestNameIsTheLoginOnAWorkspaceMachine(t *testing.T) {
-	h := gitHome(t, "Jawhny")
+// joinAt writes a billet join whose folder is folder.
+func joinAt(t *testing.T, h, folder string) {
+	t.Helper()
 	dir := filepath.Join(h, "billet", "config")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	body := `{"joins":[{"address":"https://billet.example","workspace":"acme","folder":"/"}]}`
+	body := `{"joins":[{"address":"https://billet.example","workspace":"acme","folder":"` + folder + `"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "join.json"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestNameIsTheLogin(t *testing.T) {
 	u, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Name(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != u.Username {
-		t.Fatalf("Name = %q, want the login %q", got, u.Username)
+	for _, tc := range []struct {
+		name   string
+		folder string
+	}{
+		{"no join", ""},
+		{"laptop join", "/tmp"},
+		{"workspace machine join", "/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := gitHome(t, "Not The Login")
+			if tc.folder != "" {
+				joinAt(t, h, tc.folder)
+			}
+			got, err := Name(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != u.Username {
+				t.Fatalf("Name = %q, want the login %q (not git's user.name)", got, u.Username)
+			}
+		})
 	}
 }

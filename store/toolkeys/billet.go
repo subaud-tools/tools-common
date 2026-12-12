@@ -30,7 +30,8 @@ const (
 	secretRoute = "/secret"
 	// billetSecretSubcommand is `billet secret NAME` (stdout not a terminal:
 	// the value; exit 2 not found, exit 3 signed out) and `billet secret set
-	// NAME` (the value on stdin).
+	// NAME` (the value on stdin) and `billet secret remove NAME` (exit 2 not
+	// there).
 	billetSecretSubcommand = "secret"
 	// maxSecret bounds a secret read from billet.
 	maxSecret = 64 << 10
@@ -190,4 +191,18 @@ func billetSecretSet(ctx context.Context, name, value string) error {
 		return err
 	}
 	return nil
+}
+
+// billetSecretRemove deletes the person's secret name with `billet secret
+// remove NAME`: exit 2 is not there, exit 3 an error saying to sign in.
+func billetSecretRemove(ctx context.Context, name string) (bool, error) {
+	_, err := runBillet(ctx, name, nil, "remove", name)
+	var ee *exitError
+	switch {
+	case errors.As(err, &ee) && ee.code == exitNotFound:
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return true, nil
 }

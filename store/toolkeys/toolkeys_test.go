@@ -51,6 +51,7 @@ func standInBillet(t *testing.T, code int) (store, argv string) {
 echo "$@" >> "` + argv + `"
 [ "` + strconv.Itoa(code) + `" = 0 ] || { echo "` + secret + `" >&2; exit ` + strconv.Itoa(code) + `; }
 if [ "$1" = secret ] && [ "$2" = set ]; then cat > "` + store + `/$3"; exit 0; fi
+if [ "$1" = secret ] && [ "$2" = remove ]; then [ -f "` + store + `/$3" ] || exit 2; rm "` + store + `/$3"; exit 0; fi
 if [ "$1" = secret ]; then [ -f "` + store + `/$2" ] || exit 2; cat "` + store + `/$2"; echo; exit 0; fi
 exit 9
 `
@@ -205,6 +206,71 @@ func TestWriteReadBack(t *testing.T) {
 	})
 }
 
+func TestRemove(t *testing.T) {
+	ctx := context.Background()
+	t.Run("thisComputer", func(t *testing.T) {
+		isolate(t)
+		for _, n := range []string{"A", "K", "B"} {
+			if err := Write(ctx, n, secret+n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if removed, err := Remove(ctx, "K"); err != nil || !removed {
+			t.Fatalf("Remove = %v, %v; want removed", removed, err)
+		}
+		if _, ok, err := Read(ctx, "K"); ok || err != nil {
+			t.Fatalf("Read after Remove = %v, %v; want not set", ok, err)
+		}
+		b, err := os.ReadFile(keysEnv())
+		if err != nil || string(b) != "A="+secret+"A\nB="+secret+"B\n" {
+			t.Fatalf("keys.env = %q, %v; want the other lines kept", b, err)
+		}
+		if fi, err := os.Stat(keysEnv()); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("keys.env mode = %v, %v; want 0600", fi, err)
+		}
+		if removed, err := Remove(ctx, "K"); err != nil || removed {
+			t.Fatalf("Remove absent = %v, %v; want false", removed, err)
+		}
+	})
+	t.Run("thisComputer no file", func(t *testing.T) {
+		isolate(t)
+		if removed, err := Remove(ctx, "K"); err != nil || removed {
+			t.Fatalf("Remove with no keys.env = %v, %v; want false", removed, err)
+		}
+		if _, err := os.Stat(keysEnv()); err == nil {
+			t.Fatal("Remove created keys.env")
+		}
+	})
+	t.Run("billet", func(t *testing.T) {
+		isolate(t)
+		join(t)
+		_, argv := standInBillet(t, 0)
+		if err := Write(ctx, "K", secret); err != nil {
+			t.Fatal(err)
+		}
+		if removed, err := Remove(ctx, "K"); err != nil || !removed {
+			t.Fatalf("Remove = %v, %v; want removed", removed, err)
+		}
+		if _, ok, err := Read(ctx, "K"); ok || err != nil {
+			t.Fatalf("Read after Remove = %v, %v; want not set", ok, err)
+		}
+		if removed, err := Remove(ctx, "K"); err != nil || removed {
+			t.Fatalf("Remove absent = %v, %v; want false", removed, err)
+		}
+		b, _ := os.ReadFile(argv)
+		if !strings.Contains(string(b), "secret remove K") {
+			t.Fatalf("billet argv = %q; want secret remove K", b)
+		}
+	})
+	t.Run("workspace", func(t *testing.T) {
+		isolate(t)
+		vault(t, map[string]string{"K": secret}, 0)
+		if _, err := Remove(ctx, "K"); !errors.Is(err, ErrNoWriteHere) {
+			t.Fatalf("Remove on a workspace = %v; want ErrNoWriteHere", err)
+		}
+	})
+}
+
 func TestNoValueInErrors(t *testing.T) {
 	ctx := context.Background()
 	check := func(t *testing.T, err error, want string) {
@@ -237,6 +303,8 @@ func TestNoValueInErrors(t *testing.T) {
 			t.Fatal("signed out read as set")
 		}
 		check(t, Write(ctx, "K", secret), "sign in to billet")
+		_, err = Remove(ctx, "K")
+		check(t, err, "sign in to billet")
 	})
 	t.Run("billet fails", func(t *testing.T) {
 		isolate(t)
@@ -245,6 +313,8 @@ func TestNoValueInErrors(t *testing.T) {
 		_, _, err := Read(ctx, "K")
 		check(t, err, "5")
 		check(t, Write(ctx, "K", secret), "5")
+		_, err = Remove(ctx, "K")
+		check(t, err, "5")
 	})
 	t.Run("no billet", func(t *testing.T) {
 		isolate(t)
@@ -263,6 +333,8 @@ func TestNoValueInErrors(t *testing.T) {
 		_, _, err := Read(ctx, "K")
 		check(t, err, "")
 		check(t, Write(ctx, "J", secret), "")
+		_, err = Remove(ctx, "K")
+		check(t, err, "")
 	})
 	t.Run("bad value", func(t *testing.T) {
 		isolate(t)

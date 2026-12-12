@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.20.0
+
+### Added
+- `store/toolkeys`: `Remove(ctx, name) (removed bool, err error)` deletes the caller's own key where it is kept: without billet its line is dropped from creel's `keys.env` under the same lock and atomic write as `Write` (every other line kept); on a laptop with a billet join it runs `billet secret remove NAME`, exit 2 meaning not there and exit 3 an error saying to sign in; on a billet workspace it is `ErrNoWriteHere`. `removed` is false when the name wasn't there. No value is in any error.
+
+### Changed
+- `store/who`: `Name(ctx)` answers this computer's login (`os/user`) on every machine, joined to billet or not; a billet workspace's login is already the member's. git's `user.name` is no longer read. It errors only when the OS gives no login.
+
 ## store 0.19.0
 
 ### Added

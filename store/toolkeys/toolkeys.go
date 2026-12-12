@@ -1,5 +1,5 @@
 // Package toolkeys is the one place a person's keys are kept, the same for
-// every tool: says where this machine keeps them and reads and writes them
+// every tool: says where this machine keeps them and reads, writes and removes them
 // there.
 //
 // On a billet workspace (billet-agent's secrets socket exists) the place is
@@ -37,7 +37,7 @@ const (
 // Values is every Place, for a generated wire union.
 func (Place) Values() []string { return []string{string(BilletVault), string(ThisComputer)} }
 
-// ErrNoWriteHere is Write on a billet workspace: only the person's laptop
+// ErrNoWriteHere is Write or Remove on a billet workspace: only the person's laptop
 // (or billet's own Secrets page) writes their vault.
 var ErrNoWriteHere = errors.New("a key can't be saved to your billet vault from a billet workspace: save it on billet's Secrets page or from your laptop")
 
@@ -137,6 +137,27 @@ func Write(ctx context.Context, name, value string) error {
 		return billetSecretSet(ctx, name, value)
 	default:
 		return writeFile(keysPath(), name, value)
+	}
+}
+
+// Remove deletes the caller's own key name at Here(): `billet secret remove
+// NAME` on a joined laptop, its line in keys.env without billet. removed is
+// false when name wasn't there. ErrNoWriteHere on a billet workspace.
+func Remove(ctx context.Context, name string) (removed bool, err error) {
+	if !Name(name) {
+		return false, errBadName
+	}
+	w, err := here()
+	if err != nil {
+		return false, err
+	}
+	switch w {
+	case workspace:
+		return false, ErrNoWriteHere
+	case laptop:
+		return billetSecretRemove(ctx, name)
+	default:
+		return removeFile(keysPath(), name)
 	}
 }
 

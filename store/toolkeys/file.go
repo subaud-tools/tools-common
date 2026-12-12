@@ -118,6 +118,53 @@ func writeFile(path, name, value string) error {
 	return nil
 }
 
+// removeFile drops name's line from the keys file at path, under the same
+// lock and atomic write as writeFile; every other line is kept. false when
+// the file or the line isn't there (and then nothing is written).
+func removeFile(path, name string) (bool, error) {
+	if _, err := os.Stat(filepath.Dir(path)); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	unlock, err := lockKeys(path)
+	if err != nil {
+		return false, fileError("write", path, err)
+	}
+	defer unlock()
+	b, err := os.ReadFile(path) //nolint:gosec // G304: creel's own keys file
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fileError("write", path, err)
+	}
+	content := string(b)
+	raw := strings.Split(content, "\n")
+	if strings.HasSuffix(content, "\n") && len(raw) > 0 && raw[len(raw)-1] == "" {
+		raw = raw[:len(raw)-1]
+	}
+	prefix := name + "="
+	lines := make([]string, 0, len(raw))
+	removed := false
+	for _, ln := range raw {
+		if strings.HasPrefix(ln, prefix) {
+			removed = true
+			continue
+		}
+		lines = append(lines, ln)
+	}
+	if !removed {
+		return false, nil
+	}
+	out := ""
+	if len(lines) > 0 {
+		out = strings.Join(lines, "\n") + "\n"
+	}
+	if err := atomicWrite(path, out); err != nil {
+		return false, fileError("write", path, err)
+	}
+	return true, nil
+}
+
 // lockKeys takes an exclusive flock on keys.env.lock beside path (0600, in
 // creel's 0700 folder), held by the caller across read, update and rename so
 // concurrent writers, in this process or another, never lose an update.
