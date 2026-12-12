@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.190.0
+
+### Added
+- `localweb/page`: a `tickList` item takes `disabled`: its input is disabled, so it can't change and `onChange` never fires for it, and `.kit-tick:has(input:disabled)` reads in `--kit-muted` with no pointer cursor. Typed in `kit.d.ts` (`TickListItem.disabled`).
+
 ## 0.188.0
 
 ### Added

@@ -1003,12 +1003,14 @@ export function tick(o) {
 // tickList is a list of ticks, one per line, stacked one under another at
 // every width: each a tick with its words and, given detail, a muted line
 // (kit-meta) under them. onChange gets the tick's value and checked on every
-// change. It returns { el, ticks }, each tick { el, input }, so the caller
-// reads input.checked and input.value.
+// change. A disabled item is fixed: its box can't change, so onChange never
+// hears it, and its words read muted. It returns { el, ticks }, each tick
+// { el, input }, so the caller reads input.checked and input.value.
 export function tickList(o) {
   const ticks = (o.items || []).map(it => {
     const t = tick({ label: it.label, value: it.value, checked: it.checked,
       onChange: o.onChange ? checked => o.onChange(t.input.value, checked) : undefined });
+    if (it.disabled) t.input.disabled = true;
     if (it.detail) t.el.querySelector('span').append(h('span', { class: 'kit-meta' }, it.detail));
     return t;
   });

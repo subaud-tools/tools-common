@@ -3220,3 +3220,21 @@ test('dom: tickList stacks one tick per line, each with its words and a muted de
     eq([l.ticks[2].input.checked, seen], [true, [['timewalk', true]]], 'a press on the words ticks it and calls onChange');
   } finally { fx.style.width = ''; fx.replaceChildren(); }
 });
+
+test('dom: a tickList item that is disabled is fixed', () => {
+  const fx = fixture();
+  const seen = [];
+  const l = tickList({
+    items: [{ label: 'starter', value: 'starter', checked: true, disabled: true }, { label: 'lm', value: 'lm' }],
+    onChange: (value, checked) => seen.push([value, checked]),
+  });
+  fx.append(l.el);
+  try {
+    eq([l.ticks[0].input.disabled, l.ticks[0].input.checked], [true, true], 'fixed, and ticked');
+    l.ticks[0].el.click();
+    eq([l.ticks[0].input.checked, seen], [true, []], 'a press leaves it ticked and calls no onChange');
+    eq(l.ticks[1].input.disabled, false, 'the other can change');
+    eq(cs(l.ticks[0].el).color, cs(fx.appendChild(h('span', { class: 'kit-meta' }))).color, 'its words read muted');
+    eq(cs(l.ticks[0].el).cursor, 'default', 'with no pointer');
+  } finally { fx.replaceChildren(); }
+});

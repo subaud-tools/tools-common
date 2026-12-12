@@ -666,6 +666,8 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-tick-list > .kit-tick { max-width: 100%; }
 .kit-tick-list > .kit-tick > span { min-width: 0; overflow-wrap: anywhere; }
 .kit-tick-list .kit-meta { display: block; padding-top: 2px; }
+/* a fixed tick (tickList's disabled item): its words muted, no pointer */
+.kit-tick:has(input:disabled) { color: var(--kit-muted); cursor: default; }
 
 /* the kit's dropdown (dom.js pickField): a kit-input button with a chevron
    that opens the row menu's surface in the top layer, placed by pickField
