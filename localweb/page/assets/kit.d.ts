@@ -1052,7 +1052,7 @@ export interface FrameOptions {
   settings?: FrameSettings;
 }
 
-/** Where the Settings row goes: href, a page (the row is a link), or run, a view in the page (the row is a button calling it). */
+/** Where the Settings row goes: href, a page (the row is a link), or run, a view in the page (the row is a button calling it). A tool's row is href '/api/kit/settings?of=<section>', which every serve answers by opening kempt's Layers with that section's settings picked (pageserve.SettingsPath). */
 export type FrameSettings =
   | { href: string; run?: undefined; /** Marks the row as the page you are on (aria-current="page", the selected look). */ current?: boolean }
   | { run: () => void; href?: undefined; current?: boolean };
