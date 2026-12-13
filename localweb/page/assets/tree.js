@@ -4,8 +4,10 @@
 // with an ellipsis; connector lines join each child to its parent. A press on
 // ▸ opens a branch, a press on the line picks the node. The keys move
 // through the nodes showing: ↑ ↓, → opens or steps in, ← closes or steps out,
-// ↵ picks. The tree keeps what is open; the page keeps what is picked too, by
-// onPick, and passes it back on set.
+// ↵ picks. A node's control (a field, a picker) sits at its line's end and its
+// under (a list) on a line of its own beneath; presses and keys inside either
+// are the control's, never the tree's. The tree keeps what is open; the page
+// keeps what is picked too, by onPick, and passes it back on set.
 import { h } from './dom.js';
 
 // The keys a tree answers while one of its nodes has the focus, by the
@@ -14,7 +16,7 @@ import { h } from './dom.js';
 // with that control.
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowRight: 'in', ArrowLeft: 'out', Enter: 'pick' };
 
-const INNER = 'a[href], button, input, select, textarea, [contenteditable="true"]';
+const INNER = 'a[href], button, input, select, textarea, [contenteditable="true"], .kit-tree-control, .kit-tree-under';
 
 // badge draws one of a node's badges: a string is a kit-pill, a node goes in
 // as it is, and { label, mark } is a version badge marked pinned or rolling.
@@ -51,7 +53,9 @@ export function tree(o) {
       h('span', { class: `kit-tree-label${branch(n) ? '' : ' kit-tree-leaf'}` }, n.label),
       (n.badges || []).map(badge),
       n.meta !== undefined && n.meta !== null && n.meta !== '' ? h('span', { class: 'kit-tree-meta' }, n.meta) : null,
-      n.changed ? h('span', { class: 'kit-label-hidden' }, 'changed') : null);
+      n.changed ? h('span', { class: 'kit-label-hidden' }, 'changed') : null,
+      n.control ? h('span', { class: 'kit-tree-control' }, n.control) : null,
+      n.under ? h('span', { class: 'kit-tree-under' }, n.under) : null);
   };
 
   const node = (n, parent) => {
