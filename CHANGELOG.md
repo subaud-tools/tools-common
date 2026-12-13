@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.195.0
+
+### Added
+- `settingslist`: each `Setting` has a `Default`, the value the tool uses when its file holds none: a string for text and choice (a choice's is one of its options), true or false for onOff, a list of strings for list, and a string per workspace for a per-workspace setting. `Validate` requires it and checks it fits the kind; an empty list encodes as `[]`. On the wire it is `unknown`, since wiregen has no union of string, boolean and string list.
+- Page kit: a `tree` node takes `control`, drawn at the end of its line, and `under`, drawn on a line of its own beneath it. Presses and keys inside either stay with the control, and a redraw keeps the focus there. On a phone the control goes under the label.
+
 ## store 0.20.0
 
 ### Added
