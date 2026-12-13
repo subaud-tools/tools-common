@@ -255,6 +255,21 @@ test('tree: ↑ ↓ ↵ typed in a text control stay in it', () => {
   eq(item(t.el, 'short').getAttribute('aria-selected'), 'false');
 });
 
+test('tree: a lazy branch loading while a node\'s text control has the focus leaves the focus there', async () => {
+  let done;
+  const nodes = [...settings(), { id: 'lm', label: 'lm', open: true, load: () => new Promise(r => { done = r; }) }];
+  const t = tree({ label: 'Layers', nodes });
+  fixture().append(t.el);
+  const field = item(t.el, 'model').querySelector('.kit-tree-control input');
+  field.focus();
+  field.setSelectionRange(3, 3);
+  done([{ id: 'x', label: 'x' }]);
+  await new Promise(r => setTimeout(r, 0));
+  eq(shown(t.el), ['model', 'short', 'lm', 'x'], 'the branch loaded');
+  assert(document.activeElement === field, 'the field keeps the focus');
+  eq(field.selectionStart, 3, 'and its caret');
+});
+
 // A window w px wide holding the kit's CSS, as boxes.test.js's windowOf.
 async function windowOf(w) {
   const win = document.createElement('iframe');

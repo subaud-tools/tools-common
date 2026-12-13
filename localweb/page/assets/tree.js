@@ -82,13 +82,21 @@ export function tree(o) {
   const itemOf = id => items().find(li => li.dataset.id === id) || null;
 
   const draw = () => {
-    const had = el.contains(document.activeElement) || el.contains(el.ownerDocument.activeElement);
+    const active = el.ownerDocument.activeElement;
+    const had = el.contains(active);
+    // Focus inside a node's control or under (someone typing) stays there when
+    // that control is drawn again: the redraw moves it, which blurs it.
+    const held = had && active.closest('.kit-tree-control, .kit-tree-under') ? active : null;
+    const caret = held && typeof held.selectionStart === 'number' ? [held.selectionStart, held.selectionEnd] : null;
     byId = new Map();
     el.replaceChildren(...nodes.map(n => node(n, null)));
     if (!byId.has(cursor)) cursor = byId.has(picked) ? picked : nodes[0]?.id ?? null;
     const at = itemOf(cursor);
     if (at) at.tabIndex = 0;
-    if (had && at) at.focus();
+    if (held && el.contains(held)) {
+      held.focus();
+      if (caret) held.setSelectionRange(...caret);
+    } else if (had && at) at.focus();
   };
 
   // focus moves the cursor (the tab stop) to id and gives it the focus.

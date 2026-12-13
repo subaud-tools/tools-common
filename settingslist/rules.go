@@ -119,11 +119,27 @@ func checkDefault(s Setting) error {
 	return nil
 }
 
-// stringList is d as []string when it is a []string, or a []any holding only
+// listDefaults is settings, copied, with each list's default as a non-nil
+// []string: a nil slice would encode as null, which Load refuses as no
+// default, and a JSON array decodes as []any.
+func listDefaults(settings []Setting) []Setting {
+	out := slices.Clone(settings)
+	for i, st := range out {
+		if st.Kind == ListKind {
+			out[i].Default, _ = stringList(st.Default)
+		}
+	}
+	return out
+}
+
+// stringList is d as a non-nil []string when it is a []string, or a []any holding only
 // strings (a JSON array decoded into an any).
 func stringList(d any) ([]string, bool) {
 	switch v := d.(type) {
 	case []string:
+		if v == nil {
+			return []string{}, true
+		}
 		return v, true
 	case []any:
 		out := make([]string, 0, len(v))
@@ -145,6 +161,7 @@ func Encode(l List) ([]byte, error) {
 	if err := Validate(l); err != nil {
 		return nil, err
 	}
+	l.Settings = listDefaults(l.Settings)
 	b, err := json.MarshalIndent(l, "", "  ")
 	if err != nil {
 		return nil, err
@@ -193,11 +210,7 @@ func loadFile(path string) (List, error) {
 		return List{}, err
 	}
 	// A list's default decodes as []any; give it back as the []string a tool wrote.
-	for i, st := range l.Settings {
-		if st.Kind == ListKind {
-			l.Settings[i].Default, _ = stringList(st.Default)
-		}
-	}
+	l.Settings = listDefaults(l.Settings)
 	if want := strings.TrimSuffix(filepath.Base(path), ".json"); l.Tool != want {
 		return List{}, fmt.Errorf("tool %q is not the file's name %q", l.Tool, want)
 	}

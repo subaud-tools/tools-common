@@ -109,6 +109,35 @@ func TestValidateListDefaultFromJSON(t *testing.T) {
 	}
 }
 
+// A Go tool may give an empty list default as a nil slice; Encode must write
+// [] so Load doesn't refuse the file as having no default.
+func TestEncodeNilListDefaultLoads(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		d    any
+	}{{"[]string(nil)", []string(nil)}, {"[]any(nil)", []any(nil)}} {
+		t.Run(c.name, func(t *testing.T) {
+			l := goodList()
+			l.Settings[3].Default = c.d
+			b, err := Encode(l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, FileName(l.Tool)), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Load(dir)
+			if err != nil {
+				t.Fatalf("Load refused what Encode wrote: %v", err)
+			}
+			if d, ok := got[0].Settings[3].Default.([]string); !ok || d == nil || len(d) != 0 {
+				t.Errorf("default = %#v, want []string{}", got[0].Settings[3].Default)
+			}
+		})
+	}
+}
+
 func TestEncodeLoadRoundTrip(t *testing.T) {
 	cast := List{Tool: "cast", Section: "cast", Settings: []Setting{
 		{Key: "port", Name: "Port", Line: "where cast serves", File: "~/.config/cast/config.json", Path: "port", Kind: Text, Default: "8080"},
