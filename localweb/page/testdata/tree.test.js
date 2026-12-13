@@ -199,6 +199,77 @@ test('tree: set redraws with new nodes and keeps what is open and picked', () =>
   eq(item(t.el, 'core').getAttribute('aria-selected'), 'false');
 });
 
+// Settings as kempt's Layers draws them: a control at the line's end, a list
+// under the line.
+const settings = () => {
+  const field = document.createElement('input');
+  field.className = 'kit-input';
+  field.value = 'claude-opus-5-5';
+  const chips = document.createElement('span');
+  chips.className = 'chips';
+  chips.append(Object.assign(document.createElement('span'), { className: 'kit-pill', textContent: 'pi ×' }));
+  return [
+    { id: 'model', kind: 'setting', label: 'pi · default model', meta: 'wins', control: field },
+    { id: 'short', kind: 'setting', label: 'pi · short list', meta: '3 on the list', under: chips },
+  ];
+};
+
+test('tree: a node\'s control is drawn at the end of its line and its under on a line beneath it', () => {
+  const t = tree({ label: 'Layers', nodes: settings() });
+  fixture().append(t.el);
+  const row = item(t.el, 'model').querySelector(':scope > .kit-tree-node');
+  eq([...row.children].map(c => c.className), ['kit-tree-tw', 'kit-tree-kind', 'kit-tree-label kit-tree-leaf', 'kit-tree-meta', 'kit-tree-control']);
+  assert(row.querySelector('.kit-tree-control > input.kit-input'), 'the control goes in as it is');
+  const list = item(t.el, 'short').querySelector(':scope > .kit-tree-node');
+  eq([...list.children].map(c => c.className), ['kit-tree-tw', 'kit-tree-kind', 'kit-tree-label kit-tree-leaf', 'kit-tree-meta', 'kit-tree-under']);
+  assert(list.querySelector('.kit-tree-under > .chips'), 'the under goes in as it is');
+});
+
+test('tree: a press on a node\'s control or under doesn\'t pick the node', () => {
+  const picks = [];
+  const nodes = settings();
+  const wrap = document.createElement('span');
+  wrap.textContent = 'Asks';
+  nodes[0].control = wrap;
+  const t = tree({ label: 'Layers', nodes, onPick: id => picks.push(id) });
+  fixture().append(t.el);
+  item(t.el, 'model').querySelector('.kit-tree-control > span').click();
+  item(t.el, 'short').querySelector('.kit-tree-under .kit-pill').click();
+  eq(picks, [], 'neither picked');
+  eq(t.el.querySelectorAll('[aria-selected="true"]').length, 0);
+  item(t.el, 'model').querySelector('.kit-tree-label').click();
+  eq(picks, ['model'], 'the line still picks');
+});
+
+test('tree: ↑ ↓ ↵ typed in a text control stay in it', () => {
+  const picks = [];
+  const t = tree({ label: 'Layers', nodes: settings(), onPick: id => picks.push(id) });
+  fixture().append(t.el);
+  const field = item(t.el, 'model').querySelector('.kit-tree-control input');
+  field.focus();
+  for (const key of ['ArrowUp', 'ArrowDown', 'Enter', 'ArrowLeft', 'ArrowRight']) {
+    assert(!press(field, key).defaultPrevented, `${key} is the field's`);
+    assert(document.activeElement === field, `${key} leaves the focus in the field`);
+  }
+  eq(picks, [], 'nothing picked');
+  eq(item(t.el, 'short').getAttribute('aria-selected'), 'false');
+});
+
+test('tree: a lazy branch loading while a node\'s text control has the focus leaves the focus there', async () => {
+  let done;
+  const nodes = [...settings(), { id: 'lm', label: 'lm', open: true, load: () => new Promise(r => { done = r; }) }];
+  const t = tree({ label: 'Layers', nodes });
+  fixture().append(t.el);
+  const field = item(t.el, 'model').querySelector('.kit-tree-control input');
+  field.focus();
+  field.setSelectionRange(3, 3);
+  done([{ id: 'x', label: 'x' }]);
+  await new Promise(r => setTimeout(r, 0));
+  eq(shown(t.el), ['model', 'short', 'lm', 'x'], 'the branch loaded');
+  assert(document.activeElement === field, 'the field keeps the focus');
+  eq(field.selectionStart, 3, 'and its caret');
+});
+
 // A window w px wide holding the kit's CSS, as boxes.test.js's windowOf.
 async function windowOf(w) {
   const win = document.createElement('iframe');

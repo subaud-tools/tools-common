@@ -1420,10 +1420,20 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-ver[data-mark="rolling"]::before { content: '↻ '; }
 .kit-tree-note { padding: 4px 0 4px 24px; color: var(--kit-muted); font-size: 12.5px; }
 .kit-tree-note::before { content: none; }
+/* A node's control sits at its line's end; its under (a list) takes a line of
+   its own beneath, the row's width, starting under the label. A line holding
+   either may wrap, and on a phone the control goes under the label too, so
+   nothing scrolls sideways at 390. Neither is the line's press. */
+.kit-tree-node:has(> .kit-tree-control, > .kit-tree-under) { flex-wrap: wrap; row-gap: 4px; }
+.kit-tree-node > .kit-tree-control { display: flex; align-items: center; margin-left: auto; max-width: 100%; min-width: 0; }
+.kit-tree-node > .kit-tree-under { flex: 1 0 100%; min-width: 0; padding-left: 24px; box-sizing: border-box; white-space: normal; }
+.kit-tree-control, .kit-tree-under { cursor: auto; }
+.kit-tree-control > *, .kit-tree-under > * { max-width: 100%; box-sizing: border-box; }
 @media (width <= 640px) {
   .kit-tree-group { margin-left: 7px; padding-left: 10px; }
   .kit-tree-group > li::before { left: -10px; width: 8px; }
   .kit-tree-kind { display: none; }
+  .kit-tree-node > .kit-tree-control { flex: 1 0 100%; margin-left: 0; padding-left: 24px; box-sizing: border-box; }
 }
 /* a version field (version.js versionField): its label, then Pinned or
    Rolling as one two-way switch, the side on filled in the text colour; while

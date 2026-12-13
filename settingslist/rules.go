@@ -22,7 +22,8 @@ func FileName(tool string) string { return tool + ".json" }
 
 // Validate says whether l is a list kempt can show: Tool and Section set;
 // every Setting with Key, Name, Line, File, Path and a known Kind, with
-// Options for a choice and only for a choice; every Elsewhere with Key, Name
+// Options for a choice and only for a choice, and a Default that fits its
+// Kind (checkDefault); every Elsewhere with Key, Name
 // and Where, and Open set exactly when Link is; Keys unique across Settings
 // and Elsewhere. Each error names the key it is about.
 func Validate(l List) error {
@@ -63,6 +64,9 @@ func Validate(l List) error {
 		if s.Kind != Choice && len(s.Options) > 0 {
 			return fmt.Errorf("settings list %s: setting %q has options but is not a choice", l.Tool, s.Key)
 		}
+		if err := checkDefault(s); err != nil {
+			return fmt.Errorf("settings list %s: setting %q %w", l.Tool, s.Key, err)
+		}
 	}
 	for _, e := range l.Elsewhere {
 		if err := key(e.Key); err != nil {
@@ -81,12 +85,83 @@ func Validate(l List) error {
 	return nil
 }
 
+// checkDefault says whether s.Default fits s's kind: a string for text and
+// choice (one of Options for a choice), a bool for onOff, a list of strings
+// for list ([]string, or []any of strings as JSON decodes it); a
+// per-workspace setting's default is the string each workspace gets.
+func checkDefault(s Setting) error {
+	switch d := s.Default; {
+	case d == nil:
+		return errors.New("has no default")
+	case s.PerWorkspace:
+		if _, ok := d.(string); !ok {
+			return fmt.Errorf("is per workspace: its default %v is not a string", d)
+		}
+	}
+	switch s.Kind {
+	case Text, Choice:
+		v, ok := s.Default.(string)
+		if !ok {
+			return fmt.Errorf("default %v is not a string", s.Default)
+		}
+		if s.Kind == Choice && !slices.ContainsFunc(s.Options, func(o Option) bool { return o.Value == v }) {
+			return fmt.Errorf("default %q is not one of its options", v)
+		}
+	case OnOff:
+		if _, ok := s.Default.(bool); !ok {
+			return fmt.Errorf("default %v is not true or false", s.Default)
+		}
+	case ListKind:
+		if _, ok := stringList(s.Default); !ok {
+			return fmt.Errorf("default %v is not a list of strings", s.Default)
+		}
+	}
+	return nil
+}
+
+// listDefaults is settings, copied, with each list's default as a non-nil
+// []string: a nil slice would encode as null, which Load refuses as no
+// default, and a JSON array decodes as []any.
+func listDefaults(settings []Setting) []Setting {
+	out := slices.Clone(settings)
+	for i, st := range out {
+		if st.Kind == ListKind {
+			out[i].Default, _ = stringList(st.Default)
+		}
+	}
+	return out
+}
+
+// stringList is d as a non-nil []string when it is a []string, or a []any holding only
+// strings (a JSON array decoded into an any).
+func stringList(d any) ([]string, bool) {
+	switch v := d.(type) {
+	case []string:
+		if v == nil {
+			return []string{}, true
+		}
+		return v, true
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, e := range v {
+			str, ok := e.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, str)
+		}
+		return out, true
+	}
+	return nil, false
+}
+
 // Encode is l as the bytes a tool writes: validated, indented JSON with a
 // trailing newline, so the same list always gives the same bytes.
 func Encode(l List) ([]byte, error) {
 	if err := Validate(l); err != nil {
 		return nil, err
 	}
+	l.Settings = listDefaults(l.Settings)
 	b, err := json.MarshalIndent(l, "", "  ")
 	if err != nil {
 		return nil, err
@@ -134,6 +209,8 @@ func loadFile(path string) (List, error) {
 	if err := Validate(l); err != nil {
 		return List{}, err
 	}
+	// A list's default decodes as []any; give it back as the []string a tool wrote.
+	l.Settings = listDefaults(l.Settings)
 	if want := strings.TrimSuffix(filepath.Base(path), ".json"); l.Tool != want {
 		return List{}, fmt.Errorf("tool %q is not the file's name %q", l.Tool, want)
 	}

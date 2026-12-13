@@ -40,6 +40,14 @@ type Setting struct {
 	Kind         Kind     `json:"kind"`                   // how it is edited
 	Options      []Option `json:"options,omitempty"`      // choice only
 	PerWorkspace bool     `json:"perWorkspace,omitempty"` // Path holds one value per workspace name: galley's theme
+	// Default is the value the tool uses when the file holds none, as the
+	// file holds it: a string for text and choice (one of Options for a
+	// choice), true or false for onOff, a list of strings for list; for a
+	// per-workspace setting, the string each workspace gets. A text setting
+	// whose tool has no default of its own has "". Decoded from JSON a list
+	// is []any; Load gives it back as []string. Validate requires it and
+	// checks it fits Kind; on the wire it is unknown, so a page narrows it.
+	Default any `json:"default"`
 }
 
 // Elsewhere is one setting kept outside your layers, shown read-only on

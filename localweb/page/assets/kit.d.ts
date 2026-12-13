@@ -832,7 +832,10 @@ export interface TreeNode {
   /** Starts open, until the reader opens or closes it. */
   open?: boolean;
   /** Marked changed: the line carries the wait colour's edge (an edit not saved yet), and "changed" for a screen reader. */
-  changed?: boolean;
+  changed?: boolean;  /** A control at the line's end (span.kit-tree-control), as it is: a text field, a picker, On and Off. On a phone it goes under the label. A press or a key inside it is its own: it never picks or moves in the tree. */
+  control?: Node;
+  /** A node on a line of its own beneath the line (span.kit-tree-under), the row's width, starting under the label: a list's lines. A press or a key inside it is its own, as control's. */
+  under?: Node;
 }
 
 export interface TreeHandle {
@@ -848,8 +851,8 @@ export interface TreeHandle {
 
 /**
  * An outline whose branches open in place (ul.kit-tree, role tree, aria-label label), as kempt's Layers draws a machine's config.
- * Each node is li.kit-tree-item (role treeitem, data-id, aria-selected, and on a branch aria-expanded) holding one line, div.kit-tree-node: span.kit-tree-tw (▸ closed, ▾ open, empty on a leaf), the kind, the label, the badges, the meta. An open branch holds its children in ul.kit-tree-group (role group), joined to it by connector lines; a closed branch's children are not drawn. On a phone (640px or less) the indent narrows and the kind hides.
- * A press on ▸ or ▾ opens or closes the branch in place (onToggle hears it); a press anywhere else on the line (not on a link or button the label or meta holds) picks the node: it is marked (.sel, aria-selected true, one at a time), takes the focus, and onPick hears it.
+ * Each node is li.kit-tree-item (role treeitem, data-id, aria-selected, and on a branch aria-expanded) holding one line, div.kit-tree-node: span.kit-tree-tw (▸ closed, ▾ open, empty on a leaf), the kind, the label, the badges, the meta, then the node's control at its end and its under beneath; a line holding either wraps. An open branch holds its children in ul.kit-tree-group (role group), joined to it by connector lines; a closed branch's children are not drawn. On a phone (640px or less) the indent narrows and the kind hides.
+ * A press on ▸ or ▾ opens or closes the branch in place (onToggle hears it); a press anywhere else on the line (not on a link or button the label or meta holds, nor inside its control or under) picks the node: it is marked (.sel, aria-selected true, one at a time), takes the focus, and onPick hears it.
  * Keys, only while one of its nodes has the focus: ↑ ↓ move through the nodes showing, → opens a closed branch or steps into an open one's first child, ← closes an open branch or steps out to the parent, ↵ picks. They are handled on the tree itself and go no further, so they never reach the page's createKeys (a page with a list keeps its own ↑ ↓ ↵), and a key on a control beside the tree (a versionField in the right column) stays with that control. One node is the tab stop (the picked one, else the first).
  */
 export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void }): TreeHandle;

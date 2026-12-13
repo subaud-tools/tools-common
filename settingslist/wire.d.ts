@@ -17,6 +17,7 @@ export interface Setting {
   kind: Kind;
   options?: Option[];
   perWorkspace?: boolean;
+  default: unknown | null;
 }
 
 export interface Elsewhere {
