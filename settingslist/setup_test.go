@@ -36,7 +36,7 @@ func managedFiles(t *testing.T, step string) []map[string]string {
 func TestSetup(t *testing.T) {
 	cast := List{Tool: "cast", Section: "cast", Settings: []Setting{
 		{Key: "open_in", Name: "Open in", Line: "where the picker opens a session",
-			File: "~/.config/cast/config.toml", Path: "open_in", Kind: Text},
+			File: "~/.config/cast/config.toml", Path: "open_in", Kind: Text, Default: "terminal"},
 	}}
 	base := fstest.MapFS{"skills/cast/SKILL.md": {Data: []byte("skill")}}
 	files, step, err := Setup(base, cast)

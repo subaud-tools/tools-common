@@ -18,7 +18,7 @@ func pages() settingslist.List {
 	return settingslist.List{Tool: "pages", Section: "Pages", Settings: []settingslist.Setting{
 		{Key: "look", Name: "Light or dark", Line: "the look of every tool's page",
 			File: "~/.config/subaud/pages.json", Path: "look", Kind: settingslist.Choice,
-			Options: []settingslist.Option{{Value: "system", Label: "Follow the system"}, {Value: "light", Label: "Light"}}},
+			Options: []settingslist.Option{{Value: "system", Label: "Follow the system"}, {Value: "light", Label: "Light"}}, Default: "system"},
 	}}
 }
 

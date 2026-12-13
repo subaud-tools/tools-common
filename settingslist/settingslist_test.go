@@ -32,12 +32,16 @@ func goodList() List {
 		Section: "Agents",
 		Settings: []Setting{
 			{Key: "defaultModel", Name: "Default model", Line: "the model a new pi session starts with",
-				File: "~/.pi/agent/settings.json", Path: "defaultModel", Kind: Text},
+				File: "~/.pi/agent/settings.json", Path: "defaultModel", Kind: Text, Default: ""},
 			{Key: "harness", Name: "Harness", Line: "the agent a session runs",
 				File: "~/.pi/agent/settings.json", Path: "harness", Kind: Choice,
-				Options: []Option{{Value: "claude", Label: "Claude Code"}, {Value: "pi", Label: "pi"}}},
+				Options: []Option{{Value: "claude", Label: "Claude Code"}, {Value: "pi", Label: "pi"}}, Default: "pi"},
 			{Key: "quiet", Name: "Quiet start", Line: "no banner", File: "~/.pi/agent/settings.json",
-				Path: "quietStartup", Kind: OnOff},
+				Path: "quietStartup", Kind: OnOff, Default: false},
+			{Key: "shortList", Name: "Short list", Line: "the models a session cycles through",
+				File: "~/.pi/agent/settings.json", Path: "enabledModels", Kind: ListKind, Default: []string{"claude-opus-5-5"}},
+			{Key: "theme", Name: "Theme per workspace", Line: "the theme each workspace's pages use",
+				File: "~/.config/galley/config.json", Path: "themes", Kind: Text, PerWorkspace: true, Default: "paper"},
 		},
 		Elsewhere: []Elsewhere{
 			{Key: "keys", Name: "Keys", Line: "W&B, TypeSafe", Where: "set in billet's vault",
@@ -62,6 +66,11 @@ func TestValidate(t *testing.T) {
 		{"duplicate Key across Setting and Elsewhere", "defaultModel", func(l *List) { l.Elsewhere[1].Key = "defaultModel" }},
 		{"Link with no Open", "keys", func(l *List) { l.Elsewhere[0].Open = "" }},
 		{"unknown Kind", "defaultModel", func(l *List) { l.Settings[0].Kind = "slider" }},
+		{"no Default", "harness", func(l *List) { l.Settings[1].Default = nil }},
+		{"onOff whose Default is a string", "quiet", func(l *List) { l.Settings[2].Default = "false" }},
+		{"choice whose Default is not an option", "harness", func(l *List) { l.Settings[1].Default = "codex" }},
+		{"list whose Default is a string", "shortList", func(l *List) { l.Settings[3].Default = "claude-opus-5-5" }},
+		{"per-workspace whose Default is not a string", "theme", func(l *List) { l.Settings[4].Default = []string{"paper"} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			l := goodList()
@@ -77,9 +86,32 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestValidateTextWithEmptyDefault(t *testing.T) {
+	l := goodList()
+	if l.Settings[0].Kind != Text || l.Settings[0].Default != "" {
+		t.Fatal("goodList's first setting is no longer text with an empty default")
+	}
+	if err := Validate(l); err != nil {
+		t.Errorf("text with the empty string as its default: %v", err)
+	}
+}
+
+// A list's default decoded from JSON arrives as []any, not []string.
+func TestValidateListDefaultFromJSON(t *testing.T) {
+	l := goodList()
+	l.Settings[3].Default = []any{"claude-opus-5-5"}
+	if err := Validate(l); err != nil {
+		t.Errorf("[]any of strings: %v", err)
+	}
+	l.Settings[3].Default = []any{"claude-opus-5-5", 3.0}
+	if err := Validate(l); err == nil || !strings.Contains(err.Error(), "shortList") {
+		t.Errorf("[]any holding a number: %v, want an error naming shortList", err)
+	}
+}
+
 func TestEncodeLoadRoundTrip(t *testing.T) {
 	cast := List{Tool: "cast", Section: "cast", Settings: []Setting{
-		{Key: "port", Name: "Port", Line: "where cast serves", File: "~/.config/cast/config.json", Path: "port", Kind: Text},
+		{Key: "port", Name: "Port", Line: "where cast serves", File: "~/.config/cast/config.json", Path: "port", Kind: Text, Default: "8080"},
 	}}
 	pi := goodList()
 	dir := t.TempDir()
