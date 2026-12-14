@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.197.0
+
+### Added
+- pageserve: a shared channel's hello reads its pid's start time once (`ps` with `LC_ALL=C`, `TZ=UTC`) into `Identity.Started`; `ProcessStarted(pid)` exports the reader. A tool that wants to tell a session it can't hear from one whose process is gone sends both in its own `PresenceBody`; the default presence body is unchanged, so tools that decode presence strictly are unaffected.
+
 ## 0.196.0
 
 ### Added
