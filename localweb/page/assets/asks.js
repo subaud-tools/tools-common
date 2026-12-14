@@ -8,9 +8,10 @@
 // billet's cookie and its X-Billet change header), never to the tool, a URL,
 // storage or the answer; on a 2xx it answers the ask saved on the page's own
 // host (POST /_billet/asks/<id>/answer) and closes. A refusal keeps the sheet
-// open with billet's reason in its error line. Cancel answers cancelled and
-// closes. Esc and the backdrop never close it. A sheet whose ask has left the
-// feed (answered on another page, or timed out) closes at the next poll.
+// open with billet's reason in its error line. The PUT is vault.js's
+// vaultSave. Cancel answers cancelled and closes. Esc and the backdrop never
+// close it. A sheet whose ask has left the feed (answered on another page, or
+// timed out) closes at the next poll.
 //
 // It listens only with a hosted place: home an absolute http(s) address.
 // Anything else, a device or a laptop's own pages, makes no request. Only the
@@ -20,20 +21,13 @@
 
 import { h, textField } from './dom.js';
 import { sheet } from './sheet.js';
+import { vaultSave } from './vault.js';
 
 const FEED = '/_billet/asks';
 const EVERY = 2000;
 // The listener running in this window: a new one (a page that draws its bar
 // again) stops it, so one window never shows two sheets for one ask.
 let running = null;
-
-// sha256 is text's SHA-256 in hex: CloudFront signs requests to billet's
-// API function with origin access control, and Lambda then needs every
-// request's body hash in x-amz-content-sha256 (billet's own page sends it).
-async function sha256(text) {
-  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  return [...sum].map(b => b.toString(16).padStart(2, '0')).join('');
-}
 
 // listenForAsks starts listening for o.home (the place's home, billet's start
 // page), o.workspace (the place's workspace, named on the sheet when the ask
@@ -154,46 +148,15 @@ export function listenForAsks(o = {}) {
       busy = true;
       saveBtn.disabled = true;
       s.error();
-      let because = '';
-      try {
-        const body = JSON.stringify({ value: mine.input.value, source: o.tool || '' });
-        const put = async () => doFetch(new URL(`/api/me/secrets/${encodeURIComponent(ask.name)}`, billet.origin).href, {
-          method: 'PUT',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'X-Billet': '1', 'x-amz-content-sha256': await sha256(body) },
-          body,
-        });
-        let res = await put();
-        // billet's sign-in cookie lasts an hour and only billet's own page
-        // renewed it: a save that comes back signed out renews it once, as
-        // that page does (session.js), and saves again.
-        if (res.status === 401 && (await renew())) res = await put();
-        if (res.ok) {
-          if (open === mine) close();
-          void answer(ask, 'saved');
-          return;
-        }
-        because = res.status === 401 ? 'you\'re signed out. Sign in again and press Save.' : await reason(res);
-      } catch {
-        because = 'billet couldn\'t be reached.';
-      } finally {
-        busy = false;
-        saveBtn.disabled = false;
+      const r = await vaultSave({ home: o.home, name: ask.name, value: mine.input.value, tool: o.tool || '', fetch: doFetch });
+      busy = false;
+      saveBtn.disabled = false;
+      if (r.ok) {
+        if (open === mine) close();
+        void answer(ask, 'saved');
+        return;
       }
-      if (open === mine) s.error(`billet couldn't save it: ${because}`);
-    }
-
-    async function renew() {
-      try {
-        const r = await doFetch(new URL('/api/session/refresh', billet.origin).href, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'X-Billet': '1', 'x-amz-content-sha256': await sha256('') },
-        });
-        return r.ok;
-      } catch {
-        return false;
-      }
+      if (open === mine) s.error(`billet couldn't save it: ${r.error}`);
     }
 
     function cancel() {
@@ -223,15 +186,4 @@ export function listenForAsks(o = {}) {
   running = handle;
   void poll();
   return handle;
-}
-
-// reason is billet's refusal in words: its JSON {error}, else its status.
-async function reason(res) {
-  try {
-    const b = await res.json();
-    if (b && typeof b.error === 'string' && b.error.trim()) return b.error.trim();
-  } catch {
-    // not JSON
-  }
-  return `HTTP ${res.status}`;
 }

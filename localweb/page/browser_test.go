@@ -212,6 +212,7 @@ func TestJSTree(t *testing.T)       { runBrowser(t, "tree") }
 func TestJSVersion(t *testing.T)    { runBrowser(t, "version") }
 func TestJSBarFold(t *testing.T)    { runBrowser(t, "barfold", "--window-size=1700,1000") }
 func TestJSAsks(t *testing.T)       { runBrowser(t, "asks") }
+func TestJSVault(t *testing.T)      { runBrowser(t, "vault") }
 
 // TestBootLookBeforeModules: a page served with the look dark in pages.json
 // has data-theme="dark" before any module runs (no flash), and pressing the
