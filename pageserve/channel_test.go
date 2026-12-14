@@ -452,7 +452,9 @@ func TestPresence(t *testing.T) {
 // tool's own presence body to send; the default presence body sends neither
 // pid nor started, since every family serve decodes it strictly.
 func TestHelloReadsItsProcessStart(t *testing.T) {
-	before := time.Now().Truncate(time.Second)
+	// Linux derives a start time from boot time and clock ticks, so it
+	// can read up to a second before the wall clock that started it.
+	before := time.Now().Truncate(time.Second).Add(-time.Second)
 	child := exec.Command("sleep", "60")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)

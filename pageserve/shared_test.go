@@ -501,7 +501,9 @@ func toolNames(t *testing.T, c *mcpClient) []string {
 // A process's start time reads the same whatever the locale or time zone
 // the channel was started in: ps's own words and clock never reach it.
 func TestProcessStartedIgnoresLocaleAndZone(t *testing.T) {
-	before := time.Now().Truncate(time.Second)
+	// Linux derives a start time from boot time and clock ticks, so it
+	// can read up to a second before the wall clock that started it.
+	before := time.Now().Truncate(time.Second).Add(-time.Second)
 	child := exec.Command("sleep", "60")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
