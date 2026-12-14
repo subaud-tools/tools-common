@@ -68,7 +68,15 @@ type oldJoin struct {
 // none does. A relative folder is taken from the working directory, and
 // symlinks are resolved on both sides.
 func (js Joins) For(folder string) (Join, bool) {
-	at := cleanFolder(folder)
+	at, err := resolveFolder(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Only a missing child inherits the resolved parent, not a dangling link.
+		if _, err := os.Lstat(at); errors.Is(err, fs.ErrNotExist) {
+			if parent, err := filepath.EvalSymlinks(filepath.Dir(at)); err == nil {
+				at = filepath.Join(parent, filepath.Base(at))
+			}
+		}
+	}
 	best, found := Join{}, false
 	for _, j := range js {
 		f := cleanFolder(j.Folder)
@@ -97,6 +105,12 @@ func (js Joins) Overlaps(folder string) (Join, bool) {
 // and its symlinks resolved; a folder that doesn't exist is left as it is
 // cleaned.
 func cleanFolder(folder string) string {
+	path, _ := resolveFolder(folder)
+	return path
+}
+
+// resolveFolder returns the cleaned path even when resolving symlinks fails.
+func resolveFolder(folder string) (string, error) {
 	if folder == "~" || strings.HasPrefix(folder, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {
 			folder = filepath.Join(home, folder[1:])
@@ -106,10 +120,11 @@ func cleanFolder(folder string) string {
 	if err != nil {
 		abs = filepath.Clean(folder)
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		return real
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return abs, err
 	}
-	return abs
+	return real, nil
 }
 
 // within says the cleaned folder at is parent or inside it.

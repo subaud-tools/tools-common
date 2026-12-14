@@ -205,6 +205,15 @@ func TestForAndOverlapsResolveSymlinks(t *testing.T) {
 	if j, ok := byLink.For(filepath.Join(real, "acme", "web")); !ok || j.Workspace != "acme" {
 		t.Errorf("For of the real path, joined through the link = %+v, %v; want acme", j, ok)
 	}
+	for _, parent := range []string{link, real} {
+		child := filepath.Join(parent, "acme", "sub")
+		if j, ok := byLink.For(child); !ok || j.Workspace != "acme" {
+			t.Errorf("For of missing %s = %q, %v; want acme, true", child, j.Workspace, ok)
+		}
+	}
+	if j, ok := byLink.For(filepath.Join(link, "acme2")); ok {
+		t.Errorf("For of sibling acme2 = %+v, true; want no join", j)
+	}
 }
 
 // A join with no folder is refused when read, naming its workspace.
