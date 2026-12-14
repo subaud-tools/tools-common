@@ -325,3 +325,36 @@ func TestParseWaitingRefusesABadToken(t *testing.T) {
 		}
 	}
 }
+
+// redactVectors is mirrored in channels.tools' waiting.test.ts: a provider's
+// error can echo a key, so token-like runs go before the text leaves.
+var redactVectors = []struct{ in, want string }{
+	{"You have hit your usage limit. Your limit will reset at 3am (Europe/Berlin).", "You have hit your usage limit. Your limit will reset at 3am (Europe/Berlin)."},
+	{"Incorrect API key provided: sk-...abcd. Check your key.", "Incorrect API key provided: [redacted]. Check your key."},
+	{"auth failed: Bearer abc.def and token ghp_0123456789abcdefABCDEF0123456789abcd", "auth failed: [redacted] and token [redacted]"},
+	{"slack xoxb-123-456-abc denied; pk-live_x too", "slack [redacted] denied; [redacted] too"},
+	{"request req_011CVabcdefghijklmnopq failed", "request [redacted] failed"},
+}
+
+func TestRedactSecrets(t *testing.T) {
+	for _, v := range redactVectors {
+		if got := RedactSecrets(v.in); got != v.want {
+			t.Errorf("RedactSecrets(%q) = %q, want %q", v.in, got, v.want)
+		}
+	}
+}
+
+// A provider error that echoes a key reaches the tool redacted.
+func TestWaitingMessageIsRedacted(t *testing.T) {
+	var token string
+	h := Handler{Name: "m", Version: "1", OnReport: func(_ ReportEvent, tok string) { token = tok }}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"provider-error","message":"Incorrect API key provided: sk-proj-abcdefghijklmnopqrstuvwxyz0123","at":"2026-12-13T23:00:00Z"}}}`)
+	w, err := ParseWaiting(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Message != "Incorrect API key provided: [redacted]" {
+		t.Errorf("message %q", w.Message)
+	}
+}

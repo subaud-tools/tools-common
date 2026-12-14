@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -48,7 +49,8 @@ const (
 	// the provider's error, or {} when neither holds, whenever that changes
 	// and each time it connects. The tool receives one token (see
 	// ParseWaiting), "" for nothing. Only a tool's name is carried, never its
-	// arguments.
+	// arguments, and a message has its token-like runs redacted
+	// (RedactSecrets).
 	ReportWaiting ReportEvent = "waiting"
 )
 
@@ -84,6 +86,19 @@ type waitingWire struct {
 	At      string `json:"at,omitempty"`
 }
 
+// secretRun is what RedactSecrets replaces: a Bearer credential; a key
+// starting sk-, pk-, ghp_, gho_ or xox?- (a masked one such as sk-...abcd
+// included); or any run of 20 or more of [A-Za-z0-9_-+/=]. channels.tools'
+// waiting.ts holds the same pattern.
+var secretRun = regexp.MustCompile(`(?i:\bbearer)\s+\S+|\b(?:sk|pk)-[A-Za-z0-9_\-*+/=]*(?:\.+[A-Za-z0-9_\-*+/=]+)*|\bgh[po]_[A-Za-z0-9_]*|\bxox[A-Za-z]-[A-Za-z0-9\-]*|[A-Za-z0-9_\-+/=]{20,}`)
+
+// RedactSecrets replaces each token-like run in s with "[redacted]": a
+// provider's error can echo a key, and a waiting report's message is kept
+// and synced by the tool that receives it.
+func RedactSecrets(s string) string {
+	return secretRun.ReplaceAllString(s, "[redacted]")
+}
+
 // cut keeps the first MaxWaitingText characters of s.
 func cut(s string) string {
 	if r := []rune(s); len(r) > MaxWaitingText {
@@ -114,7 +129,7 @@ func waitingToken(w waitingWire) (token string, known bool, err error) {
 		if err != nil {
 			return "", true, fmt.Errorf("at %q is not RFC 3339", w.At)
 		}
-		out = waitingWire{Kind: w.Kind, Message: cut(w.Message), At: t.UTC().Format(time.RFC3339Nano)}
+		out = waitingWire{Kind: w.Kind, Message: cut(RedactSecrets(w.Message)), At: t.UTC().Format(time.RFC3339Nano)}
 	default:
 		return "", false, nil
 	}

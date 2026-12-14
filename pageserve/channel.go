@@ -146,8 +146,8 @@ type Channel struct {
 	runCtx  context.Context
 	reports chan report // pi's reports, posted to serve in order by one goroutine
 	// resend is the loop's nudge to postReports: a new serve was found, or
-	// serve answered, so serve may lack the session's last activity or
-	// wakeups.
+	// serve answered, so serve may lack the session's last activity,
+	// wakeups or waiting.
 	resend chan struct{}
 }
 
@@ -265,17 +265,18 @@ func (ch *Channel) Run(ctx context.Context, r io.Reader, w io.Writer) error {
 // postReports posts each report the harness sent to serve, in the order
 // sent, until ctx ends. It never starts serve, and while no serve runs it
 // logs nothing, as the loop does. A failed post is logged, not retried,
-// except activity and wakeups: the harness sends each again only when it
+// except activity, wakeups and waiting: the harness sends each again only when it
 // reconnects to the channel, so the last of each is posted again, when the
 // loop nudges, to a serve it hasn't reached (a restarted serve, or the same
 // one after a failed post).
 func (ch *Channel) postReports(ctx context.Context) {
 	c := ch.Client.Passive()
-	// The last activity and wakeups reports, and the serve each reached ("":
-	// none). A wakeups token of "" (none pending) is a real one, so whether
-	// one came at all is kept apart.
-	var activity, activityAt, wakeups, wakeupsAt string
-	var haveWakeups bool
+	// The last activity, wakeups and waiting reports, and the serve each
+	// reached ("": none). A wakeups or waiting token of "" (none pending,
+	// nothing waited on) is a real one, so whether one came at all is kept
+	// apart.
+	var activity, activityAt, wakeups, wakeupsAt, waiting, waitingAt string
+	var haveWakeups, haveWaiting bool
 	post := func(r report) {
 		at := serveKey(c)
 		err := c.Report(ctx, ch.ID.Session, r.event, r.token)
@@ -287,6 +288,8 @@ func (ch *Channel) postReports(ctx context.Context) {
 			activity, activityAt = r.token, at
 		case channelmcp.ReportWakeups:
 			wakeups, wakeupsAt, haveWakeups = r.token, at, true
+		case channelmcp.ReportWaiting:
+			waiting, waitingAt, haveWaiting = r.token, at, true
 		}
 		if err != nil && ctx.Err() == nil && !errors.Is(err, ErrNoServe) {
 			ch.logf("report %s: %v", r.event, err)
@@ -309,12 +312,15 @@ func (ch *Channel) postReports(ctx context.Context) {
 			if haveWakeups && at != wakeupsAt {
 				post(report{channelmcp.ReportWakeups, wakeups})
 			}
+			if haveWaiting && at != waitingAt {
+				post(report{channelmcp.ReportWaiting, waiting})
+			}
 		}
 	}
 }
 
-// nudge tells postReports serve may lack the session's last activity or
-// wakeups.
+// nudge tells postReports serve may lack the session's last activity,
+// wakeups or waiting.
 func (ch *Channel) nudge() {
 	select {
 	case ch.resend <- struct{}{}:
