@@ -262,13 +262,27 @@ export interface SecretAsk {
 
 /**
  * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), the vault hint, Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
- * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin with credentials 'include' and X-Billet: 1, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "billet couldn't save it: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
+ * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "billet couldn't save it: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
  * Returns null, making no request, when home is not an absolute http(s) address (a device, a laptop's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
  */
 export function listenForAsks(o: {
   home: string; workspace: string; tool: string;
   fetch?: typeof fetch; setTimeout?: (f: () => void, ms: number) => unknown; clearTimeout?: (id: unknown) => void;
 }): AsksHandle | null;
+
+// ---- vault.js
+
+/** What billet answered a save or a removal: ok on a 2xx, else billet's refusal in words. Never holds the value. */
+export type VaultResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Saves the signed-in person's key in billet's vault from the browser: PUTs {value, source: tool} to /api/me/secrets/<name> (name escaped) at home's origin, with credentials 'include', Content-Type application/json, X-Billet: 1 and x-amz-content-sha256, the body's SHA-256 in hex. The value travels only in that body: never in a URL, a header, an error or the result.
+ * Settles { ok: true } on a 2xx; else { ok: false, error } with billet's JSON {error} (else "HTTP <status>"). A 401 renews the sign-in once (POST /api/session/refresh, no body) and sends it again; still signed out, error reads "you're signed out. Sign in again and press Save.". A request that fails, or a home that is no address, reads "billet couldn't be reached.". It never rejects. fetch is for tests.
+ */
+export function vaultSave(o: { home: string; name: string; value: string; tool: string; fetch?: typeof fetch }): Promise<VaultResult>;
+
+/** Removes the signed-in person's key from billet's vault: DELETE /api/me/secrets/<name> at home's origin, with credentials 'include', X-Billet: 1 and the empty body's hash; settles as vaultSave does. fetch is for tests. */
+export function vaultRemove(o: { home: string; name: string; fetch?: typeof fetch }): Promise<VaultResult>;
 
 // ---- dom.js
 

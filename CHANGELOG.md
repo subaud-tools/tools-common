@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Added
+- Page kit: `vaultSave({home, name, value, tool})` and `vaultRemove({home, name})` (`vault.js`) save and remove the signed-in person's key in billet's vault from the browser: PUT and DELETE `/api/me/secrets/<name>` at home's origin with billet's cookie, `X-Billet: 1` and the body's hash, renewing the sign-in once on a 401. Each settles `{ok: true}` or `{ok: false, error}` with billet's refusal; the value travels only in the PUT's body.
+
+### Changed
+- Page kit: the ask sheet (`listenForAsks`) saves through `vaultSave`; what it sends and says is unchanged.
+
 ## 0.195.0
 
 ### Added
