@@ -497,3 +497,21 @@ func toolNames(t *testing.T, c *mcpClient) []string {
 	}
 	return names
 }
+
+// A process's start time reads the same whatever the locale or time zone
+// the channel was started in: ps's own words and clock never reach it.
+func TestProcessStartedIgnoresLocaleAndZone(t *testing.T) {
+	before := time.Now().Truncate(time.Second)
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	after := time.Now()
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+	t.Setenv("TZ", "Asia/Tokyo")
+	started, ok := ProcessStarted(child.Process.Pid)
+	if !ok || started.Before(before) || started.After(after) {
+		t.Fatalf("started %v (%v), want between %v and %v", started, ok, before, after)
+	}
+}

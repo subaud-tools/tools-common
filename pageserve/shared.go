@@ -70,15 +70,18 @@ func (h Hello) Identity() (Identity, error) {
 }
 
 // ProcessStarted is when process pid started, to the second, as ps reads it
-// on macOS and Linux (`ps -o lstart=`, in local time); ok is false when no
-// such process runs or ps can't say. A pid and its start time name one
-// process: a reused pid has another.
+// on macOS and Linux (`ps -o lstart=`, run with LC_ALL=C and TZ=UTC so no
+// locale or time zone, DST included, changes its words or clock); ok is
+// false when no such process runs or ps can't say. A pid and its start
+// time name one process: a reused pid has another.
 func ProcessStarted(pid int) (time.Time, bool) {
-	out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
+	cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC")
+	out, err := cmd.Output()
 	if err != nil {
 		return time.Time{}, false
 	}
-	t, err := time.ParseInLocation("Mon Jan 2 15:04:05 2006", strings.Join(strings.Fields(string(out)), " "), time.Local)
+	t, err := time.ParseInLocation("Mon Jan 2 15:04:05 2006", strings.Join(strings.Fields(string(out)), " "), time.UTC)
 	if err != nil {
 		return time.Time{}, false
 	}
