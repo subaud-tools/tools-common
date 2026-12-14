@@ -967,6 +967,31 @@ func TestANewServeGetsTheLastWakeups(t *testing.T) {
 	expectReports(t, next, "activity", channelmcp.ActivityIdle, "wakeups", "")
 }
 
+// A restarted serve gets the session's last waiting again, a clear (the
+// token "") included, as it does activity and wakeups.
+func TestANewServeGetsTheLastWaiting(t *testing.T) {
+	first, next, third := newFakeServe(t), newFakeServe(t), newFakeServe(t)
+	cl := first.client()
+	var at atomic.Int32
+	cl.Find = func() (Entry, error) {
+		f := []*fakeServe{first, next, third}[at.Load()]
+		return Entry{Base: f.srv.URL, Token: "tok", PID: int(at.Load()) + 1}, nil
+	}
+	c := connect(t, New(cullSpec(), Identity{Session: "s-1", Harness: "pi", Label: "pi · a", CWD: t.TempDir()}, cl))
+	tool := `{"kind":"tool","name":"request_secret","since":"2026-12-13T21:36:00Z"}`
+	c.notify("notifications/channels/report", map[string]any{"event": "activity", "working": true})
+	c.notify("notifications/channels/report", map[string]any{"event": "waiting", "waiting": map[string]string{"kind": "tool", "name": "request_secret", "since": "2026-12-13T21:36:00Z"}})
+	expectReports(t, first, "activity", channelmcp.ActivityWorking, "waiting", tool)
+	at.Store(1)
+	first.stop()
+	expectReports(t, next, "activity", channelmcp.ActivityWorking, "waiting", tool)
+	c.notify("notifications/channels/report", map[string]any{"event": "waiting", "waiting": map[string]string{}})
+	expectReports(t, next, "waiting", "")
+	at.Store(2)
+	next.stop()
+	expectReports(t, third, "activity", channelmcp.ActivityWorking, "waiting", "")
+}
+
 // A wakeups report that fails while no serve runs reaches serve once it is
 // back, instead of being dropped.
 func TestAFailedWakeupsReachesServeWhenItIsBack(t *testing.T) {
