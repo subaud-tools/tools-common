@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.198.0
+
+### Added
+- channelmcp: a `waiting` report says what the session waits on: `{event: "waiting", waiting: {kind: "tool", name, since}}` while a tool call runs, `{kind: "provider-error", message, at}` when a turn stopped on the provider's error, or `{}` for nothing. A harness sends it when it changes and each time it connects; the tool's `OnReport` gets `ReportWaiting` with one token, which `ParseWaiting` reads into a `Waiting` ("" is nothing). Names and messages are cut to `MaxWaitingText` (300) characters; a tool's arguments are never carried. A waiting of a kind this version doesn't know is ignored silently, as an unknown event is, and an older tool ignores the whole event.
+- channelmcp: `<tool> report waiting tool <name> <since>` and `<tool> report waiting none`.
+- claudeplugin: the mod reports `waiting tool <name> <since>` for the earliest tool call (from its `tool.call` hook, the permission prompt included) still running 5 seconds after it started, `waiting none` when none is, and `waiting none` once at session start. The mod sends no provider error: no mod API event carrying one was found (Claude Code 2.1.346). A tool's committed plugin changes on its next regeneration.
+
 ## 0.197.0
 
 ### Added

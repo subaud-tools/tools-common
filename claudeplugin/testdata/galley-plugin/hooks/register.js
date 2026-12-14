@@ -16,6 +16,11 @@
 //                               at session start); sent again every 5 minutes
 //                               while working, so the server can tell a long
 //                               turn from a session that went quiet
+//   BIN report waiting tool <name> <since>
+//   BIN report waiting none     a tool call has run WAIT_AFTER (the earliest
+//                               still running, by its name and start, never
+//                               its arguments), or none has (and once at
+//                               session start)
 
 const NAME = "galley"
 const BIN = "galley"
@@ -39,6 +44,10 @@ const HELD_AFTER = 1000
 // While working, activity is reported again this often (a heartbeat).
 const BEAT_EVERY = 300000
 
+// A tool call still running this long after it started is reported as what
+// the session waits on; a quicker one reports nothing.
+const WAIT_AFTER = 5000
+
 let pending = []
 let generation = 0
 let current = null
@@ -60,6 +69,27 @@ let beat = 0
 // own process calling the tool's server, so started together they could
 // arrive in either order.
 let reports = Promise.resolve()
+// calls holds each running tool call by a number of its own: { name, since
+// (ms), isLong (it has run WAIT_AFTER) }. waitingSent is the last waiting
+// reported, as its words joined, null before the first.
+const calls = new Map()
+let callSeq = 0
+let waitingSent = null
+
+// waiting reports `waiting tool <name> <since>` for the earliest long call
+// still running, or `waiting none`, when that differs from the last one
+// reported, or always when force is set.
+function waiting($, force) {
+  let first = null
+  for (const c of calls.values()) {
+    if (c.isLong && (!first || c.since < first.since)) first = c
+  }
+  const args = first ? ['waiting', 'tool', first.name, new Date(first.since).toISOString()] : ['waiting', 'none']
+  const said = args.join(' ')
+  if (!force && said === waitingSent) return
+  waitingSent = said
+  queueReport($, args)
+}
 
 // queueReport runs report($, args) once every earlier report has exited.
 function queueReport($, args) {
@@ -206,6 +236,7 @@ export function register(on) {
     const started = await next(e)
     start($)
     activity($, true)
+    waiting($, true)
     return started
   })
 
@@ -214,6 +245,26 @@ export function register(on) {
     turning = true
     activity($, false)
     return next(e)
+  })
+
+  // tool.call wraps the call, its permission prompt included: it is running
+  // until next settles.
+  on('tool.call', async ($, e, next) => {
+    if (typeof e?.tool !== 'string' || !e.tool) return next(e)
+    const id = ++callSeq
+    const call = { name: e.tool, since: await $.clock.now(), isLong: false }
+    calls.set(id, call)
+    $.clock.after(WAIT_AFTER, () => {
+      if (calls.get(id) !== call) return
+      call.isLong = true
+      waiting($, false)
+    })
+    try {
+      return await next(e)
+    } finally {
+      calls.delete(id)
+      if (call.isLong) waiting($, false)
+    }
   })
 
   on('agent.spawn', async ($, e, next) => {

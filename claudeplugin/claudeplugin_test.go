@@ -113,7 +113,8 @@ type modRun struct {
 	// Beats is how many 5-minute beats were scheduled on $.clock.after.
 	Beats int `json:"beats"`
 	// Reports is each `BIN report ...` the mod ran, with its env, apart from
-	// `report activity`, which goes to Activity.
+	// `report activity` and `report waiting`, which go to Activity and
+	// Waiting.
 	Reports []struct {
 		Argv []string          `json:"argv"`
 		Env  map[string]string `json:"env"`
@@ -124,6 +125,9 @@ type modRun struct {
 	Order []string `json:"order"`
 	// Activity is the word of each `BIN report activity <word>`, in order.
 	Activity []string `json:"activity"`
+	// Waiting is the words after `BIN report waiting` of each such report,
+	// space-joined, in order.
+	Waiting []string `json:"waiting"`
 }
 
 // modOpts shapes runMod's fake Claude Code.
@@ -141,7 +145,9 @@ type modOpts struct {
 	SubmitMs int
 	// Events is JavaScript run after session.start has settled and before
 	// TurnComplete: it calls hooks with fire(name, e), and fire('agent.spawn',
-	// e, {agentId}) has next resolve with the given result.
+	// e, {agentId}) has next resolve with the given result. running() makes a
+	// tool call's next, which resolves on end(); waitTick() runs the first
+	// 5-second timer the mod set, and now is what $.clock.now answers (ms).
 	Events string
 }
 
@@ -178,7 +184,11 @@ import { register } from './register.mjs'
 const hooks = {}
 register((name, fn) => { hooks[name] = fn })
 const out = ` + strconvQuote(out) + `
-const run = { submitted: [], watches: [], spawns: 0, restarts: 0, beats: 0, reports: [], logs: [], order: [], activity: [] }
+const run = { submitted: [], watches: [], spawns: 0, restarts: 0, beats: 0, reports: [], logs: [], order: [], activity: [], waiting: [] }
+let now = Date.parse('2026-12-13T21:36:00Z')
+const waitFns = []
+const waitTick = async () => { await settle(); const fn = waitFns.shift(); if (fn) await fn(); await settle() }
+const running = () => { let end; const p = new Promise(r => { end = r }); return { next: async ev => { await p; return { result: {} } }, end } }
 const waits = []
 const beatFns = []
 const tick = async () => { const fn = beatFns.shift(); if (fn) await fn(); await settle() }
@@ -195,6 +205,11 @@ const $ = {
     const at = argv.indexOf('report')
     if (at > 0 && argv[at + 1] === 'activity') {
       run.activity.push(argv[at + 2])
+      const result = Promise.resolve({ code: 0 })
+      return { result, return() {}, async *[Symbol.asyncIterator]() {} }
+    }
+    if (at > 0 && argv[at + 1] === 'waiting') {
+      run.waiting.push(argv.slice(at + 2).join(' '))
       const result = Promise.resolve({ code: 0 })
       return { result, return() {}, async *[Symbol.asyncIterator]() {} }
     }
@@ -216,7 +231,11 @@ const $ = {
     return p
   } },
   ui: { log(text) { run.logs.push(text) } },
-  clock: { after(ms, fn) {
+  clock: { now: async () => now, after(ms, fn) {
+    if (ms === 5000) {
+      waitFns.push(fn)
+      return
+    }
     if (ms === 300000) {
       run.beats++
       beatFns.push(fn)
@@ -818,5 +837,64 @@ await tick()
 `, modOpts{})
 	if want := []string{"idle", "working", "working", "idle"}; !slices.Equal(r.Activity, want) {
 		t.Fatalf("activity %q, want %q", r.Activity, want)
+	}
+}
+
+// TestModReportsNoWaitingAtSessionStart: the mod says once, as it starts,
+// that the session waits on nothing, so a restarted serve learns it.
+func TestModReportsNoWaitingAtSessionStart(t *testing.T) {
+	r := activityRun(t, "", modOpts{})
+	if !slices.Equal(r.Waiting, []string{"none"}) {
+		t.Fatalf("waiting %q, want [none]", r.Waiting)
+	}
+}
+
+// TestModReportsAToolThatRunsAWhile: a tool call still running 5 seconds after
+// it started is reported by its name and start, never its arguments; its end
+// clears it.
+func TestModReportsAToolThatRunsAWhile(t *testing.T) {
+	r := activityRun(t, `
+const call = running()
+const done = hooks['tool.call']($, { tool: 'request_secret', name: 'SECRET_NAME' }, call.next)
+await waitTick()
+call.end()
+await done
+`, modOpts{})
+	want := []string{"none", "tool request_secret 2026-12-13T21:36:00.000Z", "none"}
+	if !slices.Equal(r.Waiting, want) {
+		t.Fatalf("waiting %q, want %q", r.Waiting, want)
+	}
+}
+
+// TestModReportsNoQuickTool: a tool call that ends before 5 seconds reports
+// nothing.
+func TestModReportsNoQuickTool(t *testing.T) {
+	r := activityRun(t, `
+await fire('tool.call', { tool: 'Bash', command: 'ls' }, { result: {} })
+await waitTick()
+`, modOpts{})
+	if !slices.Equal(r.Waiting, []string{"none"}) {
+		t.Fatalf("waiting %q, want [none]", r.Waiting)
+	}
+}
+
+// TestModReportsTheEarliestToolStillRunning: with calls in parallel, the one
+// that started first is reported until it ends, then the next.
+func TestModReportsTheEarliestToolStillRunning(t *testing.T) {
+	r := activityRun(t, `
+const a = running(), b = running()
+const da = hooks['tool.call']($, { tool: 'A' }, a.next)
+now += 1000
+const db = hooks['tool.call']($, { tool: 'B' }, b.next)
+await waitTick()
+await waitTick()
+a.end()
+await da
+b.end()
+await db
+`, modOpts{})
+	want := []string{"none", "tool A 2026-12-13T21:36:00.000Z", "tool B 2026-12-13T21:36:01.000Z", "none"}
+	if !slices.Equal(r.Waiting, want) {
+		t.Fatalf("waiting %q, want %q", r.Waiting, want)
 	}
 }

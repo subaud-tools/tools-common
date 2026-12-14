@@ -223,3 +223,105 @@ func TestLinesCarryTheReportToken(t *testing.T) {
 		t.Errorf("an event with no token must print no report field: %s", lines[1])
 	}
 }
+
+// waiting reaches OnReport as one token, which ParseWaiting reads back: the
+// tool a session is in and since when, the provider error its turn stopped
+// on, or nothing (an empty waiting clears it).
+func TestReportCallsOnReportForWaiting(t *testing.T) {
+	var got []gotReport
+	h := Handler{Name: "m", Version: "1", OnReport: func(e ReportEvent, token string) {
+		got = append(got, gotReport{e, token})
+	}}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"tool","name":"request_secret","since":"2026-12-13T22:36:00+01:00"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"provider-error","message":"usage limit reached","at":"2026-12-13T23:00:00Z"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{}}}`,
+	)
+	if len(got) != 3 {
+		t.Fatalf("OnReport calls = %+v, want 3", got)
+	}
+	want := []Waiting{
+		{Kind: WaitingTool, Name: "request_secret", Since: time.Date(2026, 12, 13, 21, 36, 0, 0, time.UTC)},
+		{Kind: WaitingProviderError, Message: "usage limit reached", Since: time.Date(2026, 12, 13, 23, 0, 0, 0, time.UTC)},
+		{},
+	}
+	for i, g := range got {
+		if g.Event != ReportWaiting {
+			t.Errorf("call %d event %q, want waiting", i, g.Event)
+		}
+		w, err := ParseWaiting(g.Token)
+		if err != nil {
+			t.Fatalf("ParseWaiting(%q): %v", g.Token, err)
+		}
+		if w.Kind != want[i].Kind || w.Name != want[i].Name || w.Message != want[i].Message || !w.Since.Equal(want[i].Since) {
+			t.Errorf("call %d = %+v, want %+v", i, w, want[i])
+		}
+	}
+	if got[2].Token != "" {
+		t.Errorf("a cleared waiting's token = %q, want empty", got[2].Token)
+	}
+}
+
+// A provider's error can be long; what reaches the tool is cut to
+// MaxWaitingText characters.
+func TestWaitingMessageIsCut(t *testing.T) {
+	var token string
+	h := Handler{Name: "m", Version: "1", OnReport: func(_ ReportEvent, tok string) { token = tok }}
+	long := strings.Repeat("é", MaxWaitingText+50)
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"provider-error","message":"`+long+`","at":"2026-12-13T23:00:00Z"}}}`)
+	w, err := ParseWaiting(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(w.Message)); n != MaxWaitingText {
+		t.Errorf("message has %d characters, want %d", n, MaxWaitingText)
+	}
+}
+
+func TestMalformedWaitingIsIgnoredAndLogged(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	var got []gotReport
+	h := Handler{Name: "m", Version: "1", OnReport: func(e ReportEvent, token string) {
+		got = append(got, gotReport{e, token})
+	}}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting"}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"tool","since":"2026-12-13T21:36:00Z"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"tool","name":"x","since":"soon"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"provider-error","message":"m"}}}`,
+	)
+	if len(got) != 0 {
+		t.Errorf("a malformed waiting reached OnReport: %+v", got)
+	}
+	if n := strings.Count(logs.String(), "channelmcp: ignored report"); n != 4 {
+		t.Errorf("want 4 logged ignores, got %d:\n%s", n, logs.String())
+	}
+}
+
+// A kind a newer harness sends is dropped without a word, as an unknown event
+// is.
+func TestUnknownWaitingKindIsIgnoredSilently(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	var got []gotReport
+	h := Handler{Name: "m", Version: "1", OnReport: func(e ReportEvent, token string) {
+		got = append(got, gotReport{e, token})
+	}}
+	pingAfter(t, h,
+		`{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"waiting","waiting":{"kind":"dialog","name":"x"}}}`)
+	if len(got) != 0 || logs.Len() != 0 {
+		t.Errorf("an unknown kind reached OnReport %+v or was logged %q", got, logs.String())
+	}
+}
+
+func TestParseWaitingRefusesABadToken(t *testing.T) {
+	for _, tok := range []string{"tool", `{"kind":"tool","name":"x","since":"soon"}`} {
+		if _, err := ParseWaiting(tok); err == nil {
+			t.Errorf("ParseWaiting(%q) took it", tok)
+		}
+	}
+}
