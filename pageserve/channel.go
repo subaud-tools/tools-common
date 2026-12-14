@@ -64,7 +64,8 @@ type Spec struct {
 	NoPresence bool
 	// PresenceBody is the body of POST /api/agent/presence for id (nil:
 	// {session, harness, label, root, tmux_socket, tmux_pane}, root left out when
-	// the tool has no project and the tmux fields outside tmux).
+	// the tool has no project and the tmux fields outside tmux). A tool whose
+	// serve takes the session's process sends id.PID and id.Started here.
 	PresenceBody func(id Identity) any
 	// OnServe runs in the loop when the serve it reaches is a new
 	// process (its entry's StartedAt changed since the loop last looked),
@@ -85,6 +86,11 @@ type Identity struct {
 	// pi's channels.tools start the channel directly). Sessions in one pi
 	// process share it, which tells a pi-subagents worker from a fork.
 	PID int
+	// Started is when PID started, read once from a shared channel's hello
+	// (zero when it named no pid or the process couldn't be read). The
+	// default presence sends neither; a tool's PresenceBody may, so its serve
+	// can tell a session it can't hear from one whose process is gone.
+	Started time.Time
 	// Where is where the session runs in tmux, zero outside it: the default
 	// presence carries it, and a tool's own call adds it with Where.Into.
 	Where Where

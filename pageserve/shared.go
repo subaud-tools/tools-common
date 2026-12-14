@@ -21,7 +21,9 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -59,8 +61,28 @@ func (h Hello) Identity() (Identity, error) {
 		harness = "pi"
 	}
 	env := map[string]string{"TMUX": h.Tmux, "TMUX_PANE": h.TmuxPane}
-	return Identity{Session: h.Session, Harness: harness, Label: harness + " · " + filepath.Base(cwd), CWD: cwd, PID: h.PID,
-		Where: WhereFrom(func(k string) string { return env[k] })}, nil
+	id := Identity{Session: h.Session, Harness: harness, Label: harness + " · " + filepath.Base(cwd), CWD: cwd, PID: h.PID,
+		Where: WhereFrom(func(k string) string { return env[k] })}
+	if h.PID > 0 {
+		id.Started, _ = ProcessStarted(h.PID)
+	}
+	return id, nil
+}
+
+// ProcessStarted is when process pid started, to the second, as ps reads it
+// on macOS and Linux (`ps -o lstart=`, in local time); ok is false when no
+// such process runs or ps can't say. A pid and its start time name one
+// process: a reused pid has another.
+func ProcessStarted(pid int) (time.Time, bool) {
+	out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation("Mon Jan 2 15:04:05 2006", strings.Join(strings.Fields(string(out)), " "), time.Local)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, true
 }
 
 // SessionRunner runs one session on its connection until r ends: r and w

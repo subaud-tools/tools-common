@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -444,6 +445,44 @@ func TestPresence(t *testing.T) {
 				t.Fatalf("presence %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A shared channel's hello reads its process's start time once, for a
+// tool's own presence body to send; the default presence body sends neither
+// pid nor started, since every family serve decodes it strictly.
+func TestHelloReadsItsProcessStart(t *testing.T) {
+	before := time.Now().Truncate(time.Second)
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	after := time.Now()
+	id, err := Hello{Session: "s-1", CWD: t.TempDir(), Harness: "pi", PID: child.Process.Pid}.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.Started.Before(before) || id.Started.After(after) {
+		t.Fatalf("started %v, want between %v and %v", id.Started, before, after)
+	}
+	if none, err := (Hello{Session: "s-1", CWD: t.TempDir(), Harness: "pi"}).Identity(); err != nil || !none.Started.IsZero() {
+		t.Fatalf("a hello with no pid: started %v (%v)", none.Started, err)
+	}
+	f := newFakeServe(t)
+	connect(t, New(cullSpec(), id, f.client()))
+	deadline := time.Now().Add(5 * time.Second)
+	for len(f.presences()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	p := f.presences()
+	if len(p) == 0 {
+		t.Fatal("no presence")
+	}
+	for _, k := range []string{"pid", "started"} {
+		if _, ok := p[0][k]; ok {
+			t.Fatalf("the default presence %v sends %s", p[0], k)
+		}
 	}
 }
 
