@@ -104,7 +104,7 @@ func main() {
 - `version` — prints `"<Name> <Version>"` (e.g. `kempt 0.1.0 (abc, 2026-08-30)`).
 - `help` — prints usage, or `help <command>` for one command.
 - `update` — self-updates via the `/dl` contract below.
-- `login` — signs nothing in: it prints `This machine isn't signed in to subaud.tools. Get your setup line at https://subaud.tools/account/ (Set up a machine) and paste it in a terminal on this machine.` and exits 1. The setup line saves the machine's token at `ConfigDir("subaud")/token` (mode 600), shared by every tool; `$SUBAUD_TOKEN` wins over it.
+- `login` — checks for a token, not whether it's valid. With a token it reports the machine signed in; without one it prints setup instructions and exits 1. It doesn't start a sign-in. The setup line saves the machine's token at `ConfigDir("subaud")/token` (mode 600), shared by every tool; `$SUBAUD_TOKEN` wins over it.
 - `logout` — removes this machine from the account and deletes its token.
 - `man` — prints a roff man page.
 - `commands` — lists commands; `commands --json` is the machine-readable index.
@@ -323,11 +323,11 @@ for visual review.
 ## The family guide (`guide`)
 
 The words a person reads about the family live once, in `guide/`, and every
-binary built on tools-common embeds them. A person starts as
-[subaud.tools](https://subaud.tools/) says: after buying and
-setting up a machine, they say "Get me started with subaud." in the cast
-session their agent opens, and the walks below run. After that, the Guide
-button on any tool's page says when to reach for each tool and what to ask.
+binary built on tools-common embeds them. On the [account page](https://subaud.tools/account/), **Connect and set up**
+gives you a line to run in a terminal on that machine. Setup supplies "Get me
+started with subaud." when it creates a new cast session. Finish any sign-in
+your agent requests. Say the same words to replay the walks or start them in
+an existing session. The Guide button on a tool's page shows what to ask.
 
 - **Tool sections** (`guide/tools/<name>.md`, one per name in `Family`):
   front matter with the tool's `summary`, `weight` (core or light) and `asks`,
@@ -346,11 +346,12 @@ button on any tool's page says when to reach for each tool and what to ask.
   cast runs them (`cast guide start`) and the kit's spotlight draws them.
 - **Family skills** (`guide/templates/*.md.tmpl`, `Skills()`):
   `using-the-tools`, the agent's map of which tool a request calls for, from
-  the tool sections and `fit.md`; and `getting-started-with-subaud`, how the
-  agent runs the walks, from `walks/`. They carry `owner: family`, so every
-  tool's `skills install` writes the same two.
-- **Lessons** (`guide/lessons/`, `intro.md`): the older lesson walk, which
-  cast's lesson tab still reads.
+  the tool sections and `fit.md`; `getting-started-with-subaud`, how the
+  agent runs the walks, from `walks/`; and `laying-out-a-page`, how to lay
+  out a tool's page. All three carry `owner: family`. Only cast's setup
+  bundle declares their installation so two releases never manage the same file.
+- **Lessons** (`guide/lessons/`, `intro.md`): older material, separate from
+  the three current walks.
 
 Every ask in the guide is something the person says to their agent; `load`
 refuses text that tells them to type a family command, naming the file and

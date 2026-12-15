@@ -25,6 +25,7 @@ Underneath everything. Each session cast opens is where the rest happens: diazo,
 
 ## Pointers
 
+- **Return to work.** Choose Open for a running session or Restore for a stopped one. Restore uses the saved folder. If the saved conversation is missing, the agent starts fresh under the same session name.
 - **Your agent opens sessions without moving you.** A session it starts opens in the background; you switch to it when you're ready.
 - **One session per piece of work** is named ‹workspace›/‹work›, and that name is how other sessions address it.
 - **Pages open beside the terminal.** In cast's split view, the session's terminal is on the left and the tools' pages are tabs on the right.

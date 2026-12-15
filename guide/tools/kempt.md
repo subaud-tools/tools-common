@@ -1,6 +1,6 @@
 ---
 name: kempt
-summary: Shows what's installed on your machine and keeps it current, reading every change to you before it makes it.
+summary: Shows what's installed on your machine, sets it up and updates it.
 weight: core
 asks:
   - Which subaud tools do I have, and are any out of date?
@@ -20,11 +20,12 @@ asks:
 
 ## Where it sits
 
-Last. Once a change ships, kempt brings the new version to your machine; and every tool's agent skill reaches your agents the same way.
+Start with kempt to set up your machine. Later, ask your agent what's behind and which updates are available for the tools you selected.
 
 ## Pointers
 
-- **Read before it runs.** kempt shows every change it would make first, and changes nothing until you say yes.
+- **Preview changes to your settings.** Ask your agent to show you what would change before applying it. Interactive setup asks for confirmation; the account setup line can apply changes without stopping to ask.
+- **Ask for an update.** kempt respects pinned versions (ones set to stay at a particular release). If it holds a major upgrade, such as version 1 to 2, review the named tool and approve that upgrade separately.
 - **Running it twice is safe.** If nothing changed, it does nothing.
 - **It keeps itself current too,** along with the tools it installed.
-- **One file describes your machine:** the tools, settings and files that make it yours, kept in a repo you can read.
+- **Keep personal changes in your own layer,** a set of settings applied over the starter. Updates can replace files managed by kempt.

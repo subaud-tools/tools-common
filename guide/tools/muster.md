@@ -5,7 +5,7 @@ weight: core
 asks:
   - Tell the ‹session› session: ‹message›.
   - Ask another session to review this branch, and bring me its verdict.
-  - Who else is on the bus, and what are they working on?
+  - Which other sessions are connected to muster, and what are they working on?
   - Write a handoff for the next session: where things stand and what's left.
 ---
 
@@ -27,7 +27,7 @@ Between sessions. When the agent hands a plan's tasks to worker sessions, they r
 ## Pointers
 
 - **Sessions are addressed by name,** usually the session's ‹workspace›/‹work› name, so give work a name that says what it is.
-- **A message wakes the other session.** It reads its mail at its next turn, even if you're looking at a different terminal.
+- **A message can wake an idle session** if its agent is connected to receive notifications. Otherwise, ask that agent to check its inbox.
 - **A message is for telling, a task is for doing.** Tasks track who claimed them and whether they're done.
 - **Mail survives restarts.** A resumed session keeps its name and its unread messages.
-- **To watch the whole bus,** ask your agent to open muster's station view in a new window.
+- **To see activity across sessions,** ask your agent to open muster's station view in a new window.
