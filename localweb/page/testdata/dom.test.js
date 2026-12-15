@@ -2013,6 +2013,19 @@ test('dom: cardLines in a card: a rule between them, its words and meta in the k
   eq(cs(b.querySelector('.danger')).color, token('--kit-danger'));
 });
 
+test('dom: a long cardLine description wraps inside a narrow row', () => {
+  const row = cardLine({ main: 'Kinds of work · the kinds New… offers', meta: "your layers' packages: each kind is a package in Everything" });
+  const c = card({ head: 'Kept elsewhere', body: [row] });
+  c.style.width = '262px'; // 228px after padding and borders
+  fixture().append(c);
+  const bounds = row.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(row.querySelector('.kit-card-line-meta'));
+  const lines = [...range.getClientRects()];
+  assert(lines.some(r => r.top > lines[0].top), 'the description wraps');
+  assert(lines.every(r => r.left >= bounds.left && r.right <= bounds.right && r.top >= bounds.top && r.bottom <= bounds.bottom), 'every line fits inside the row');
+});
+
 test('dom: a hidden cardLine, and a hidden action on one, take no space', () => {
   const fx = fixture();
   try {
