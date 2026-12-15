@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.199.0
+
+### Fixed
+- localweb/page: Long descriptions on ordinary card lines wrap inside the card on narrow screens. Setting controls keep their single-line layout.
+
 ## 0.198.0
 
 ### Added
