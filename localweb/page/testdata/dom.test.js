@@ -3178,7 +3178,7 @@ test('dom: a kit-input in a kit-next row grows and shrinks with its row', () => 
   const mid = n => { const r = n.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); };
   eq([mid(count), mid(btn)], [mid(input), mid(input)], 'at 700px the field, the count and the button share one line');
   const wide = width(input);
-  eq(Math.round(input.getBoundingClientRect().right + 10 + width(count) + 10 + width(btn)), Math.round(row.getBoundingClientRect().right), 'the field takes the room the count and the button leave');
+  eq(Math.round(input.getBoundingClientRect().right + 10 + count.getBoundingClientRect().width + 10 + btn.getBoundingClientRect().width), Math.round(row.getBoundingClientRect().right), 'the field takes the room the count and the button leave');
   row.style.width = '520px';
   const narrow = width(input);
   assert(narrow < wide && narrow >= 220, `the field shrinks with its row, to its 220px basis (${wide} → ${narrow})`);
