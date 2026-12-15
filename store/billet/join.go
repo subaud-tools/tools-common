@@ -81,12 +81,9 @@ func (js Joins) For(folder string) (Join, bool) {
 	best, found := Join{}, false
 	for _, j := range js {
 		f, err := resolveFolder(j.Folder)
-		candidate := at
-		if errors.Is(err, fs.ErrNotExist) {
-			// An absent join still uses its original spelling. Compare like with like.
-			candidate = original
-		}
-		if within(candidate, f) && (!found || len(f) > len(cleanFolder(best.Folder))) {
+		// An absent join may still use the original spelling of the path.
+		matches := within(at, f) || (errors.Is(err, fs.ErrNotExist) && within(original, f))
+		if matches && (!found || len(f) > len(cleanFolder(best.Folder))) {
 			best, found = j, true
 		}
 	}

@@ -213,6 +213,14 @@ func TestForAndOverlapsResolveSymlinks(t *testing.T) {
 	}
 	// A saved join can name a folder that hasn't been made yet.
 	pending := filepath.Join(link, "tools")
+	physical, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPhysical := billet.Joins{{Workspace: "tools", Folder: filepath.Join(physical, "tools")}}
+	if j, ok := byPhysical.For(pending); !ok || j.Workspace != "tools" {
+		t.Errorf("For pending alias of physical join = %+v, %v; want tools", j, ok)
+	}
 	byMissing := billet.Joins{{Workspace: "tools", Folder: pending}}
 	for _, path := range []string{pending, filepath.Join(pending, "web")} {
 		if j, ok := byMissing.For(path); !ok || j.Workspace != "tools" {
