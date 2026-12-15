@@ -69,6 +69,7 @@ type oldJoin struct {
 // symlinks are resolved on both sides.
 func (js Joins) For(folder string) (Join, bool) {
 	at, err := resolveFolder(folder)
+	original := at
 	if errors.Is(err, fs.ErrNotExist) {
 		// Only a missing child inherits the resolved parent, not a dangling link.
 		if _, err := os.Lstat(at); errors.Is(err, fs.ErrNotExist) {
@@ -79,8 +80,10 @@ func (js Joins) For(folder string) (Join, bool) {
 	}
 	best, found := Join{}, false
 	for _, j := range js {
-		f := cleanFolder(j.Folder)
-		if within(at, f) && (!found || len(f) > len(cleanFolder(best.Folder))) {
+		f, err := resolveFolder(j.Folder)
+		// An absent join may still use the original spelling of the path.
+		matches := within(at, f) || (errors.Is(err, fs.ErrNotExist) && within(original, f))
+		if matches && (!found || len(f) > len(cleanFolder(best.Folder))) {
 			best, found = j, true
 		}
 	}
