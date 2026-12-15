@@ -598,6 +598,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-card-line-side { font: 12px var(--kit-mono); color: var(--kit-muted); }
 .kit-card-line-meta { font: inherit; white-space: nowrap; }
+.kit-card-line:not(.kit-setting-line) > .kit-card-line-side > .kit-card-line-meta { white-space: normal; }
 .kit-card-line-act { font: 12px var(--kit-mono); }
 .kit-card-line-act.danger { color: var(--kit-danger); }
 .kit-card-line-act:disabled { opacity: .45; cursor: default; }
