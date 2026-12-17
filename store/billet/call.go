@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +101,12 @@ const maxAnswer = 8 << 20
 // person's 401 says to sign in again, and any other is a *Refusal with its
 // status.
 func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
+	return c.call(ctx, method, path, body, false)
+}
+
+// call is Call; pinned, it calls only an https origin (plain http only on
+// this computer) and follows no redirect: a redirect answers as a refusal.
+func (c *Client) call(ctx context.Context, method, path string, body any, pinned bool) ([]byte, error) {
 	var address string
 	var session Session
 	if c.auth != nil {
@@ -125,6 +132,15 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		}
 		origin = o
 	}
+	hc := c.http
+	if pinned {
+		if err := pinnedOrigin(origin); err != nil {
+			return nil, err
+		}
+		noRedirect := *hc
+		noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		hc = &noRedirect
+	}
 	req, err := http.NewRequestWithContext(ctx, method, origin+path, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
@@ -144,7 +160,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 	} else if err := c.sign(ctx, req, hash); err != nil {
 		return nil, fmt.Errorf("sign the request to %s: %w", c.origin, err)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, tools.Exitf(1, "could not reach %s: %v", c.Address(), err)
 	}
@@ -175,6 +191,24 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) ([]byt
 		return nil, signInAgain(refused.Error, address, session.Email)
 	}
 	return nil, &Refusal{Status: resp.StatusCode, exit: tools.Exitf(1, "%s", refused.Error), body: answer}
+}
+
+// pinnedOrigin refuses an origin that is not https, or plain http on this
+// computer, as deploymentURL does for a person's.
+func pinnedOrigin(origin string) error {
+	u, err := url.Parse(origin)
+	if err == nil && u.Host != "" {
+		switch u.Scheme {
+		case "https":
+			return nil
+		case "http":
+			switch u.Hostname() {
+			case "127.0.0.1", "::1", "localhost":
+				return nil
+			}
+		}
+	}
+	return tools.Exitf(1, "%s is not an https address: a billet's key is read only over https", origin)
 }
 
 // Refusal is the API refusing a request with Status, other than a person's

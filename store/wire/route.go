@@ -21,7 +21,7 @@ import (
 //     files/commit (FileCommitRequest, FileCommitResponse), files/get
 //     (FileGetRequest, FileGetResponse) and ticket (TicketRequest,
 //     TicketResponse); on a person scope, the collection ops too (see
-//     Collection).
+//     Collection), and the approval and pointer ops (see SignedCall).
 //   - A file's bytes never travel in these bodies: files/put answers a link
 //     the client PUTs the bytes to (with the link's headers), then
 //     files/commit checks what arrived and writes the pointer; files/get
@@ -60,7 +60,9 @@ func (StateOp) Values() []string {
 	return []string{string(OpGet), string(OpQuery), string(OpWrite), string(OpChanges),
 		string(OpFilePut), string(OpFileCommit), string(OpFileGet), string(OpTicket),
 		string(OpCollectionGet), string(OpCollectionBegin), string(OpCollectionImport), string(OpCollectionDigest),
-		string(OpCollectionFinish), string(OpCollectionTake), string(OpCollectionAbort)}
+		string(OpCollectionFinish), string(OpCollectionTake), string(OpCollectionAbort),
+		string(OpApprovalsList), string(OpApprovalsAdd), string(OpApprovalsRemove),
+		string(OpPointerGet), string(OpPointerSet)}
 }
 
 // StatePrefix is the start of every state API path.

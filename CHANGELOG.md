@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.23.0
+
+### Added
+- Signed calls between billets (`wire.SignedCall`): the contract that lets a billet a person approved (say their work's) read and edit their collection on the billet keeping it, with their device off. A billet serves its Ed25519 public key as a `wire.KeyDocument` at `/api/billet/key`. A forwarded call carries the person's login, the workspace it came from, the tool, the state op and its request body (its bytes, base64), the collection's handoff number, the time, the signer's and the receiver's addresses, and an Ed25519 signature over a canonical encoding of them all (`Message`); `Sign` and `Check` (the approved key, five minutes either way of a given clock, the receiving billet's address and the person's place, and only the state ops a workspace machine makes) use the standard library alone.
+- Approvals: records of a person's collection under the reserved partition `~approval`, so a handoff takes them along, with the ops `approvals/list`, `approvals/add` and `approvals/remove` on the person scope, from its owner only, add and remove at the collection's handoff number as any write. The pointer ops `pointer/get` and `pointer/set` keep, on an approved billet, where the person's collection is kept. An ordinary write to a partition starting `~` is refused (`wire.CheckUnreserved`), so no forwarded write can approve a billet.
+- `store/billet`: `Client.Key` reads a billet's key document, from the client's own https origin only (plain http only on this computer), following no redirect, and refuses one naming another address. A collection's `Store` gains `Approvals`, `Approve` (with the address the person picked, refusing a key document that names another), `Withdraw`, `Pointer` and `SetPointer`.
+- Addresses are kept and compared in one form (`wire.CanonicalAddress`: host in lower case, no https://, default port or trailing slash). A weak Ed25519 key (`wire.WeakKey`: a small-order point such as the identity, or a non-canonical encoding) is refused when approved and when a call is checked. `store/storetest`'s server answers all of them as billet will, serves its key document, and gives its key to tests (`Key`).
+
 ## store 0.22.1
 
 ### Added
