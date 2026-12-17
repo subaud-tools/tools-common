@@ -71,13 +71,17 @@ func (s *Store) Approvals(ctx context.Context) ([]wire.Approval, error) {
 }
 
 // Approve approves the billet at address, the one the person picked, with
-// the key its document doc names (approvals/add), at the collection's
+// the key its document doc names, for the person there whose id is subject
+// (the Subject SetPointer there answered) (approvals/add), at the collection's
 // handoff number as a write carries it, and answers the approvals as they
 // stand. A doc naming another address (compared in wire.CanonicalAddress
 // form) is refused with bad_request: a billet can't claim another's
 // approval.
-func (s *Store) Approve(ctx context.Context, address string, doc wire.KeyDocument) ([]wire.Approval, error) {
+func (s *Store) Approve(ctx context.Context, address, subject string, doc wire.KeyDocument) ([]wire.Approval, error) {
 	if err := sameBillet(address, doc); err != nil {
+		return nil, err
+	}
+	if err := wire.CheckSubject(subject); err != nil {
 		return nil, err
 	}
 	if err := wire.CheckApproval(address, doc.Key); err != nil {
@@ -87,7 +91,7 @@ func (s *Store) Approve(ctx context.Context, address string, doc wire.KeyDocumen
 	var list []wire.Approval
 	err := s.stamped(ctx, 0, func(handoff int64) error {
 		var err error
-		list, err = s.approvals(ctx, wire.OpApprovalsAdd, wire.ApprovalAddRequest{Handoff: handoff, Billet: address, Key: doc.Key})
+		list, err = s.approvals(ctx, wire.OpApprovalsAdd, wire.ApprovalAddRequest{Handoff: handoff, Billet: address, Key: doc.Key, Subject: subject})
 		return err
 	})
 	return list, err
@@ -123,7 +127,8 @@ func (s *Store) Pointer(ctx context.Context) (wire.Pointer, error) {
 }
 
 // SetPointer points the person's place on this deployment at the billet at
-// where (pointer/set); "" removes the pointer.
+// where (pointer/set); "" removes the pointer. The answer's Subject is the
+// person's id on this deployment, for Approve on the billet at where.
 func (s *Store) SetPointer(ctx context.Context, where string) (wire.Pointer, error) {
 	return s.pointer(ctx, wire.OpPointerSet, wire.PointerSetRequest{Where: where})
 }

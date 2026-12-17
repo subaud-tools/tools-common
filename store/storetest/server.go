@@ -992,8 +992,11 @@ func (s *Server) approvals(ctx context.Context, w http.ResponseWriter, sc scope,
 			return
 		}
 		if err = wire.CheckApproval(req.Billet, req.Key); err == nil {
+			err = wire.CheckSubject(req.Subject)
+		}
+		if err == nil {
 			k := wire.ApprovalKey(req.Billet)
-			data, _ := json.Marshal(wire.Approval{Billet: k.SK, Key: req.Key, When: Clock(s.t).Now()})
+			data, _ := json.Marshal(wire.Approval{Billet: k.SK, Key: req.Key, Subject: req.Subject, When: Clock(s.t).Now()})
 			_, err = s.writeAs(ctx, sc, st, caller, wire.WriteRequest{Handoff: req.Handoff,
 				Ops: []wire.Op{{Put: &wire.Item{Key: k, Data: data}}}})
 		}
@@ -1047,7 +1050,8 @@ func (s *Server) writeAs(ctx context.Context, sc scope, st *local.Store, caller 
 	return seq, err
 }
 
-// pointer answers pointer/get and pointer/set on a person scope, whether or
+// pointer answers pointer/get and pointer/set on a person scope (its
+// Subject the scope's login, as this server knows its people), whether or
 // not it holds a collection.
 func (s *Server) pointer(w http.ResponseWriter, sc scope, op wire.StateOp, decode func(any) bool) {
 	var resp wire.PointerResponse
@@ -1060,7 +1064,8 @@ func (s *Server) pointer(w http.ResponseWriter, sc scope, op wire.StateOp, decod
 		if req.Where == "" {
 			delete(s.pointers, sc)
 		} else {
-			resp.Pointer = wire.Pointer{Where: req.Where, When: Clock(s.t).Now()}
+			login, _ := wire.PersonOf(sc.workspace)
+			resp.Pointer = wire.Pointer{Where: req.Where, When: Clock(s.t).Now(), Subject: login}
 			s.pointers[sc] = resp.Pointer
 		}
 		s.mu.Unlock()

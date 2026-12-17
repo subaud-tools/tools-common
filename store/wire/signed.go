@@ -15,16 +15,18 @@ import (
 // (their own), with the person's device off. Each billet has an Ed25519
 // key and serves its public half as a KeyDocument at KeyPath. The person
 // approves another billet on the one keeping their collection with
-// approvals/add, naming its address and key (from its KeyDocument): the
-// approvals are records of the collection, in ApprovalPartition, so they
-// move with it on a handoff.
+// approvals/add, naming its address and key (from its KeyDocument) and
+// the Subject the person's pointer there answered (their stable id there):
+// the approvals are records of the collection, in ApprovalPartition, so
+// they move with it on a handoff. Two people on the approved billet may
+// share a login; only the one whose Subject was approved is taken.
 //
 // The approved billet takes a state op from one of the person's own
 // workspace machines there, for the person's place, and forwards it as a
 // SignedCall to the address its pointer (OpPointerGet) names. The keeping
 // billet takes it only when Check passes with the key of an approval it
-// holds for the call's From (at ApprovalKey(From)), for its own address and
-// the person's place,
+// holds for the call's From (at ApprovalKey(From)), for its own address,
+// the person's place and the approval's Subject,
 // and when the call names the collection's handoff number (else moved,
 // naming where the collection is now, as for any write). Withdrawing the
 // approval (approvals/remove) refuses that billet's next call.
@@ -52,11 +54,14 @@ const SignedWindow = 5 * time.Minute
 
 // SignedCall is one state op a billet forwards for a person: Login's
 // collection of Tool's records on the billet at To, called from Login's
-// Workspace on the billet at From, naming the collection's Handoff number,
+// Workspace on the billet at From, where the person is Subject (their
+// stable id there, which no other person on that billet shares however
+// their logins collide), naming the collection's Handoff number,
 // Op with its request Body (the JSON bytes as sent, base64 in the call),
 // signed at Time by From's key. Signature is Ed25519 over Message.
 type SignedCall struct {
 	Login     string    `json:"login"`
+	Subject   string    `json:"subject"`
 	Workspace string    `json:"workspace"`
 	Tool      Tool      `json:"tool"`
 	Op        StateOp   `json:"op"`
@@ -70,10 +75,10 @@ type SignedCall struct {
 
 // signedTag starts every signed message, so a signature over anything else
 // is never one over a call.
-const signedTag = "billet signed call v1"
+const signedTag = "billet signed call v2"
 
 // Message is the canonical encoding Signature is over: signedTag, then
-// From, To, Login, Workspace, Tool, Op, Handoff (8 bytes, big-endian),
+// From, To, Login, Subject, Workspace, Tool, Op, Handoff (8 bytes, big-endian),
 // Time as Unix nanoseconds (8 bytes, big-endian) and Body, each string and
 // the body length-prefixed (uvarint).
 func (c *SignedCall) Message() []byte {
@@ -83,7 +88,7 @@ func (c *SignedCall) Message() []byte {
 		b = append(b, s...)
 	}
 	part([]byte(signedTag))
-	for _, s := range []string{c.From, c.To, c.Login, c.Workspace, string(c.Tool), string(c.Op)} {
+	for _, s := range []string{c.From, c.To, c.Login, c.Subject, c.Workspace, string(c.Tool), string(c.Op)} {
 		part([]byte(s))
 	}
 	b = binary.BigEndian.AppendUint64(b, uint64(c.Handoff))
@@ -98,12 +103,14 @@ func (c *SignedCall) Sign(key ed25519.PrivateKey) {
 }
 
 // Place is what a receiving billet checks a SignedCall is for: its own
-// address (To) and the person's collection of Tool's records the call is
-// sent to.
+// address (To), the person's collection of Tool's records the call is
+// sent to, and the Subject the approval of the signing billet names: the
+// person on that billet the collection's owner approved, and no other.
 type Place struct {
-	To    string
-	Login string
-	Tool  Tool
+	To      string
+	Login   string
+	Tool    Tool
+	Subject string
 }
 
 // Forwardable reports whether op is one a billet forwards for a workspace
@@ -119,7 +126,8 @@ func (op StateOp) Forwardable() bool {
 }
 
 // Check takes the call only when it is for place (To compared in
-// CanonicalAddress form), names its workspace, is a Forwardable op, was
+// CanonicalAddress form, and the place's Subject, never ""), names its
+// workspace, is a Forwardable op, was
 // signed within SignedWindow of now, either way, and its Signature is
 // key's over Message, key being no WeakKey. Every refusal is a *Error with
 // CodeForbidden. The handoff number is the receiving billet's to compare
@@ -129,12 +137,14 @@ func (c *SignedCall) Check(key ed25519.PublicKey, now time.Time, place Place) er
 		return &Error{Code: CodeForbidden, Message: "signed call: " + fmt.Sprintf(format, args...)}
 	}
 	switch {
-	case place.To == "" || place.Login == "" || place.Tool == "":
+	case place.To == "" || place.Login == "" || place.Tool == "" || place.Subject == "":
 		return no("no place to check it against")
 	case !sameAddress(c.To, place.To):
 		return no("for %s, not this billet (%s)", c.To, place.To)
 	case c.Login != place.Login || c.Tool != place.Tool:
 		return no("for %s's %s, not %s's %s", c.Login, c.Tool, place.Login, place.Tool)
+	case c.Subject != place.Subject:
+		return no("from another person on %s than the one approved", c.From)
 	case c.From == "" || c.Workspace == "":
 		return no("names no signer or workspace")
 	case !c.Op.Forwardable():
@@ -181,23 +191,26 @@ func ApprovalKey(address string) Key {
 }
 
 // Approval is one approved billet: its address (CanonicalAddress form, the
-// one the person picked), its public key (base64)
-// and when it was approved (the keeping billet's clock).
+// one the person picked), its public key (base64), the person's Subject
+// there (the pointer they set there answered it), the one its signed calls
+// must name, and when it was approved (the keeping billet's clock).
 type Approval struct {
-	Billet string            `json:"billet"`
-	Key    ed25519.PublicKey `json:"key"`
-	When   time.Time         `json:"when"`
+	Billet  string            `json:"billet"`
+	Key     ed25519.PublicKey `json:"key"`
+	Subject string            `json:"subject"`
+	When    time.Time         `json:"when"`
 }
 
 // ApprovalsListRequest reads the approvals.
 type ApprovalsListRequest struct{}
 
-// ApprovalAddRequest approves the billet at Billet with Key, at the
-// collection's Handoff number.
+// ApprovalAddRequest approves the billet at Billet with Key, for the
+// person there whose id is Subject, at the collection's Handoff number.
 type ApprovalAddRequest struct {
 	Handoff int64             `json:"handoff"`
 	Billet  string            `json:"billet"`
 	Key     ed25519.PublicKey `json:"key"`
+	Subject string            `json:"subject"`
 }
 
 // ApprovalRemoveRequest withdraws the approval of the billet at Billet, at
@@ -214,7 +227,7 @@ type ApprovalsResponse struct {
 
 // CheckApproval checks an approval's address and key: bad_request for an
 // address CanonicalAddress refuses, or a key that is not an Ed25519 public
-// key or is a WeakKey.
+// key or is a WeakKey. An approval names its Subject too (CheckSubject).
 func CheckApproval(address string, key ed25519.PublicKey) error {
 	if _, err := CanonicalAddress(address); err != nil {
 		return err
@@ -328,11 +341,14 @@ const (
 	OpPointerSet StateOp = "pointer/set"
 )
 
-// Pointer names the billet keeping the collection (Where, its address) and
-// when it was set (the approved billet's clock).
+// Pointer names the billet keeping the collection (Where, its address),
+// when it was set (the approved billet's clock), and Subject: the person's
+// stable id on the approved billet, which its signed calls for them name
+// and the approval on the keeping billet must name too.
 type Pointer struct {
-	Where string    `json:"where"`
-	When  time.Time `json:"when"`
+	Where   string    `json:"where"`
+	When    time.Time `json:"when"`
+	Subject string    `json:"subject,omitempty"`
 }
 
 // PointerGetRequest reads the pointer.
@@ -367,6 +383,15 @@ func CheckUnreserved(w WriteRequest) error {
 				return opError(CodeBadRequest, i, "partition %q is reserved: only its own ops write it", k.PK)
 			}
 		}
+	}
+	return nil
+}
+
+// CheckSubject refuses, with bad_request, an approval naming no person on
+// the approved billet.
+func CheckSubject(subject string) error {
+	if subject == "" {
+		return &Error{Code: CodeBadRequest, Message: "an approval names the person's subject on the approved billet (its pointer's)"}
 	}
 	return nil
 }

@@ -29,7 +29,7 @@ func newKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 func signedCall(t *testing.T, priv ed25519.PrivateKey) SignedCall {
 	t.Helper()
 	c := SignedCall{
-		Login: "alice", Workspace: "work", Tool: Kempt, Op: OpWrite, Handoff: 3,
+		Login: "alice", Subject: "sub-alice", Workspace: "work", Tool: Kempt, Op: OpWrite, Handoff: 3,
 		Body: []byte(`{"ops":[{"put":{"pk":"layer","sk":"a","data":{"v":"x & y < z"}}}],"handoff":3}`),
 		Time: signedNow, From: approved, To: keeper,
 	}
@@ -37,7 +37,7 @@ func signedCall(t *testing.T, priv ed25519.PrivateKey) SignedCall {
 	return c
 }
 
-var alicesPlace = Place{To: keeper, Login: "alice", Tool: Kempt}
+var alicesPlace = Place{To: keeper, Login: "alice", Tool: Kempt, Subject: "sub-alice"}
 
 // A call signed by the key, for the place, within the window is taken, and
 // still is after a trip through JSON: the body travels as its bytes.
@@ -84,6 +84,7 @@ func TestAChangedSignedCallFailsTheCheck(t *testing.T) {
 		"the signature":  func(c *SignedCall) { c.Signature[0] ^= 1 },
 		"no signature":   func(c *SignedCall) { c.Signature = nil },
 		"login and sign": func(c *SignedCall) { c.Login = "alicebob" },
+		"the subject":    func(c *SignedCall) { c.Subject = "sub-alicebob" },
 	} {
 		c := signedCall(t, priv)
 		change(&c)
@@ -117,13 +118,21 @@ func TestASignedCallIsForOnePlace(t *testing.T) {
 	pub, priv := newKey(t)
 	c := signedCall(t, priv)
 	for name, p := range map[string]Place{
-		"another login":  {To: keeper, Login: "bob", Tool: Kempt},
-		"another billet": {To: "https://elsewhere.example.com", Login: "alice", Tool: Kempt},
-		"another tool":   {To: keeper, Login: "alice", Tool: Diazo},
+		"another login":  {To: keeper, Login: "bob", Tool: Kempt, Subject: "sub-alice"},
+		"another billet": {To: "https://elsewhere.example.com", Login: "alice", Tool: Kempt, Subject: "sub-alice"},
+		"another tool":   {To: keeper, Login: "alice", Tool: Diazo, Subject: "sub-alice"},
+		"another person": {To: keeper, Login: "alice", Tool: Kempt, Subject: "sub-other-alice"},
+		"no subject":     {To: keeper, Login: "alice", Tool: Kempt},
 		"no place":       {},
 	} {
 		refusedForbidden(t, name, c.Check(pub, signedNow, p))
 	}
+	// A call naming no subject is refused, even for a place naming none:
+	// it says nothing of who on the approved billet made it.
+	none := c
+	none.Subject = ""
+	none.Sign(priv)
+	refusedForbidden(t, "a call naming no subject", none.Check(pub, signedNow, Place{To: keeper, Login: "alice", Tool: Kempt}))
 }
 
 // Only the state ops a workspace machine makes are forwarded: a validly

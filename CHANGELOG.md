@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.24.0
+
+### Changed
+- A signed call names the person's `Subject` on the billet that signs it (their stable id there, such as their sign-in's subject), inside the signed bytes (`wire.SignedCall`, message tag `billet signed call v2`). An approval names that `Subject` too (`wire.Approval`, `wire.ApprovalAddRequest`), and `Check` takes a call only when its `Subject` is the one its `Place` names, never "": two people on the approved billet who share a login no longer both reach the one person's collection.
+- `store/billet`: `SetPointer`'s `wire.Pointer` answers the person's `Subject` on the approved billet, and `Approve(ctx, address, subject, doc)` takes it (bad_request with none, `wire.CheckSubject`). `store/storetest`'s server answers the person's login as their subject and keeps the subject an approval names.
+
 ## store 0.23.0
 
 ### Added
