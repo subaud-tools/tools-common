@@ -468,3 +468,50 @@ func TestARefusedRecordIsHandedBackInOrder(t *testing.T) {
 		})
 	}
 }
+
+// A record refused while an earlier file waits, carried through a refill,
+// keeps its id to itself: a change staged in the fresh copy numbers past
+// it, and its own refusal is kept beside the carried one.
+func TestACarriedRefusalsIDIsNotReused(t *testing.T) {
+	ctx := context.Background()
+	cur := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	if _, err := cur.Apply(ctx, batch(1, item("a", 1, `1`)), nil); err != nil {
+		t.Fatal(err)
+	}
+	f := stageFile(t, cur, "shots/a.png", "a")
+	r := stage(t, cur, "x", `1`, nil)
+	if err := cur.Refuse(ctx, changeID(t, r), &wire.Error{Code: wire.CodeBadRequest, Message: "no"}, 0); err != nil {
+		t.Fatal(err)
+	}
+	fresh := refill(t, cur)
+	snap := batch(1, item("a", 1, `1`))
+	snap.Snapshot = true
+	if _, err := fresh.Apply(ctx, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Carry(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	r2 := stage(t, fresh, "y", `2`, nil)
+	if changeID(t, r2) <= changeID(t, r) {
+		t.Errorf("the fresh copy's change got id %s, at or below the carried refusal's %s", r2.Ref, r.Ref)
+	}
+	next, ok, err := fresh.Next(ctx)
+	if err != nil || !ok || next.ID != changeID(t, r2) {
+		t.Fatalf("Next = %+v, %v, %v; want the new record %s", next, ok, err, r2.Ref)
+	}
+	if err := fresh.Refuse(ctx, next.ID, &wire.Error{Code: wire.CodeBadRequest, Message: "no"}, 0); err != nil {
+		t.Fatalf("Refuse of the new record: %v", err)
+	}
+	if err := fresh.Answered(ctx, changeID(t, f), 7); err != nil {
+		t.Fatal(err)
+	}
+	rs, _, err := fresh.Ready(ctx)
+	var got []string
+	for _, x := range rs {
+		got = append(got, x.Ref)
+	}
+	if err != nil || fmt.Sprint(got) != fmt.Sprint([]string{r.Ref, r2.Ref}) {
+		t.Fatalf("Ready = %v, %v; want %s then %s", got, err, r.Ref, r2.Ref)
+	}
+}

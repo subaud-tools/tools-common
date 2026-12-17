@@ -319,6 +319,14 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 	if err := from.db.QueryRowContext(ctx, "SELECT seq FROM store_counter WHERE tool = ?", from.tool).Scan(&head); err != nil {
 		return err
 	}
+	// The highest change id from gave out, to a waiting change or one now
+	// refused: s numbers its changes past it, so a change it stages never
+	// takes a carried refusal's id.
+	var lastID int64
+	if err := from.db.QueryRowContext(ctx, `SELECT MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'store_waiting'), 0),
+		COALESCE((SELECT MAX(id) FROM store_refused), 0))`).Scan(&lastID); err != nil {
+		return err
+	}
 	type refusedRow struct {
 		vals []any
 	}
@@ -369,6 +377,13 @@ func (s *Store) Carry(ctx context.Context, from *Store) error {
 		// The carried items keep their sequences, which may be past the
 		// head s took before the snapshot: s numbers on from from's head.
 		if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = MAX(seq, ?) WHERE tool = ?", head, s.tool); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sqlite_sequence(name, seq) SELECT 'store_waiting', 0
+			WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'store_waiting')`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'store_waiting'", lastID); err != nil {
 			return err
 		}
 		var cursor int64
