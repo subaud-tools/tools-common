@@ -4,22 +4,28 @@
 // (store/billet's OpenCollection). It runs on the person's own device,
 // which can reach both.
 //
-// A handoff first copies the source's snapshot, records and files with
-// their sequences, into the destination while the source takes edits.
-// Then it begins on the source, which refuses writes as busy from then on
-// (a queued change waits and is sent again), brings the destination up to
-// the frozen source with the changes after the snapshot's cursor, and
-// compares the two digests. Only when they match does the source record the move, at the
-// next handoff number, and the destination take over. A mismatch or a
-// place that can't be reached aborts the handoff before the source records
-// anything, so nothing changes: the source takes writes again (a failure
-// in the first copy, before begin, never stopped them). A handoff
-// stopped after the source recorded the move is completed by running it
-// again, which takes over on the destination.
+// Each run is one attempt, named by a fresh attempt id every op carries. A
+// handoff first copies the source's snapshot, records and files with their
+// sequences, into a staging area on the destination, beside the copy it
+// holds and never over it, while the source takes edits. Then it begins on
+// the source, which refuses writes as busy from then on (a queued change
+// waits and is sent again), brings the staged copy up to the frozen source
+// with the changes after the snapshot's cursor, and compares the two
+// digests. Only when they match does the source record the move, at the
+// next handoff number, by the attempt, and the destination take over: its
+// staged copy replaces the one it held in one step. A mismatch or a place
+// that can't be reached aborts the attempt on both places before the
+// source records anything, so nothing changes: the source takes writes
+// again, and the destination keeps the copy it held. A handoff stopped
+// after the source recorded the move is completed by running it again,
+// which takes over on the destination with the attempt the source
+// recorded; a take for any other attempt is refused.
 package handoff
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -37,7 +43,7 @@ type Place interface {
 	Collection(ctx context.Context) (wire.Collection, error)
 	Begin(ctx context.Context, r wire.CollectionBeginRequest) (wire.Collection, error)
 	Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error
-	Digest(ctx context.Context) (wire.Digest, error)
+	Digest(ctx context.Context, r wire.CollectionDigestRequest) (wire.Digest, error)
 	Finish(ctx context.Context, r wire.CollectionFinishRequest) (wire.Collection, error)
 	Take(ctx context.Context, r wire.CollectionTakeRequest) (wire.Collection, error)
 	Abort(ctx context.Context, r wire.CollectionAbortRequest) (wire.Collection, error)
@@ -69,76 +75,123 @@ const abortTimeout = 30 * time.Second
 
 // Run moves the collection's authority from from to to and answers the
 // destination's header once it took over. A copy that doesn't match is a
-// *Mismatch; it and an unreachable place abort the handoff, and the source
-// takes writes again. When the source has already recorded the move to
-// to, Run takes over on to and does nothing else.
+// *Mismatch; it and an unreachable place abort the handoff on both places,
+// and the source takes writes again. When the source has already recorded
+// the move to to, Run takes over on to with the attempt that moved it and
+// does nothing else. A handoff left begun by an earlier run is aborted
+// first.
 func Run(ctx context.Context, from, to Place) (wire.Collection, error) {
 	src, err := from.Collection(ctx)
 	if err != nil {
 		return wire.Collection{}, fmt.Errorf("read the collection at %s: %w", from.Name(), err)
 	}
 	if src.Authority == to.Name() {
-		return take(ctx, from, to, src.Handoff)
+		return take(ctx, from, to, src.Handoff, src.Attempt)
 	}
 	if src.Authority != from.Name() {
 		return wire.Collection{}, &wire.Error{Code: wire.CodeMoved, Where: src.Authority, Message: fmt.Sprintf("%s is not the collection's authority", from.Name())}
 	}
 	n := src.Handoff
-	// The copy, while the source takes edits. A source begun before (a
-	// handoff stopped before finish) is copied the same way.
+	if src.Moving != "" {
+		dst := to
+		if src.Moving != to.Name() {
+			dst = nil
+		}
+		if err := abort(ctx, from, dst, n, src.Attempt); err != nil {
+			return wire.Collection{}, fmt.Errorf("end the handoff an earlier run left begun: %w", err)
+		}
+	}
+	attempt, err := newAttempt(n + 1)
+	if err != nil {
+		return wire.Collection{}, err
+	}
+	fail := func(err error) (wire.Collection, error) {
+		if aerr := abort(ctx, from, to, n, attempt); aerr != nil {
+			err = errors.Join(err, aerr)
+		}
+		return wire.Collection{}, err
+	}
+	// The copy, while the source takes edits.
 	copied := src
-	copied.Moving = ""
-	cursor, err := copySnapshot(ctx, from, to, copied)
+	copied.Moving, copied.Attempt = "", ""
+	cursor, err := copySnapshot(ctx, from, to, copied, attempt, false)
 	if err != nil {
-		return wire.Collection{}, abort(ctx, from, n, src.Moving != "", err)
+		return fail(err)
 	}
-	begun, err := from.Begin(ctx, wire.CollectionBeginRequest{Handoff: n, To: to.Name()})
+	begun, err := from.Begin(ctx, wire.CollectionBeginRequest{Handoff: n, To: to.Name(), Attempt: attempt})
 	if err != nil {
-		return wire.Collection{}, fmt.Errorf("begin the handoff at %s: %w", from.Name(), err)
+		// The begin may have been applied with its answer lost: the abort
+		// ends it if so, and does nothing if not.
+		return fail(fmt.Errorf("begin the handoff at %s: %w", from.Name(), err))
 	}
-	if err := check(ctx, from, to, begun, cursor); err != nil {
-		return wire.Collection{}, abort(ctx, from, n, true, err)
+	if err := check(ctx, from, to, begun, attempt, cursor); err != nil {
+		return fail(err)
 	}
-	if _, err := from.Finish(ctx, wire.CollectionFinishRequest{Handoff: n, To: to.Name()}); err != nil {
-		return wire.Collection{}, fmt.Errorf("finish the handoff at %s (run it again to end it): %w", from.Name(), err)
+	if _, err := from.Finish(ctx, wire.CollectionFinishRequest{Handoff: n, To: to.Name(), Attempt: attempt}); err != nil {
+		err = fmt.Errorf("finish the handoff at %s: %w", from.Name(), err)
+		// The finish may have been applied with its answer lost: then the
+		// take ends the handoff; if the source can't say, running it again
+		// does.
+		c, rerr := from.Collection(ctx)
+		switch {
+		case rerr != nil:
+			return wire.Collection{}, errors.Join(err, fmt.Errorf("run the handoff again to end it: %w", rerr))
+		case c.Authority == to.Name() && c.Attempt == attempt:
+		default:
+			return fail(err)
+		}
 	}
-	return take(ctx, from, to, n+1)
+	return take(ctx, from, to, n+1, attempt)
 }
 
-// abort ends a begun handoff after err, even when ctx has ended, and
-// returns err; a handoff not begun has nothing to end.
-func abort(ctx context.Context, from Place, handoff int64, begun bool, err error) error {
-	if !begun {
-		return err
+// newAttempt names a handoff attempt: the handoff number it moves the
+// collection to and a random part.
+func newAttempt(next int64) (string, error) {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
 	}
+	return fmt.Sprintf("%d-%s", next, hex.EncodeToString(b)), nil
+}
+
+// abort ends attempt on both places (to nil: on from alone), even when ctx
+// has ended: from takes writes again if the attempt moved it, and to drops
+// what it staged for it. Each abort is safe to send again.
+func abort(ctx context.Context, from, to Place, handoff int64, attempt string) error {
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abortTimeout)
 	defer cancel()
-	if _, aerr := from.Abort(actx, wire.CollectionAbortRequest{Handoff: handoff}); aerr != nil {
-		return errors.Join(err, fmt.Errorf("abort the handoff at %s (run it again to end it): %w", from.Name(), aerr))
+	var errs []error
+	if _, err := from.Abort(actx, wire.CollectionAbortRequest{Handoff: handoff, Attempt: attempt}); err != nil {
+		errs = append(errs, fmt.Errorf("abort the handoff at %s (run it again to end it): %w", from.Name(), err))
 	}
-	return err
+	if to != nil {
+		if _, err := to.Abort(actx, wire.CollectionAbortRequest{Handoff: handoff, Attempt: attempt}); err != nil {
+			errs = append(errs, fmt.Errorf("drop the copy staged at %s: %w", to.Name(), err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
-// take makes to the authority at handoff.
-func take(ctx context.Context, from, to Place, handoff int64) (wire.Collection, error) {
-	c, err := to.Take(ctx, wire.CollectionTakeRequest{Handoff: handoff, From: from.Name()})
+// take makes to the authority at handoff with the copy attempt staged.
+func take(ctx context.Context, from, to Place, handoff int64, attempt string) (wire.Collection, error) {
+	c, err := to.Take(ctx, wire.CollectionTakeRequest{Handoff: handoff, From: from.Name(), Attempt: attempt})
 	if err != nil {
 		return wire.Collection{}, fmt.Errorf("take over at %s (run the handoff again to end it): %w", to.Name(), err)
 	}
 	return c, nil
 }
 
-// check brings to up to the frozen source, from the copy's cursor, and
-// compares the digests.
-func check(ctx context.Context, from, to Place, begun wire.Collection, cursor int64) error {
-	want, err := from.Digest(ctx)
+// check brings to's staged copy up to the frozen source, from the copy's
+// cursor, and compares the digests.
+func check(ctx context.Context, from, to Place, begun wire.Collection, attempt string, cursor int64) error {
+	want, err := from.Digest(ctx, wire.CollectionDigestRequest{})
 	if err != nil {
 		return fmt.Errorf("read the digest at %s: %w", from.Name(), err)
 	}
-	if err := catchUp(ctx, from, to, begun, cursor, want.Seq); err != nil {
+	if err := catchUp(ctx, from, to, begun, attempt, cursor, want.Seq); err != nil {
 		return err
 	}
-	got, err := to.Digest(ctx)
+	got, err := to.Digest(ctx, wire.CollectionDigestRequest{Attempt: attempt})
 	if err != nil {
 		return fmt.Errorf("read the digest at %s: %w", to.Name(), err)
 	}
@@ -153,7 +206,7 @@ func check(ctx context.Context, from, to Place, begun wire.Collection, cursor in
 // reaches to in the catch-up. A printed file is copied with the bytes the
 // source holds when it is read; a pointer that changed since the snapshot
 // goes with them, at its own sequence.
-func copySnapshot(ctx context.Context, from, to Place, h wire.Collection) (int64, error) {
+func copySnapshot(ctx context.Context, from, to Place, h wire.Collection, attempt string, done bool) (int64, error) {
 	f, err := from.Changes(ctx, 0)
 	if err != nil {
 		return 0, fmt.Errorf("read the collection at %s: %w", from.Name(), err)
@@ -167,7 +220,7 @@ func copySnapshot(ctx context.Context, from, to Place, h wire.Collection) (int64
 	for _, c := range b.Changes {
 		items = append(items, c.Item)
 	}
-	return b.Seq, importAll(ctx, from, to, h, b.Seq, true, items)
+	return b.Seq, importAll(ctx, from, to, h, attempt, b.Seq, true, done, items)
 }
 
 // catchUpTimeout bounds reading the frozen source's changes after the
@@ -178,19 +231,19 @@ const catchUpTimeout = 2 * time.Minute
 // frozen head, with the begun header, ending with to's last change number
 // at head. When from can no longer feed the changes after cursor (a reload,
 // or a copy taken before any write), it copies the snapshot again.
-func catchUp(ctx context.Context, from, to Place, begun wire.Collection, cursor, head int64) error {
+func catchUp(ctx context.Context, from, to Place, begun wire.Collection, attempt string, cursor, head int64) error {
 	if cursor == head {
-		return importAll(ctx, from, to, begun, head, false, nil)
+		return importAll(ctx, from, to, begun, attempt, head, false, true, nil)
 	}
 	if cursor == 0 {
-		_, err := copySnapshot(ctx, from, to, begun)
+		_, err := copySnapshot(ctx, from, to, begun, attempt, true)
 		return err
 	}
 	cctx, cancel := context.WithTimeout(ctx, catchUpTimeout)
 	defer cancel()
 	f, err := from.Changes(cctx, cursor)
 	if errors.Is(err, &wire.Error{Code: wire.CodeReload}) {
-		_, err = copySnapshot(ctx, from, to, begun)
+		_, err = copySnapshot(ctx, from, to, begun, attempt, true)
 		return err
 	}
 	if err != nil {
@@ -204,7 +257,7 @@ func catchUp(ctx context.Context, from, to Place, begun wire.Collection, cursor,
 		b, ok := <-f.C()
 		if !ok {
 			if errors.Is(f.Err(), &wire.Error{Code: wire.CodeReload}) {
-				_, err := copySnapshot(ctx, from, to, begun)
+				_, err := copySnapshot(ctx, from, to, begun, attempt, true)
 				return err
 			}
 			return fmt.Errorf("read the changes at %s after %d: %v", from.Name(), at, f.Err())
@@ -223,18 +276,19 @@ func catchUp(ctx context.Context, from, to Place, begun wire.Collection, cursor,
 	for _, k := range order {
 		items = append(items, latest[k])
 	}
-	return importAll(ctx, from, to, begun, head, false, items)
+	return importAll(ctx, from, to, begun, attempt, head, false, true, items)
 }
 
 // importAll imports items into to in pages with header hd, each page's
 // Head at least head and its items' sequences, first marking the first page; it sends one page even
 // with no items. A live printed file's pointer is sent with the bytes
 // from holds now, and the pointer they go with.
-func importAll(ctx context.Context, from, to Place, hd wire.Collection, head int64, first bool, items []wire.Item) error {
-	page := wire.CollectionImportRequest{Collection: hd, Head: head, First: first, Items: []wire.Item{}}
+func importAll(ctx context.Context, from, to Place, hd wire.Collection, attempt string, head int64, first, done bool, items []wire.Item) error {
+	page := wire.CollectionImportRequest{Collection: hd, Attempt: attempt, Head: head, First: first, Items: []wire.Item{}}
 	files := map[string][]byte{}
 	size := 0
-	send := func() error {
+	send := func(last bool) error {
+		page.Done = last && done
 		if err := to.Import(ctx, page, files); err != nil {
 			return fmt.Errorf("copy into %s: %w", to.Name(), err)
 		}
@@ -243,7 +297,7 @@ func importAll(ctx context.Context, from, to Place, hd wire.Collection, head int
 	}
 	for _, it := range items {
 		if len(page.Items) == PageItems || (len(page.Items) > 0 && size+len(it.Data) > wire.MaxWriteData) {
-			if err := send(); err != nil {
+			if err := send(false); err != nil {
 				return err
 			}
 		}
@@ -264,5 +318,5 @@ func importAll(ctx context.Context, from, to Place, hd wire.Collection, head int
 		page.Items = append(page.Items, it)
 		size += len(it.Data)
 	}
-	return send()
+	return send(true)
 }

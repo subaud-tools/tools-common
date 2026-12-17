@@ -125,6 +125,24 @@ CREATE TABLE store_collections (
   moving    TEXT NOT NULL DEFAULT ''
 );
 `),
+	// A collection's handoff attempts: the attempt that moves, moved or
+	// took it (store_collections.attempt), and the copy a destination
+	// stages for one (store_staging), its records under the scope
+	// "<scope>#stage" beside the collection's own.
+	sqlitedb.SQL(`
+ALTER TABLE store_collections ADD COLUMN attempt TEXT NOT NULL DEFAULT '';
+CREATE TABLE store_staging (
+  scope     TEXT PRIMARY KEY,
+  attempt   TEXT NOT NULL,
+  tool      TEXT NOT NULL,
+  owner     TEXT NOT NULL,
+  authority TEXT NOT NULL,
+  handoff   INTEGER NOT NULL,
+  moving    TEXT NOT NULL,
+  hattempt  TEXT NOT NULL,
+  done      INTEGER NOT NULL DEFAULT 0
+);
+`),
 }
 
 // Options configures Open.

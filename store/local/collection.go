@@ -142,8 +142,8 @@ type queryer interface {
 func (s *Store) header(ctx context.Context, q queryer) (wire.Collection, bool, error) {
 	var c wire.Collection
 	var tool string
-	err := q.QueryRowContext(ctx, "SELECT tool, owner, authority, handoff, moving FROM store_collections WHERE scope = ?", s.tool).
-		Scan(&tool, &c.Owner, &c.Authority, &c.Handoff, &c.Moving)
+	err := q.QueryRowContext(ctx, "SELECT tool, owner, authority, handoff, moving, attempt FROM store_collections WHERE scope = ?", s.tool).
+		Scan(&tool, &c.Owner, &c.Authority, &c.Handoff, &c.Moving, &c.Attempt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return wire.Collection{}, false, nil
 	}
@@ -152,9 +152,10 @@ func (s *Store) header(ctx context.Context, q queryer) (wire.Collection, bool, e
 }
 
 func (s *Store) setHeader(ctx context.Context, tx *sql.Tx, c wire.Collection) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO store_collections(scope, tool, owner, authority, handoff, moving) VALUES (?, ?, ?, ?, ?, ?)
+	_, err := tx.ExecContext(ctx, `INSERT INTO store_collections(scope, tool, owner, authority, handoff, moving, attempt) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(scope) DO UPDATE SET tool = excluded.tool, owner = excluded.owner, authority = excluded.authority,
-		  handoff = excluded.handoff, moving = excluded.moving`, s.tool, string(c.Tool), c.Owner, c.Authority, c.Handoff, c.Moving)
+		  handoff = excluded.handoff, moving = excluded.moving, attempt = excluded.attempt`,
+		s.tool, string(c.Tool), c.Owner, c.Authority, c.Handoff, c.Moving, c.Attempt)
 	return err
 }
 
@@ -171,10 +172,57 @@ func (s *Store) Collection(ctx context.Context) (wire.Collection, error) {
 	return c, err
 }
 
+// Moved says whether the collection here has moved to another place: its
+// header names another authority. A place that holds no collection yet
+// hasn't.
+func (s *Store) Moved(ctx context.Context) (wire.Collection, bool, error) {
+	if s.coll == nil {
+		return wire.Collection{}, false, nil
+	}
+	c, ok, err := s.header(ctx, s.db)
+	return c, ok && c.Authority != s.coll.place, err
+}
+
+// stage is the scope the copy staged for a handoff attempt is kept under,
+// beside the collection's own.
+func (s *Store) stage() string { return s.tool + "#stage" }
+
+// staging is the attempt staged here, the source's header it came with,
+// and whether its last page arrived; false when none is.
+type staging struct {
+	attempt string
+	header  wire.Collection
+	done    bool
+}
+
+func (s *Store) staged(ctx context.Context, q queryer) (staging, bool, error) {
+	var st staging
+	var tool string
+	err := q.QueryRowContext(ctx, `SELECT attempt, tool, owner, authority, handoff, moving, hattempt, done FROM store_staging WHERE scope = ?`, s.tool).
+		Scan(&st.attempt, &tool, &st.header.Owner, &st.header.Authority, &st.header.Handoff, &st.header.Moving, &st.header.Attempt, &st.done)
+	if errors.Is(err, sql.ErrNoRows) {
+		return staging{}, false, nil
+	}
+	st.header.Tool = wire.Tool(tool)
+	return st, err == nil, err
+}
+
+// dropStage drops the staging area: its record, its records and files and
+// its counter.
+func (s *Store) dropStage(ctx context.Context, tx *sql.Tx) error {
+	for _, q := range []string{"DELETE FROM store_staging WHERE scope = ?1", "DELETE FROM store_items WHERE tool = ?2",
+		"DELETE FROM store_files WHERE tool = ?2", "DELETE FROM store_counter WHERE tool = ?2"} {
+		if _, err := tx.ExecContext(ctx, q, s.tool, s.stage()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // change runs fn on the header in one transaction that starts with a
 // write, and keeps the header fn returns; fn returning the header as it
-// was (an op done before) writes nothing new.
-func (s *Store) change(ctx context.Context, fn func(c wire.Collection, ok bool) (wire.Collection, error)) (wire.Collection, error) {
+// was (an op done before) writes nothing new. fn may change more in tx.
+func (s *Store) change(ctx context.Context, fn func(tx *sql.Tx, c wire.Collection, ok bool) (wire.Collection, error)) (wire.Collection, error) {
 	if s.coll == nil {
 		return wire.Collection{}, notCollection()
 	}
@@ -189,7 +237,7 @@ func (s *Store) change(ctx context.Context, fn func(c wire.Collection, ok bool) 
 		if err != nil {
 			return err
 		}
-		if out, err = fn(c, ok); err != nil {
+		if out, err = fn(tx, c, ok); err != nil {
 			return err
 		}
 		if out == c {
@@ -215,97 +263,160 @@ func (s *Store) authority(c wire.Collection, ok bool, handoff int64) error {
 	return nil
 }
 
-// Begin marks the authority at r.Handoff moving to r.To: its writes are
-// refused busy until Finish or Abort. Begun again for the same
-// destination, it answers the header as it stands.
+func needAttempt(attempt string) error {
+	if attempt == "" {
+		return &wire.Error{Code: wire.CodeBadRequest, Message: "a handoff's op names its attempt"}
+	}
+	return nil
+}
+
+// Begin marks the authority at r.Handoff moving to r.To under r.Attempt:
+// its writes are refused busy until Finish or Abort. Begun again for the
+// same attempt, it answers the header as it stands; another attempt is
+// refused busy while one moves it.
 func (s *Store) Begin(ctx context.Context, r wire.CollectionBeginRequest) (wire.Collection, error) {
-	return s.change(ctx, func(c wire.Collection, ok bool) (wire.Collection, error) {
+	if err := needAttempt(r.Attempt); err != nil {
+		return wire.Collection{}, err
+	}
+	return s.change(ctx, func(_ *sql.Tx, c wire.Collection, ok bool) (wire.Collection, error) {
 		if err := s.authority(c, ok, r.Handoff); err != nil {
 			return c, err
 		}
 		switch {
 		case r.To == "" || r.To == s.coll.place:
 			return c, &wire.Error{Code: wire.CodeBadRequest, Message: "a handoff moves the collection to another place"}
-		case c.Moving == r.To:
+		case c.Moving == r.To && c.Attempt == r.Attempt:
 			return c, nil
 		case c.Moving != "":
-			return c, &wire.Error{Code: wire.CodeBusy, Message: fmt.Sprintf("the collection is moving to %s", c.Moving)}
+			return c, &wire.Error{Code: wire.CodeBusy, Message: fmt.Sprintf("the collection is moving to %s by another handoff", c.Moving)}
 		}
-		c.Moving = r.To
+		c.Moving, c.Attempt = r.To, r.Attempt
 		return c, nil
 	})
 }
 
-// Abort ends a begun move of the authority at r.Handoff: its writes go in
-// again. After Finish it is refused moved, naming the new authority.
+// Abort ends r.Attempt here. On the authority at r.Handoff moving under it,
+// writes go in again; on a place staging it, the staged copy is dropped.
+// Another attempt's state is left as it is, and an abort of an attempt
+// that isn't here answers the header as it stands. After this place
+// finished the attempt, it is refused moved, naming the new authority.
 func (s *Store) Abort(ctx context.Context, r wire.CollectionAbortRequest) (wire.Collection, error) {
-	return s.change(ctx, func(c wire.Collection, ok bool) (wire.Collection, error) {
-		if err := s.authority(c, ok, r.Handoff); err != nil {
+	if err := needAttempt(r.Attempt); err != nil {
+		return wire.Collection{}, err
+	}
+	return s.change(ctx, func(tx *sql.Tx, c wire.Collection, ok bool) (wire.Collection, error) {
+		switch {
+		case ok && c.Authority == s.coll.place:
+			if err := s.authority(c, ok, r.Handoff); err != nil {
+				return c, err
+			}
+			if c.Moving != "" && c.Attempt == r.Attempt {
+				c.Moving, c.Attempt = "", ""
+			}
+		case ok && c.Attempt == r.Attempt && c.Handoff == r.Handoff+1:
+			return c, &wire.Error{Code: wire.CodeMoved, Where: c.Authority, Message: "the handoff finished: run it again to end it"}
+		}
+		st, staged, err := s.staged(ctx, tx)
+		if err != nil {
 			return c, err
 		}
-		c.Moving = ""
+		if staged && st.attempt == r.Attempt {
+			return c, s.dropStage(ctx, tx)
+		}
 		return c, nil
 	})
 }
 
-// Finish records the begun move of the authority at r.Handoff to r.To: the
-// authority is r.To at r.Handoff+1, and this place keeps its records, read
-// only, refusing writes as moved to r.To. Finished again, it answers the
-// header as it stands.
+// Finish records the begun move of the authority at r.Handoff to r.To by
+// r.Attempt: the authority is r.To at r.Handoff+1, and this place keeps
+// its records, read only, refusing writes as moved to r.To. Finished
+// again, it answers the header as it stands.
 func (s *Store) Finish(ctx context.Context, r wire.CollectionFinishRequest) (wire.Collection, error) {
-	return s.change(ctx, func(c wire.Collection, ok bool) (wire.Collection, error) {
-		if ok && c.Authority == r.To && c.Handoff == r.Handoff+1 {
+	if err := needAttempt(r.Attempt); err != nil {
+		return wire.Collection{}, err
+	}
+	return s.change(ctx, func(_ *sql.Tx, c wire.Collection, ok bool) (wire.Collection, error) {
+		if ok && c.Authority == r.To && c.Handoff == r.Handoff+1 && c.Attempt == r.Attempt {
 			return c, nil
 		}
 		if err := s.authority(c, ok, r.Handoff); err != nil {
 			return c, err
 		}
-		if c.Moving != r.To {
-			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the collection is not moving to %s: begin first", r.To)}
+		if c.Moving != r.To || c.Attempt != r.Attempt {
+			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the collection is not moving to %s by this handoff: begin first", r.To)}
 		}
 		c.Authority, c.Handoff, c.Moving = r.To, r.Handoff+1, ""
 		return c, nil
 	})
 }
 
-// Take makes this place the authority at r.Handoff, once it imported the
-// collection from r.From as begun at r.Handoff-1. Taken again, it answers
-// the header as it stands.
+// Take makes this place the authority at r.Handoff with the copy staged for
+// r.Attempt, once its last page arrived from r.From begun at r.Handoff-1:
+// in one transaction the staged copy replaces the one the place held, whose
+// rows go. Taken again, it answers the header as it stands; a take for an
+// attempt not staged here whole (aborted, replaced by another, or cut
+// short) is refused.
 func (s *Store) Take(ctx context.Context, r wire.CollectionTakeRequest) (wire.Collection, error) {
-	return s.change(ctx, func(c wire.Collection, ok bool) (wire.Collection, error) {
-		switch {
-		case ok && c.Authority == s.coll.place && c.Handoff == r.Handoff:
+	if err := needAttempt(r.Attempt); err != nil {
+		return wire.Collection{}, err
+	}
+	return s.change(ctx, func(tx *sql.Tx, c wire.Collection, ok bool) (wire.Collection, error) {
+		if ok && c.Authority == s.coll.place && c.Handoff == r.Handoff && c.Attempt == r.Attempt {
 			return c, nil
-		case !ok || c.Authority != r.From || c.Handoff != r.Handoff-1 || c.Moving != s.coll.place:
-			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("this place holds no import from %s at handoff %d", r.From, r.Handoff-1)}
 		}
-		c.Authority, c.Handoff, c.Moving = s.coll.place, r.Handoff, ""
-		return c, nil
+		st, staged, err := s.staged(ctx, tx)
+		if err != nil {
+			return c, err
+		}
+		h := st.header
+		if !staged || st.attempt != r.Attempt || !st.done || h.Authority != r.From || h.Handoff != r.Handoff-1 ||
+			h.Moving != s.coll.place || h.Attempt != r.Attempt || (ok && c.Authority == s.coll.place) {
+			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("this place holds no whole copy from %s staged by handoff %s", r.From, r.Attempt)}
+		}
+		for _, q := range []string{
+			"DELETE FROM store_items WHERE tool = ?1",
+			"DELETE FROM store_files WHERE tool = ?1",
+			"UPDATE store_items SET tool = ?1 WHERE tool = ?2",
+			"UPDATE store_files SET tool = ?1 WHERE tool = ?2",
+			`UPDATE store_counter SET (seq, purged) = (SELECT seq, purged FROM store_counter WHERE tool = ?2) WHERE tool = ?1`,
+			"DELETE FROM store_counter WHERE tool = ?2",
+			"DELETE FROM store_staging WHERE scope = ?1",
+		} {
+			if _, err := tx.ExecContext(ctx, q, s.tool, s.stage()); err != nil {
+				return c, err
+			}
+		}
+		return wire.Collection{Tool: h.Tool, Owner: h.Owner, Authority: s.coll.place, Handoff: r.Handoff, Attempt: r.Attempt}, nil
 	})
 }
 
-// Import writes one page of the source's records into this place, each at
-// its own sequence (a tombstone deletes the record and its file; a record
-// the place holds newer is kept), and moves the place's last change number
-// up to r.Head, with every cursor before it answered reload: the deletes
-// before it aren't here. A printed file's live pointer needs its bytes in
-// files, by path, with the pointer's size and hash. The first page
-// (r.First) replaces every record and file the place held, and sets the
-// last change number to r.Head. The header becomes the source's, as it
-// stands (taking edits during the copy, begun during the catch-up): this
-// place is not the authority until Take. Refused while this place is the
-// authority, or for another owner's or tool's collection, or one moving
-// elsewhere.
+// Import writes one page of the source's records for r.Attempt into this
+// place's staging area, beside the copy the place holds and never over it,
+// each at its own sequence (a tombstone deletes the record and its file; a
+// record staged newer is kept), and moves the staged copy's last change
+// number up to r.Head, with every cursor before it answered reload once it
+// is taken: the deletes before it aren't here. A printed file's live
+// pointer needs its bytes in files, by path, with the pointer's size and
+// hash. The first page (r.First) starts the attempt's staging area afresh,
+// dropping any other attempt's, and sets its last change number to r.Head;
+// a later page for an attempt not staged here is refused. r.Done marks the
+// last page. The staged header is the source's as it stands (taking edits
+// during the copy, begun by this attempt during the catch-up). Refused
+// while this place is the authority, or for another owner's or tool's
+// collection, or one moving elsewhere.
 func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
 	if s.coll == nil {
 		return notCollection()
+	}
+	if err := needAttempt(r.Attempt); err != nil {
+		return err
 	}
 	h := r.Collection
 	switch {
 	case h.Owner != s.coll.owner || h.Tool != s.coll.tool:
 		return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("an import of %s's %s into %s's %s", h.Owner, h.Tool, s.coll.owner, s.coll.tool)}
-	case h.Authority == s.coll.place || (h.Moving != "" && h.Moving != s.coll.place):
-		return &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the collection is not moving here, to %s", s.coll.place)}
+	case h.Authority == s.coll.place || (h.Moving != "" && (h.Moving != s.coll.place || h.Attempt != r.Attempt)):
+		return &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the collection is not moving here, to %s, by handoff %s", s.coll.place, r.Attempt)}
 	}
 	for i, it := range r.Items {
 		if it.Deleted {
@@ -329,14 +440,11 @@ func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, file
 			}
 		}
 	}
+	stage := s.stage()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		q := "UPDATE store_counter SET seq = MAX(seq, ?1), purged = MAX(purged, ?1) WHERE tool = ?2"
-		if r.First {
-			q = "UPDATE store_counter SET seq = ?1, purged = ?1 WHERE tool = ?2"
-		}
-		if _, err := tx.ExecContext(ctx, q, r.Head, s.tool); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = seq WHERE tool = ?", s.tool); err != nil {
 			return err
 		}
 		c, ok, err := s.header(ctx, tx)
@@ -347,46 +455,108 @@ func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, file
 			return &wire.Error{Code: wire.CodeConditionFailed, Message: "this place is the collection's authority: it imports nothing"}
 		}
 		if r.First {
-			for _, q := range []string{"DELETE FROM store_items WHERE tool = ?", "DELETE FROM store_files WHERE tool = ?"} {
-				if _, err := tx.ExecContext(ctx, q, s.tool); err != nil {
-					return err
-				}
+			if err := s.dropStage(ctx, tx); err != nil {
+				return err
 			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_counter(tool, seq, purged) VALUES (?, ?, ?)", stage, r.Head, r.Head); err != nil {
+				return err
+			}
+		} else {
+			st, staged, err := s.staged(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !staged || st.attempt != r.Attempt {
+				return &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("no copy staged here by handoff %s: start it again", r.Attempt)}
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = MAX(seq, ?1), purged = MAX(purged, ?1) WHERE tool = ?2", r.Head, stage); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO store_staging(scope, attempt, tool, owner, authority, handoff, moving, hattempt, done)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(scope) DO UPDATE SET tool = excluded.tool, owner = excluded.owner, authority = excluded.authority,
+			  handoff = excluded.handoff, moving = excluded.moving, hattempt = excluded.hattempt, done = excluded.done`,
+			s.tool, r.Attempt, string(h.Tool), h.Owner, h.Authority, h.Handoff, h.Moving, h.Attempt, r.Done); err != nil {
+			return err
 		}
 		now := s.now().UnixMilli()
 		for _, it := range r.Items {
 			var held int64
-			err := tx.QueryRowContext(ctx, "SELECT seq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, it.PK, it.SK).Scan(&held)
+			err := tx.QueryRowContext(ctx, "SELECT seq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", stage, it.PK, it.SK).Scan(&held)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 			if held > it.Seq {
 				continue // a newer version came first
 			}
-			if err := s.setItem(ctx, tx, it, sql.NullInt64{}, sql.NullInt64{}, now); err != nil {
+			if err := stageItem(ctx, tx, stage, it, now, files); err != nil {
 				return err
 			}
-			if it.PK == wire.FilePartition {
-				if err := s.setFile(ctx, tx, it, files); err != nil {
-					return err
-				}
-			}
 		}
-		return s.setHeader(ctx, tx, h)
+		return nil
 	})
 }
 
-// Digest is the collection's digest here: its last change number, its live
-// records, and the SHA-256 over them and their files' bytes in key order
+// stageItem writes it into scope at its own sequence, a printed file's
+// bytes beside its pointer; a tombstone removes them.
+func stageItem(ctx context.Context, tx *sql.Tx, scope string, it wire.Item, now int64, files map[string][]byte) error {
+	if it.Deleted {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, seq, deleted, deleted_at) VALUES (?, ?, ?, ?, 1, ?)
+			ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = NULL, i1sk = NULL, i2pk = NULL, i2sk = NULL, data = NULL,
+			  seq = excluded.seq, deleted = 1, deleted_at = excluded.deleted_at`, scope, it.PK, it.SK, it.Seq, now); err != nil {
+			return err
+		}
+		if it.PK == wire.FilePartition {
+			_, err := tx.ExecContext(ctx, "DELETE FROM store_files WHERE tool = ? AND path = ?", scope, it.SK)
+			return err
+		}
+		return nil
+	}
+	i1pk, i1sk := indexCols(it.Index1)
+	i2pk, i2sk := indexCols(it.Index2)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO store_items(tool, pk, sk, i1pk, i1sk, i2pk, i2sk, data, seq, deleted, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+		ON CONFLICT(tool, pk, sk) DO UPDATE SET i1pk = excluded.i1pk, i1sk = excluded.i1sk, i2pk = excluded.i2pk,
+		  i2sk = excluded.i2sk, data = excluded.data, seq = excluded.seq, deleted = 0, deleted_at = 0`,
+		scope, it.PK, it.SK, i1pk, i1sk, i2pk, i2sk, []byte(it.Data), it.Seq); err != nil {
+		return err
+	}
+	if it.PK != wire.FilePartition {
+		return nil
+	}
+	data := files[it.SK]
+	if data == nil {
+		data = []byte{}
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO store_files(tool, path, data) VALUES (?, ?, ?)
+		ON CONFLICT(tool, path) DO UPDATE SET data = excluded.data`, scope, it.SK, data)
+	return err
+}
+
+// Digest is the collection's digest here, or with r.Attempt the digest of
+// the copy staged for it: the last change number, the live records, and
+// the SHA-256 over them and their files' bytes in key order
 // (wire.DigestHash).
-func (s *Store) Digest(ctx context.Context) (wire.Digest, error) {
+func (s *Store) Digest(ctx context.Context, r wire.CollectionDigestRequest) (wire.Digest, error) {
 	if s.coll == nil {
 		return wire.Digest{}, notCollection()
 	}
 	var d wire.Digest
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		scope := s.tool
+		if r.Attempt != "" {
+			st, staged, err := s.staged(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !staged || st.attempt != r.Attempt {
+				return &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("no copy staged here by handoff %s", r.Attempt)}
+			}
+			scope = s.stage()
+		}
 		var head int64
-		if err := tx.QueryRowContext(ctx, "SELECT seq FROM store_counter WHERE tool = ?", s.tool).Scan(&head); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT seq FROM store_counter WHERE tool = ?", scope).Scan(&head); err != nil {
 			return err
 		}
 		h := wire.NewDigestHash()
@@ -394,7 +564,7 @@ func (s *Store) Digest(ctx context.Context) (wire.Digest, error) {
 		var bytes [][]byte
 		if err := eachRow(ctx, tx, `SELECT i.pk, i.sk, i.i1pk, i.i1sk, i.i2pk, i.i2sk, i.data, i.seq, i.deleted, f.data
 			FROM store_items i LEFT JOIN store_files f ON i.pk = ? AND f.tool = i.tool AND f.path = i.sk
-			WHERE i.tool = ? AND i.deleted = 0 ORDER BY i.pk, i.sk`, []any{wire.FilePartition, s.tool}, func(r *sql.Rows) error {
+			WHERE i.tool = ? AND i.deleted = 0 ORDER BY i.pk, i.sk`, []any{wire.FilePartition, scope}, func(r *sql.Rows) error {
 			var file []byte
 			it, err := scanItem(scanPlus{r, &file})
 			items, bytes = append(items, it), append(bytes, file)

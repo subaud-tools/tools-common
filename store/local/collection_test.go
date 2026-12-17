@@ -79,7 +79,7 @@ func TestACollectionTakesOnlyItsOwnersWritesAtItsNumber(t *testing.T) {
 func TestABegunMoveRefusesWritesAsBusy(t *testing.T) {
 	ctx := context.Background()
 	st := openCollection(t, filepath.Join(t.TempDir(), "kempt.db"), wire.Local, true)
-	if c, err := st.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: billetB}); err != nil || c.Moving != billetB {
+	if c, err := st.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: billetB, Attempt: "2-a"}); err != nil || c.Moving != billetB {
 		t.Fatalf("Begin = %+v, %v", c, err)
 	}
 	_, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("a", `{}`)}})
@@ -87,7 +87,7 @@ func TestABegunMoveRefusesWritesAsBusy(t *testing.T) {
 	if _, err := st.PutFile(ctx, "a.md", []byte("x")); !errors.Is(err, store.ErrBusy) {
 		t.Fatalf("a file while moving: %v, want busy", err)
 	}
-	if c, err := st.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1}); err != nil || c.Moving != "" {
+	if c, err := st.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: "2-a"}); err != nil || c.Moving != "" {
 		t.Fatalf("Abort = %+v, %v", c, err)
 	}
 	if _, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("a", `{}`)}}); err != nil {
@@ -112,7 +112,7 @@ func TestTheHandoffOpsMoveAuthority(t *testing.T) {
 	if _, err := src.PutFile(ctx, "layers/a.md", []byte("# a")); err != nil {
 		t.Fatal(err)
 	}
-	c, err := src.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: billetB})
+	c, err := src.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: billetB, Attempt: "2-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,34 +129,34 @@ func TestTheHandoffOpsMoveAuthority(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	want, err := src.Digest(ctx)
+	want, err := src.Digest(ctx, wire.CollectionDigestRequest{})
 	if err != nil || want.Seq != 2 || want.Items != 3 {
 		t.Fatalf("the source's digest = %+v, %v", want, err)
 	}
-	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: c, Head: want.Seq, First: true, Items: items}, map[string][]byte{}); err == nil {
+	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: c, Attempt: "2-a", Head: want.Seq, First: true, Done: true, Items: items}, map[string][]byte{}); err == nil {
 		t.Fatal("an import missing a file's bytes was taken")
 	}
-	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: c, Head: want.Seq, First: true, Items: items}, files); err != nil {
+	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: c, Attempt: "2-a", Head: want.Seq, First: true, Done: true, Items: items}, files); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := dst.Digest(ctx); err != nil || got != want {
+	if got, err := dst.Digest(ctx, wire.CollectionDigestRequest{Attempt: "2-a"}); err != nil || got != want {
 		t.Fatalf("the destination's digest = %+v, %v; want %+v", got, err, want)
 	}
 	_, err = dst.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}})
-	wantCode(t, "a write to the destination before it takes over", err, wire.CodeMoved, wire.Local)
+	wantCode(t, "a write to the destination before it takes over (the import is only staged)", err, wire.CodeNotFound, "")
 
-	if c, err := src.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: billetB}); err != nil || c.Authority != billetB || c.Handoff != 2 {
+	if c, err := src.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: billetB, Attempt: "2-a"}); err != nil || c.Authority != billetB || c.Handoff != 2 {
 		t.Fatalf("Finish = %+v, %v", c, err)
 	}
 	_, err = src.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}})
 	wantCode(t, "a write to the old copy", err, wire.CodeMoved, billetB)
-	_, err = src.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1})
+	_, err = src.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: "2-a"})
 	wantCode(t, "an abort after finish", err, wire.CodeMoved, billetB)
 	if it, err := src.Get(ctx, wire.Key{PK: "layer", SK: "a"}); err != nil || string(it.Data) != `{"v":1}` {
 		t.Fatalf("the old copy's record: %+v, %v", it, err)
 	}
 
-	if c, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local}); err != nil || c.Authority != billetB || c.Handoff != 2 || c.Moving != "" {
+	if c, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-a"}); err != nil || c.Authority != billetB || c.Handoff != 2 || c.Moving != "" {
 		t.Fatalf("Take = %+v, %v", c, err)
 	}
 	seq, err := dst.WriteAs(ctx, "alice", wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}, Handoff: 2})

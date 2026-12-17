@@ -73,13 +73,13 @@ func newCollectionIsTheOwnersHere(t *testing.T, c Collection) {
 
 func begunMoveRefusesWritesAsBusy(t *testing.T, c Collection) {
 	ctx := context.Background()
-	if h, err := c.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: Elsewhere}); err != nil || h.Moving != Elsewhere {
+	if h, err := c.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: Elsewhere, Attempt: "2-a"}); err != nil || h.Moving != Elsewhere {
 		t.Fatalf("Begin = %+v, %v", h, err)
 	}
 	if _, err := c.Write(ctx, putLayer("a")); !errors.Is(err, store.ErrBusy) {
 		t.Fatalf("a write while moving: %v, want busy", err)
 	}
-	if h, err := c.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1}); err != nil || h.Moving != "" {
+	if h, err := c.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: "2-a"}); err != nil || h.Moving != "" {
 		t.Fatalf("Abort = %+v, %v", h, err)
 	}
 	if _, err := c.Write(ctx, putLayer("a")); err != nil {
@@ -92,10 +92,10 @@ func movedCopyIsReadOnly(t *testing.T, c Collection) {
 	if _, err := c.Write(ctx, putLayer("a")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: Elsewhere}); err != nil {
+	if _, err := c.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: Elsewhere, Attempt: "2-a"}); err != nil {
 		t.Fatal(err)
 	}
-	if h, err := c.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: Elsewhere}); err != nil || h.Authority != Elsewhere || h.Handoff != 2 {
+	if h, err := c.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: Elsewhere, Attempt: "2-a"}); err != nil || h.Authority != Elsewhere || h.Handoff != 2 {
 		t.Fatalf("Finish = %+v, %v", h, err)
 	}
 	for name, err := range map[string]error{
@@ -152,7 +152,7 @@ func digestCoversRecordsAndFiles(t *testing.T, c Collection) {
 
 func mustDigest(t *testing.T, c Collection) wire.Digest {
 	t.Helper()
-	d, err := c.Digest(context.Background())
+	d, err := c.Digest(context.Background(), wire.CollectionDigestRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -122,9 +122,9 @@ func (s *Store) Abort(ctx context.Context, r wire.CollectionAbortRequest) (wire.
 }
 
 // Digest calls collection/digest.
-func (s *Store) Digest(ctx context.Context) (wire.Digest, error) {
+func (s *Store) Digest(ctx context.Context, r wire.CollectionDigestRequest) (wire.Digest, error) {
 	var resp wire.CollectionDigestResponse
-	err := s.call(ctx, wire.OpCollectionDigest, wire.CollectionDigestRequest{}, &resp)
+	err := s.call(ctx, wire.OpCollectionDigest, r, &resp)
 	return resp.Digest, err
 }
 

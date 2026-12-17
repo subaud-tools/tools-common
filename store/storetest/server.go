@@ -834,6 +834,18 @@ func (s *Server) collection(ctx context.Context, w http.ResponseWriter, sc scope
 			return
 		}
 		c, err = st.Take(ctx, req)
+		if err == nil {
+			// The staged copy is the scope's now: its changes are read
+			// up to its head.
+			head, herr := st.Head(ctx)
+			if herr != nil {
+				answerError(w, herr)
+				return
+			}
+			s.mu.Lock()
+			s.heads[sc] = max(s.heads[sc], head)
+			s.mu.Unlock()
+		}
 	case wire.OpCollectionAbort:
 		var req wire.CollectionAbortRequest
 		if !decode(&req) {
@@ -841,7 +853,11 @@ func (s *Server) collection(ctx context.Context, w http.ResponseWriter, sc scope
 		}
 		c, err = st.Abort(ctx, req)
 	case wire.OpCollectionDigest:
-		d, err := st.Digest(ctx)
+		var req wire.CollectionDigestRequest
+		if !decode(&req) {
+			return
+		}
+		d, err := st.Digest(ctx, req)
 		if err != nil {
 			answerError(w, err)
 			return
@@ -865,9 +881,6 @@ func (s *Server) collection(ctx context.Context, w http.ResponseWriter, sc scope
 			answerError(w, err)
 			return
 		}
-		s.mu.Lock()
-		s.heads[sc] = max(s.heads[sc], req.Head)
-		s.mu.Unlock()
 		answer(w, http.StatusOK, wire.CollectionImportResponse{})
 		return
 	}

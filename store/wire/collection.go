@@ -33,28 +33,39 @@ import (
 // device's own store.
 //
 // The handoff (store/handoff) moves authority between two places with the
-// collection ops:
+// collection ops. Each handoff is one attempt, named by an Attempt id (the
+// next handoff number and a random part) that every op after the first copy
+// carries, so a stale or second handoff never finishes another's work:
 //   - collection/get answers the place's Collection (not_found for none).
-//   - collection/begin, on the authority, marks it moving To the
-//     destination: its writes are refused busy from then on.
 //   - collection/import, on the destination, takes the source's records in
-//     pages, each with its sequence, and moves its last change number up
-//     to Head: first the snapshot, while the source still takes edits (its
-//     first page replaces whatever the place held), then, once begun, the
-//     changes after the snapshot's cursor, tombstones among them. A
-//     printed file's bytes are uploaded first with files/put, as for
-//     files/commit. The place is not the authority while it imports.
-//   - collection/digest answers the place's Digest, on either place.
+//     pages, each with its sequence, into a staging area kept for the
+//     attempt beside the copy the place holds, never over it: first the
+//     snapshot, while the source still takes edits (its first page starts
+//     the attempt's staging area afresh, dropping any other attempt's),
+//     then, once begun, the changes after the snapshot's cursor, tombstones
+//     among them, the last page marked Done. A printed file's bytes are
+//     uploaded first with files/put, as for files/commit.
+//   - collection/begin, on the authority, marks it moving To the
+//     destination under the attempt: its writes are refused busy from then
+//     on.
+//   - collection/digest answers the place's Digest, or with an attempt the
+//     staged copy's.
 //   - collection/finish, on the source, records the move: the authority is
-//     To, at the next handoff number. The source keeps its records, read
-//     only.
+//     To, at the next handoff number, by the attempt. The source keeps its
+//     records, read only.
 //   - collection/take, on the destination, makes it the authority at that
-//     number.
-//   - collection/abort, on the source, ends a begun move: it takes writes
-//     again. After finish it is refused with CodeMoved.
+//     number, only for the attempt it staged whole: the staged copy
+//     replaces the one it held, in one step.
+//   - collection/abort ends an attempt on either place: the source takes
+//     writes again (after finish it is refused with CodeMoved), the
+//     destination drops the attempt's staging area. Another attempt's
+//     state is left as it is.
 //
 // Each op that changes the header answers the place's Collection, and each
-// is safe to send again: one already done answers as it stands.
+// is safe to send again: one already done answers as it stands. Once a
+// collection has moved, its old place answers changes (and its feed's
+// ticket) with CodeMoved, so a copy following it there learns where it went;
+// get, query and files/get still read the copy it kept.
 
 // Local is the authority's name for the local device.
 const Local = "local"
@@ -97,13 +108,15 @@ const CodeMoved = "moved"
 
 // Collection is a collection's header: whose it is, where its authority
 // is, and its handoff number. Moving is the destination while a begun
-// handoff moves it, "" otherwise.
+// handoff moves it, "" otherwise. Attempt is the handoff attempt that is
+// moving it, moved it away, or made this place its authority.
 type Collection struct {
 	Tool      Tool   `json:"tool"`
 	Owner     string `json:"owner"`
 	Authority string `json:"authority"`
 	Handoff   int64  `json:"handoff"`
 	Moving    string `json:"moving,omitempty"`
+	Attempt   string `json:"attempt,omitempty"`
 }
 
 // CollectionResponse answers collection/get, begin, finish, take and
@@ -116,31 +129,38 @@ type CollectionResponse struct {
 type CollectionGetRequest struct{}
 
 // CollectionBeginRequest marks the authority at Handoff moving To the
-// destination.
+// destination under Attempt.
 type CollectionBeginRequest struct {
 	Handoff int64  `json:"handoff"`
 	To      string `json:"to"`
+	Attempt string `json:"attempt"`
 }
 
 // CollectionImportRequest is one page of the source's records for the
 // destination: Collection is the source's header as it stands (not yet
 // moving during the first copy, moving here during the catch-up), Head the
 // source's last change number at least, and First marks the page that
-// replaces what the destination held. Each item keeps its sequence, and a
+// starts Attempt's staging area afresh. Each item keeps its sequence, and a
 // tombstone deletes; a printed file's live pointer comes with its bytes,
-// uploaded before with files/put.
+// uploaded before with files/put. Done marks the attempt's last page: its
+// staged copy is whole.
 type CollectionImportRequest struct {
 	Collection Collection `json:"collection"`
+	Attempt    string     `json:"attempt"`
 	Head       int64      `json:"head"`
 	First      bool       `json:"first,omitempty"`
+	Done       bool       `json:"done,omitempty"`
 	Items      []Item     `json:"items"`
 }
 
 // CollectionImportResponse answers an import page.
 type CollectionImportResponse struct{}
 
-// CollectionDigestRequest asks for the place's Digest.
-type CollectionDigestRequest struct{}
+// CollectionDigestRequest asks for the place's Digest, or with Attempt the
+// digest of the copy staged for it.
+type CollectionDigestRequest struct {
+	Attempt string `json:"attempt,omitempty"`
+}
 
 // CollectionDigestResponse is the place's Digest.
 type CollectionDigestResponse struct {
@@ -148,22 +168,28 @@ type CollectionDigestResponse struct {
 }
 
 // CollectionFinishRequest records the move of the authority at Handoff To
-// the destination, at Handoff+1.
+// the destination, at Handoff+1, by Attempt.
 type CollectionFinishRequest struct {
 	Handoff int64  `json:"handoff"`
 	To      string `json:"to"`
+	Attempt string `json:"attempt"`
 }
 
 // CollectionTakeRequest makes the destination the authority at Handoff,
-// the number the source finished at, From the source.
+// the number the source finished at, From the source, with the copy staged
+// for Attempt.
 type CollectionTakeRequest struct {
 	Handoff int64  `json:"handoff"`
 	From    string `json:"from"`
+	Attempt string `json:"attempt"`
 }
 
-// CollectionAbortRequest ends the begun move of the authority at Handoff.
+// CollectionAbortRequest ends Attempt, begun on the authority at Handoff:
+// on the source it takes writes again, on the destination it drops the
+// attempt's staging area.
 type CollectionAbortRequest struct {
-	Handoff int64 `json:"handoff"`
+	Handoff int64  `json:"handoff"`
+	Attempt string `json:"attempt"`
 }
 
 // Digest is what two places compare before authority moves: the last
