@@ -16,12 +16,12 @@ func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 	want := []string{
 		"Auth", "Auth.Person", "Auth.SetDefault", "Auth.SignIns", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
 		"BusyRefusal", "BusyRefusal.Error", "ChangeJoins",
-		"Client", "Client.Address", "Client.Call",
+		"Client", "Client.Address", "Client.Call", "Client.Key",
 		"Cognito", "CognitoError", "CognitoError.Error", "DoneEjecting", "ErrSignIn", "Join", "Joins", "Joins.For", "Joins.Overlaps", "LoadJoins", "Machine", "Open", "OpenCollection",
 		"PendingSignIn", "PendingSignIn.Finish",
 		"Refusal", "Refusal.Error", "Refusal.Unwrap",
 		"SaveJoins", "SaveJoinsAt", "Session", "SignIn", "Signer",
-		"Store", "Store.Abort", "Store.Begin", "Store.Changes", "Store.ChangesAfter", "Store.Close", "Store.Collection", "Store.Digest", "Store.Each", "Store.FeedHeard", "Store.Finish", "Store.Get", "Store.GetFile", "Store.Import", "Store.Name", "Store.OnRefused", "Store.PutFile", "Store.Query", "Store.Repoint", "Store.Send", "Store.SendFile", "Store.SetLogf", "Store.SetStep", "Store.Take", "Store.Waiting", "Store.Write", "StoreOptions",
+		"Store", "Store.Abort", "Store.Approvals", "Store.Approve", "Store.Begin", "Store.Changes", "Store.ChangesAfter", "Store.Close", "Store.Collection", "Store.Digest", "Store.Each", "Store.FeedHeard", "Store.Finish", "Store.Get", "Store.GetFile", "Store.Import", "Store.Name", "Store.OnRefused", "Store.Pointer", "Store.PutFile", "Store.Query", "Store.Repoint", "Store.Send", "Store.SendFile", "Store.SetLogf", "Store.SetPointer", "Store.SetStep", "Store.Take", "Store.Waiting", "Store.Withdraw", "Store.Write", "StoreOptions",
 		"Tokens", "ViaAgent",
 	}
 	fset := token.NewFileSet()

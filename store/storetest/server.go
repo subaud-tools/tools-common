@@ -3,6 +3,7 @@ package storetest
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -54,7 +55,11 @@ import (
 // tool's records, kept with this server's URL as its place: it answers the
 // collection ops as billet will, and only its owner's calls (CallAs says who
 // calls). It holds no collection until NewCollection makes one or a
-// handoff imports one.
+// handoff imports one. It answers the approval ops on a collection and the
+// pointer ops on any person scope as billet does (wire.SignedCall), refuses
+// an ordinary write to a person scope's reserved partitions, and serves its
+// key document at wire.KeyPath, with its URL and the key Key returns. It
+// doesn't take signed calls: billet does.
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
@@ -89,6 +94,8 @@ type Server struct {
 	links       map[string]fileLink   // by token
 	uploaded    map[fileRef]fileBytes // what each path's upload link took
 	as          string                // who calls a person scope; "" is its owner
+	key         ed25519.PrivateKey
+	pointers    map[scope]wire.Pointer // pointer/set's, by person scope
 }
 
 // LinkTTL is how long a file link the server answers lasts, as billet's.
@@ -164,7 +171,8 @@ func NewServer(t *testing.T, opts ...Option) *Server {
 	s := &Server{t: t, stores: map[scope]*local.Store{}, heads: map[scope]int64{},
 		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100,
 		snapItems: 1000, snaps: map[string]*snapshot{}, calls: map[wire.StateOp]int{},
-		links: map[string]fileLink{}, uploaded: map[fileRef]fileBytes{}}
+		links: map[string]fileLink{}, uploaded: map[fileRef]fileBytes{}, pointers: map[scope]wire.Pointer{}}
+	_, s.key, _ = ed25519.GenerateKey(rand.Reader)
 	for _, o := range opts {
 		o(s)
 	}
@@ -172,6 +180,7 @@ func NewServer(t *testing.T, opts ...Option) *Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/socket", s.serveSocket)
 	mux.HandleFunc(linkPrefix, s.serveLink)
+	mux.HandleFunc(wire.KeyPath, s.serveKey)
 	mux.HandleFunc("/", s.serve)
 	s.srv = httptest.NewServer(mux)
 	s.URL = s.srv.URL
@@ -485,6 +494,22 @@ func (s *Server) pushWrite(sc scope, b wire.Batch) {
 	}
 }
 
+// Key is the key the server's key document names the public half of, for a
+// test to sign calls with as this billet.
+func (s *Server) Key() ed25519.PrivateKey { return s.key }
+
+// serveKey answers a GET with the server's key document.
+func (s *Server) serveKey(w http.ResponseWriter, r *http.Request) {
+	if s.cutOff(w) {
+		return
+	}
+	if r.Method != http.MethodGet {
+		answer(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET only"})
+		return
+	}
+	answer(w, http.StatusOK, wire.KeyDocument{Address: s.URL, Key: s.key.Public().(ed25519.PublicKey)})
+}
+
 // CallAs makes every call to a person scope from now on login's, as
 // billet reads the caller from the sign-in; "" (the default) is the scope's
 // own person.
@@ -714,6 +739,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var seq int64
 		if person {
+			if err := wire.CheckUnreserved(req); err != nil {
+				answerError(w, err)
+				return
+			}
 			seq, err = st.WriteAs(ctx, caller, req)
 		} else {
 			seq, err = st.Write(ctx, req)
@@ -841,6 +870,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.collection(ctx, w, sc, st, op, decode)
+	case wire.OpApprovalsList, wire.OpApprovalsAdd, wire.OpApprovalsRemove:
+		if !person {
+			answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "a workspace holds no approvals"})
+			return
+		}
+		s.approvals(ctx, w, sc, st, caller, op, decode)
+	case wire.OpPointerGet, wire.OpPointerSet:
+		if !person {
+			answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "a workspace holds no pointer"})
+			return
+		}
+		s.pointer(w, sc, op, decode)
 	default:
 		answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "no such op " + string(op)})
 	}
@@ -931,6 +972,109 @@ func (s *Server) collection(ctx context.Context, w http.ResponseWriter, sc scope
 		return
 	}
 	answer(w, http.StatusOK, wire.CollectionResponse{Collection: c})
+}
+
+// approvals answers an approval op on a person scope's collection, as
+// billet does: list only on the collection's authority, add and remove as
+// writes by the caller at the handoff number they name.
+func (s *Server) approvals(ctx context.Context, w http.ResponseWriter, sc scope, st *local.Store, caller string, op wire.StateOp, decode func(any) bool) {
+	var err error
+	switch op {
+	case wire.OpApprovalsList:
+		var c wire.Collection
+		c, err = st.Collection(ctx)
+		if err == nil && c.Authority != s.URL {
+			err = &wire.Error{Code: wire.CodeMoved, Where: c.Authority, Message: "the collection is kept at " + c.Authority}
+		}
+	case wire.OpApprovalsAdd:
+		var req wire.ApprovalAddRequest
+		if !decode(&req) {
+			return
+		}
+		if err = wire.CheckApproval(req.Billet, req.Key); err == nil {
+			data, _ := json.Marshal(wire.Approval{Billet: req.Billet, Key: req.Key, When: Clock(s.t).Now()})
+			_, err = s.writeAs(ctx, sc, st, caller, wire.WriteRequest{Handoff: req.Handoff,
+				Ops: []wire.Op{{Put: &wire.Item{Key: wire.ApprovalKey(req.Billet), Data: data}}}})
+		}
+	case wire.OpApprovalsRemove:
+		var req wire.ApprovalRemoveRequest
+		if !decode(&req) {
+			return
+		}
+		if req.Billet == "" {
+			err = wire.CheckApproval("", nil)
+			break
+		}
+		k := wire.ApprovalKey(req.Billet)
+		_, err = s.writeAs(ctx, sc, st, caller, wire.WriteRequest{Handoff: req.Handoff, Ops: []wire.Op{{Delete: &k}}})
+	}
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	resp := wire.ApprovalsResponse{Approvals: []wire.Approval{}}
+	q := wire.QueryRequest{PK: wire.ApprovalPartition, Limit: wire.MaxQueryLimit}
+	for {
+		page, err := st.Query(ctx, q)
+		if err != nil {
+			answerError(w, err)
+			return
+		}
+		for _, it := range page.Items {
+			var a wire.Approval
+			if err := json.Unmarshal(it.Data, &a); err != nil {
+				answerError(w, err)
+				return
+			}
+			resp.Approvals = append(resp.Approvals, a)
+		}
+		if page.Next == "" {
+			break
+		}
+		q.Page = page.Next
+	}
+	answer(w, http.StatusOK, resp)
+}
+
+// writeAs is a person scope's write by caller, with the scope's head kept.
+func (s *Server) writeAs(ctx context.Context, sc scope, st *local.Store, caller string, req wire.WriteRequest) (int64, error) {
+	seq, err := st.WriteAs(ctx, caller, req)
+	if err == nil {
+		s.mu.Lock()
+		s.heads[sc] = max(s.heads[sc], seq)
+		s.mu.Unlock()
+	}
+	return seq, err
+}
+
+// pointer answers pointer/get and pointer/set on a person scope, whether or
+// not it holds a collection.
+func (s *Server) pointer(w http.ResponseWriter, sc scope, op wire.StateOp, decode func(any) bool) {
+	var resp wire.PointerResponse
+	if op == wire.OpPointerSet {
+		var req wire.PointerSetRequest
+		if !decode(&req) {
+			return
+		}
+		s.mu.Lock()
+		if req.Where == "" {
+			delete(s.pointers, sc)
+		} else {
+			resp.Pointer = wire.Pointer{Where: req.Where, When: Clock(s.t).Now()}
+			s.pointers[sc] = resp.Pointer
+		}
+		s.mu.Unlock()
+		answer(w, http.StatusOK, resp)
+		return
+	}
+	s.mu.Lock()
+	p, ok := s.pointers[sc]
+	s.mu.Unlock()
+	if !ok {
+		answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "no pointer here"})
+		return
+	}
+	answer(w, http.StatusOK, wire.PointerResponse{Pointer: p})
 }
 
 // checksumHeader is the header an upload link's PUT carries: the bytes'
