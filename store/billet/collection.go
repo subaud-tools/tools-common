@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/subaud-tools/tools-common/store/wire"
 )
@@ -28,6 +29,32 @@ func OpenCollection(c *Client, login string, tool wire.Tool, opts StoreOptions) 
 	return s, nil
 }
 
+type genKey struct{}
+
+// fenced is ctx fenced to the address the store calls now: a call under it
+// fails once Repoint moved the store on.
+func (s *Store) fenced(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(genKey{}).(int64); ok {
+		return ctx
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return context.WithValue(ctx, genKey{}, s.gen)
+}
+
+// stale is unavailable for a call fenced to an address the store has moved
+// on from; the caller holds s.rp or s.mu.
+func (s *Store) stale(ctx context.Context) error {
+	g, ok := ctx.Value(genKey{}).(int64)
+	if !ok {
+		return nil
+	}
+	if g != s.gen {
+		return &stateError{status: http.StatusServiceUnavailable, err: &wire.Error{Code: wire.CodeUnavailable, Message: "the collection's calls moved to another address: send it again"}}
+	}
+	return nil
+}
+
 // c is the client calls go through.
 func (s *Store) c() *Client { return s.cp.Load() }
 
@@ -39,9 +66,19 @@ func (s *Store) Name() string { return s.c().Address() }
 // deployment its authority moved to, and ends the store's feeds, so a
 // follower opens them again there. The handoff number is read again
 // before the next write.
+//
+// It waits for the calls in flight to end, and from then on every call,
+// upload or feed fenced to the old address (one started before) fails as
+// unavailable, to be made again at the new one: none is registered against
+// or committed to the old address after Repoint returns.
 func (s *Store) Repoint(c *Client) {
+	s.rp.Lock()
 	s.cp.Store(c)
 	s.handoff.Store(0)
+	s.mu.Lock() // the feeds' list: one registering now sees the new gen
+	s.gen++
+	s.mu.Unlock()
+	s.rp.Unlock()
 	s.mu.Lock()
 	feeds := make([]*feed, 0, len(s.feeds))
 	for f := range s.feeds {

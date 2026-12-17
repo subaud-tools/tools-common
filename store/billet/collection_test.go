@@ -4,9 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/subaud-tools/tools-common/store"
 	"github.com/subaud-tools/tools-common/store/handoff"
 	"github.com/subaud-tools/tools-common/store/local"
 	"github.com/subaud-tools/tools-common/store/storetest"
@@ -140,5 +144,58 @@ func TestTheDigestIgnoresJSONEscaping(t *testing.T) {
 	onBillet, err := remote.Digest(ctx, wire.CollectionDigestRequest{})
 	if err != nil || onBillet != onDevice {
 		t.Fatalf("billet's digest = %+v, %v; the device's %+v", onBillet, err, onDevice)
+	}
+}
+
+// held is a transport that holds each file link's request until release
+// is closed, saying on arrived that one came.
+type held struct {
+	arrived chan struct{}
+	release chan struct{}
+}
+
+func (h held) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasPrefix(r.URL.Path, "/files/") {
+		h.arrived <- struct{}{}
+		<-h.release
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// A file upload started before the store re-pointed is never committed
+// at the new address: it fails as unavailable, to be sent again, and
+// nothing is written at either place.
+func TestAnUploadCutByARepointIsSentAgain(t *testing.T) {
+	ctx := context.Background()
+	a, b := storetest.NewServer(t), storetest.NewServer(t)
+	a.NewCollection(storetest.CollectionOwner, wire.Kempt)
+	b.NewCollection(storetest.CollectionOwner, wire.Kempt)
+	h := held{arrived: make(chan struct{}, 1), release: make(chan struct{})}
+	st, err := OpenCollection(Machine(a.URL, unsigned, &http.Client{Transport: h}), storetest.CollectionOwner, wire.Kempt, StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	done := make(chan error, 1)
+	go func() {
+		_, err := st.PutFile(ctx, "a.md", []byte("a"))
+		done <- err
+	}()
+	<-h.arrived
+	repointed := make(chan struct{})
+	go func() {
+		st.Repoint(Machine(b.URL, unsigned, nil))
+		close(repointed)
+	}()
+	time.Sleep(50 * time.Millisecond) // the repoint waits on the upload
+	close(h.release)
+	if err := <-done; !errors.Is(err, store.ErrUnavailable) {
+		t.Fatalf("an upload cut by a repoint: %v, want unavailable", err)
+	}
+	<-repointed
+	for _, srv := range []*storetest.Server{a, b} {
+		if _, _, err := openCollectionOn(t, srv.URL).GetFile(ctx, "a.md"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("the cut upload was committed at %s: %v", srv.URL, err)
+		}
 	}
 }

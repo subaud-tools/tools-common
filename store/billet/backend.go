@@ -42,6 +42,11 @@ type Store struct {
 	workspace string
 	tool      wire.Tool
 	opts      StoreOptions
+	// rp orders Repoint with the calls: each holds it shared while it is
+	// sent, and Repoint alone, so none is in flight to the old address once
+	// it returns. gen counts the repoints, under rp.
+	rp  sync.RWMutex
+	gen int64
 	// A collection's (OpenCollection): its owner, and the handoff number its
 	// writes carry, 0 until it is read.
 	login   string
@@ -152,7 +157,15 @@ func (s *Store) log(format string, args ...any) {
 // body is a wire.Error is that error (errors.As finds the *wire.Error); a
 // bare 503 is busy; any other refusal (billet's guard's 401 and 403, a
 // proxy's 502) stays the Client's error.
+//
+// A call made under a context fenced to an address (fenced) fails as
+// unavailable, with nothing sent, once Repoint moved the store on.
 func (s *Store) call(ctx context.Context, op wire.StateOp, req, resp any) error {
+	s.rp.RLock()
+	defer s.rp.RUnlock()
+	if err := s.stale(ctx); err != nil {
+		return err
+	}
 	answer, err := s.c().Call(ctx, http.MethodPost, wire.StatePath(s.workspace, s.tool, op), req)
 	if err != nil {
 		return refusal(err)

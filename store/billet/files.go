@@ -32,6 +32,9 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	if len(data) > wire.MaxFileBytes {
 		return wire.Item{}, &wire.Error{Code: wire.CodeTooLarge, Message: fmt.Sprintf("a file of %d bytes, at most %d", len(data), wire.MaxFileBytes)}
 	}
+	// The upload and its commit go to one address: one cut by a repoint
+	// fails as unavailable, to be sent again.
+	ctx = s.fenced(ctx)
 	hash, err := s.upload(ctx, path, data)
 	if err != nil {
 		return wire.Item{}, err
@@ -106,6 +109,11 @@ func (s *Store) overLink(ctx context.Context, method string, l wire.FileLink, bo
 	}
 	for k, v := range l.Header {
 		req.Header.Set(k, v)
+	}
+	s.rp.RLock()
+	defer s.rp.RUnlock()
+	if err := s.stale(ctx); err != nil {
+		return nil, err
 	}
 	hc := &http.Client{Transport: s.c().http.Transport}
 	resp, err := hc.Do(req)
