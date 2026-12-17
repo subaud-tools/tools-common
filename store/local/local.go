@@ -143,6 +143,9 @@ CREATE TABLE store_staging (
   done      INTEGER NOT NULL DEFAULT 0
 );
 `),
+	// A staged attempt sealed by the digest that verified it: no import
+	// touches it until it is taken or aborted.
+	sqlitedb.SQL(`ALTER TABLE store_staging ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0;`),
 }
 
 // Options configures Open.

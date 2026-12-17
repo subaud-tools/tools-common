@@ -421,3 +421,94 @@ func TestAStaleCopyRefusesAWrite(t *testing.T) {
 		}
 	})
 }
+
+// racingFinish puts a second handoff's first import into dst just before the
+// source finishes: the copy the first handoff compared is sealed, so the
+// import is refused and the first handoff takes over with it.
+type racingFinish struct {
+	wrapped
+	dst storetest.Collection
+	err error
+}
+
+func (r *racingFinish) Finish(ctx context.Context, req wire.CollectionFinishRequest) (wire.Collection, error) {
+	other := wire.Collection{Tool: wire.Kempt, Owner: "alice", Authority: wire.Local, Handoff: 1}
+	r.err = r.dst.Import(ctx, wire.CollectionImportRequest{Collection: other, Attempt: "2-other", Head: 1, First: true, Done: true, Items: []wire.Item{}}, nil)
+	return r.wrapped.Finish(ctx, req)
+}
+
+func TestAnImportAfterTheSealIsRefused(t *testing.T) {
+	toEach(t, func(t *testing.T, dst storetest.Collection) {
+		ctx := context.Background()
+		src := source(t)
+		r := &racingFinish{wrapped: src, dst: dst}
+		c, err := handoff.Run(ctx, r, dst)
+		if err != nil || c.Authority != dst.Name() {
+			t.Fatalf("Run = %+v, %v", c, err)
+		}
+		if !errors.Is(r.err, store.ErrBusy) {
+			t.Fatalf("another attempt's import after the seal: %v, want busy", r.err)
+		}
+		if got, want := digest(t, dst), digest(t, src); got != want {
+			t.Fatalf("the destination's copy = %+v, want the source's %+v", got, want)
+		}
+		if h := header(t, src); h.Authority != dst.Name() {
+			t.Fatalf("the source = %+v", h)
+		}
+	})
+}
+
+// sealOrphan leaves a sealed attempt on dst whose source was aborted.
+func sealOrphan(t *testing.T, src *local.Store, dst storetest.Collection, attempt string) {
+	t.Helper()
+	ctx := context.Background()
+	head := digest(t, src).Seq
+	begun, err := src.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: dst.Name(), Attempt: attempt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: begun, Attempt: attempt, Head: head, First: true, Done: true, Items: []wire.Item{}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dst.Digest(ctx, wire.CollectionDigestRequest{Attempt: attempt, Seal: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: attempt}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A take for a sealed attempt the source never finished (it aborted) is
+// refused: the source's header shows no finish.
+func TestATakeWithoutTheSourcesFinishIsRefused(t *testing.T) {
+	toEach(t, func(t *testing.T, dst storetest.Collection) {
+		ctx := context.Background()
+		src := source(t)
+		sealOrphan(t, src, dst, "2-x")
+		if _, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-x", Source: header(t, src)}); err == nil {
+			t.Fatal("a take with no finish at the source was taken")
+		}
+		if err := write(dst, "d"); err == nil {
+			t.Fatal("the destination took a write")
+		}
+		if err := write(src, "d"); err != nil {
+			t.Fatalf("the source after the refused take: %v", err)
+		}
+	})
+}
+
+// A sealed attempt left behind by a handoff whose source aborted doesn't
+// block the next handoff: Run sees the source isn't moving by it and drops
+// it.
+func TestASealedAttemptLeftBehindDoesNotBlockTheNextHandoff(t *testing.T) {
+	toEach(t, func(t *testing.T, dst storetest.Collection) {
+		src := source(t)
+		sealOrphan(t, src, dst, "2-x")
+		if c, err := handoff.Run(context.Background(), src, dst); err != nil || c.Authority != dst.Name() {
+			t.Fatalf("Run = %+v, %v", c, err)
+		}
+		if got, want := digest(t, dst), digest(t, src); got != want {
+			t.Fatalf("the destination's copy = %+v, want %+v", got, want)
+		}
+	})
+}

@@ -139,14 +139,15 @@ func TestTheHandoffOpsMoveAuthority(t *testing.T) {
 	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: c, Attempt: "2-a", Head: want.Seq, First: true, Done: true, Items: items}, files); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := dst.Digest(ctx, wire.CollectionDigestRequest{Attempt: "2-a"}); err != nil || got != want {
+	if got, err := dst.Digest(ctx, wire.CollectionDigestRequest{Attempt: "2-a", Seal: true}); err != nil || got != want {
 		t.Fatalf("the destination's digest = %+v, %v; want %+v", got, err, want)
 	}
 	_, err = dst.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}})
-	wantCode(t, "a write to the destination before it takes over (the import is only staged)", err, wire.CodeNotFound, "")
+	wantCode(t, "a write to the destination taking over (its sealed copy waits to be taken)", err, wire.CodeBusy, "")
 
-	if c, err := src.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: billetB, Attempt: "2-a"}); err != nil || c.Authority != billetB || c.Handoff != 2 {
-		t.Fatalf("Finish = %+v, %v", c, err)
+	finished, err := src.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: billetB, Attempt: "2-a"})
+	if err != nil || finished.Authority != billetB || finished.Handoff != 2 {
+		t.Fatalf("Finish = %+v, %v", finished, err)
 	}
 	_, err = src.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}})
 	wantCode(t, "a write to the old copy", err, wire.CodeMoved, billetB)
@@ -156,7 +157,7 @@ func TestTheHandoffOpsMoveAuthority(t *testing.T) {
 		t.Fatalf("the old copy's record: %+v, %v", it, err)
 	}
 
-	if c, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-a"}); err != nil || c.Authority != billetB || c.Handoff != 2 || c.Moving != "" {
+	if c, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-a", Source: finished}); err != nil || c.Authority != billetB || c.Handoff != 2 || c.Moving != "" {
 		t.Fatalf("Take = %+v, %v", c, err)
 	}
 	seq, err := dst.WriteAs(ctx, "alice", wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}, Handoff: 2})

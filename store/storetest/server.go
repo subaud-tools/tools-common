@@ -656,7 +656,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if person && (op == wire.OpChanges || op == wire.OpTicket) {
 		// A collection that moved on answers its followers moved, so a
-		// copy learns where it went; its other reads still answer.
+		// copy learns where it went; its other reads still answer. One
+		// taking over answers busy until it has: its feed has nothing yet.
+		if taking, err := st.TakingOver(ctx); err != nil || taking {
+			if err == nil {
+				err = &wire.Error{Code: wire.CodeBusy, Message: "taking the collection over"}
+			}
+			answerError(w, err)
+			return
+		}
 		if c, moved, err := st.Moved(ctx); err != nil {
 			answerError(w, err)
 			return

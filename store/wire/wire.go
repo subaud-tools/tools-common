@@ -445,6 +445,9 @@ type Error struct {
 	Op      *int   `json:"op,omitempty"`
 	From    int64  `json:"from,omitempty"`
 	Where   string `json:"where,omitempty"`
+	// Attempt is set on a busy refusal from a collection's destination
+	// that holds a sealed handoff attempt: the attempt it waits on.
+	Attempt string `json:"attempt,omitempty"`
 }
 
 func (e *Error) Error() string {

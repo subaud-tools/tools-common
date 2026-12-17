@@ -77,7 +77,7 @@ func (s *Store) Name() string {
 // is refused with forbidden for anyone but the owner, bad_request for a
 // write naming no handoff number, moved (naming the authority) when this
 // place isn't the authority or holds another number, and busy while a
-// handoff moves it. A store that is no collection is refused bad_request.
+// handoff moves it or this place waits to take it over. A store that is no collection is refused bad_request.
 func (s *Store) WriteAs(ctx context.Context, login string, w wire.WriteRequest) (int64, error) {
 	if err := s.as(login, w.Handoff); err != nil {
 		return 0, err
@@ -117,9 +117,13 @@ func (s *Store) guard(ctx context.Context, tx *sql.Tx, login string, handoff int
 		return nil
 	}
 	c, ok, err := s.header(ctx, tx)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
+	}
+	if taking, err := s.takingOver(ctx, tx); err != nil || taking {
+		return cmpErr(err, takingOver())
+	}
+	switch {
 	case !ok:
 		return &wire.Error{Code: wire.CodeNotFound, Message: "no collection here"}
 	case login != "" && login != c.Owner:
@@ -166,10 +170,49 @@ func (s *Store) Collection(ctx context.Context) (wire.Collection, error) {
 		return wire.Collection{}, notCollection()
 	}
 	c, ok, err := s.header(ctx, s.db)
-	if err == nil && !ok {
+	if err != nil {
+		return wire.Collection{}, err
+	}
+	if !ok {
+		if taking, err := s.TakingOver(ctx); err != nil || taking {
+			return wire.Collection{}, cmpErr(err, takingOver())
+		}
 		return wire.Collection{}, &wire.Error{Code: wire.CodeNotFound, Message: "no collection here"}
 	}
-	return c, err
+	return c, nil
+}
+
+func cmpErr(err, otherwise error) error {
+	if err != nil {
+		return err
+	}
+	return otherwise
+}
+
+// takingOver is the answer a place gives while it holds a sealed copy that
+// waits to be taken: busy, so a change sent to it waits and is sent again.
+func takingOver() error {
+	return &wire.Error{Code: wire.CodeBusy, Message: "this place is taking the collection over: send it again"}
+}
+
+// TakingOver says whether this place holds a sealed handoff attempt and
+// isn't the authority yet: the window between the source's finish and the
+// take over, in which every write and read of the collection's changes is
+// answered busy (never not_found or moved), so a change sent here waits.
+func (s *Store) TakingOver(ctx context.Context) (bool, error) {
+	if s.coll == nil {
+		return false, nil
+	}
+	return s.takingOver(ctx, s.db)
+}
+
+func (s *Store) takingOver(ctx context.Context, q queryer) (bool, error) {
+	st, staged, err := s.staged(ctx, q)
+	if err != nil || !staged || !st.sealed {
+		return false, err
+	}
+	c, ok, err := s.header(ctx, q)
+	return !(ok && c.Authority == s.coll.place), err
 }
 
 // Moved says whether the collection here has moved to another place: its
@@ -193,13 +236,14 @@ type staging struct {
 	attempt string
 	header  wire.Collection
 	done    bool
+	sealed  bool
 }
 
 func (s *Store) staged(ctx context.Context, q queryer) (staging, bool, error) {
 	var st staging
 	var tool string
-	err := q.QueryRowContext(ctx, `SELECT attempt, tool, owner, authority, handoff, moving, hattempt, done FROM store_staging WHERE scope = ?`, s.tool).
-		Scan(&st.attempt, &tool, &st.header.Owner, &st.header.Authority, &st.header.Handoff, &st.header.Moving, &st.header.Attempt, &st.done)
+	err := q.QueryRowContext(ctx, `SELECT attempt, tool, owner, authority, handoff, moving, hattempt, done, sealed FROM store_staging WHERE scope = ?`, s.tool).
+		Scan(&st.attempt, &tool, &st.header.Owner, &st.header.Authority, &st.header.Handoff, &st.header.Moving, &st.header.Attempt, &st.done, &st.sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return staging{}, false, nil
 	}
@@ -350,12 +394,13 @@ func (s *Store) Finish(ctx context.Context, r wire.CollectionFinishRequest) (wir
 	})
 }
 
-// Take makes this place the authority at r.Handoff with the copy staged for
-// r.Attempt, once its last page arrived from r.From begun at r.Handoff-1:
+// Take makes this place the authority at r.Handoff with the copy staged and
+// sealed for r.Attempt from r.From begun at r.Handoff-1, once r.Source, the
+// source's header, shows it finished the move here by that attempt:
 // in one transaction the staged copy replaces the one the place held, whose
 // rows go. Taken again, it answers the header as it stands; a take for an
-// attempt not staged here whole (aborted, replaced by another, or cut
-// short) is refused.
+// attempt not sealed here (aborted, replaced by another, or cut short), or
+// without the source's finish, is refused.
 func (s *Store) Take(ctx context.Context, r wire.CollectionTakeRequest) (wire.Collection, error) {
 	if err := needAttempt(r.Attempt); err != nil {
 		return wire.Collection{}, err
@@ -369,9 +414,13 @@ func (s *Store) Take(ctx context.Context, r wire.CollectionTakeRequest) (wire.Co
 			return c, err
 		}
 		h := st.header
-		if !staged || st.attempt != r.Attempt || !st.done || h.Authority != r.From || h.Handoff != r.Handoff-1 ||
+		if !staged || st.attempt != r.Attempt || !st.sealed || h.Authority != r.From || h.Handoff != r.Handoff-1 ||
 			h.Moving != s.coll.place || h.Attempt != r.Attempt || (ok && c.Authority == s.coll.place) {
-			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("this place holds no whole copy from %s staged by handoff %s", r.From, r.Attempt)}
+			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("this place holds no sealed copy from %s staged by handoff %s", r.From, r.Attempt)}
+		}
+		if src := r.Source; src.Authority != s.coll.place || src.Handoff != r.Handoff || src.Attempt != r.Attempt || src.Moving != "" ||
+			src.Owner != s.coll.owner || src.Tool != s.coll.tool {
+			return c, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the source shows no finish to %s at handoff %d by handoff %s", s.coll.place, r.Handoff, r.Attempt)}
 		}
 		for _, q := range []string{
 			"DELETE FROM store_items WHERE tool = ?1",
@@ -400,7 +449,8 @@ func (s *Store) Take(ctx context.Context, r wire.CollectionTakeRequest) (wire.Co
 // hash. The first page (r.First) starts the attempt's staging area afresh,
 // dropping any other attempt's, and sets its last change number to r.Head;
 // a later page for an attempt not staged here is refused. r.Done marks the
-// last page. The staged header is the source's as it stands (taking edits
+// last page. Once an attempt's copy is sealed (Digest with Seal), any
+// import is refused: another attempt's busy, naming the sealed one. The staged header is the source's as it stands (taking edits
 // during the copy, begun by this attempt during the catch-up). Refused
 // while this place is the authority, or for another owner's or tool's
 // collection, or one moving elsewhere.
@@ -453,6 +503,13 @@ func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, file
 		}
 		if ok && c.Authority == s.coll.place {
 			return &wire.Error{Code: wire.CodeConditionFailed, Message: "this place is the collection's authority: it imports nothing"}
+		}
+		if st, staged, err := s.staged(ctx, tx); err != nil {
+			return err
+		} else if staged && st.sealed && st.attempt != r.Attempt {
+			return &wire.Error{Code: wire.CodeBusy, Attempt: st.attempt, Message: fmt.Sprintf("handoff %s's copy is sealed here: it is taken or aborted first", st.attempt)}
+		} else if staged && st.sealed {
+			return &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("handoff %s's copy is sealed: nothing more is imported", st.attempt)}
 		}
 		if r.First {
 			if err := s.dropStage(ctx, tx); err != nil {
@@ -534,13 +591,37 @@ func stageItem(ctx context.Context, tx *sql.Tx, scope string, it wire.Item, now 
 	return err
 }
 
+// seal seals attempt's staged copy, once its last page arrived.
+func (s *Store) seal(ctx context.Context, attempt string) error {
+	if err := needAttempt(attempt); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE store_staging SET sealed = 1 WHERE scope = ? AND attempt = ? AND done = 1", s.tool, attempt)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return cmpErr(err, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("no whole copy staged here by handoff %s to seal", attempt)})
+		}
+		return nil
+	})
+}
+
 // Digest is the collection's digest here, or with r.Attempt the digest of
-// the copy staged for it: the last change number, the live records, and
+// the copy staged for it (sealed first with r.Seal): the last change number, the live records, and
 // the SHA-256 over them and their files' bytes in key order
 // (wire.DigestHash).
 func (s *Store) Digest(ctx context.Context, r wire.CollectionDigestRequest) (wire.Digest, error) {
 	if s.coll == nil {
 		return wire.Digest{}, notCollection()
+	}
+	if r.Seal {
+		if err := s.seal(ctx, r.Attempt); err != nil {
+			return wire.Digest{}, err
+		}
 	}
 	var d wire.Digest
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {

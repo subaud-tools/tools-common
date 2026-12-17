@@ -49,13 +49,19 @@ import (
 //     destination under the attempt: its writes are refused busy from then
 //     on.
 //   - collection/digest answers the place's Digest, or with an attempt the
-//     staged copy's.
+//     staged copy's; with Seal it also seals that copy, once whole, so no
+//     other attempt's import replaces it (busy, naming the sealed attempt)
+//     until it is taken or aborted by its own id. The handoff seals with the
+//     digest it compares, before the source finishes.
 //   - collection/finish, on the source, records the move: the authority is
 //     To, at the next handoff number, by the attempt. The source keeps its
 //     records, read only.
 //   - collection/take, on the destination, makes it the authority at that
-//     number, only for the attempt it staged whole: the staged copy
-//     replaces the one it held, in one step.
+//     number, only for the attempt it sealed and only with the source's
+//     header showing that attempt finished the move there: the staged copy
+//     replaces the one it held, in one step. Between the source's finish
+//     and the take, the destination answers writes, collection/get, changes
+//     and ticket busy, so a change sent there waits and is sent again.
 //   - collection/abort ends an attempt on either place: the source takes
 //     writes again (after finish it is refused with CodeMoved), the
 //     destination drops the attempt's staging area. Another attempt's
@@ -157,9 +163,13 @@ type CollectionImportRequest struct {
 type CollectionImportResponse struct{}
 
 // CollectionDigestRequest asks for the place's Digest, or with Attempt the
-// digest of the copy staged for it.
+// digest of the copy staged for it. Seal, with Attempt, also seals the
+// staged copy, whole: from then on no import changes it or replaces it with
+// another attempt's (refused busy, naming the sealed attempt in
+// Error.Attempt) until it is taken or aborted by its own id.
 type CollectionDigestRequest struct {
 	Attempt string `json:"attempt,omitempty"`
+	Seal    bool   `json:"seal,omitempty"`
 }
 
 // CollectionDigestResponse is the place's Digest.
@@ -178,10 +188,15 @@ type CollectionFinishRequest struct {
 // CollectionTakeRequest makes the destination the authority at Handoff,
 // the number the source finished at, From the source, with the copy staged
 // for Attempt.
+//
+// Source is the source's header as finished: its authority this place, at
+// Handoff, by Attempt. A take whose Source doesn't show that finish, or
+// whose attempt isn't the one sealed here, is refused.
 type CollectionTakeRequest struct {
-	Handoff int64  `json:"handoff"`
-	From    string `json:"from"`
-	Attempt string `json:"attempt"`
+	Handoff int64      `json:"handoff"`
+	From    string     `json:"from"`
+	Attempt string     `json:"attempt"`
+	Source  Collection `json:"source"`
 }
 
 // CollectionAbortRequest ends Attempt, begun on the authority at Handoff:
