@@ -214,8 +214,8 @@ type DigestHash struct {
 // NewDigestHash starts a digest.
 func NewDigestHash() *DigestHash { return &DigestHash{h: sha256.New()} }
 
-// Add hashes one record: its key, its index keys, its data compacted (so a
-// JSON round trip doesn't change it), its sequence and file's bytes (nil
+// Add hashes one record: its key, its index keys, its data in canonical
+// form (so a JSON round trip, escaping included, doesn't change it), its sequence and file's bytes (nil
 // for none), each part length-prefixed. A record not after the last one
 // in key order is an error.
 func (d *DigestHash) Add(it Item, file []byte) error {
@@ -224,13 +224,9 @@ func (d *DigestHash) Add(it Item, file []byte) error {
 	}
 	k := it.Key
 	d.last = &k
-	data := []byte(it.Data)
-	if len(data) > 0 {
-		var buf bytes.Buffer
-		if err := json.Compact(&buf, data); err != nil {
-			return fmt.Errorf("digest: %s's data is not JSON: %w", it.Key, err)
-		}
-		data = buf.Bytes()
+	data, err := canonical(it.Data)
+	if err != nil {
+		return fmt.Errorf("digest: %s's data is not JSON: %w", it.Key, err)
 	}
 	part := func(b []byte) {
 		_, _ = d.h.Write(binary.AppendUvarint(nil, uint64(len(b))))
@@ -254,6 +250,29 @@ func (d *DigestHash) Add(it Item, file []byte) error {
 	part(file)
 	d.n++
 	return nil
+}
+
+// canonical is data in one form whatever way it was written: decoded and
+// encoded again with object keys sorted, numbers as written, and no HTML
+// escaping, so a JSON round trip (which escapes & < > and may reorder or
+// space it) doesn't change a digest. No data is nil.
+func canonical(data []byte) ([]byte, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // Digest is the digest of the records added, at last change number seq.

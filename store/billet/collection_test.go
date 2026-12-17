@@ -110,3 +110,35 @@ func TestAWriteNamingItsHandoffIsSentAsItIs(t *testing.T) {
 		t.Fatalf("a write naming no number: %v", err)
 	}
 }
+
+// The digest doesn't depend on how a record's JSON is escaped: data with
+// & < > digests the same kept locally and kept through the state API, which
+// escapes them on the way.
+func TestTheDigestIgnoresJSONEscaping(t *testing.T) {
+	ctx := context.Background()
+	srv := storetest.NewServer(t)
+	srv.NewCollection(storetest.CollectionOwner, wire.Kempt)
+	remote := openCollectionOn(t, srv.URL)
+	dev, err := local.OpenCollection(ctx, filepath.Join(t.TempDir(), "kempt.db"), wire.Kempt, storetest.CollectionOwner,
+		local.CollectionOptions{Options: local.Options{Now: storetest.Clock(t).Now}, Place: wire.Local, Create: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dev.Close() }()
+	w := wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: wire.Key{PK: "layer", SK: "a"}, Data: json.RawMessage(`{"z": 1, "a": "x & y < z > w é"}`)}}}}
+	for _, st := range []interface {
+		Write(context.Context, wire.WriteRequest) (int64, error)
+	}{dev, remote} {
+		if _, err := st.Write(ctx, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	onDevice, err := dev.Digest(ctx, wire.CollectionDigestRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onBillet, err := remote.Digest(ctx, wire.CollectionDigestRequest{})
+	if err != nil || onBillet != onDevice {
+		t.Fatalf("billet's digest = %+v, %v; the device's %+v", onBillet, err, onDevice)
+	}
+}
