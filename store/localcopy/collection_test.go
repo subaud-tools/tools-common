@@ -177,3 +177,44 @@ func TestAMoveTheCopyCanNotFollowKeepsItsChangesWaiting(t *testing.T) {
 		})
 	}
 }
+
+// A copy that only reads learns of a move from its feed: the old place
+// answers it moved, and the copy follows the collection to its new
+// authority and holds what is written there.
+func TestACopyThatOnlyReadsFollowsAMove(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a, b := storetest.NewServer(t), storetest.NewServer(t)
+	a.NewCollection("alice", wire.Kempt)
+	dial := func(_ context.Context, address string) (*billet.Client, error) {
+		if address != b.URL {
+			return nil, fmt.Errorf("no billet at %s", address)
+		}
+		return billet.Machine(address, unsigned, nil), nil
+	}
+	cp, err := localcopy.OpenCollection(ctx, filepath.Join(t.TempDir(), "kempt.db"), wire.Kempt, "alice", collectionOn(t, a.URL), dial,
+		localcopy.Options{Local: local.Options{Now: storetest.Clock(t).Now}, MinRetry: 20 * time.Millisecond, MaxRetry: 100 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cp.Close() }()
+	if err := cp.Fill(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handoff.Run(ctx, collectionOn(t, a.URL), collectionOn(t, b.URL)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := collectionOn(t, b.URL).Write(ctx, layer("on-b")); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := cp.Get(ctx, wire.Key{PK: "layer", SK: "on-b"}); err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("the copy never held the write made at the collection's new authority")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}

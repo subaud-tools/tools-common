@@ -307,6 +307,26 @@ func (s *Server) DropSockets() int {
 	return n
 }
 
+// dropScope closes the scope's open websockets.
+func (s *Server) dropScope(sc scope) {
+	s.mu.Lock()
+	var conns []*websocket.Conn
+	for so := range s.sockets {
+		if so.scope != sc {
+			continue
+		}
+		delete(s.sockets, so)
+		close(so.done)
+		if so.conn != nil {
+			conns = append(conns, so.conn)
+		}
+	}
+	s.mu.Unlock()
+	for _, c := range conns {
+		_ = c.CloseNow()
+	}
+}
+
 // Sockets is how many websockets are open.
 func (s *Server) Sockets() int {
 	s.mu.Lock()
@@ -634,6 +654,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 	ctx := r.Context()
+	if person && (op == wire.OpChanges || op == wire.OpTicket) {
+		// A collection that moved on answers its followers moved, so a
+		// copy learns where it went; its other reads still answer.
+		if c, moved, err := st.Moved(ctx); err != nil {
+			answerError(w, err)
+			return
+		} else if moved {
+			answerError(w, &wire.Error{Code: wire.CodeMoved, Where: c.Authority, Message: "the collection moved to " + c.Authority})
+			return
+		}
+	}
 	switch op {
 	case wire.OpGet:
 		var req wire.GetRequest
@@ -828,6 +859,9 @@ func (s *Server) collection(ctx context.Context, w http.ResponseWriter, sc scope
 			return
 		}
 		c, err = st.Finish(ctx, req)
+		if err == nil {
+			s.dropScope(sc) // its followers reconnect and are told where it went
+		}
 	case wire.OpCollectionTake:
 		var req wire.CollectionTakeRequest
 		if !decode(&req) {

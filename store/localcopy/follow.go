@@ -77,6 +77,10 @@ func (s *Store) run(refill bool) {
 			refill = true
 			continue
 		}
+		if s.followMove(s.ctx, err) {
+			backoff = s.opts.MinRetry
+			continue // a collection's copy follows it to where it moved
+		}
 		s.retry(&backoff, "follower's feed ended at cursor %d: %v; reopening it", s.at(), err)
 	}
 }

@@ -390,6 +390,7 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	defer s.expect()()
 	it, err := s.remote.PutFile(ctx, path, data)
 	if err != nil {
+		s.followMove(ctx, err)
 		return wire.Item{}, unreachable(err)
 	}
 	seq, err := s.reach(ctx, it.Seq)
