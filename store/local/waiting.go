@@ -448,8 +448,8 @@ func eachRow(ctx context.Context, db interface {
 	return rows.Err()
 }
 
-// Forward is the first waiting change billet hasn't answered, as it goes
-// to billet: each condition names billet's sequence.
+// Forward is a waiting change billet hasn't answered, as it goes to
+// billet: each condition names billet's sequence.
 type Forward struct {
 	ID    int64
 	Write wire.WriteRequest
@@ -470,20 +470,24 @@ type File struct {
 	After int64
 }
 
-// Next is the first waiting change billet hasn't answered, rewritten for
-// billet: a condition on a waiting change's item names billet's answer to
-// that change, one on billet's version names its sequence. false when
-// none waits.
+// Next is the waiting change billet hasn't answered to send now,
+// rewritten for billet: a condition on a waiting change's item names
+// billet's answer to that change, one on billet's version names its
+// sequence. false when none waits. Record changes go ahead of files: the
+// first unanswered record change goes when it is independent of every
+// earlier unanswered file, else the first unanswered file goes. Each
+// keeps its own order, record changes among themselves and files among
+// theirs.
 func (s *Store) Next(ctx context.Context) (Forward, bool, error) {
-	var f Forward
+	id, ok, err := s.nextID(ctx)
+	if err != nil || !ok {
+		return Forward{}, false, err
+	}
+	f := Forward{ID: id}
 	var write, rb, bytes []byte
 	var path sql.NullString
 	var after int64
-	err := s.db.QueryRowContext(ctx, "SELECT id, write, rests, tries, path, bytes, after FROM store_waiting WHERE tool = ? AND bseq IS NULL ORDER BY id LIMIT 1", s.tool).Scan(&f.ID, &write, &rb, &f.Tries, &path, &bytes, &after)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Forward{}, false, nil
-	}
-	if err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT write, rests, tries, path, bytes, after FROM store_waiting WHERE tool = ? AND id = ?", s.tool, id).Scan(&write, &rb, &f.Tries, &path, &bytes, &after); err != nil {
 		return Forward{}, false, err
 	}
 	var rests []rest
@@ -523,6 +527,67 @@ func (s *Store) Next(ctx context.Context) (Forward, bool, error) {
 		}
 	}
 	return f, true, nil
+}
+
+// nextID picks the waiting change Next sends: the first unanswered
+// record change, unless it depends on an earlier unanswered file (one of
+// its ops rests on the file's change, or writes the file's pointer key, a
+// delete or a pointer change), when the first unanswered file goes
+// instead. Every later record change waits behind a record change that
+// waits, so record changes keep their order.
+func (s *Store) nextID(ctx context.Context) (int64, bool, error) {
+	type earlier struct {
+		id  int64
+		key wire.Key
+	}
+	var files []earlier
+	var pick int64
+	err := eachRow(ctx, s.db, "SELECT id, path, write, rests FROM store_waiting WHERE tool = ? AND bseq IS NULL ORDER BY id", []any{s.tool}, func(r *sql.Rows) error {
+		if pick != 0 {
+			return nil
+		}
+		var id int64
+		var path sql.NullString
+		var write, rb []byte
+		if err := r.Scan(&id, &path, &write, &rb); err != nil {
+			return err
+		}
+		if path.Valid {
+			files = append(files, earlier{id: id, key: wire.FileKey(path.String)})
+			return nil
+		}
+		var w wire.WriteRequest
+		var rests []rest
+		if err := json.Unmarshal(write, &w); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(rb, &rests); err != nil {
+			return err
+		}
+		for _, f := range files {
+			for _, r := range rests {
+				if r.Wait == f.id {
+					pick = files[0].id
+					return nil
+				}
+			}
+			for _, op := range w.Ops {
+				if opKey(op) == f.key {
+					pick = files[0].id
+					return nil
+				}
+			}
+		}
+		pick = id
+		return nil
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	if pick == 0 && len(files) > 0 {
+		pick = files[0].id
+	}
+	return pick, pick != 0, nil
 }
 
 // Tried counts one more try of change id, before it is sent.
@@ -994,10 +1059,16 @@ func (s *Store) ready(ctx context.Context, tx *sql.Tx) error {
 }
 
 // Ready is the refusals ready to hand to the tool, in order, with their
-// ids: the first ones, up to one that isn't ready yet.
+// ids: the first ones, up to one that isn't ready yet or one made after a
+// change billet hasn't answered yet (a record change goes ahead of
+// earlier files, and the file may yet be refused).
 func (s *Store) Ready(ctx context.Context) ([]store.Refusal, []int64, error) {
 	var out []store.Refusal
 	var ids []int64
+	var first sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, "SELECT MIN(id) FROM store_waiting WHERE tool = ? AND bseq IS NULL", s.tool).Scan(&first); err != nil {
+		return nil, nil, err
+	}
 	stop := false
 	err := eachRow(ctx, s.db, "SELECT id, made, write, code, message, rested_on, pk, sk, ready FROM store_refused WHERE tool = ? ORDER BY id", []any{s.tool}, func(r *sql.Rows) error {
 		var id, made int64
@@ -1009,7 +1080,7 @@ func (s *Store) Ready(ctx context.Context) ([]store.Refusal, []int64, error) {
 		if err := r.Scan(&id, &made, &write, &code, &message, &restedOn, &pk, &sk, &ready); err != nil {
 			return err
 		}
-		if stop = stop || !ready; stop {
+		if stop = stop || !ready || (first.Valid && id > first.Int64); stop {
 			return nil
 		}
 		ref := store.Refusal{Ref: strconv.FormatInt(id, 10), Made: time.UnixMilli(made)}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -306,5 +307,164 @@ func TestAWaitingFileStaysAfterEject(t *testing.T) {
 	}
 	if b, _, err := st.GetFile(ctx, "shots/a.png"); err != nil || string(b) != "png" {
 		t.Fatalf("GetFile after the eject = %q, %v; want png", b, err)
+	}
+}
+
+// changeID is a pending change's id in store_waiting.
+func changeID(t *testing.T, p store.Pending) int64 {
+	t.Helper()
+	id, err := strconv.ParseInt(p.Ref, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// stageFile stages path's bytes body on st.
+func stageFile(t *testing.T, st *local.Store, path, body string) store.Pending {
+	t.Helper()
+	p, err := st.StageFile(context.Background(), path, []byte(body), time.Now())
+	if err != nil {
+		t.Fatalf("StageFile %s: %v", path, err)
+	}
+	return p
+}
+
+// stageOps stages ops on st as one change.
+func stageOps(t *testing.T, st *local.Store, ops ...wire.Op) store.Pending {
+	t.Helper()
+	p, err := st.Stage(context.Background(), wire.WriteRequest{Ops: ops}, time.Now())
+	if err != nil {
+		t.Fatalf("Stage %+v: %v", ops, err)
+	}
+	return p
+}
+
+// sendOrder reads st's waiting changes as the sender does, answering each
+// as billet would at the next sequence, and gives their ids in the order
+// Next handed them.
+func sendOrder(t *testing.T, st *local.Store) []int64 {
+	t.Helper()
+	ctx := context.Background()
+	var ids []int64
+	for bseq := int64(100); ; bseq++ {
+		f, ok, err := st.Next(ctx)
+		if err != nil {
+			t.Fatalf("Next after %v: %v", ids, err)
+		}
+		if !ok {
+			return ids
+		}
+		ids = append(ids, f.ID)
+		if err := st.Answered(ctx, f.ID, bseq); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func wantOrder(t *testing.T, got []int64, want ...store.Pending) {
+	t.Helper()
+	var ids []int64
+	for _, p := range want {
+		ids = append(ids, changeID(t, p))
+	}
+	if fmt.Sprint(got) != fmt.Sprint(ids) {
+		t.Fatalf("sent %v, want %v", got, ids)
+	}
+}
+
+// Record changes go to billet ahead of earlier files they don't depend on,
+// in their own order; the files follow, in theirs.
+func TestARecordGoesAheadOfEarlierFiles(t *testing.T) {
+	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	f1 := stageFile(t, st, "shots/a.png", "a")
+	r1 := stage(t, st, "x", `1`, nil)
+	f2 := stageFile(t, st, "shots/b.png", "b")
+	r2 := stage(t, st, "y", `2`, nil)
+	r3 := stage(t, st, "x", `3`, &wire.Condition{Seq: r1.Seq})
+	wantOrder(t, sendOrder(t, st), r1, r2, r3, f1, f2)
+}
+
+// A record change resting on an earlier file's change (a pointer change on
+// its sequence) waits behind that file, and so does every later record
+// change; a file it doesn't depend on still goes after them.
+func TestARecordOnAnEarlierFileWaitsBehindIt(t *testing.T) {
+	st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+	f1 := stageFile(t, st, "spec.md", "spec")
+	f2 := stageFile(t, st, "shots/b.png", "b")
+	ptr := fileItem(t, "spec.md", "spec", "c0ffee", 0)
+	c := stageOps(t, st, wire.Op{Put: &wire.Item{Key: ptr.Key, Data: ptr.Data}, If: &wire.Condition{Seq: f1.Seq}})
+	r := stage(t, st, "x", `1`, nil)
+	wantOrder(t, sendOrder(t, st), f1, c, r, f2)
+}
+
+// A record change that writes an earlier file's pointer key with no
+// condition, a delete or a pointer change, waits behind that file: a
+// deleted file never comes back, and a pointer never lands before its
+// file.
+func TestARecordWritingAnEarlierFilesPointerWaitsBehindIt(t *testing.T) {
+	ptr := fileItem(t, "spec.md", "spec", "c0ffee", 0)
+	k := wire.FileKey("spec.md")
+	for name, op := range map[string]wire.Op{
+		"delete":  {Delete: &k},
+		"pointer": {Put: &wire.Item{Key: ptr.Key, Data: ptr.Data}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+			f := stageFile(t, st, "spec.md", "spec")
+			c := stageOps(t, st, op)
+			r := stage(t, st, "x", `1`, nil)
+			wantOrder(t, sendOrder(t, st), f, c, r)
+		})
+	}
+}
+
+// A record change refused while an earlier file still waits is handed to
+// the tool once that file is answered, and after the file's own refusal
+// when billet refuses it too: refusals go back in the order the changes
+// were made.
+func TestARefusedRecordIsHandedBackInOrder(t *testing.T) {
+	ctx := context.Background()
+	for _, fileRefused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("file refused %v", fileRefused), func(t *testing.T) {
+			st := following(t, filepath.Join(t.TempDir(), "diazo.db"))
+			f := stageFile(t, st, "shots/a.png", "a")
+			r := stage(t, st, "x", `1`, nil)
+			next, ok, err := st.Next(ctx)
+			if err != nil || !ok || next.ID != changeID(t, r) {
+				t.Fatalf("Next = %+v, %v, %v; want the record %s", next, ok, err, r.Ref)
+			}
+			if err := st.Refuse(ctx, next.ID, &wire.Error{Code: wire.CodeBadRequest, Message: "no"}, 0); err != nil {
+				t.Fatal(err)
+			}
+			if rs, _, err := st.Ready(ctx); err != nil || len(rs) != 0 {
+				t.Fatalf("Ready with the earlier file unanswered = %+v, %v; want none yet", rs, err)
+			}
+			want := []string{r.Ref}
+			if fileRefused {
+				if err := st.Refuse(ctx, changeID(t, f), &wire.Error{Code: wire.CodeTooLarge, Message: "big"}, 0); err != nil {
+					t.Fatal(err)
+				}
+				want = []string{f.Ref, r.Ref}
+			} else if err := st.Answered(ctx, changeID(t, f), 7); err != nil {
+				t.Fatal(err)
+			}
+			rs, ids, err := st.Ready(ctx)
+			var got []string
+			for _, x := range rs {
+				got = append(got, x.Ref)
+			}
+			if err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Fatalf("Ready = %v, %v; want %v", got, err, want)
+			}
+			for _, id := range ids {
+				if err := st.Settle(ctx, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if rs, _, err := st.Ready(ctx); err != nil || len(rs) != 0 {
+				t.Fatalf("Ready once settled = %+v, %v; want none", rs, err)
+			}
+		})
 	}
 }
