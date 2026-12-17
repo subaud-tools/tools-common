@@ -96,7 +96,7 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 	q := u.Query()
 	q.Set(wire.TicketParam, t.Ticket)
 	u.RawQuery = q.Encode()
-	hc := *s.c.http
+	hc := *s.c().http
 	hc.Timeout = 0 // websocket takes its deadline from the context
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -153,7 +153,9 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 // drops is begun again from the first page, as a page token is good only
 // within one snapshot.
 func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
-	fctx, cancel := context.WithCancel(ctx)
+	// Every call the feed makes goes to the address it opened at: Repoint
+	// closes it, and one not yet registered is refused below.
+	fctx, cancel := context.WithCancel(s.fenced(ctx))
 	s.step(after, "feed: connecting to the state websocket")
 	so, err := s.connect(fctx)
 	if err != nil {
@@ -174,6 +176,12 @@ func (s *Store) Changes(ctx context.Context, after int64) (store.Feed, error) {
 	s.log("feed connected at cursor %d", after)
 	f := &feed{s: s, out: make(chan wire.Batch), cancel: cancel}
 	s.mu.Lock()
+	if err := s.stale(fctx); err != nil {
+		s.mu.Unlock()
+		so.close()
+		cancel()
+		return nil, err
+	}
 	s.feeds[f] = struct{}{}
 	s.mu.Unlock()
 	go f.run(fctx, so, &first, after)

@@ -117,9 +117,9 @@ func (s *Store) Cursor(ctx context.Context) (int64, error) {
 // holds at that sequence, by billet's sequence. A condition the copy
 // already fails is store.ErrConditionFailed, naming its op, as a local
 // write's would be; one on a change billet hasn't answered yet is
-// store.ErrBusy.
+// store.ErrBusy. A handoff number w names goes out as it is.
 func (s *Store) Translate(ctx context.Context, w wire.WriteRequest) (wire.WriteRequest, error) {
-	out := wire.WriteRequest{Ops: make([]wire.Op, len(w.Ops))}
+	out := wire.WriteRequest{Ops: make([]wire.Op, len(w.Ops)), Handoff: w.Handoff}
 	for i, op := range w.Ops {
 		out.Ops[i] = op
 		if op.If == nil {
@@ -177,6 +177,9 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		landed, seq = nil, 0
 		if _, err := tx.ExecContext(ctx, "UPDATE store_follow SET cursor = MAX(cursor, ?) WHERE tool = ?", b.Seq, s.tool); err != nil {
+			return err
+		}
+		if err := s.guard(ctx, tx, "", 0); err != nil {
 			return err
 		}
 		now := s.now().UnixMilli()

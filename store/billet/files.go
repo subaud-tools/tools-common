@@ -32,20 +32,36 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	if len(data) > wire.MaxFileBytes {
 		return wire.Item{}, &wire.Error{Code: wire.CodeTooLarge, Message: fmt.Sprintf("a file of %d bytes, at most %d", len(data), wire.MaxFileBytes)}
 	}
+	// The upload and its commit go to one address: one cut by a repoint
+	// fails as unavailable, to be sent again.
+	ctx = s.fenced(ctx)
+	hash, err := s.upload(ctx, path, data)
+	if err != nil {
+		return wire.Item{}, err
+	}
+	var done wire.FileCommitResponse
+	if err := s.stamped(ctx, 0, func(handoff int64) error {
+		return s.call(ctx, wire.OpFileCommit, wire.FileCommitRequest{Path: path, Size: int64(len(data)), SHA256: hash, Handoff: handoff}, &done)
+	}); err != nil {
+		return wire.Item{}, err
+	}
+	return done.Item, nil
+}
+
+// upload asks files/put for an upload link for the bytes at path and PUTs
+// them to it, and returns their SHA-256 (hex): nothing is written until a
+// call that names them (files/commit, collection/import).
+func (s *Store) upload(ctx context.Context, path string, data []byte) (string, error) {
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])
 	var put wire.FilePutResponse
 	if err := s.call(ctx, wire.OpFilePut, wire.FilePutRequest{Path: path, Size: int64(len(data)), SHA256: hash}, &put); err != nil {
-		return wire.Item{}, err
+		return "", err
 	}
 	if _, err := s.overLink(ctx, http.MethodPut, put.Link, data, 0); err != nil {
-		return wire.Item{}, fmt.Errorf("upload %s: %w", path, err)
+		return "", fmt.Errorf("upload %s: %w", path, err)
 	}
-	var done wire.FileCommitResponse
-	if err := s.call(ctx, wire.OpFileCommit, wire.FileCommitRequest{Path: path, Size: int64(len(data)), SHA256: hash}, &done); err != nil {
-		return wire.Item{}, err
-	}
-	return done.Item, nil
+	return hash, nil
 }
 
 // GetFile reads the file's pointer item and a download link through the
@@ -94,7 +110,12 @@ func (s *Store) overLink(ctx context.Context, method string, l wire.FileLink, bo
 	for k, v := range l.Header {
 		req.Header.Set(k, v)
 	}
-	hc := &http.Client{Transport: s.c.http.Transport}
+	s.rp.RLock()
+	defer s.rp.RUnlock()
+	if err := s.stale(ctx); err != nil {
+		return nil, err
+	}
+	hc := &http.Client{Transport: s.c().http.Transport}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, tools.Exitf(1, "could not reach the file link: %v", err)

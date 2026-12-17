@@ -21,3 +21,15 @@ func TestConformance(t *testing.T) {
 		return st
 	})
 }
+
+func TestCollectionConformance(t *testing.T) {
+	storetest.RunCollection(t, func(t *testing.T) storetest.Collection {
+		st, err := local.OpenCollection(context.Background(), filepath.Join(t.TempDir(), "kempt.db"), wire.Kempt, storetest.CollectionOwner,
+			local.CollectionOptions{Options: local.Options{Now: storetest.Clock(t).Now}, Place: wire.Local, Create: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		return st
+	})
+}

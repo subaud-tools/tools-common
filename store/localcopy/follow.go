@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -77,6 +78,10 @@ func (s *Store) run(refill bool) {
 			refill = true
 			continue
 		}
+		if s.followMove(s.ctx, err) {
+			backoff = s.opts.MinRetry
+			continue // a collection's copy follows it to where it moved
+		}
 		s.retry(&backoff, "follower's feed ended at cursor %d: %v; reopening it", s.at(), err)
 	}
 }
@@ -133,7 +138,8 @@ func (s *Store) session(target *local.Store, cursor int64, refilling bool) (appl
 				s.logf("fresh copy swapped in at cursor %d", b.Seq)
 			}
 			var notCarried *carryError
-			if errors.As(err, &notCarried) {
+			var stale *staleRefill
+			if errors.As(err, &notCarried) || errors.As(err, &stale) {
 				return applied, false, err
 			}
 			if err != nil {
@@ -268,7 +274,7 @@ func (s *Store) fresh() (*local.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := st.SetFollow(s.ctx, s.follow); err != nil {
+	if err := st.SetFollow(s.ctx, s.following()); err != nil {
 		_ = st.Close()
 		return nil, err
 	}
@@ -288,6 +294,19 @@ func (s *Store) fresh() (*local.Store, error) {
 func (s *Store) swap(fresh *local.Store) (*local.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A refill made for the address the copy followed before its
+	// collection moved is dropped: the follower fills again there.
+	was, _, err := fresh.Follow(s.ctx)
+	if err != nil {
+		return nil, &carryError{err}
+	}
+	now, _, err := s.cur.Follow(s.ctx)
+	if err != nil {
+		return nil, &carryError{err}
+	}
+	if was.Address != now.Address {
+		return nil, &staleRefill{was: was.Address, now: now.Address}
+	}
 	// The changes waiting for billet go with the copy.
 	if err := fresh.Carry(s.ctx, s.cur); err != nil {
 		return nil, &carryError{err}
@@ -340,6 +359,14 @@ func removeDB(path string) error {
 		}
 	}
 	return nil
+}
+
+// staleRefill is a swap that didn't happen: the fresh copy was filled from
+// the address the copy followed before its collection moved.
+type staleRefill struct{ was, now string }
+
+func (e *staleRefill) Error() string {
+	return fmt.Sprintf("the fresh copy was filled from %s, but the collection moved to %s: filling again there", e.was, e.now)
 }
 
 // carryError is a swap that didn't happen: the waiting changes could not

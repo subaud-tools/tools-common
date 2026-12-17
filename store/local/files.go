@@ -29,6 +29,11 @@ func checkFile(path string, data []byte) error {
 // Changes like any item. The pointer keeps its commit while the hash is the
 // same and loses it when the hash changes.
 func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Item, error) {
+	return s.putFile(ctx, "", 0, path, data)
+}
+
+// putFile is PutFile, as login at handoff on a collection, as write is.
+func (s *Store) putFile(ctx context.Context, login string, handoff int64, path string, data []byte) (wire.Item, error) {
 	if err := checkFile(path, data); err != nil {
 		return wire.Item{}, err
 	}
@@ -38,6 +43,9 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		seq, err := s.next(ctx, tx)
 		if err != nil {
+			return err
+		}
+		if err := s.guard(ctx, tx, login, handoff); err != nil {
 			return err
 		}
 		ptr, err := s.filePointer(ctx, tx, path, data)

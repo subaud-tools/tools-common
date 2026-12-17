@@ -113,6 +113,39 @@ ALTER TABLE store_waiting ADD COLUMN path TEXT;
 ALTER TABLE store_waiting ADD COLUMN bytes BLOB;
 ALTER TABLE store_waiting ADD COLUMN after INTEGER NOT NULL DEFAULT 0;
 `),
+	// A collection's header (wire.Collection), by its scope: one row for a
+	// collection this database holds, its records under the same scope.
+	sqlitedb.SQL(`
+CREATE TABLE store_collections (
+  scope     TEXT PRIMARY KEY,
+  tool      TEXT NOT NULL,
+  owner     TEXT NOT NULL,
+  authority TEXT NOT NULL,
+  handoff   INTEGER NOT NULL,
+  moving    TEXT NOT NULL DEFAULT ''
+);
+`),
+	// A collection's handoff attempts: the attempt that moves, moved or
+	// took it (store_collections.attempt), and the copy a destination
+	// stages for one (store_staging), its records under the scope
+	// "<scope>#stage" beside the collection's own.
+	sqlitedb.SQL(`
+ALTER TABLE store_collections ADD COLUMN attempt TEXT NOT NULL DEFAULT '';
+CREATE TABLE store_staging (
+  scope     TEXT PRIMARY KEY,
+  attempt   TEXT NOT NULL,
+  tool      TEXT NOT NULL,
+  owner     TEXT NOT NULL,
+  authority TEXT NOT NULL,
+  handoff   INTEGER NOT NULL,
+  moving    TEXT NOT NULL,
+  hattempt  TEXT NOT NULL,
+  done      INTEGER NOT NULL DEFAULT 0
+);
+`),
+	// A staged attempt sealed by the digest that verified it: no import
+	// touches it until it is taken or aborted.
+	sqlitedb.SQL(`ALTER TABLE store_staging ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0;`),
 }
 
 // Options configures Open.
@@ -121,16 +154,24 @@ type Options struct {
 	Now func() time.Time
 }
 
-// Store is one tool's store in a local database.
+// Store is one tool's store in a local database, or one collection's
+// (OpenCollection).
 type Store struct {
-	db   *sqlitedb.DB
+	db *sqlitedb.DB
+	// tool is the scope every row is kept under: the tool's name, or a
+	// collection's scope (collectionScope).
 	tool string
 	now  func() time.Time
+	coll *collection // nil for a tool's store
 
 	// mu orders writes with their hand-off to subscribers, and a new
 	// subscriber's backlog read with both, so a feed sees every change once.
 	mu   sync.Mutex
 	subs map[*feed]struct{}
+
+	// afterHeaderRead, set only by tests, runs inside Collection between
+	// its reads.
+	afterHeaderRead func()
 }
 
 var _ store.Store = (*Store)(nil)
@@ -138,11 +179,15 @@ var _ store.Store = (*Store)(nil)
 // Open opens the tool's store in the database at path, creating and
 // migrating it as needed, and purges expired tombstones.
 func Open(ctx context.Context, path string, tool wire.Tool, opts Options) (*Store, error) {
+	return open(ctx, path, string(tool), nil, opts)
+}
+
+func open(ctx context.Context, path, scope string, coll *collection, opts Options) (*Store, error) {
 	db, err := sqlitedb.Open(ctx, path, sqlitedb.Options{Migrations: Migrations})
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, tool: string(tool), now: opts.Now, subs: map[*feed]struct{}{}}
+	s := &Store{db: db, tool: scope, coll: coll, now: opts.Now, subs: map[*feed]struct{}{}}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -235,8 +280,16 @@ func indexCols(k *wire.Key) (any, any) {
 }
 
 // Write applies w in one SQLite transaction that starts by taking the
-// write's sequence, so a failed write takes none.
+// write's sequence, so a failed write takes none. On a collection it is
+// the owner's write, at w.Handoff or, when that is 0, at the number the
+// collection holds (WriteAs says what is refused).
 func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
+	return s.write(ctx, "", w)
+}
+
+// write is Write, as login on a collection ("" is its owner, at the number
+// it holds when w names none).
+func (s *Store) write(ctx context.Context, login string, w wire.WriteRequest) (int64, error) {
 	if err := wire.CheckWrite(w); err != nil {
 		return 0, err
 	}
@@ -247,6 +300,9 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if seq, err = s.next(ctx, tx); err != nil {
+			return err
+		}
+		if err := s.guard(ctx, tx, login, w.Handoff); err != nil {
 			return err
 		}
 		if changed, err = s.apply(ctx, tx, seq, w.Ops); err != nil {

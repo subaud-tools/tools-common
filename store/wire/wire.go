@@ -33,7 +33,7 @@ const (
 )
 
 // Tools is every shared-state tool, in a fixed order.
-var Tools = []Tool{Diazo, Muster}
+var Tools = []Tool{Diazo, Muster, Kempt}
 
 // Values lists the tools' names (wiregen declares Tool as their union).
 func (Tool) Values() []string {
@@ -181,9 +181,11 @@ type Op struct {
 }
 
 // WriteRequest is one write: at most MaxWriteItems ops on distinct keys,
-// applied all or nothing.
+// applied all or nothing. Handoff is the collection's handoff number the
+// write expects, on a collection (see Collection); 0 elsewhere.
 type WriteRequest struct {
-	Ops []Op `json:"ops"`
+	Ops     []Op  `json:"ops"`
+	Handoff int64 `json:"handoff,omitempty"`
 }
 
 // WriteResponse holds the sequence every item of the write was given.
@@ -387,11 +389,13 @@ type FilePutResponse struct {
 
 // FileCommitRequest writes the pointer for the bytes uploaded to path, once
 // they are there with this size and SHA-256 (lower-case hex); a commit with
-// no such upload is refused with bad_request and writes nothing.
+// no such upload is refused with bad_request and writes nothing. Handoff
+// is as WriteRequest's: the pointer is a write.
 type FileCommitRequest struct {
-	Path   string `json:"path"`
-	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"`
+	Path    string `json:"path"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
+	Handoff int64  `json:"handoff,omitempty"`
 }
 
 // FileCommitResponse is the pointer item billet wrote for the file.
@@ -440,6 +444,10 @@ type Error struct {
 	Message string `json:"message,omitempty"`
 	Op      *int   `json:"op,omitempty"`
 	From    int64  `json:"from,omitempty"`
+	Where   string `json:"where,omitempty"`
+	// Attempt is set on a busy refusal from a collection's destination
+	// that holds a sealed handoff attempt: the attempt it waits on.
+	Attempt string `json:"attempt,omitempty"`
 }
 
 func (e *Error) Error() string {
@@ -449,6 +457,9 @@ func (e *Error) Error() string {
 	}
 	if e.Message != "" {
 		s += ": " + e.Message
+	}
+	if e.Where != "" {
+		s += " (now at " + e.Where + ")"
 	}
 	return s
 }

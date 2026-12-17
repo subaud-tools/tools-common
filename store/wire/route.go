@@ -20,7 +20,8 @@ import (
 //     ChangesResponse), files/put (FilePutRequest, FilePutResponse),
 //     files/commit (FileCommitRequest, FileCommitResponse), files/get
 //     (FileGetRequest, FileGetResponse) and ticket (TicketRequest,
-//     TicketResponse).
+//     TicketResponse); on a person scope, the collection ops too (see
+//     Collection).
 //   - A file's bytes never travel in these bodies: files/put answers a link
 //     the client PUTs the bytes to (with the link's headers), then
 //     files/commit checks what arrived and writes the pointer; files/get
@@ -29,7 +30,8 @@ import (
 //   - A state refusal is always an Error body, with the status StatusOf its
 //     code: 400 bad_request, 403 forbidden (a machine of another workspace),
 //     404 not_found (also no grant, or an unknown workspace or tool), 409
-//     condition_failed, 410 reload (with From), 413 too_large, 503 busy (the
+//     condition_failed and moved (with Where), 410 reload (with From), 413
+//     too_large, 503 busy (the
 //     write lost the race for the scope's counter five times; nothing was
 //     written). billet's guard in front of it answers its own 401 (sign in
 //     again) and 403 (no X-Billet) as {"error": "..."}, not as an Error; a
@@ -56,7 +58,9 @@ const (
 // Values lists the ops.
 func (StateOp) Values() []string {
 	return []string{string(OpGet), string(OpQuery), string(OpWrite), string(OpChanges),
-		string(OpFilePut), string(OpFileCommit), string(OpFileGet), string(OpTicket)}
+		string(OpFilePut), string(OpFileCommit), string(OpFileGet), string(OpTicket),
+		string(OpCollectionGet), string(OpCollectionBegin), string(OpCollectionImport), string(OpCollectionDigest),
+		string(OpCollectionFinish), string(OpCollectionTake), string(OpCollectionAbort)}
 }
 
 // StatePrefix is the start of every state API path.
@@ -77,8 +81,8 @@ const TicketParam = "ticket"
 const PingFrame = `{"type":"ping"}`
 
 // StatusOf is the HTTP status a server answers an Error with code with:
-// 400 bad_request, 403 forbidden, 404 not_found, 409 condition_failed, 410
-// reload, 413 too_large, 503 busy, and 500 any other.
+// 400 bad_request, 403 forbidden, 404 not_found, 409 condition_failed and
+// moved, 410 reload, 413 too_large, 503 busy, and 500 any other.
 func StatusOf(code string) int {
 	switch code {
 	case CodeBadRequest:
@@ -87,7 +91,7 @@ func StatusOf(code string) int {
 		return http.StatusForbidden
 	case CodeNotFound:
 		return http.StatusNotFound
-	case CodeConditionFailed:
+	case CodeConditionFailed, CodeMoved:
 		return http.StatusConflict
 	case CodeReload:
 		return http.StatusGone

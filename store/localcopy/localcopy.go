@@ -55,10 +55,13 @@ type Options struct {
 
 // Store is a tool's local copy of one billet workspace's state.
 type Store struct {
-	path   string
-	tool   wire.Tool
+	path string
+	tool wire.Tool
+	// follow is where the copy follows: state guards it, as a collection's
+	// copy re-points it (repoint).
 	follow local.Follow
 	remote *billet.Store
+	dial   Dial // a collection's copy's, nil for a workspace's
 	opts   Options
 
 	// mu guards cur: every read holds it shared, and the swap after a
@@ -104,6 +107,10 @@ var _ store.Store = (*Store)(nil)
 // or workspace, or a plain local database with items in it, is refused.
 // The copy takes remote over and closes it with itself.
 func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store, f local.Follow, opts Options) (*Store, error) {
+	return open(ctx, path, tool, remote, f, nil, opts)
+}
+
+func open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store, f local.Follow, dial Dial, opts Options) (*Store, error) {
 	if opts.MinRetry <= 0 {
 		opts.MinRetry = time.Second
 	}
@@ -145,7 +152,7 @@ func Open(ctx context.Context, path string, tool wire.Tool, remote *billet.Store
 		_ = cur.Close()
 		return nil, err
 	}
-	s := &Store{path: path, tool: tool, follow: local.Follow{Address: f.Address, Workspace: f.Workspace}, remote: remote, opts: opts,
+	s := &Store{path: path, tool: tool, follow: local.Follow{Address: f.Address, Workspace: f.Workspace}, remote: remote, dial: dial, opts: opts,
 		cur: cur, cursor: cursor, filled: held.Filled, moved: make(chan struct{}), feeds: map[*feed]struct{}{}, done: make(chan struct{}),
 		sent: make(chan struct{}), delivered: make(chan struct{}), wake: make(chan struct{}, 1), watched: make(chan struct{})}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
@@ -325,6 +332,7 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 	defer s.expect()()
 	seq, err := s.remote.Write(ctx, sent)
 	if err != nil {
+		s.followMove(ctx, err)
 		return 0, unreachable(err)
 	}
 	return s.reach(ctx, seq)
@@ -382,6 +390,7 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 	defer s.expect()()
 	it, err := s.remote.PutFile(ctx, path, data)
 	if err != nil {
+		s.followMove(ctx, err)
 		return wire.Item{}, unreachable(err)
 	}
 	seq, err := s.reach(ctx, it.Seq)

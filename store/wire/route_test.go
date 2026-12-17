@@ -17,6 +17,14 @@ func TestStatePathNamesTheScopeAndTheOp(t *testing.T) {
 		OpFileGet:    "/api/state/ws-1/diazo/files/get",
 		OpFileCommit: "/api/state/ws-1/diazo/files/commit",
 		OpTicket:     "/api/state/ws-1/diazo/ticket",
+		// The handoff's ops, on a person's scope as on any other.
+		OpCollectionGet:    "/api/state/ws-1/diazo/collection/get",
+		OpCollectionBegin:  "/api/state/ws-1/diazo/collection/begin",
+		OpCollectionImport: "/api/state/ws-1/diazo/collection/import",
+		OpCollectionDigest: "/api/state/ws-1/diazo/collection/digest",
+		OpCollectionFinish: "/api/state/ws-1/diazo/collection/finish",
+		OpCollectionTake:   "/api/state/ws-1/diazo/collection/take",
+		OpCollectionAbort:  "/api/state/ws-1/diazo/collection/abort",
 	} {
 		if got := StatePath("ws-1", Diazo, op); got != want {
 			t.Errorf("StatePath(%s) = %q, want %q", op, got, want)

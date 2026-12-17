@@ -55,6 +55,9 @@ func (s *Store) Stage(ctx context.Context, w wire.WriteRequest, made time.Time) 
 		if seq, err = s.next(ctx, tx); err != nil {
 			return err
 		}
+		if err := s.guard(ctx, tx, "", w.Handoff); err != nil {
+			return err
+		}
 		rests := make([]rest, len(w.Ops))
 		for i, op := range w.Ops {
 			k := opKey(op)
@@ -137,6 +140,9 @@ func (s *Store) StageFile(ctx context.Context, path string, data []byte, made ti
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if seq, err = s.next(ctx, tx); err != nil {
+			return err
+		}
+		if err := s.guard(ctx, tx, "", 0); err != nil {
 			return err
 		}
 		if ptr, err = s.filePointer(ctx, tx, path, data); err != nil {
