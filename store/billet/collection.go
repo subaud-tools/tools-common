@@ -170,6 +170,9 @@ func (s *Store) Digest(ctx context.Context, r wire.CollectionDigestRequest) (wir
 // Import uploads each printed file's bytes the page's live pointers name (as
 // PutFile does, with files/put), then sends the page to collection/import.
 func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
+	// The uploads and the page go to one address: an import a repoint cuts
+	// fails as unavailable, to be sent again.
+	ctx = s.fenced(ctx)
 	for _, it := range r.Items {
 		if it.PK != wire.FilePartition || it.Deleted {
 			continue

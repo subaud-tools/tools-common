@@ -85,7 +85,12 @@ func (s *Store) forward(f local.Forward) error {
 	}
 	err = unreachable(err)
 	var mv *wire.Error
-	if s.dial != nil && errors.As(err, &mv) && mv.Code == wire.CodeMoved {
+	// A change the tool sent naming a handoff number that the collection's
+	// authority itself refuses as moved names a number gone by: it is
+	// handed back as refused, once (one that named none was stamped with
+	// the number held when sent, and is read again by billet's store).
+	named := f.File == nil && f.Write.Handoff != 0
+	if s.dial != nil && errors.As(err, &mv) && mv.Code == wire.CodeMoved && !(named && mv.Where == s.following().Address) {
 		if s.followMove(s.ctx, err) {
 			return nil // sent again, to the collection's new authority
 		}

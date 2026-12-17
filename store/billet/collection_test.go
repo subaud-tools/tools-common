@@ -199,3 +199,36 @@ func TestAnUploadCutByARepointIsSentAgain(t *testing.T) {
 		}
 	}
 }
+
+// An import whose upload a repoint cuts fails as unavailable, and nothing
+// is staged at the new address.
+func TestAnImportCutByARepointIsSentAgain(t *testing.T) {
+	ctx := context.Background()
+	a, b := storetest.NewServer(t), storetest.NewServer(t)
+	h := held{arrived: make(chan struct{}, 1), release: make(chan struct{})}
+	st, err := OpenCollection(Machine(a.URL, unsigned, &http.Client{Transport: h}), storetest.CollectionOwner, wire.Kempt, StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	ptr, _ := json.Marshal(wire.FilePointer{Path: "a.md", Hash: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb", Size: 1})
+	src := wire.Collection{Tool: wire.Kempt, Owner: storetest.CollectionOwner, Authority: "https://elsewhere.example.com", Handoff: 1}
+	req := wire.CollectionImportRequest{Collection: src, Attempt: "2-x", Head: 1, First: true, Done: true, Items: []wire.Item{{Key: wire.FileKey("a.md"), Data: ptr, Seq: 1}}}
+	done := make(chan error, 1)
+	go func() { done <- st.Import(ctx, req, map[string][]byte{"a.md": []byte("a")}) }()
+	<-h.arrived
+	repointed := make(chan struct{})
+	go func() {
+		st.Repoint(Machine(b.URL, unsigned, nil))
+		close(repointed)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	close(h.release)
+	if err := <-done; !errors.Is(err, store.ErrUnavailable) {
+		t.Fatalf("an import cut by a repoint: %v, want unavailable", err)
+	}
+	<-repointed
+	if _, err := openCollectionOn(t, b.URL).Digest(ctx, wire.CollectionDigestRequest{Attempt: "2-x"}); err == nil {
+		t.Fatal("the cut import was staged at the new address")
+	}
+}
