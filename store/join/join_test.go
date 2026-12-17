@@ -713,14 +713,22 @@ func TestConcurrentDoneEjectingBothLand(t *testing.T) {
 		if err := saveJoin(billet.Join{Address: "a", Workspace: "ws", Ejecting: true, ToCopy: []wire.Tool{wire.Diazo, wire.Muster}}); err != nil {
 			t.Fatal(err)
 		}
-		errs := make(chan error, 2)
-		for _, tool := range []wire.Tool{wire.Diazo, wire.Muster} { // the tools that join a folder
+		// Every goroutine is waited for before the test can end, failing or
+		// not: one still running after t.Setenv's cleanup restores
+		// BILLET_HOME writes the real join.json (it emptied it on 2026-12-17).
+		toolsThatJoin := []wire.Tool{wire.Diazo, wire.Muster}
+		errs := make(chan error, len(toolsThatJoin))
+		for _, tool := range toolsThatJoin {
 			go func() { errs <- billet.DoneEjecting("ws", tool) }()
 		}
-		for range 2 {
+		var failed []error
+		for range toolsThatJoin {
 			if err := <-errs; err != nil {
-				t.Fatal(err)
+				failed = append(failed, err)
 			}
+		}
+		if len(failed) > 0 {
+			t.Fatal(failed)
 		}
 		if j, ok, err := loadJoin(); ok || err != nil {
 			t.Fatalf("round %d: the setting is still there: %+v, %v", i, j, err)
