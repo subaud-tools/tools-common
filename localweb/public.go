@@ -12,7 +12,8 @@ import (
 // addresses: on a hosted workspace it is the workspace's own domain
 // (<ws>.<domain>), and each tool's page is https://<tool>.<that domain>,
 // reached through a proxy that forwards to the tool's loopback server. Unset,
-// as on every Mac, nothing changes: pages are on 127.0.0.1 only.
+// as on every device that isn't a workspace, nothing changes: pages are on
+// 127.0.0.1 only.
 const PublicDomainEnv = "PAGE_PUBLIC_DOMAIN"
 
 // PublicHomeEnv names the tool whose page is the public domain itself,

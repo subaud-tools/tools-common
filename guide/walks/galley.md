@@ -45,7 +45,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Your approval is being saved. When it is, a Share button appears at the bottom of the document, beside the time you approved it.
 
 Press Share.
-Share hands the approved document to someone else. Download saves it as a web page or as Markdown. On a Mac, Share HTML and Share Markdown put the file on your clipboard, so pasting into a chat attaches it. Close the menu when you've looked.
+Share hands the approved document to someone else. Download saves it as a web page or as Markdown. On macOS, Share HTML and Share Markdown put the file on your clipboard, so pasting into a chat attaches it. Close the menu when you've looked.
 
 ## end
 learned: Select words and add an instruction to ask for a change.

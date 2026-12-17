@@ -72,7 +72,7 @@ type Item struct {
 // Check is one machine's or one workspace's answer.
 type Check struct {
 	Scope Scope `json:"scope"`
-	// Name: "This Mac", "timewalk".
+	// Name: "This device", "timewalk".
 	Name string `json:"name"`
 	// Folder is a workspace's folder on this machine.
 	Folder    string    `json:"folder,omitempty"`
