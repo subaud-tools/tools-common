@@ -4,6 +4,16 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.22.0
+
+### Added
+- Collections: a set of one tool's records with an owner, one authority (the local device or one billet deployment) and a handoff number. `wire` gains the person scope (`/api/state/~<login>/<tool>/<op>`), the collection header, `WriteRequest.Handoff` (a write naming a number the place doesn't hold is refused `moved`, naming where the collection is now), the `collection/*` ops, the digest and `kempt` on the list of tools. `local.OpenCollection` keeps one in the local database: only its owner writes, and a place that gave up authority keeps its copy read only.
+- `store/handoff`: `Run` moves a collection's authority. The destination copies while the source takes edits, then the source stops taking edits, the destination catches up, and the two digests are compared; only when they match does the source finish and the destination take over. Each move is one attempt, staged at the destination beside the copy it keeps and sealed once compared; a mismatch, an unreachable place or a lost answer aborts both sides and changes nothing, and a move stopped after the source finished is completed by running it again.
+- `store/billet` and `store/storetest`: the client calls and the test server for the person scope and the handoff ops, and the conformance suite run on collections. `store/localcopy.OpenCollection` follows a collection to its new authority after a move, sending its waiting changes there in order and never dropping one for a move it can't follow yet.
+
+### Changed
+- `store/join`: TestConcurrentDoneEjectingBothLand waits for every goroutine before it can end, failing or not: one left running after `t.Setenv`'s cleanup wrote the real `join.json`.
+
 ## 0.201.0
 
 ### Changed
