@@ -23,8 +23,11 @@ type Dial func(ctx context.Context, address string) (*billet.Client, error)
 // from its cursor there, as the handoff kept every sequence. A waiting
 // change refused that way is sent again to the new authority, in order with
 // the rest. A copy that followed its collection to another address before
-// opens there. A move to the device (wire.Local) or an address dial can't
-// reach leaves the changes waiting, tried again after the backoff.
+// opens there. A move refusal never drops a waiting change: a move to an
+// address dial can't reach leaves the changes waiting, tried again after
+// the backoff until it can; a move back to the device (wire.Local) leaves
+// them waiting until the tool opens the collection on the device itself
+// (store/local's OpenCollection) and takes them over (kempt's work, PLAN3).
 func OpenCollection(ctx context.Context, path string, tool wire.Tool, login string, remote *billet.Store, dial Dial, opts Options) (*Store, error) {
 	f := local.Follow{Address: remote.Name(), Workspace: wire.PersonScope(login)}
 	db, err := local.Open(ctx, path, tool, opts.Local)

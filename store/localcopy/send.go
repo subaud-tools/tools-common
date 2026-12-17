@@ -84,8 +84,14 @@ func (s *Store) forward(f local.Forward) error {
 		return s.answered(f.ID, seq)
 	}
 	err = unreachable(err)
-	if s.followMove(s.ctx, err) {
-		return nil // sent again, to the collection's new authority
+	var mv *wire.Error
+	if s.dial != nil && errors.As(err, &mv) && mv.Code == wire.CodeMoved {
+		if s.followMove(s.ctx, err) {
+			return nil // sent again, to the collection's new authority
+		}
+		// A move the copy can't follow yet never drops the change: it
+		// waits, and is tried again after the backoff.
+		return err
 	}
 	var we *wire.Error
 	if !errors.As(err, &we) || errors.Is(err, store.ErrBusy) || errors.Is(err, store.ErrUnavailable) {
