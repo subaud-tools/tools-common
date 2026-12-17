@@ -36,12 +36,18 @@ type StoreOptions struct {
 // Store is one tool's store in one billet workspace, over the state API
 // (wire.StateOp) through a Client, as a person or as a workspace machine.
 type Store struct {
-	c         *Client
+	// cp is the client calls go through: Repoint replaces it when a
+	// collection's authority moved to another deployment.
+	cp        atomic.Pointer[Client]
 	workspace string
 	tool      wire.Tool
 	opts      StoreOptions
-	logf      atomic.Pointer[func(string, ...any)] // nil writes nothing
-	stepf     atomic.Pointer[func(string, int64)]  // nil reports nothing
+	// A collection's (OpenCollection): its owner, and the handoff number its
+	// writes carry, 0 until it is read.
+	login   string
+	handoff atomic.Int64
+	logf    atomic.Pointer[func(string, ...any)] // nil writes nothing
+	stepf   atomic.Pointer[func(string, int64)]  // nil reports nothing
 
 	// When a feed of the store's last connected, last read a frame of any
 	// type, and last got a push of changes, in Unix nanoseconds (FeedHeard).
@@ -77,7 +83,8 @@ func Open(c *Client, workspace string, tool wire.Tool, opts StoreOptions) (*Stor
 	if opts.MaxBackoff < opts.MinBackoff {
 		opts.MaxBackoff = opts.MinBackoff
 	}
-	s := &Store{c: c, workspace: workspace, tool: tool, opts: opts, feeds: map[*feed]struct{}{}}
+	s := &Store{workspace: workspace, tool: tool, opts: opts, feeds: map[*feed]struct{}{}}
+	s.cp.Store(c)
 	s.SetLogf(opts.Logf)
 	return s, nil
 }
@@ -146,7 +153,7 @@ func (s *Store) log(format string, args ...any) {
 // bare 503 is busy; any other refusal (billet's guard's 401 and 403, a
 // proxy's 502) stays the Client's error.
 func (s *Store) call(ctx context.Context, op wire.StateOp, req, resp any) error {
-	answer, err := s.c.Call(ctx, http.MethodPost, wire.StatePath(s.workspace, s.tool, op), req)
+	answer, err := s.c().Call(ctx, http.MethodPost, wire.StatePath(s.workspace, s.tool, op), req)
 	if err != nil {
 		return refusal(err)
 	}
@@ -247,7 +254,11 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 		return 0, err
 	}
 	var resp wire.WriteResponse
-	if err := s.call(ctx, wire.OpWrite, w, &resp); err != nil {
+	err := s.stamped(ctx, func(handoff int64) error {
+		w.Handoff = handoff
+		return s.call(ctx, wire.OpWrite, w, &resp)
+	})
+	if err != nil {
 		return 0, err
 	}
 	return resp.Seq, nil

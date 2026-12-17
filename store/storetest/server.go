@@ -49,6 +49,12 @@ import (
 // pointer only when the bytes uploaded for the path have the size and hash
 // it names, and refuses with bad_request otherwise; files/get answers a
 // download link to the committed bytes.
+//
+// A person scope (wire.PersonScope) is that person's collection of the
+// tool's records, kept with this server's URL as its place: it answers the
+// collection ops as billet will, and only its owner's calls (CallAs says who
+// calls). It holds no collection until NewCollection makes one or a
+// handoff imports one.
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
@@ -82,6 +88,7 @@ type Server struct {
 	keyOnly     int
 	links       map[string]fileLink   // by token
 	uploaded    map[fileRef]fileBytes // what each path's upload link took
+	as          string                // who calls a person scope; "" is its owner
 }
 
 // LinkTTL is how long a file link the server answers lasts, as billet's.
@@ -458,15 +465,44 @@ func (s *Server) pushWrite(sc scope, b wire.Batch) {
 	}
 }
 
+// CallAs makes every call to a person scope from now on login's, as
+// billet reads the caller from the sign-in; "" (the default) is the scope's
+// own person.
+func (s *Server) CallAs(login string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.as = login
+}
+
+// NewCollection makes login's collection of tool's records here, with this
+// server its authority at handoff 1.
+func (s *Server) NewCollection(login string, tool wire.Tool) {
+	if _, err := s.open(context.Background(), scope{workspace: wire.PersonScope(login), tool: tool}, true); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
 // store is the scope's local store, opened on first use.
 func (s *Server) store(ctx context.Context, sc scope) (*local.Store, error) {
+	return s.open(ctx, sc, false)
+}
+
+// open is the scope's local store, opened on first use: a person scope's
+// as a collection with this server as its place, made here when create.
+func (s *Server) open(ctx context.Context, sc scope, create bool) (*local.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if st, ok := s.stores[sc]; ok {
 		return st, nil
 	}
 	path := filepath.Join(s.t.TempDir(), string(sc.tool)+".db")
-	st, err := local.Open(ctx, path, sc.tool, local.Options{Now: Clock(s.t).Now})
+	var st *local.Store
+	var err error
+	if login, ok := wire.PersonOf(sc.workspace); ok {
+		st, err = local.OpenCollection(ctx, path, sc.tool, login, local.CollectionOptions{Options: local.Options{Now: Clock(s.t).Now}, Place: s.URL, Create: create})
+	} else {
+		st, err = local.Open(ctx, path, sc.tool, local.Options{Now: Clock(s.t).Now})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -567,8 +603,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.calls[op]++
-	delay := s.delay
+	delay, caller := s.delay, s.as
 	s.mu.Unlock()
+	login, person := wire.PersonOf(sc.workspace)
+	if caller == "" {
+		caller = login
+	}
+	if person && caller != login {
+		answerError(w, &wire.Error{Code: wire.CodeForbidden, Message: fmt.Sprintf("%s's collections are %s's alone", login, login)})
+		return
+	}
 	if delay > 0 {
 		w = &slowWriter{ResponseWriter: w, due: time.Now().Add(delay)}
 	}
@@ -629,7 +673,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if !decode(&req) {
 			return
 		}
-		seq, err := st.Write(ctx, req)
+		var seq int64
+		if person {
+			seq, err = st.WriteAs(ctx, caller, req)
+		} else {
+			seq, err = st.Write(ctx, req)
+		}
 		if err != nil {
 			answerError(w, err)
 			return
@@ -667,7 +716,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			answerError(w, &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("no upload of %s with %d bytes and SHA-256 %s", req.Path, req.Size, req.SHA256)})
 			return
 		}
-		it, err := st.PutFile(ctx, req.Path, up.data)
+		var it wire.Item
+		if person {
+			it, err = st.PutFileAs(ctx, caller, req.Handoff, req.Path, up.data)
+		} else {
+			it, err = st.PutFile(ctx, req.Path, up.data)
+		}
 		if err != nil {
 			answerError(w, err)
 			return
@@ -741,9 +795,87 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.issued++
 		s.mu.Unlock()
 		answer(w, http.StatusOK, wire.TicketResponse{Ticket: tk, URL: "ws" + strings.TrimPrefix(s.URL, "http") + "/socket", Expires: expires})
+	case wire.OpCollectionGet, wire.OpCollectionBegin, wire.OpCollectionImport, wire.OpCollectionDigest,
+		wire.OpCollectionFinish, wire.OpCollectionTake, wire.OpCollectionAbort:
+		if !person {
+			answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "a workspace holds no collection"})
+			return
+		}
+		s.collection(ctx, w, sc, st, op, decode)
 	default:
 		answerError(w, &wire.Error{Code: wire.CodeNotFound, Message: "no such op " + string(op)})
 	}
+}
+
+// collection answers a collection op on a person scope's store, as billet
+// does: an import takes each printed file's bytes from what its upload link
+// took, as files/commit does.
+func (s *Server) collection(ctx context.Context, w http.ResponseWriter, sc scope, st *local.Store, op wire.StateOp, decode func(any) bool) {
+	var c wire.Collection
+	var err error
+	switch op {
+	case wire.OpCollectionGet:
+		c, err = st.Collection(ctx)
+	case wire.OpCollectionBegin:
+		var req wire.CollectionBeginRequest
+		if !decode(&req) {
+			return
+		}
+		c, err = st.Begin(ctx, req)
+	case wire.OpCollectionFinish:
+		var req wire.CollectionFinishRequest
+		if !decode(&req) {
+			return
+		}
+		c, err = st.Finish(ctx, req)
+	case wire.OpCollectionTake:
+		var req wire.CollectionTakeRequest
+		if !decode(&req) {
+			return
+		}
+		c, err = st.Take(ctx, req)
+	case wire.OpCollectionAbort:
+		var req wire.CollectionAbortRequest
+		if !decode(&req) {
+			return
+		}
+		c, err = st.Abort(ctx, req)
+	case wire.OpCollectionDigest:
+		d, err := st.Digest(ctx)
+		if err != nil {
+			answerError(w, err)
+			return
+		}
+		answer(w, http.StatusOK, wire.CollectionDigestResponse{Digest: d})
+		return
+	case wire.OpCollectionImport:
+		var req wire.CollectionImportRequest
+		if !decode(&req) {
+			return
+		}
+		files := map[string][]byte{}
+		s.mu.Lock()
+		for _, it := range req.Items {
+			if up, ok := s.uploaded[fileRef{sc, it.SK}]; ok && it.PK == wire.FilePartition {
+				files[it.SK] = up.data
+			}
+		}
+		s.mu.Unlock()
+		if err := st.Import(ctx, req, files); err != nil {
+			answerError(w, err)
+			return
+		}
+		s.mu.Lock()
+		s.heads[sc] = max(s.heads[sc], req.Head)
+		s.mu.Unlock()
+		answer(w, http.StatusOK, wire.CollectionImportResponse{})
+		return
+	}
+	if err != nil {
+		answerError(w, err)
+		return
+	}
+	answer(w, http.StatusOK, wire.CollectionResponse{Collection: c})
 }
 
 // checksumHeader is the header an upload link's PUT carries: the bytes'

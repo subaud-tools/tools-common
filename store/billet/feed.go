@@ -96,7 +96,7 @@ func (s *Store) connect(ctx context.Context) (*socket, error) {
 	q := u.Query()
 	q.Set(wire.TicketParam, t.Ticket)
 	u.RawQuery = q.Encode()
-	hc := *s.c.http
+	hc := *s.c().http
 	hc.Timeout = 0 // websocket takes its deadline from the context
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
