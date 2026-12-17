@@ -84,6 +84,9 @@ func (s *Store) forward(f local.Forward) error {
 		return s.answered(f.ID, seq)
 	}
 	err = unreachable(err)
+	if s.followMove(s.ctx, err) {
+		return nil // sent again, to the collection's new authority
+	}
 	var we *wire.Error
 	if !errors.As(err, &we) || errors.Is(err, store.ErrBusy) || errors.Is(err, store.ErrUnavailable) {
 		return err

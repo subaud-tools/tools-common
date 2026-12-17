@@ -268,7 +268,7 @@ func (s *Store) fresh() (*local.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := st.SetFollow(s.ctx, s.follow); err != nil {
+	if err := st.SetFollow(s.ctx, s.following()); err != nil {
 		_ = st.Close()
 		return nil, err
 	}
