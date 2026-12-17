@@ -17,12 +17,12 @@ asks:
 
 ## When to skip it
 
-- All your work happens on one Mac: the suite there is enough.
+- All your work happens on one device: the suite there is enough.
 - You don't have an AWS account you can deploy into, with a Route 53 domain for the start page.
 
 ## Where it sits
 
-Under everything else. billet gives a project its machine; cast, diazo, galley and the rest run on it as they do on your Mac. Work in diazo moves from your laptop to a workspace and back with Move to workspace… on its page, and its agent can be started on the workspace's machine from anywhere.
+Under everything else. billet gives a project its machine; cast, diazo, galley and the rest run on it as they do on your device. Work in diazo moves from your laptop to a workspace and back with Move to workspace… on its page, and its agent can be started on the workspace's machine from anywhere.
 
 ## Pointers
 
