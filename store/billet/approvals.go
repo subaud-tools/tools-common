@@ -10,10 +10,13 @@ import (
 )
 
 // Key reads the deployment's key document (wire.KeyPath): its address and
-// the public key it signs calls between billets with. A document naming no
-// address or holding no Ed25519 public key is an error.
+// the public key it signs calls between billets with. It is read from the
+// client's own origin only, over https (plain http only on this computer),
+// following no redirect. A document naming another address than the
+// client's (compared in wire.CanonicalAddress form), or holding no usable
+// Ed25519 public key, is an error.
 func (c *Client) Key(ctx context.Context) (wire.KeyDocument, error) {
-	answer, err := c.Call(ctx, http.MethodGet, wire.KeyPath, nil)
+	answer, err := c.call(ctx, http.MethodGet, wire.KeyPath, nil, true)
 	if err != nil {
 		return wire.KeyDocument{}, err
 	}
@@ -24,7 +27,22 @@ func (c *Client) Key(ctx context.Context) (wire.KeyDocument, error) {
 	if err := wire.CheckApproval(doc.Address, doc.Key); err != nil {
 		return wire.KeyDocument{}, fmt.Errorf("%s's key: %w", c.Address(), err)
 	}
+	if err := sameBillet(c.Address(), doc); err != nil {
+		return wire.KeyDocument{}, err
+	}
 	return doc, nil
+}
+
+// sameBillet refuses a key document naming another billet than address.
+func sameBillet(address string, doc wire.KeyDocument) error {
+	want, err := wire.CanonicalAddress(address)
+	if err != nil {
+		return err
+	}
+	if got, err := wire.CanonicalAddress(doc.Address); err != nil || got != want {
+		return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("the key document names %q, not %s, the billet it is for", doc.Address, want)}
+	}
+	return nil
 }
 
 // person refuses an approval or pointer op on a store that is no
@@ -52,17 +70,24 @@ func (s *Store) Approvals(ctx context.Context) ([]wire.Approval, error) {
 	return s.approvals(ctx, wire.OpApprovalsList, wire.ApprovalsListRequest{})
 }
 
-// Approve approves the billet doc names, with its key (approvals/add), at
-// the collection's handoff number as a write carries it, and answers the
-// approvals as they stand.
-func (s *Store) Approve(ctx context.Context, doc wire.KeyDocument) ([]wire.Approval, error) {
-	if err := wire.CheckApproval(doc.Address, doc.Key); err != nil {
+// Approve approves the billet at address, the one the person picked, with
+// the key its document doc names (approvals/add), at the collection's
+// handoff number as a write carries it, and answers the approvals as they
+// stand. A doc naming another address (compared in wire.CanonicalAddress
+// form) is refused with bad_request: a billet can't claim another's
+// approval.
+func (s *Store) Approve(ctx context.Context, address string, doc wire.KeyDocument) ([]wire.Approval, error) {
+	if err := sameBillet(address, doc); err != nil {
 		return nil, err
 	}
+	if err := wire.CheckApproval(address, doc.Key); err != nil {
+		return nil, err
+	}
+	address, _ = wire.CanonicalAddress(address)
 	var list []wire.Approval
 	err := s.stamped(ctx, 0, func(handoff int64) error {
 		var err error
-		list, err = s.approvals(ctx, wire.OpApprovalsAdd, wire.ApprovalAddRequest{Handoff: handoff, Billet: doc.Address, Key: doc.Key})
+		list, err = s.approvals(ctx, wire.OpApprovalsAdd, wire.ApprovalAddRequest{Handoff: handoff, Billet: address, Key: doc.Key})
 		return err
 	})
 	return list, err

@@ -3,6 +3,7 @@ package wire
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -174,7 +175,7 @@ func TestTheKeyDocumentReadsBack(t *testing.T) {
 // Approvals and pointers live under "~" partitions, which only their own
 // ops write: an ordinary write naming one is refused, naming the op.
 func TestAnOrdinaryWriteLeavesReservedPartitionsAlone(t *testing.T) {
-	if k := ApprovalKey(approved); k.PK != ApprovalPartition || k.SK != approved || !Reserved(k.PK) {
+	if k := ApprovalKey(approved); k.PK != ApprovalPartition || k.SK != "work.example.com" || !Reserved(k.PK) {
 		t.Fatalf("ApprovalKey = %+v", k)
 	}
 	if Reserved("layer") || Reserved(FilePartition) {
@@ -194,5 +195,64 @@ func TestAnOrdinaryWriteLeavesReservedPartitionsAlone(t *testing.T) {
 	}
 	if err := CheckUnreserved(WriteRequest{Ops: []Op{ok}}); err != nil {
 		t.Errorf("an ordinary write: %v", err)
+	}
+}
+
+// identity is the encoding of the identity point (y = 1, x = 0): every
+// signature with R the identity and S = 0 verifies under it.
+var identity = ed25519.PublicKey(append([]byte{1}, make([]byte, 31)...))
+
+// A small-order key (the identity point, all-zero, the order-2 and order-8
+// points) is no key: an approval of one is refused, and so is a call
+// checked with one, even one that verifies under it.
+func TestASmallOrderKeyIsRefused(t *testing.T) {
+	pMinus1 := make([]byte, 32)
+	for i := range pMinus1 {
+		pMinus1[i] = 0xff
+	}
+	pMinus1[0], pMinus1[31] = 0xec, 0x7f
+	order8, _ := hex.DecodeString("26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05")
+	weak := map[string]ed25519.PublicKey{
+		"the identity": identity, "all zero": make([]byte, 32), "order 2": pMinus1, "order 8": order8,
+		"the identity, sign bit set": append(append([]byte{1}, make([]byte, 30)...), 0x80),
+	}
+	for name, k := range weak {
+		if !WeakKey(k) {
+			t.Errorf("%s is not weak", name)
+		}
+		if !errors.Is(CheckApproval(keeper, k), &Error{Code: CodeBadRequest}) {
+			t.Errorf("approving %s was not refused", name)
+		}
+	}
+	for range 20 {
+		if pub, _ := newKey(t); WeakKey(pub) {
+			t.Fatalf("a generated key %x is weak", pub)
+		}
+	}
+	_, priv := newKey(t)
+	c := signedCall(t, priv)
+	// R the identity and S = 0: a signature anyone can make for the identity.
+	c.Signature = append(append([]byte{1}, make([]byte, 31)...), make([]byte, 32)...)
+	refusedForbidden(t, "a call checked with the identity", c.Check(identity, signedNow, alicesPlace))
+}
+
+// Addresses compare in one form: no https:// scheme, host lower case, no
+// trailing slash or default port; plain http keeps its scheme.
+func TestAddressesCompareInCanonicalForm(t *testing.T) {
+	for in, want := range map[string]string{
+		"billet.example.com":              "billet.example.com",
+		"https://Billet.Example.com/":     "billet.example.com",
+		"https://billet.example.com:443":  "billet.example.com",
+		"https://billet.example.com:8443": "billet.example.com:8443",
+		"http://127.0.0.1:5000":           "http://127.0.0.1:5000",
+	} {
+		if got, err := CanonicalAddress(in); err != nil || got != want {
+			t.Errorf("CanonicalAddress(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "ftp://x", "https://x/api", "https://u@x", "https://x?a=1"} {
+		if got, err := CanonicalAddress(bad); err == nil {
+			t.Errorf("CanonicalAddress(%q) = %q", bad, got)
+		}
 	}
 }

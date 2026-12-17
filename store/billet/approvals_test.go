@@ -8,6 +8,9 @@ import (
 	"errors"
 	"testing"
 
+	"net/http"
+	"net/http/httptest"
+
 	"github.com/subaud-tools/tools-common/store/handoff"
 	"github.com/subaud-tools/tools-common/store/storetest"
 	"github.com/subaud-tools/tools-common/store/wire"
@@ -46,13 +49,13 @@ func TestApprovalsRoundTrip(t *testing.T) {
 		t.Fatalf("Approvals before any = %+v, %v", list, err)
 	}
 	work := otherBillet(t, "https://work.example.com")
-	list, err := st.Approve(ctx, work)
-	if err != nil || len(list) != 1 || list[0].Billet != work.Address || !list[0].Key.Equal(work.Key) ||
+	list, err := st.Approve(ctx, work.Address, work)
+	if err != nil || len(list) != 1 || list[0].Billet != "work.example.com" || !list[0].Key.Equal(work.Key) ||
 		!list[0].When.Equal(storetest.Clock(t).Now()) {
 		t.Fatalf("Approve = %+v, %v", list, err)
 	}
 	again := otherBillet(t, work.Address)
-	if list, err = st.Approve(ctx, again); err != nil || len(list) != 1 || !list[0].Key.Equal(again.Key) {
+	if list, err = st.Approve(ctx, again.Address, again); err != nil || len(list) != 1 || !list[0].Key.Equal(again.Key) {
 		t.Fatalf("Approve again = %+v, %v", list, err)
 	}
 	if list, err = st.Approvals(ctx); err != nil || len(list) != 1 || !list[0].Key.Equal(again.Key) {
@@ -63,7 +66,7 @@ func TestApprovalsRoundTrip(t *testing.T) {
 			t.Fatalf("Withdraw = %+v, %v", list, err)
 		}
 	}
-	if _, err := st.Approve(ctx, wire.KeyDocument{Address: work.Address, Key: work.Key[:8]}); !errors.Is(err, &wire.Error{Code: wire.CodeBadRequest}) {
+	if _, err := st.Approve(ctx, work.Address, wire.KeyDocument{Address: work.Address, Key: work.Key[:8]}); !errors.Is(err, &wire.Error{Code: wire.CodeBadRequest}) {
 		t.Fatalf("approving a short key: %v, want bad_request", err)
 	}
 }
@@ -76,7 +79,7 @@ func TestApprovalsMoveWithTheCollection(t *testing.T) {
 	home.NewCollection(storetest.CollectionOwner, wire.Kempt)
 	from, to := openCollectionOn(t, home.URL), openCollectionOn(t, work.URL)
 	approval := otherBillet(t, "https://other.example.com")
-	if _, err := from.Approve(ctx, approval); err != nil {
+	if _, err := from.Approve(ctx, approval.Address, approval); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := handoff.Run(ctx, from, to); err != nil || c.Authority != work.URL {
@@ -104,7 +107,7 @@ func TestAStrangerCantSeeOrChangeApprovals(t *testing.T) {
 	srv.NewCollection(storetest.CollectionOwner, wire.Kempt)
 	st := openCollectionOn(t, srv.URL)
 	work := otherBillet(t, "https://work.example.com")
-	if _, err := st.Approve(ctx, work); err != nil {
+	if _, err := st.Approve(ctx, work.Address, work); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.SetPointer(ctx, "https://home.example.com"); err != nil {
@@ -112,8 +115,11 @@ func TestAStrangerCantSeeOrChangeApprovals(t *testing.T) {
 	}
 	srv.CallAs("bob")
 	for name, err := range map[string]error{
-		"list":     func() error { _, err := st.Approvals(ctx); return err }(),
-		"add":      func() error { _, err := st.Approve(ctx, otherBillet(t, "https://bob.example.com")); return err }(),
+		"list": func() error { _, err := st.Approvals(ctx); return err }(),
+		"add": func() error {
+			_, err := st.Approve(ctx, "https://bob.example.com", otherBillet(t, "https://bob.example.com"))
+			return err
+		}(),
 		"remove":   func() error { _, err := st.Withdraw(ctx, work.Address); return err }(),
 		"pointer":  func() error { _, err := st.Pointer(ctx); return err }(),
 		"repoint":  func() error { _, err := st.SetPointer(ctx, "https://bob.example.com"); return err }(),
@@ -124,7 +130,7 @@ func TestAStrangerCantSeeOrChangeApprovals(t *testing.T) {
 		}
 	}
 	srv.CallAs("")
-	if list, err := st.Approvals(ctx); err != nil || len(list) != 1 || list[0].Billet != work.Address {
+	if list, err := st.Approvals(ctx); err != nil || len(list) != 1 || list[0].Billet != "work.example.com" {
 		t.Fatalf("Approvals after bob = %+v, %v", list, err)
 	}
 	if p, err := st.Pointer(ctx); err != nil || p.Where != "https://home.example.com" {
@@ -169,5 +175,60 @@ func TestThePointerNamesWhereTheCollectionIs(t *testing.T) {
 	}
 	if _, err := st.Pointer(ctx); !errors.Is(err, &wire.Error{Code: wire.CodeNotFound}) {
 		t.Fatalf("Pointer once removed: %v, want not_found", err)
+	}
+}
+
+// The person picks the billet to approve; a key document naming another
+// address (a billet claiming another's identity) is refused, and the
+// approval keeps the address the person picked, in canonical form.
+func TestApproveKeepsTheAddressThePersonPicked(t *testing.T) {
+	ctx := context.Background()
+	srv := storetest.NewServer(t)
+	srv.NewCollection(storetest.CollectionOwner, wire.Kempt)
+	st := openCollectionOn(t, srv.URL)
+	impostor := otherBillet(t, "https://home.example.com")
+	if _, err := st.Approve(ctx, "https://work.example.com", impostor); !errors.Is(err, &wire.Error{Code: wire.CodeBadRequest}) {
+		t.Fatalf("a key document naming another billet: %v, want bad_request", err)
+	}
+	if list, err := st.Approvals(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("Approvals after the impostor = %+v, %v", list, err)
+	}
+	work := otherBillet(t, "https://work.example.com")
+	list, err := st.Approve(ctx, "Work.Example.com/", work)
+	if err != nil || len(list) != 1 || list[0].Billet != "work.example.com" {
+		t.Fatalf("Approve with the picked address in another form = %+v, %v", list, err)
+	}
+	if list, err := st.Withdraw(ctx, "https://work.example.com"); err != nil || len(list) != 0 {
+		t.Fatalf("Withdraw in another form = %+v, %v", list, err)
+	}
+}
+
+// A key document naming another address than the billet it was read from
+// is refused.
+func TestKeyRefusesADocumentNamingAnotherBillet(t *testing.T) {
+	doc := otherBillet(t, "https://home.example.com")
+	liar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(doc)
+	}))
+	defer liar.Close()
+	if got, err := Machine(liar.URL, unsigned, nil).Key(context.Background()); err == nil {
+		t.Fatalf("Key = %+v from a billet naming another", got)
+	}
+}
+
+// The key is read from the billet picked and nowhere else: a redirect,
+// even to a billet serving a good document, is refused, and so is an
+// origin that is plain http and not this computer.
+func TestKeyFollowsNoRedirect(t *testing.T) {
+	srv := storetest.NewServer(t)
+	hop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, srv.URL+wire.KeyPath, http.StatusFound)
+	}))
+	defer hop.Close()
+	if got, err := Machine(hop.URL, unsigned, nil).Key(context.Background()); err == nil {
+		t.Fatalf("Key = %+v through a redirect", got)
+	}
+	if got, err := Machine("http://billet.example.com", unsigned, nil).Key(context.Background()); err == nil {
+		t.Fatalf("Key = %+v over plain http", got)
 	}
 }

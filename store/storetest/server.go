@@ -992,17 +992,17 @@ func (s *Server) approvals(ctx context.Context, w http.ResponseWriter, sc scope,
 			return
 		}
 		if err = wire.CheckApproval(req.Billet, req.Key); err == nil {
-			data, _ := json.Marshal(wire.Approval{Billet: req.Billet, Key: req.Key, When: Clock(s.t).Now()})
+			k := wire.ApprovalKey(req.Billet)
+			data, _ := json.Marshal(wire.Approval{Billet: k.SK, Key: req.Key, When: Clock(s.t).Now()})
 			_, err = s.writeAs(ctx, sc, st, caller, wire.WriteRequest{Handoff: req.Handoff,
-				Ops: []wire.Op{{Put: &wire.Item{Key: wire.ApprovalKey(req.Billet), Data: data}}}})
+				Ops: []wire.Op{{Put: &wire.Item{Key: k, Data: data}}}})
 		}
 	case wire.OpApprovalsRemove:
 		var req wire.ApprovalRemoveRequest
 		if !decode(&req) {
 			return
 		}
-		if req.Billet == "" {
-			err = wire.CheckApproval("", nil)
+		if _, err = wire.CanonicalAddress(req.Billet); err != nil {
 			break
 		}
 		k := wire.ApprovalKey(req.Billet)

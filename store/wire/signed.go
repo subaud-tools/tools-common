@@ -4,6 +4,8 @@ import (
 	"crypto/ed25519"
 	"encoding/binary"
 	"fmt"
+	"math/big"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -21,7 +23,8 @@ import (
 // workspace machines there, for the person's place, and forwards it as a
 // SignedCall to the address its pointer (OpPointerGet) names. The keeping
 // billet takes it only when Check passes with the key of an approval it
-// holds for the call's From, for its own address and the person's place,
+// holds for the call's From (at ApprovalKey(From)), for its own address and
+// the person's place,
 // and when the call names the collection's handoff number (else moved,
 // naming where the collection is now, as for any write). Withdrawing the
 // approval (approvals/remove) refuses that billet's next call.
@@ -115,9 +118,10 @@ func (op StateOp) Forwardable() bool {
 	return false
 }
 
-// Check takes the call only when it is for place, names its workspace, is
-// a Forwardable op, was signed within SignedWindow of now, either way, and
-// its Signature is key's over Message. Every refusal is a *Error with
+// Check takes the call only when it is for place (To compared in
+// CanonicalAddress form), names its workspace, is a Forwardable op, was
+// signed within SignedWindow of now, either way, and its Signature is
+// key's over Message, key being no WeakKey. Every refusal is a *Error with
 // CodeForbidden. The handoff number is the receiving billet's to compare
 // with its collection.
 func (c *SignedCall) Check(key ed25519.PublicKey, now time.Time, place Place) error {
@@ -127,7 +131,7 @@ func (c *SignedCall) Check(key ed25519.PublicKey, now time.Time, place Place) er
 	switch {
 	case place.To == "" || place.Login == "" || place.Tool == "":
 		return no("no place to check it against")
-	case c.To != place.To:
+	case !sameAddress(c.To, place.To):
 		return no("for %s, not this billet (%s)", c.To, place.To)
 	case c.Login != place.Login || c.Tool != place.Tool:
 		return no("for %s's %s, not %s's %s", c.Login, c.Tool, place.Login, place.Tool)
@@ -139,7 +143,7 @@ func (c *SignedCall) Check(key ed25519.PublicKey, now time.Time, place Place) er
 	if d := now.Sub(c.Time); d > SignedWindow || d < -SignedWindow {
 		return no("signed at %s, more than %s from %s", c.Time.UTC().Format(time.RFC3339), SignedWindow, now.UTC().Format(time.RFC3339))
 	}
-	if len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, c.Message(), c.Signature) {
+	if WeakKey(key) || !ed25519.Verify(key, c.Message(), c.Signature) {
 		return no("not signed by %s's approved key", c.From)
 	}
 	return nil
@@ -167,10 +171,17 @@ const (
 // ApprovalPartition is the partition approvals are kept in.
 const ApprovalPartition = "~approval"
 
-// ApprovalKey is the key of the approval of the billet at address.
-func ApprovalKey(address string) Key { return Key{PK: ApprovalPartition, SK: address} }
+// ApprovalKey is the key of the approval of the billet at address, in its
+// CanonicalAddress form (address as it is when it has none).
+func ApprovalKey(address string) Key {
+	if a, err := CanonicalAddress(address); err == nil {
+		address = a
+	}
+	return Key{PK: ApprovalPartition, SK: address}
+}
 
-// Approval is one approved billet: its address, its public key (base64)
+// Approval is one approved billet: its address (CanonicalAddress form, the
+// one the person picked), its public key (base64)
 // and when it was approved (the keeping billet's clock).
 type Approval struct {
 	Billet string            `json:"billet"`
@@ -201,16 +212,109 @@ type ApprovalsResponse struct {
 	Approvals []Approval `json:"approvals"`
 }
 
-// CheckApproval checks an approval's address and key: bad_request for no
-// address or a key that is not an Ed25519 public key.
+// CheckApproval checks an approval's address and key: bad_request for an
+// address CanonicalAddress refuses, or a key that is not an Ed25519 public
+// key or is a WeakKey.
 func CheckApproval(address string, key ed25519.PublicKey) error {
+	if _, err := CanonicalAddress(address); err != nil {
+		return err
+	}
 	switch {
-	case address == "":
-		return &Error{Code: CodeBadRequest, Message: "an approval names the billet's address"}
 	case len(key) != ed25519.PublicKeySize:
 		return &Error{Code: CodeBadRequest, Message: fmt.Sprintf("an approval's key is %d bytes, not an Ed25519 public key's %d", len(key), ed25519.PublicKeySize)}
+	case WeakKey(key):
+		return &Error{Code: CodeBadRequest, Message: "an approval's key is a weak Ed25519 key (a small-order or non-canonical point)"}
 	}
 	return nil
+}
+
+// CanonicalAddress is a billet's address in the one form addresses are
+// compared and kept in: the host in lower case, with no https:// scheme,
+// default port or trailing slash ("billet.example.com"); a plain http
+// address (a test server on this computer) keeps its scheme
+// ("http://127.0.0.1:5000"). An address with no scheme is https. One that
+// is empty, of another scheme, or has a path, query, fragment or user is
+// refused with bad_request.
+func CanonicalAddress(address string) (string, error) {
+	bad := func() (string, error) {
+		return "", &Error{Code: CodeBadRequest, Message: fmt.Sprintf("%q is not a billet's address", address)}
+	}
+	s := strings.TrimSpace(address)
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return bad()
+	}
+	host := strings.ToLower(u.Host)
+	switch u.Scheme {
+	case "https":
+		return strings.TrimSuffix(host, ":443"), nil
+	case "http":
+		return "http://" + strings.TrimSuffix(host, ":80"), nil
+	}
+	return bad()
+}
+
+func sameAddress(a, b string) bool {
+	ca, err1 := CanonicalAddress(a)
+	cb, err2 := CanonicalAddress(b)
+	return err1 == nil && err2 == nil && ca == cb
+}
+
+// The curve edwards25519: p = 2^255 - 19 and d = -121665/121666 mod p.
+var (
+	curveP = new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 255), big.NewInt(19))
+	curveD = func() *big.Int {
+		d := new(big.Int).ModInverse(big.NewInt(121666), curveP)
+		d.Mul(d, big.NewInt(-121665))
+		return d.Mod(d, curveP)
+	}()
+)
+
+// WeakKey reports whether key is no key to check a signature with: not 32
+// bytes, not the canonical encoding of a point on the curve, or a point of
+// small order (the identity, all-zero and the other torsion points), under
+// which a signature can be made without any private key.
+func WeakKey(key ed25519.PublicKey) bool {
+	if len(key) != ed25519.PublicKeySize {
+		return true
+	}
+	le := make([]byte, 32)
+	for i, b := range key {
+		le[31-i] = b
+	}
+	sign := uint(le[0] >> 7)
+	le[0] &= 0x7f
+	p := curveP
+	y := new(big.Int).SetBytes(le)
+	if y.Cmp(p) >= 0 {
+		return true // a non-canonical encoding
+	}
+	mod := func(z *big.Int) *big.Int { return z.Mod(z, p) }
+	inv := func(z *big.Int) *big.Int { return new(big.Int).ModInverse(z, p) }
+	y2 := mod(new(big.Int).Mul(y, y))
+	u := mod(new(big.Int).Sub(y2, big.NewInt(1)))
+	v := mod(new(big.Int).Add(new(big.Int).Mul(curveD, y2), big.NewInt(1)))
+	x := new(big.Int).ModSqrt(mod(new(big.Int).Mul(u, inv(v))), p)
+	if x == nil || (x.Sign() == 0 && sign == 1) {
+		return true // not a point, or a non-canonical encoding of one
+	}
+	if x.Bit(0) != sign {
+		x.Sub(p, x)
+	}
+	// [8]P by three doublings, (x, y) -> (2xy / (1 + d x²y²), (y² + x²) / (1 - d x²y²)):
+	// small order is [8]P the identity.
+	for range 3 {
+		xx, yy := mod(new(big.Int).Mul(x, x)), mod(new(big.Int).Mul(y, y))
+		dxy := mod(new(big.Int).Mul(curveD, mod(new(big.Int).Mul(xx, yy))))
+		nx := mod(new(big.Int).Mul(mod(new(big.Int).Mul(big.NewInt(2), mod(new(big.Int).Mul(x, y)))), inv(mod(new(big.Int).Add(big.NewInt(1), dxy)))))
+		ny := mod(new(big.Int).Mul(mod(new(big.Int).Add(yy, xx)), inv(mod(new(big.Int).Sub(big.NewInt(1), dxy)))))
+		x, y = nx, ny
+	}
+	return x.Sign() == 0 && y.Cmp(big.NewInt(1)) == 0
 }
 
 // The pointer: on an approved billet, the record in the person's place
