@@ -93,3 +93,20 @@ func TestACollectionMovesToBilletAndBack(t *testing.T) {
 		t.Fatalf("the write made on billet, back on the device: %+v, %v", it, err)
 	}
 }
+
+// A write that names its handoff number goes out with it, for the place to
+// refuse when it isn't the collection's: the client fills in only a
+// number left out.
+func TestAWriteNamingItsHandoffIsSentAsItIs(t *testing.T) {
+	srv := storetest.NewServer(t)
+	srv.NewCollection(storetest.CollectionOwner, wire.Kempt)
+	st := openCollectionOn(t, srv.URL)
+	w := wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: wire.Key{PK: "layer", SK: "a"}, Data: json.RawMessage(`{}`)}}}, Handoff: 5}
+	if _, err := st.Write(context.Background(), w); !errors.Is(err, &wire.Error{Code: wire.CodeMoved}) {
+		t.Fatalf("a write naming handoff 5 to a collection at 1: %v, want moved", err)
+	}
+	w.Handoff = 0
+	if _, err := st.Write(context.Background(), w); err != nil {
+		t.Fatalf("a write naming no number: %v", err)
+	}
+}

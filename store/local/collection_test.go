@@ -167,3 +167,30 @@ func TestTheHandoffOpsMoveAuthority(t *testing.T) {
 		t.Fatalf("the destination's file = %q, %v", b, err)
 	}
 }
+
+// Stage, StageFile and Apply write to a collection only as a write does: a
+// frozen collection refuses them as busy, a moved one as moved.
+func TestStageAndApplyGoThroughTheCollectionsChecks(t *testing.T) {
+	ctx := context.Background()
+	st := openCollection(t, filepath.Join(t.TempDir(), "kempt.db"), wire.Local, true)
+	now := storetest.Clock(t).Now()
+	batch := wire.Batch{Seq: 1, Changes: []wire.Change{{Item: wire.Item{Key: wire.Key{PK: "layer", SK: "b"}, Data: json.RawMessage(`{}`), Seq: 1}}}}
+	if _, err := st.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: billetB, Attempt: "2-a"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := st.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{put("a", `{}`)}}, now)
+	wantCode(t, "Stage while moving", err, wire.CodeBusy, "")
+	_, err = st.StageFile(ctx, "a.md", []byte("a"), now)
+	wantCode(t, "StageFile while moving", err, wire.CodeBusy, "")
+	_, err = st.Apply(ctx, batch, nil)
+	wantCode(t, "Apply while moving", err, wire.CodeBusy, "")
+	if _, err := st.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: billetB, Attempt: "2-a"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.Stage(ctx, wire.WriteRequest{Ops: []wire.Op{put("a", `{}`)}}, now)
+	wantCode(t, "Stage once moved", err, wire.CodeMoved, billetB)
+	_, err = st.StageFile(ctx, "a.md", []byte("a"), now)
+	wantCode(t, "StageFile once moved", err, wire.CodeMoved, billetB)
+	_, err = st.Apply(ctx, batch, nil)
+	wantCode(t, "Apply once moved", err, wire.CodeMoved, billetB)
+}

@@ -254,7 +254,7 @@ func (s *Store) Write(ctx context.Context, w wire.WriteRequest) (int64, error) {
 		return 0, err
 	}
 	var resp wire.WriteResponse
-	err := s.stamped(ctx, func(handoff int64) error {
+	err := s.stamped(ctx, w.Handoff, func(handoff int64) error {
 		w.Handoff = handoff
 		return s.call(ctx, wire.OpWrite, w, &resp)
 	})

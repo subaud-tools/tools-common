@@ -12,7 +12,7 @@ import (
 // c calls, in login's person scope (wire.PersonPath): a Store like a
 // workspace's, whose writes (Write, PutFile, Send, SendFile) carry the
 // collection's handoff number, read from the deployment before the first
-// one. A write refused as moved to another place comes back as the
+// one; a write that names its own number goes out with it. A write refused as moved to another place comes back as the
 // *wire.Error naming it (Where); one refused because the collection moved
 // on at this same place reads the number again and is sent once more. It
 // also answers the handoff's ops (store/handoff.Place). It makes no call.
@@ -53,12 +53,14 @@ func (s *Store) Repoint(c *Client) {
 	}
 }
 
-// stamped runs send with the handoff number a collection's write carries
-// (0 for a workspace's), reading it first when unknown, and once more
-// after a moved refusal naming this place: the collection moved on here.
-func (s *Store) stamped(ctx context.Context, send func(handoff int64) error) error {
-	if s.login == "" {
-		return send(0)
+// stamped runs send with the handoff number a collection's write carries:
+// given, when the caller named one, sent as it is for the place to refuse;
+// otherwise the number the store holds, read first when unknown and once
+// more after a moved refusal naming this place (the collection moved on
+// here). A workspace's write carries 0.
+func (s *Store) stamped(ctx context.Context, given int64, send func(handoff int64) error) error {
+	if s.login == "" || given != 0 {
+		return send(given) // a number the caller named goes out as it is
 	}
 	for try := 0; ; try++ {
 		n := s.handoff.Load()

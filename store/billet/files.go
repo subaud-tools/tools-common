@@ -37,7 +37,7 @@ func (s *Store) PutFile(ctx context.Context, path string, data []byte) (wire.Ite
 		return wire.Item{}, err
 	}
 	var done wire.FileCommitResponse
-	if err := s.stamped(ctx, func(handoff int64) error {
+	if err := s.stamped(ctx, 0, func(handoff int64) error {
 		return s.call(ctx, wire.OpFileCommit, wire.FileCommitRequest{Path: path, Size: int64(len(data)), SHA256: hash, Handoff: handoff}, &done)
 	}); err != nil {
 		return wire.Item{}, err

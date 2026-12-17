@@ -179,6 +179,9 @@ func (s *Store) Apply(ctx context.Context, b wire.Batch, files map[string][]byte
 		if _, err := tx.ExecContext(ctx, "UPDATE store_follow SET cursor = MAX(cursor, ?) WHERE tool = ?", b.Seq, s.tool); err != nil {
 			return err
 		}
+		if err := s.guard(ctx, tx, "", 0); err != nil {
+			return err
+		}
 		now := s.now().UnixMilli()
 		for _, c := range b.Changes {
 			it := c.Item
