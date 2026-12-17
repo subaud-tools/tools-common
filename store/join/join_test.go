@@ -716,7 +716,7 @@ func TestConcurrentDoneEjectingBothLand(t *testing.T) {
 		// Every goroutine is waited for before the test can end, failing or
 		// not: one still running after t.Setenv's cleanup restores
 		// BILLET_HOME writes the real join.json (it emptied it on 2026-12-17).
-		toolsThatJoin := []wire.Tool{wire.Diazo, wire.Muster}
+		toolsThatJoin := wire.FolderTools
 		errs := make(chan error, len(toolsThatJoin))
 		for _, tool := range toolsThatJoin {
 			go func() { errs <- billet.DoneEjecting("ws", tool) }()

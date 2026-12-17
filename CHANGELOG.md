@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.22.1
+
+### Added
+- `wire.FolderTools`: the tools that join a billet workspace's folder (diazo, muster). billet's join, eject and attach copy these rather than every tool on `wire.Tools`, which now holds kempt.
+
 ## store 0.22.0
 
 ### Added

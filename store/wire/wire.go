@@ -35,6 +35,11 @@ const (
 // Tools is every shared-state tool, in a fixed order.
 var Tools = []Tool{Diazo, Muster, Kempt}
 
+// FolderTools is the tools that keep a folder's state and so join a billet
+// workspace's folder: billet's join, eject and attach copy exactly these.
+// kempt keeps a person's collection, never a folder's.
+var FolderTools = []Tool{Diazo, Muster}
+
 // Values lists the tools' names (wiregen declares Tool as their union).
 func (Tool) Values() []string {
 	out := make([]string, len(Tools))
