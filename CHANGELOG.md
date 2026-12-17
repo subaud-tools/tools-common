@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.200.0
+
+### Changed
+- guide: laying-out-a-page's Mockups section keeps the kit's mockup starter for new screens on kit pages; a screen that already exists starts from its own rendered markup, and one built from a project's own components keeps that project's markup and styles.
+
 ## 0.199.0
 
 ### Fixed
