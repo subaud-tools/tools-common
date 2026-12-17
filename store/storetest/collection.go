@@ -19,6 +19,8 @@ import (
 type Collection interface {
 	store.Store
 	handoff.Place
+	// Each calls fn with every live record.
+	Each(ctx context.Context, fn func(wire.Item) error) error
 }
 
 // Elsewhere is the place the collection suite moves a collection to; no

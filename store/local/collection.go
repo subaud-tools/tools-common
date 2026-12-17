@@ -285,14 +285,17 @@ func (s *Store) Take(ctx context.Context, r wire.CollectionTakeRequest) (wire.Co
 }
 
 // Import writes one page of the source's records into this place, each at
-// its own sequence, and moves the place's last change number to r.Head,
-// with every cursor before it answered reload: the deletes before it
-// aren't here. A printed file's pointer needs its bytes in files, by path,
-// with the pointer's size and hash. The first page (r.First) replaces
-// every record and file the place held. The header becomes the source's,
-// as begun: this place is not the authority until Take. Refused while this
-// place is the authority, or for another owner's or tool's collection, or
-// one not moving here.
+// its own sequence (a tombstone deletes the record and its file; a record
+// the place holds newer is kept), and moves the place's last change number
+// up to r.Head, with every cursor before it answered reload: the deletes
+// before it aren't here. A printed file's live pointer needs its bytes in
+// files, by path, with the pointer's size and hash. The first page
+// (r.First) replaces every record and file the place held, and sets the
+// last change number to r.Head. The header becomes the source's, as it
+// stands (taking edits during the copy, begun during the catch-up): this
+// place is not the authority until Take. Refused while this place is the
+// authority, or for another owner's or tool's collection, or one moving
+// elsewhere.
 func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
 	if s.coll == nil {
 		return notCollection()
@@ -301,14 +304,20 @@ func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, file
 	switch {
 	case h.Owner != s.coll.owner || h.Tool != s.coll.tool:
 		return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("an import of %s's %s into %s's %s", h.Owner, h.Tool, s.coll.owner, s.coll.tool)}
-	case h.Moving != s.coll.place:
+	case h.Authority == s.coll.place || (h.Moving != "" && h.Moving != s.coll.place):
 		return &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the collection is not moving here, to %s", s.coll.place)}
 	}
 	for i, it := range r.Items {
+		if it.Deleted {
+			if it.Seq <= 0 || it.Seq > r.Head || it.PK == "" || it.SK == "" {
+				return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("item %d: a tombstone at a sequence from 1 to %d", i, r.Head)}
+			}
+			continue
+		}
 		if err := wire.CheckWrite(wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: it.Key, Index1: it.Index1, Index2: it.Index2, Data: it.Data}}}}); err != nil {
 			return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("item %d: %v", i, err)}
 		}
-		if it.Deleted || it.Seq <= 0 || it.Seq > r.Head {
+		if it.Seq <= 0 || it.Seq > r.Head {
 			return &wire.Error{Code: wire.CodeBadRequest, Message: fmt.Sprintf("item %d: a live record at a sequence from 1 to %d", i, r.Head)}
 		}
 		if it.PK == wire.FilePartition {
@@ -323,7 +332,11 @@ func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, file
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE store_counter SET seq = ?, purged = ? WHERE tool = ?", r.Head, r.Head, s.tool); err != nil {
+		q := "UPDATE store_counter SET seq = MAX(seq, ?1), purged = MAX(purged, ?1) WHERE tool = ?2"
+		if r.First {
+			q = "UPDATE store_counter SET seq = ?1, purged = ?1 WHERE tool = ?2"
+		}
+		if _, err := tx.ExecContext(ctx, q, r.Head, s.tool); err != nil {
 			return err
 		}
 		c, ok, err := s.header(ctx, tx)
@@ -340,8 +353,17 @@ func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, file
 				}
 			}
 		}
+		now := s.now().UnixMilli()
 		for _, it := range r.Items {
-			if err := s.setItem(ctx, tx, it, sql.NullInt64{}, sql.NullInt64{}, 0); err != nil {
+			var held int64
+			err := tx.QueryRowContext(ctx, "SELECT seq FROM store_items WHERE tool = ? AND pk = ? AND sk = ?", s.tool, it.PK, it.SK).Scan(&held)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if held > it.Seq {
+				continue // a newer version came first
+			}
+			if err := s.setItem(ctx, tx, it, sql.NullInt64{}, sql.NullInt64{}, now); err != nil {
 				return err
 			}
 			if it.PK == wire.FilePartition {

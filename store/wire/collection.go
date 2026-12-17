@@ -38,10 +38,12 @@ import (
 //   - collection/begin, on the authority, marks it moving To the
 //     destination: its writes are refused busy from then on.
 //   - collection/import, on the destination, takes the source's records in
-//     pages (the first page replaces whatever the place held), each with
-//     its sequence, and moves its last change number to Head. A printed
-//     file's bytes are uploaded first with files/put, as for files/commit.
-//     The place is not the authority while it imports.
+//     pages, each with its sequence, and moves its last change number up
+//     to Head: first the snapshot, while the source still takes edits (its
+//     first page replaces whatever the place held), then, once begun, the
+//     changes after the snapshot's cursor, tombstones among them. A
+//     printed file's bytes are uploaded first with files/put, as for
+//     files/commit. The place is not the authority while it imports.
 //   - collection/digest answers the place's Digest, on either place.
 //   - collection/finish, on the source, records the move: the authority is
 //     To, at the next handoff number. The source keeps its records, read
@@ -121,10 +123,12 @@ type CollectionBeginRequest struct {
 }
 
 // CollectionImportRequest is one page of the source's records for the
-// destination: Collection is the source's header as begun, Head the
-// source's last change number, and First marks the page that replaces what
-// the destination held. Each item keeps its sequence; a printed file's
-// pointer comes with its bytes, uploaded before with files/put.
+// destination: Collection is the source's header as it stands (not yet
+// moving during the first copy, moving here during the catch-up), Head the
+// source's last change number at least, and First marks the page that
+// replaces what the destination held. Each item keeps its sequence, and a
+// tombstone deletes; a printed file's live pointer comes with its bytes,
+// uploaded before with files/put.
 type CollectionImportRequest struct {
 	Collection Collection `json:"collection"`
 	Head       int64      `json:"head"`

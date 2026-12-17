@@ -92,11 +92,68 @@ func TestAMatchingCopyMovesAuthority(t *testing.T) {
 	}
 }
 
+// editing writes to the source while the destination imports: during the
+// first copy, when the source still takes edits, and during the catch-up,
+// when it refuses them as busy.
+type editing struct {
+	*local.Store
+	src             *local.Store
+	t               *testing.T
+	copied, catchUp error
+}
+
+func (e *editing) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
+	if r.First && r.Collection.Moving == "" {
+		e.copied = write(e.t, e.src, "during")
+		if _, err := e.src.PutFile(ctx, "layers/a.md", []byte("# a, edited")); err != nil && e.copied == nil {
+			e.copied = err
+		}
+	}
+	if r.Collection.Moving != "" {
+		e.catchUp = write(e.t, e.src, "frozen")
+	}
+	return e.Store.Import(ctx, r, files)
+}
+
+// The destination copies the collection while the source takes edits; the
+// source refuses edits as busy only once the copy is done, while the
+// destination catches up, and the edits made during the copy reach the
+// destination.
+func TestEditsDuringTheCopyReachTheDestination(t *testing.T) {
+	ctx := context.Background()
+	src, dst := source(t), place(t, billetB, false)
+	e := &editing{Store: dst, src: src, t: t}
+	if _, err := handoff.Run(ctx, src, e); err != nil {
+		t.Fatal(err)
+	}
+	if e.copied != nil {
+		t.Fatalf("an edit during the copy: %v, want it taken", e.copied)
+	}
+	if !errors.Is(e.catchUp, store.ErrBusy) {
+		t.Fatalf("an edit during the catch-up: %v, want busy", e.catchUp)
+	}
+	if _, err := dst.Get(ctx, wire.Key{PK: "layer", SK: "during"}); err != nil {
+		t.Fatalf("the edit made during the copy isn't at the destination: %v", err)
+	}
+	if b, _, err := dst.GetFile(ctx, "layers/a.md"); err != nil || string(b) != "# a, edited" {
+		t.Fatalf("the file edited during the copy, at the destination: %q, %v", b, err)
+	}
+	if _, err := dst.Get(ctx, wire.Key{PK: "layer", SK: "frozen"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("an edit refused as busy reached the destination: %v", err)
+	}
+	want, _ := src.Digest(ctx)
+	if got, _ := dst.Digest(ctx); got != want {
+		t.Fatalf("the destination's digest = %+v, want %+v", got, want)
+	}
+}
+
 // Import drops the last item of each page: the copy won't match.
 type lossy struct{ *local.Store }
 
 func (l lossy) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
-	r.Items = r.Items[:len(r.Items)-1]
+	if r.First && len(r.Items) > 0 {
+		r.Items = r.Items[:len(r.Items)-1]
+	}
 	return l.Store.Import(ctx, r, files)
 }
 

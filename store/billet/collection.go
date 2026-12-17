@@ -128,11 +128,11 @@ func (s *Store) Digest(ctx context.Context) (wire.Digest, error) {
 	return resp.Digest, err
 }
 
-// Import uploads each printed file's bytes the page's pointers name (as
+// Import uploads each printed file's bytes the page's live pointers name (as
 // PutFile does, with files/put), then sends the page to collection/import.
 func (s *Store) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
 	for _, it := range r.Items {
-		if it.PK != wire.FilePartition {
+		if it.PK != wire.FilePartition || it.Deleted {
 			continue
 		}
 		data, ok := files[it.SK]
