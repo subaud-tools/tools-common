@@ -169,17 +169,28 @@ func (s *Store) Collection(ctx context.Context) (wire.Collection, error) {
 	if s.coll == nil {
 		return wire.Collection{}, notCollection()
 	}
-	c, ok, err := s.header(ctx, s.db)
-	if err != nil {
-		return wire.Collection{}, err
-	}
-	if !ok {
-		if taking, err := s.TakingOver(ctx); err != nil || taking {
-			return wire.Collection{}, cmpErr(err, takingOver())
+	// One transaction for both reads: a take committing between them would
+	// show no header and no staged copy, and not_found makes a sender drop
+	// a waiting edit.
+	var c wire.Collection
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		h, ok, err := s.header(ctx, tx)
+		if err != nil {
+			return err
 		}
-		return wire.Collection{}, &wire.Error{Code: wire.CodeNotFound, Message: "no collection here"}
-	}
-	return c, nil
+		if s.afterHeaderRead != nil {
+			s.afterHeaderRead()
+		}
+		if ok {
+			c = h
+			return nil
+		}
+		if taking, err := s.takingOver(ctx, tx); err != nil || taking {
+			return cmpErr(err, takingOver())
+		}
+		return &wire.Error{Code: wire.CodeNotFound, Message: "no collection here"}
+	})
+	return c, err
 }
 
 func cmpErr(err, otherwise error) error {

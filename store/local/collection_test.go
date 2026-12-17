@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/subaud-tools/tools-common/store"
 	"github.com/subaud-tools/tools-common/store/local"
@@ -166,6 +167,59 @@ func TestTheHandoffOpsMoveAuthority(t *testing.T) {
 	}
 	if b, _, err := dst.GetFile(ctx, "layers/a.md"); err != nil || string(b) != "# a" {
 		t.Fatalf("the destination's file = %q, %v", b, err)
+	}
+}
+
+// A take landing while Collection reads the destination never makes it
+// answer not_found: a sender would drop a waiting edit for it.
+func TestCollectionDuringATakeNeverAnswersNotFound(t *testing.T) {
+	ctx := context.Background()
+	src := openCollection(t, filepath.Join(t.TempDir(), "kempt.db"), wire.Local, true)
+	dst := openCollection(t, filepath.Join(t.TempDir(), "kempt.db"), billetB, false)
+	if _, err := src.Write(ctx, wire.WriteRequest{Ops: []wire.Op{put("a", `{"v":1}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := src.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: billetB, Attempt: "2-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []wire.Item
+	if err := src.Each(ctx, func(it wire.Item) error { items = append(items, it); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	want, err := src.Digest(ctx, wire.CollectionDigestRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: c, Attempt: "2-a", Head: want.Seq, First: true, Done: true, Items: items}, map[string][]byte{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dst.Digest(ctx, wire.CollectionDigestRequest{Attempt: "2-a", Seal: true}); err != nil {
+		t.Fatal(err)
+	}
+	finished, err := src.Finish(ctx, wire.CollectionFinishRequest{Handoff: 1, To: billetB, Attempt: "2-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	took := make(chan error, 1)
+	dst.AfterHeaderRead(func() {
+		dst.AfterHeaderRead(nil)
+		go func() {
+			_, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-a", Source: finished})
+			took <- err
+		}()
+		time.Sleep(100 * time.Millisecond) // room for the take to commit, as it would from another caller
+	})
+	got, err := dst.Collection(ctx)
+	if terr := <-took; terr != nil {
+		t.Fatalf("Take: %v", terr)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Collection during the take answered not_found: %v", err)
+	}
+	var we *wire.Error
+	if err != nil && !(errors.As(err, &we) && we.Code == wire.CodeBusy) {
+		t.Fatalf("Collection during the take = %+v, %v; want busy or the new header", got, err)
 	}
 }
 
