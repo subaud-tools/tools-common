@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.201.0
+
+### Changed
+- guide: the billet page, and the using-the-tools skill made from it, call the person's own computer a device ("on one device", "as they do on your device"), never a Mac. `setupcheck.Check.Name`'s example reads "This device".
+
 ## store 0.21.0
 
 ### Changed
