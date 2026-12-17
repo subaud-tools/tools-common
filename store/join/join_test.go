@@ -714,7 +714,7 @@ func TestConcurrentDoneEjectingBothLand(t *testing.T) {
 			t.Fatal(err)
 		}
 		errs := make(chan error, 2)
-		for _, tool := range wire.Tools {
+		for _, tool := range []wire.Tool{wire.Diazo, wire.Muster} { // the tools that join a folder
 			go func() { errs <- billet.DoneEjecting("ws", tool) }()
 		}
 		for range 2 {
