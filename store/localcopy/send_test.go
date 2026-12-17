@@ -814,3 +814,119 @@ func TestAWaitingFileOutlivesARestart(t *testing.T) {
 	inBillet(t, srv, st, "shots/a.png", "png")
 	wantFile(t, st, "shots/a.png", "png", p.Seq)
 }
+
+// A record change made after files, all out of reach, reaches billet
+// ahead of them once billet is back: a plan's step doesn't wait behind
+// its run's screenshots.
+func TestARecordReachesBilletAheadOfWaitingFiles(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx := context.Background()
+	srv.Offline(true)
+	paths := []string{"shots/a.png", "shots/b.png", "shots/c.png"}
+	for _, p := range paths {
+		sendFile(t, st, p, p)
+	}
+	send(t, st, "step", `1`, nil)
+	time.Sleep(100 * time.Millisecond) // the sender tries, and fails
+	srv.Offline(false)
+	for _, p := range paths {
+		inBillet(t, srv, st, p, p)
+	}
+	direct := remote(t, srv)
+	step, err := direct.Get(ctx, key("step"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		ptr, err := direct.Get(ctx, wire.FileKey(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ptr.Seq < step.Seq {
+			t.Fatalf("billet wrote %s at %d, before the step at %d", p, ptr.Seq, step.Seq)
+		}
+	}
+}
+
+// A refused record change made after a waiting file is handed to the tool
+// once, after the file reaches billet; the file still lands.
+func TestARefusedRecordBehindAFileIsHandedBackOnce(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx := context.Background()
+	got := make(chan string, 4)
+	st.OnRefused(func(_ context.Context, r store.Refusal) error {
+		got <- r.Ref
+		return nil
+	})
+	see := blind(srv)
+	put(t, remote(t, srv), "k", `9`)
+	srv.Offline(true)
+	sendFile(t, st, "shots/a.png", "png")
+	r := send(t, st, "k", `2`, &wire.Condition{Absent: true})
+	srv.Offline(false)
+	wait(t, "nothing waiting", func() bool {
+		w, err := st.Waiting(ctx)
+		return err == nil && w.Changes == 0
+	})
+	see()
+	select {
+	case ref := <-got:
+		if ref != r.Ref {
+			t.Fatalf("handed %s, want the record's %s", ref, r.Ref)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the refusal never came")
+	}
+	select {
+	case ref := <-got:
+		t.Fatalf("handed %s again", ref)
+	case <-time.After(300 * time.Millisecond):
+	}
+	inBillet(t, srv, st, "shots/a.png", "png")
+}
+
+// A Write made while a file and a record change wait returns only once
+// billet has answered both, and holds after them.
+func TestAWriteWaitsForEarlierFilesAndRecords(t *testing.T) {
+	srv := storetest.NewServer(t, storetest.Delay(delay))
+	st := filled(t, srv, filepath.Join(t.TempDir(), "diazo.db"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	srv.Offline(true)
+	sendFile(t, st, "shots/a.png", "png")
+	r := send(t, st, "step", `1`, nil)
+	done := make(chan error, 1)
+	var seq int64
+	go func() {
+		var err error
+		seq, err = st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key("note"), Data: json.RawMessage(`1`)}}, {Put: &wire.Item{Key: key("step"), Data: json.RawMessage(`2`)}, If: &wire.Condition{Seq: r.Seq}}}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("Write returned %v with its earlier changes unanswered", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	srv.Offline(false)
+	if err := <-done; err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	direct := remote(t, srv)
+	if _, _, err := direct.GetFile(ctx, "shots/a.png"); err != nil {
+		t.Fatalf("the file in billet once Write returned: %v", err)
+	}
+	note, err := direct.Get(ctx, key("note"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step, err := direct.Get(ctx, key("step")); err != nil || string(step.Data) != "2" || step.Seq != note.Seq {
+		t.Fatalf("billet's step = %+v, %v; want the Write's 2 with its note", step, err)
+	}
+	ptr, err := direct.Get(ctx, wire.FileKey("shots/a.png"))
+	if err != nil || ptr.Seq >= note.Seq {
+		t.Fatalf("billet's file pointer = %+v, %v; want it before the Write at %d", ptr, err, note.Seq)
+	}
+	wantShows(t, st, "step", `2`, seq)
+}

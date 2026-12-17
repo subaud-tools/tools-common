@@ -12,9 +12,10 @@ import (
 	"github.com/subaud-tools/tools-common/store/wire"
 )
 
-// sender is the copy's one sender: it forwards the first waiting change
-// billet hasn't answered, records billet's answer, and goes on to the
-// next, in order, until the store closes. Out of reach or busy, it tries
+// sender is the copy's one sender: it forwards the waiting change Next
+// picks (record changes ahead of earlier files they don't depend on, each
+// in its own order), records billet's answer, and goes on to the next,
+// until the store closes. Out of reach or busy, it tries
 // again after the follower's backoff. A change sent before with no answer
 // (no answer came back, or a restart) is first looked for in billet.
 func (s *Store) sender() {
@@ -109,7 +110,7 @@ func (s *Store) forward(f local.Forward) error {
 // on, read from billet: the copy holds what refused f once its cursor
 // reaches it. 0 when the refusal names no condition or billet holds no
 // item there. Out of reach, it tries again after the backoff, the change
-// still first in line.
+// still next in line.
 func (s *Store) target(f local.Forward, we *wire.Error) (int64, error) {
 	if we.Code != wire.CodeConditionFailed || we.Op == nil || *we.Op < 0 || *we.Op >= len(f.Write.Ops) {
 		return 0, nil

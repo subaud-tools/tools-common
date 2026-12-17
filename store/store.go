@@ -100,7 +100,9 @@ type Store interface {
 	// once, as PutFile writes them. Joined, the copy keeps both on disk as a
 	// waiting change, shows them to every read (GetFile, Get, Changes) at
 	// the sequence it returns, and forwards them to billet with PutFile in
-	// order with every other waiting change; not joined, it is PutFile. The
+	// order with every other waiting file, after every earlier change Send
+	// made (a later one that doesn't rest on the file or write its pointer
+	// goes first); not joined, it is PutFile. The
 	// path and size are checked as PutFile checks them.
 	SendFile(ctx context.Context, path string, data []byte) (Pending, error)
 	// Waiting is how many changes Send made that billet hasn't answered,

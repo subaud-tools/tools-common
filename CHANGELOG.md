@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.21.0
+
+### Changed
+- `store/localcopy`: a joined copy sends waiting record changes (`Send`) to billet ahead of earlier waiting files (`SendFile`), so a plan's change no longer waits behind a run's screenshots and videos, each of which is three round trips. A record change goes ahead of an earlier file only when it doesn't depend on it: none of its ops rests on the file's change and none writes the file's pointer key (`wire.FileKey(path)`: a delete, or a pointer change such as a recorded commit). One that does waits behind that file, and so does every later record change, so record changes keep their order among themselves, files keep theirs, a deleted file never comes back and a pointer never lands before its file. `Write` still waits until billet has answered every change sent before it, files included.
+- `store/localcopy`: a refusal is still handed to `OnRefused` once, in the order the changes were made: a record change's refusal waits until every earlier waiting change billet hasn't answered yet (an earlier file) is answered or refused, so a file refused after it is handed back first.
+- `store/local`: a fresh copy that carries a refill's waiting changes and refusals (`Carry`) numbers its own changes past every id the old copy gave out, refused ones included, so a change refused in the fresh copy no longer collides with a carried refusal's id and leaves the sender retrying it.
+
 ## 0.200.0
 
 ### Changed
