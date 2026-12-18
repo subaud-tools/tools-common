@@ -240,3 +240,69 @@ func TestADelayedServerIsSlowAndCountsItsCalls(t *testing.T) {
 		t.Fatalf("calls %v, want %v", got, want)
 	}
 }
+
+// layerPost sends one layer op to srv and decodes its answer into out,
+// returning the status.
+func layerPost(t *testing.T, srv *storetest.Server, op wire.LayerOp, body, out any) int {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+wire.LayerPath(op), bytes.NewReader(b))
+	req.Header.Set("X-Billet", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if out != nil {
+		_ = json.NewDecoder(resp.Body).Decode(out)
+	}
+	return resp.StatusCode
+}
+
+// The layer ops need a caller, and the owner's list drops a follower who
+// no longer shares a workspace with them, so rejoining one brings nothing
+// back.
+func TestLayersMineDropsWhoLeftTheWorkspace(t *testing.T) {
+	srv := storetest.NewServer(t)
+	if got := layerPost(t, srv, wire.LayerOpMine, wire.LayersMineRequest{}, nil); got != http.StatusUnauthorized {
+		t.Fatalf("no caller: %d, want 401", got)
+	}
+	srv.CallAs("ann")
+	srv.ShareWorkspace("ann", "bob", "team")
+	sum := sha256.Sum256([]byte("x"))
+	f := []wire.LayerFile{{Path: "f", SHA256: hex.EncodeToString(sum[:]), Size: 1}}
+	var put wire.LayerPutResponse
+	layerPost(t, srv, wire.LayerOpPut, wire.LayerPutRequest{Name: "base", Files: f}, &put)
+	up, _ := http.NewRequest(http.MethodPut, put.Uploads[0].Link.URL, strings.NewReader("x"))
+	for k, v := range put.Uploads[0].Link.Header {
+		up.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(up)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload: %d", resp.StatusCode)
+	}
+	if got := layerPost(t, srv, wire.LayerOpPublish, wire.LayerPublishRequest{Name: "base", Files: f}, nil); got != http.StatusOK {
+		t.Fatalf("publish: %d", got)
+	}
+	if got := layerPost(t, srv, wire.LayerOpOffer, wire.LayerOfferRequest{Name: "base", Person: "bob"}, nil); got != http.StatusOK {
+		t.Fatalf("offer: %d", got)
+	}
+	srv.ShareWorkspace("ann", "bob", "")
+	srv.ShareWorkspace("ann", "bob", "other")
+	var mine wire.LayersMineResponse
+	layerPost(t, srv, wire.LayerOpMine, wire.LayersMineRequest{}, &mine)
+	if len(mine.Layers) != 1 || len(mine.Layers[0].People) != 1 {
+		t.Fatalf("mine while sharing: %+v", mine)
+	}
+	srv.ShareWorkspace("ann", "bob", "")
+	layerPost(t, srv, wire.LayerOpMine, wire.LayersMineRequest{}, &mine)
+	srv.ShareWorkspace("ann", "bob", "team")
+	layerPost(t, srv, wire.LayerOpMine, wire.LayersMineRequest{}, &mine)
+	if len(mine.Layers) != 1 || len(mine.Layers[0].People) != 0 {
+		t.Fatalf("mine after leaving and rejoining: %+v", mine)
+	}
+}

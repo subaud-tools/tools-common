@@ -60,6 +60,10 @@ import (
 // an ordinary write to a person scope's reserved partitions, and serves its
 // key document at wire.KeyPath, with its URL and the key Key returns. It
 // doesn't take signed calls: billet does.
+//
+// It answers the layer API (wire.LayerOp) as billet does, in memory: the
+// caller is the person CallAs names (their login is their subject here),
+// and who shares a workspace with whom is what ShareWorkspace set.
 type Server struct {
 	// URL is the server's origin, for billet.Machine.
 	URL string
@@ -96,6 +100,8 @@ type Server struct {
 	as          string                // who calls a person scope; "" is its owner
 	key         ed25519.PrivateKey
 	pointers    map[scope]wire.Pointer // pointer/set's, by person scope
+	layers      map[layerID]*layer     // published layers
+	shared      map[[2]string]string   // the workspace each pair of people shares
 }
 
 // LinkTTL is how long a file link the server answers lasts, as billet's.
@@ -115,6 +121,7 @@ type fileRef struct {
 type fileLink struct {
 	file    fileRef
 	upload  bool
+	blob    bool // a layer's blob, read from the uploads
 	size    int64
 	sha     string
 	expires time.Time
@@ -171,7 +178,8 @@ func NewServer(t *testing.T, opts ...Option) *Server {
 	s := &Server{t: t, stores: map[scope]*local.Store{}, heads: map[scope]int64{},
 		tickets: map[string]ticket{}, sockets: map[*socket]struct{}{}, pageBatches: 100,
 		snapItems: 1000, snaps: map[string]*snapshot{}, calls: map[wire.StateOp]int{},
-		links: map[string]fileLink{}, uploaded: map[fileRef]fileBytes{}, pointers: map[scope]wire.Pointer{}}
+		links: map[string]fileLink{}, uploaded: map[fileRef]fileBytes{}, pointers: map[scope]wire.Pointer{},
+		layers: map[layerID]*layer{}, shared: map[[2]string]string{}}
 	_, s.key, _ = ed25519.GenerateKey(rand.Reader)
 	for _, o := range opts {
 		o(s)
@@ -181,6 +189,7 @@ func NewServer(t *testing.T, opts ...Option) *Server {
 	mux.HandleFunc("/socket", s.serveSocket)
 	mux.HandleFunc(linkPrefix, s.serveLink)
 	mux.HandleFunc(wire.KeyPath, s.serveKey)
+	mux.HandleFunc(wire.LayersPrefix, s.serveLayers)
 	mux.HandleFunc("/", s.serve)
 	s.srv = httptest.NewServer(mux)
 	s.URL = s.srv.URL
@@ -1107,13 +1116,18 @@ func checkUpload(path string, size int64, sha string) error {
 
 // link keeps l under a new token for LinkTTL and answers its link.
 func (s *Server) link(l fileLink) wire.FileLink {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.linkLocked(l)
+}
+
+// linkLocked is link, under s.mu.
+func (s *Server) linkLocked(l fileLink) wire.FileLink {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	tk := hex.EncodeToString(b)
 	l.expires = time.Now().Add(LinkTTL)
-	s.mu.Lock()
 	s.links[tk] = l
-	s.mu.Unlock()
 	return wire.FileLink{URL: s.URL + linkPrefix + tk, Header: map[string]string{}, Expires: l.expires}
 }
 
@@ -1144,6 +1158,18 @@ func (s *Server) serveLink(w http.ResponseWriter, r *http.Request) {
 		return
 	case l.upload && r.Method != http.MethodPut, !l.upload && r.Method != http.MethodGet:
 		linkRefused(w, http.StatusForbidden, "SignatureDoesNotMatch", "the link was signed for another method")
+		return
+	}
+	if l.blob {
+		s.mu.Lock()
+		b, ok := s.uploaded[l.file]
+		s.mu.Unlock()
+		if !ok {
+			linkRefused(w, http.StatusNotFound, "NoSuchKey", "no such blob")
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(b.data)))
+		_, _ = w.Write(b.data)
 		return
 	}
 	if !l.upload {

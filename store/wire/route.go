@@ -83,13 +83,13 @@ const TicketParam = "ticket"
 const PingFrame = `{"type":"ping"}`
 
 // StatusOf is the HTTP status a server answers an Error with code with:
-// 400 bad_request, 403 forbidden, 404 not_found, 409 condition_failed and
-// moved, 410 reload, 413 too_large, 503 busy, and 500 any other.
+// 400 bad_request, 403 forbidden, no_shared_workspace and not_shared,
+// 404 not_found, 409 condition_failed and moved, 410 reload, 413 too_large, 503 busy, and 500 any other.
 func StatusOf(code string) int {
 	switch code {
 	case CodeBadRequest:
 		return http.StatusBadRequest
-	case CodeForbidden:
+	case CodeForbidden, CodeNoSharedWorkspace, CodeNotShared:
 		return http.StatusForbidden
 	case CodeNotFound:
 		return http.StatusNotFound
