@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.25.0
+
+### Added
+- Published layers (`wire.LayerOp`, at `wire.LayerPath(op)` under `wire.LayersPrefix`, `/api/layers/`): a layer a person publishes on billet, apart from their setup and owned by them alone, with numbered versions (`wire.LayerVersion`, files as `wire.LayerFile`: path, SHA-256, size and mode) and the people it is offered to or followed by (`wire.LayerFollower`, `offered`, `following` or `copied`). The owner's ops are `mine`, `put`, `publish` (version N+1 only while the latest is N, `condition_failed` otherwise), `people`, `offer` and `stop`; the reader's are `offers`, `follow`, `copy`, `leave`, `latest` and `version`, each naming the layer by its owner's subject and its name (`wire.LayerRef`).
+- `wire.CheckLayerName` (kempt's entry-name rule, letters, digits, `_` and `-`, at most 100) and `wire.CheckLayerFiles`. New codes `no_shared_workspace` and `not_shared`, both 403 by `wire.StatusOf`, each with a message kempt can show (`wire.LayerRefusal`).
+- `store/billet`: a `Client` method per op (`MyLayers`, `PublishLayer`, which uploads the blobs billet lacks, `LayerPeople`, `OfferLayer`, `StopSharingLayer`, `LayerOffers`, `FollowLayer`, `CopyLayer`, `LeaveLayer`, `LatestLayer` and `LayerFiles`, which fetch and check each file's bytes). `store/storetest`'s server answers the ops in memory, with the caller `CallAs` names and who shares a workspace with whom set by `ShareWorkspace`.
+
 ## store 0.24.0
 
 ### Changed

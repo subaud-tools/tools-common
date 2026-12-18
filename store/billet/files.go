@@ -90,10 +90,23 @@ func (s *Store) GetFile(ctx context.Context, path string) ([]byte, wire.Item, er
 	return data, resp.Item, nil
 }
 
-// overLink sends one request to a file link with its headers: a PUT of
-// body, or a GET whose answer is read up to want+1 bytes. A status other
-// than 2xx is an error with the status and the start of the answer.
+// overLink sends one request to a file link with its headers, as the
+// package's overLink does, over the store's client while no repoint cuts
+// it.
 func (s *Store) overLink(ctx context.Context, method string, l wire.FileLink, body []byte, want int64) ([]byte, error) {
+	s.rp.RLock()
+	defer s.rp.RUnlock()
+	if err := s.stale(ctx); err != nil {
+		return nil, err
+	}
+	return overLink(ctx, s.c().http, method, l, body, want)
+}
+
+// overLink sends one request to a file link with its headers, over hc's
+// transport: a PUT of body, or a GET whose answer is read up to want+1
+// bytes. A status other than 2xx is an error with the status and the
+// start of the answer.
+func overLink(ctx context.Context, hc *http.Client, method string, l wire.FileLink, body []byte, want int64) ([]byte, error) {
 	if l.URL == "" {
 		return nil, fmt.Errorf("billet answered no link")
 	}
@@ -110,13 +123,7 @@ func (s *Store) overLink(ctx context.Context, method string, l wire.FileLink, bo
 	for k, v := range l.Header {
 		req.Header.Set(k, v)
 	}
-	s.rp.RLock()
-	defer s.rp.RUnlock()
-	if err := s.stale(ctx); err != nil {
-		return nil, err
-	}
-	hc := &http.Client{Transport: s.c().http.Transport}
-	resp, err := hc.Do(req)
+	resp, err := (&http.Client{Transport: hc.Transport}).Do(req)
 	if err != nil {
 		return nil, tools.Exitf(1, "could not reach the file link: %v", err)
 	}
