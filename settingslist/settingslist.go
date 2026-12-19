@@ -3,6 +3,15 @@
 // read by kempt's Layers, which shows, finds and groups every setting from
 // these lists, so no list is kept in kempt. wire.d.ts is generated from these
 // types, so a change fails every reader's build.
+//
+// A choice's answers are its fixed options, its options from a folder on the
+// device, or both: "optionsFrom": {"folders": "~/.config/galley/themes"} adds
+// each folder in that path (by name, hidden ones skipped) after the fixed
+// "options", each folder's name its value and its label. A reader resolves
+// them on the device each time it shows the choice, with ChoiceOptions; a
+// missing path adds none. Since a folder's contents aren't known when a list
+// is checked, a choice with optionsFrom has its default among its fixed
+// options: galley's base theme, {"value": "", "label": "galley's base theme"}.
 package settingslist
 
 // Kind is how a setting is edited.
@@ -30,16 +39,26 @@ type Option struct {
 	Label string `json:"label"` // what the page shows: "Claude Code"
 }
 
+// OptionsFrom is where a choice finds more answers on the device.
+type OptionsFrom struct {
+	// Folders is a path, "~/" for the home folder or absolute, whose folders
+	// are answers: "~/.config/galley/themes".
+	Folders string `json:"folders"`
+}
+
 // Setting is one setting kept in a file your kempt layers write.
 type Setting struct {
-	Key          string   `json:"key"`                    // stable id, unique in the list: "defaultModel"
-	Name         string   `json:"name"`                   // "Default model"
-	Line         string   `json:"line"`                   // one line on what it does
-	File         string   `json:"file"`                   // the file it lives in: "~/.pi/agent/settings.json"
-	Path         string   `json:"path"`                   // dotted key path in that file: "defaultModel"
-	Kind         Kind     `json:"kind"`                   // how it is edited
-	Options      []Option `json:"options,omitempty"`      // choice only
-	PerWorkspace bool     `json:"perWorkspace,omitempty"` // Path holds one value per workspace name: galley's theme
+	Key     string   `json:"key"`               // stable id, unique in the list: "defaultModel"
+	Name    string   `json:"name"`              // "Default model"
+	Line    string   `json:"line"`              // one line on what it does
+	File    string   `json:"file"`              // the file it lives in: "~/.pi/agent/settings.json"
+	Path    string   `json:"path"`              // dotted key path in that file: "defaultModel"
+	Kind    Kind     `json:"kind"`              // how it is edited
+	Options []Option `json:"options,omitempty"` // choice only: its fixed answers, shown first
+	// OptionsFrom adds the folders in a path on the device as a choice's
+	// answers, after Options (choice only; see the package doc).
+	OptionsFrom  *OptionsFrom `json:"optionsFrom,omitempty"`
+	PerWorkspace bool         `json:"perWorkspace,omitempty"` // Path holds one value per workspace name: galley's theme
 	// Default is the value the tool uses when the file holds none, as the
 	// file holds it: a string for text and choice (one of Options for a
 	// choice), true or false for onOff, a list of strings for list; for a

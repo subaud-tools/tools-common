@@ -22,8 +22,9 @@ func FileName(tool string) string { return tool + ".json" }
 
 // Validate says whether l is a list kempt can show: Tool and Section set;
 // every Setting with Key, Name, Line, File, Path and a known Kind, with
-// Options for a choice and only for a choice, and a Default that fits its
-// Kind (checkDefault); every Elsewhere with Key, Name
+// Options or OptionsFrom (or both) for a choice and only for a choice,
+// OptionsFrom's Folders a "~/" or absolute path, and a Default that fits its
+// Kind (checkDefault: a choice's is one of its fixed Options); every Elsewhere with Key, Name
 // and Where, and Open set exactly when Link is; Keys unique across Settings
 // and Elsewhere. Each error names the key it is about.
 func Validate(l List) error {
@@ -58,11 +59,17 @@ func Validate(l List) error {
 		if !slices.Contains(s.Kind.Values(), string(s.Kind)) {
 			return fmt.Errorf("settings list %s: setting %q has unknown kind %q", l.Tool, s.Key, s.Kind)
 		}
-		if s.Kind == Choice && len(s.Options) == 0 {
+		if s.Kind == Choice && len(s.Options) == 0 && s.OptionsFrom == nil {
 			return fmt.Errorf("settings list %s: choice setting %q has no options", l.Tool, s.Key)
 		}
 		if s.Kind != Choice && len(s.Options) > 0 {
 			return fmt.Errorf("settings list %s: setting %q has options but is not a choice", l.Tool, s.Key)
+		}
+		if s.Kind != Choice && s.OptionsFrom != nil {
+			return fmt.Errorf("settings list %s: setting %q has optionsFrom but is not a choice", l.Tool, s.Key)
+		}
+		if f := s.OptionsFrom; f != nil && !strings.HasPrefix(f.Folders, "~/") && !filepath.IsAbs(f.Folders) {
+			return fmt.Errorf("settings list %s: setting %q has optionsFrom folders %q, not a ~/ or absolute path", l.Tool, s.Key, f.Folders)
 		}
 		if err := checkDefault(s); err != nil {
 			return fmt.Errorf("settings list %s: setting %q %w", l.Tool, s.Key, err)
@@ -105,7 +112,8 @@ func checkDefault(s Setting) error {
 			return fmt.Errorf("default %v is not a string", s.Default)
 		}
 		if s.Kind == Choice && !slices.ContainsFunc(s.Options, func(o Option) bool { return o.Value == v }) {
-			return fmt.Errorf("default %q is not one of its options", v)
+			// A folder's name can't be checked here: optionsFrom's default is a fixed option.
+			return fmt.Errorf("default %q is not one of its fixed options", v)
 		}
 	case OnOff:
 		if _, ok := s.Default.(bool); !ok {
@@ -117,6 +125,46 @@ func checkDefault(s Setting) error {
 		}
 	}
 	return nil
+}
+
+// ChoiceOptions is s's answers on this device: its fixed Options, then, with
+// OptionsFrom, each folder in OptionsFrom.Folders ("~/" is the home folder) in
+// name order, hidden ones skipped and a name a fixed option already has
+// skipped, each folder's name its value and its label. A missing path adds
+// none; a path that can't be read is an error. A reader calls it each time it
+// shows the choice, so a folder added since shows without a restart.
+func ChoiceOptions(s Setting) ([]Option, error) {
+	opts := slices.Clone(s.Options)
+	if s.OptionsFrom == nil {
+		return opts, nil
+	}
+	dir := s.OptionsFrom.Folders
+	if rest, ok := strings.CutPrefix(dir, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return opts, err
+		}
+		dir = filepath.Join(home, rest)
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return opts, nil
+	}
+	if err != nil {
+		return opts, err
+	}
+	for _, e := range entries { // ReadDir sorts by name
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || slices.ContainsFunc(opts, func(o Option) bool { return o.Value == name }) {
+			continue
+		}
+		// A link to a folder counts as a folder.
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || !info.IsDir() {
+			continue
+		}
+		opts = append(opts, Option{Value: name, Label: name})
+	}
+	return opts, nil
 }
 
 // listDefaults is settings, copied, with each list's default as a non-nil
