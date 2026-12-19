@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.202.0
+
+### Added
+- settingslist: a choice's options can be the folders in a path on the device (`optionsFrom: {"folders": "~/..."}`), after its fixed options; `settingslist.ChoiceOptions` resolves them, reading the folder on every call (#335).
+
 ## store 0.25.0
 
 ### Added
