@@ -16,6 +16,7 @@ export interface Setting {
   path: string;
   kind: Kind;
   options?: Option[];
+  optionsFrom?: OptionsFrom;
   perWorkspace?: boolean;
   default: unknown | null;
 }
@@ -34,4 +35,8 @@ export type Kind = 'text' | 'choice' | 'onOff' | 'list';
 export interface Option {
   value: string;
   label: string;
+}
+
+export interface OptionsFrom {
+  folders: string;
 }
