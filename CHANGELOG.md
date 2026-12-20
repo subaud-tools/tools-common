@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.204.0
 
 ### Added
 - The page kit's spacing tokens: `--kit-pad-y` (14px) and `--kit-pad-x` (16px), a container's padding; `--kit-gap` (12px), the space between a stack's parts; `--kit-gap-tight` (8px), the space between controls in a row. Cards, sheets, the band, the thread, stacks, button rows and row slots use them.
