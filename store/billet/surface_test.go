@@ -16,8 +16,8 @@ func TestTheExportedSurfaceIsWhatCallersUse(t *testing.T) {
 	want := []string{
 		"Auth", "Auth.Person", "Auth.SetDefault", "Auth.SignIns", "Auth.SignOut", "Auth.StartSignIn", "Auth.WhoAmI",
 		"BusyRefusal", "BusyRefusal.Error", "ChangeJoins",
-		"Client", "Client.Address", "Client.Call", "Client.CopyLayer", "Client.FollowLayer", "Client.Key", "Client.LatestLayer",
-		"Client.LayerFiles", "Client.LayerOffers", "Client.LayerPeople", "Client.LeaveLayer", "Client.MyLayers", "Client.OfferLayer", "Client.PublishLayer",
+		"Client", "Client.Address", "Client.ApproveLayer", "Client.Call", "Client.CopyLayer", "Client.FollowLayer", "Client.Key", "Client.LatestLayer",
+		"Client.LayerFiles", "Client.LayerOffers", "Client.LayerPeople", "Client.LeaveLayer", "Client.MoveLayer", "Client.MyLayers", "Client.OfferLayer", "Client.PublishLayer",
 		"Client.StopSharingLayer",
 		"Cognito", "CognitoError", "CognitoError.Error", "DoneEjecting", "ErrSignIn", "Join", "Joins", "Joins.For", "Joins.Overlaps", "LayerContent", "LoadJoins", "Machine", "Open", "OpenCollection",
 		"PendingSignIn", "PendingSignIn.Finish",

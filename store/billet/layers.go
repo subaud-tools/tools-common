@@ -142,6 +142,30 @@ func (c *Client) LatestLayer(ctx context.Context, ref wire.LayerRef) (wire.Layer
 	return resp, err
 }
 
+// MoveLayer moves where followers get the caller's layer name, whose latest
+// version is latest (layers/move): to the Git repository and commit to
+// names, or, with to nil, back to billet. A move elsewhere while moved is
+// refused moved; the same move again answers the layer as it is.
+func (c *Client) MoveLayer(ctx context.Context, name string, latest int64, to *wire.LayerMoveTo) (wire.PublishedLayer, error) {
+	if to != nil {
+		if err := wire.CheckLayerMoveTo(*to); err != nil {
+			return wire.PublishedLayer{}, err
+		}
+	}
+	var resp wire.LayerMoveResponse
+	err := c.layerCall(ctx, wire.LayerOpMove, wire.LayerMoveRequest{Name: name, Latest: latest, To: to}, &resp)
+	return resp.Layer, err
+}
+
+// ApproveLayer takes a moved layer's new source (layers/approve): the
+// caller's follow turns approved, and billet answers them nothing more of
+// it. not_shared on an offer, a copy or a layer that hasn't moved.
+func (c *Client) ApproveLayer(ctx context.Context, ref wire.LayerRef) (wire.LayerOffer, error) {
+	var resp wire.LayerOfferResponse
+	err := c.layerCall(ctx, wire.LayerOpApprove, ref, &resp)
+	return resp.Offer, err
+}
+
 // LayerFiles reads version number of a layer (layers/version) and fetches
 // its files, each checked against the size and SHA-256 the version names.
 func (c *Client) LayerFiles(ctx context.Context, ref wire.LayerRef, number int64) ([]LayerContent, wire.LayerVersion, error) {

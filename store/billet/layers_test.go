@@ -3,6 +3,7 @@ package billet
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/subaud-tools/tools-common/store/storetest"
@@ -134,5 +135,181 @@ func TestLayerCopyAndLeave(t *testing.T) {
 	}
 	if offers, err := c.LayerOffers(ctx); err != nil || len(offers) != 0 {
 		t.Fatalf("offers after leaving: %+v, %v", offers, err)
+	}
+}
+
+// moveFixture: ann publishes base at versions 1 to 4, bob follows it and
+// cy holds an offer of it; all three share the workspace team.
+func moveFixture(t *testing.T) (*storetest.Server, *Client) {
+	t.Helper()
+	ctx := context.Background()
+	srv := storetest.NewServer(t)
+	c := Machine(srv.URL, unsigned, nil)
+	srv.ShareWorkspace("ann", "bob", "team")
+	srv.ShareWorkspace("ann", "cy", "team")
+	srv.CallAs("ann")
+	for i := range 4 {
+		if _, err := c.PublishLayer(ctx, "base", int64(i), []LayerContent{{Path: "f", Data: []byte{byte('1' + i)}}}); err != nil {
+			t.Fatal(err)
+		}
+		if i == 2 {
+			if _, err := c.OfferLayer(ctx, "base", "bob"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := c.OfferLayer(ctx, "base", "cy"); err != nil {
+		t.Fatal(err)
+	}
+	srv.CallAs("bob")
+	if _, err := c.FollowLayer(ctx, wire.LayerRef{Owner: "ann", Name: "base"}); err != nil {
+		t.Fatal(err)
+	}
+	srv.CallAs("ann")
+	return srv, c
+}
+
+var toGit = &wire.LayerMoveTo{URL: "https://github.com/ann/base", Commit: strings.Repeat("a", 40)}
+
+// A move names the latest version: a stale one is refused and moves
+// nothing; one at the latest records where followers get the layer now.
+func TestAMoveAtTheLatestVersionRecordsWhereTheLayerWent(t *testing.T) {
+	ctx := context.Background()
+	_, c := moveFixture(t)
+	if _, err := c.MoveLayer(ctx, "base", 3, toGit); !isCode(err, wire.CodeConditionFailed) {
+		t.Fatalf("a stale move: %v, want condition_failed", err)
+	}
+	mine, _ := c.MyLayers(ctx)
+	if mine[0].Layer.Moved != nil {
+		t.Fatalf("a stale move moved it: %+v", mine[0].Layer.Moved)
+	}
+	l, err := c.MoveLayer(ctx, "base", 4, toGit)
+	if err != nil || l.Moved == nil || l.Moved.URL != toGit.URL || l.Moved.Commit != toGit.Commit || l.Moved.Version != 4 || l.Moved.At.IsZero() {
+		t.Fatalf("move: %+v, %v", l, err)
+	}
+	if _, err := c.MoveLayer(ctx, "base", 4, toGit); err != nil {
+		t.Fatalf("the same move again: %v", err)
+	}
+	if _, err := c.MoveLayer(ctx, "base", 4, &wire.LayerMoveTo{URL: "https://github.com/ann/other", Commit: toGit.Commit}); !isCode(err, wire.CodeMoved) {
+		t.Fatalf("a move elsewhere while moved: %v, want moved", err)
+	}
+	if _, err := c.MoveLayer(ctx, "base", 4, &wire.LayerMoveTo{URL: "file:///x", Commit: "nope"}); !isCode(err, wire.CodeBadRequest) {
+		t.Fatalf("a move to a bad place: %v, want bad_request", err)
+	}
+	if mine, _ := c.MyLayers(ctx); mine[0].Layer.Moved == nil || mine[0].Layer.Moved.Version != 4 {
+		t.Fatalf("mine after the move: %+v", mine[0].Layer)
+	}
+}
+
+// Once moved, the layer takes no version and no offer, and a follower who
+// hasn't approved still reads the moved version, learning of the move from
+// latest and offers.
+func TestAMovedLayerTakesNothingNewAndFollowersStillRead(t *testing.T) {
+	ctx := context.Background()
+	srv, c := moveFixture(t)
+	if _, err := c.MoveLayer(ctx, "base", 4, toGit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.PublishLayer(ctx, "base", 4, []LayerContent{{Path: "f", Data: []byte("5")}}); !isCode(err, wire.CodeMoved) {
+		t.Fatalf("publish after the move: %v, want moved", err)
+	}
+	srv.ShareWorkspace("ann", "dee", "team")
+	if _, err := c.OfferLayer(ctx, "base", "dee"); !isCode(err, wire.CodeMoved) {
+		t.Fatalf("offer after the move: %v, want moved", err)
+	}
+	if err := wire.LayerRefusal(wire.CodeMoved); err.Message == "" {
+		t.Fatal("moved has no message")
+	}
+	srv.CallAs("bob")
+	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	latest, err := c.LatestLayer(ctx, ref)
+	if err != nil || latest.Number != 4 || latest.Moved == nil || latest.Moved.URL != toGit.URL {
+		t.Fatalf("latest: %+v, %v", latest, err)
+	}
+	files, v, err := c.LayerFiles(ctx, ref, 4)
+	if err != nil || v.Number != 4 || string(files[0].Data) != "4" {
+		t.Fatalf("version 4: %+v %+v, %v", files, v, err)
+	}
+	offers, err := c.LayerOffers(ctx)
+	if err != nil || len(offers) != 1 || offers[0].Moved == nil || offers[0].Moved.Commit != toGit.Commit {
+		t.Fatalf("offers: %+v, %v", offers, err)
+	}
+}
+
+// Approve turns a following record into approved, listed so on the
+// owner's side; it is refused on an offer, a copy and an unmoved layer.
+// An approved follower reads nothing more, and a move back clears the move
+// and makes them following again.
+func TestApproveAndAMoveBack(t *testing.T) {
+	ctx := context.Background()
+	srv, c := moveFixture(t)
+	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	srv.CallAs("bob")
+	if _, err := c.ApproveLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+		t.Fatalf("approve an unmoved layer: %v, want not_shared", err)
+	}
+	srv.CallAs("ann")
+	if _, err := c.MoveLayer(ctx, "base", 4, toGit); err != nil {
+		t.Fatal(err)
+	}
+	srv.CallAs("cy")
+	if _, err := c.ApproveLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+		t.Fatalf("approve an offer: %v, want not_shared", err)
+	}
+	srv.CallAs("bob")
+	o, err := c.ApproveLayer(ctx, ref)
+	if err != nil || o.State != wire.LayerApproved || o.Moved == nil {
+		t.Fatalf("approve: %+v, %v", o, err)
+	}
+	if _, err := c.LatestLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+		t.Fatalf("latest once approved: %v, want not_shared", err)
+	}
+	srv.CallAs("ann")
+	mine, _ := c.MyLayers(ctx)
+	states := map[string]string{}
+	for _, p := range mine[0].People {
+		states[p.Login] = p.State
+	}
+	if states["bob"] != wire.LayerApproved || states["cy"] != wire.LayerOffered {
+		t.Fatalf("mine's people: %+v", mine[0].People)
+	}
+	l, err := c.MoveLayer(ctx, "base", 4, nil)
+	if err != nil || l.Moved != nil {
+		t.Fatalf("move back: %+v, %v", l, err)
+	}
+	mine, _ = c.MyLayers(ctx)
+	if mine[0].Layer.Moved != nil {
+		t.Fatalf("still moved: %+v", mine[0].Layer)
+	}
+	for _, p := range mine[0].People {
+		if p.Login == "bob" && p.State != wire.LayerFollowing {
+			t.Fatalf("bob after the move back: %+v", p)
+		}
+	}
+	if _, err := c.PublishLayer(ctx, "base", 4, []LayerContent{{Path: "f", Data: []byte("5")}}); err != nil {
+		t.Fatalf("publish after the move back: %v", err)
+	}
+	srv.CallAs("bob")
+	if latest, err := c.LatestLayer(ctx, ref); err != nil || latest.Number != 5 || latest.Moved != nil {
+		t.Fatalf("latest after the move back: %+v, %v", latest, err)
+	}
+}
+
+// A copy can't approve a moved layer.
+func TestACopyCantApprove(t *testing.T) {
+	ctx := context.Background()
+	srv, c := moveFixture(t)
+	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	srv.CallAs("cy")
+	if _, _, err := c.CopyLayer(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	srv.CallAs("ann")
+	if _, err := c.MoveLayer(ctx, "base", 4, toGit); err != nil {
+		t.Fatal(err)
+	}
+	srv.CallAs("cy")
+	if _, err := c.ApproveLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+		t.Fatalf("approve a copy: %v, want not_shared", err)
 	}
 }
