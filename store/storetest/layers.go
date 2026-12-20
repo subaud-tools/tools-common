@@ -269,6 +269,9 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		}
 		return wire.LayerLeaveResponse{}, nil
 	}
+	if id.owner == me && (op == wire.LayerOpLatest || op == wire.LayerOpVersion) {
+		return s.ownersRead(op, id, ref.Number)
+	}
 	l, f, err := s.reader(me, id)
 	if err != nil {
 		return nil, err
@@ -318,6 +321,23 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		return wire.LayerVersionResponse{Version: s.withLinks(id, l.versions[n-1])}, nil
 	}
 	return nil, &wire.Error{Code: wire.CodeNotFound, Message: "no such layer op"}
+}
+
+// ownersRead answers the owner's own latest or version of their layer, as
+// billet does: no follower record needed.
+func (s *Server) ownersRead(op wire.LayerOp, id layerID, n int64) (any, error) {
+	l, err := s.published(id)
+	if err != nil {
+		return nil, err
+	}
+	if op == wire.LayerOpLatest {
+		v := l.versions[len(l.versions)-1]
+		return wire.LayerLatestResponse{Number: v.Number, Published: v.Published, Moved: l.movedCopy()}, nil
+	}
+	if n < 1 || n > int64(len(l.versions)) {
+		return nil, &wire.Error{Code: wire.CodeNotFound, Message: fmt.Sprintf("no version %d", n)}
+	}
+	return wire.LayerVersionResponse{Version: s.withLinks(id, l.versions[n-1])}, nil
 }
 
 // reader is the layer and me's follower record on it: not_shared with no

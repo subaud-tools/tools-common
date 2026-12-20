@@ -313,3 +313,21 @@ func TestACopyCantApprove(t *testing.T) {
 		t.Fatalf("approve a copy: %v, want not_shared", err)
 	}
 }
+
+// The owner reads their own layer's latest and any version, as billet
+// lets them: a move writes the version read back from there.
+func TestTheOwnerReadsTheirOwnLayer(t *testing.T) {
+	ctx := context.Background()
+	_, c := moveFixture(t)
+	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	if latest, err := c.LatestLayer(ctx, ref); err != nil || latest.Number != 4 {
+		t.Fatalf("the owner's latest: %+v, %v", latest, err)
+	}
+	files, v, err := c.LayerFiles(ctx, ref, 2)
+	if err != nil || v.Number != 2 || string(files[0].Data) != "2" {
+		t.Fatalf("the owner's version 2: %+v %+v, %v", files, v, err)
+	}
+	if _, _, err := c.LayerFiles(ctx, ref, 9); !isCode(err, wire.CodeNotFound) {
+		t.Fatalf("a version that isn't there: %v, want not_found", err)
+	}
+}

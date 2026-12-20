@@ -15,6 +15,9 @@ tags and PRs.
 - Moving where followers get a published layer. `wire.PublishedLayer.Moved` (`wire.LayerMoved`: the Git repository's https `URL`, the `Commit` holding the version, its `Version` and `At`) says where followers get the layer now. Two ops join `wire.LayerOp`: `move` (the owner's, `wire.LayerMoveRequest{Name, Latest, To}`: with `To`, a `wire.LayerMoveTo` checked by `wire.CheckLayerMoveTo`, it moves the layer to Git, only while its latest version is `Latest`, `condition_failed` otherwise; with `To` nil it moves back to billet) and `approve` (a follower's, a `wire.LayerRef`: they take the new source and their record turns `wire.LayerApproved`, `approved`; `not_shared` on an offer, a copy or a layer that hasn't moved). A moved layer refuses `publish` and `offer` with the code `moved` (409, the collection code `wire.CodeMoved`, with its message from `wire.LayerRefusal`), while followers who haven't approved keep reading its versions; `wire.LayerLatestResponse` and `wire.LayerOffer` carry `Moved`, so a follower learns of the move from the reads they already make. An approved follower reads nothing more, and a move back makes them following again.
 - `store/billet`: `Client.MoveLayer` and `Client.ApproveLayer`; `store/storetest` answers both in memory.
 
+### Changed
+- `store/storetest`: the owner reads their own layer's `latest` and any version, as billet lets them, with no follower record.
+
 ## 0.202.0
 
 ### Added
