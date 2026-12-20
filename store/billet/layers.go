@@ -157,12 +157,14 @@ func (c *Client) MoveLayer(ctx context.Context, name string, latest int64, to *w
 	return resp.Layer, err
 }
 
-// ApproveLayer takes a moved layer's new source (layers/approve): the
-// caller's follow turns approved, and billet answers them nothing more of
-// it. not_shared on an offer, a copy or a layer that hasn't moved.
-func (c *Client) ApproveLayer(ctx context.Context, ref wire.LayerRef) (wire.LayerOffer, error) {
+// ApproveLayer takes a moved layer's new source (layers/approve), the move
+// the caller was shown (shown's URL, Commit and Version): the caller's
+// follow turns approved, and billet answers them nothing more of it.
+// not_shared on an offer, a copy or a layer that hasn't moved; moved, with
+// nothing approved, when the layer's move now is another.
+func (c *Client) ApproveLayer(ctx context.Context, ref wire.LayerRef, shown wire.LayerMoved) (wire.LayerOffer, error) {
 	var resp wire.LayerOfferResponse
-	err := c.layerCall(ctx, wire.LayerOpApprove, ref, &resp)
+	err := c.layerCall(ctx, wire.LayerOpApprove, wire.LayerApproveRequest{LayerRef: ref, URL: shown.URL, Commit: shown.Commit, Version: shown.Version}, &resp)
 	return resp.Offer, err
 }
 

@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.26.1
+
+### Changed
+- A follower's `approve` names the move they were shown: its body is `wire.LayerApproveRequest` (the `wire.LayerRef` with the move's `URL`, `Commit` and `Version`), and `Client.ApproveLayer` takes that `wire.LayerMoved`. A layer whose move now is another (another repository, commit or version, or moved back and elsewhere) is refused `moved` and nothing is approved, so a follower is approved only for the place they were shown. `store/storetest` refuses it the same way.
+
 ## 0.204.0
 
 ### Added

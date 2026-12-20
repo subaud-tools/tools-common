@@ -290,6 +290,13 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		if l.moved == nil || (f.State != wire.LayerFollowing && f.State != wire.LayerApproved) {
 			return nil, wire.LayerRefusal(wire.CodeNotShared)
 		}
+		var want wire.LayerApproveRequest
+		if err := decodeLayer(body, &want); err != nil {
+			return nil, err
+		}
+		if want.URL != l.moved.URL || want.Commit != l.moved.Commit || want.Version != l.moved.Version {
+			return nil, wire.LayerRefusal(wire.CodeMoved)
+		}
 		f.State = wire.LayerApproved
 		return wire.LayerOfferResponse{Offer: l.offer(me)}, nil
 	case wire.LayerOpCopy:

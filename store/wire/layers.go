@@ -43,10 +43,11 @@ import (
 // followers get it from a Git repository now (PublishedLayer.Moved), after
 // which publish and offer are refused CodeMoved while followers who haven't
 // approved keep reading that version and learn of the move from latest and
-// offers; a move with no To brings it back. A follower's approve (LayerRef,
-// LayerOfferResponse) takes the new source: their record turns
-// LayerApproved and reads nothing more, until a move back makes it
-// following again. A read by someone holding no offer and following
+// offers; a move with no To brings it back. A follower's approve
+// (LayerApproveRequest, LayerOfferResponse) takes the new source they
+// were shown: their record turns LayerApproved and reads nothing more,
+// until a move back makes it following again. One naming a move other
+// than the layer's now is refused CodeMoved and approves nothing. A read by someone holding no offer and following
 // nothing there is refused CodeNotShared; one by someone who no longer
 // shares a workspace with the owner is refused CodeNoSharedWorkspace, and
 // their follow ends.
@@ -346,6 +347,16 @@ type (
 	LayerOffersRequest  struct{}
 	LayerOffersResponse struct {
 		Offers []LayerOffer `json:"offers"`
+	}
+
+	// LayerApproveRequest approves the layer's move to the Git repository
+	// URL at Commit, as Version: the move the follower was shown
+	// (LayerMoved's URL, Commit and Version).
+	LayerApproveRequest struct {
+		LayerRef
+		URL     string `json:"url"`
+		Commit  string `json:"commit"`
+		Version int64  `json:"version"`
 	}
 
 	LayerOfferResponse struct {
