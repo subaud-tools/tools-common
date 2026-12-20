@@ -4,6 +4,20 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Added
+- The page kit's spacing tokens: `--kit-pad-y` (14px) and `--kit-pad-x` (16px), a container's padding; `--kit-gap` (12px), the space between a stack's parts; `--kit-gap-tight` (8px), the space between controls in a row. Cards, sheets, the band, the thread, stacks, button rows and row slots use them.
+- `inlineDetail` and `detailActions` (dom.js): an opened row's detail, `div.kit-detail.kit-stack`, padded 14px by 16px on every side with 12px between its lines, its setting lines on one 160px label column and one value column, ended by a slot row whose danger action sits at the right end. A tool's own padding on its detail (kempt's `detailBox`) can go.
+
+### Changed
+- A stack (`.kit-stack`, `card({ stack: true })`) is a flex column with `--kit-gap` between its parts, any `.kit-stack` and not only a card's body: its parts carry no margins, its card lines no padding (a line's rule is drawn in the middle of the gap), so a stack's lines sit 12px apart where they were 31px.
+- A sheet's padding is 14px by 16px (was 14px 20px 18px), the same at its top and foot; its head sits 8px over its body and its buttons 12px under it; a note box ending its body adds no line space.
+- The band's two lines sit in the middle of its 104px (17.5px above and below; were 16px and 19px), and a band with one line centres it.
+- A card's head sits 8px over its body (was 6px); nothing in a card's body or the thread adds space at its top or foot (the thread's foot was 24 to 26px where its top is 16px).
+- At 640px or less a tree node's control starts 32px in, where its under does (was 24px).
+- At 640px or less a row's slot buttons wrap onto more lines when they don't fit whole, each slot at least its button's width, and an empty slot takes no room (a button was cut by up to 42px).
+
 ## 0.203.0
 
 ### Changed

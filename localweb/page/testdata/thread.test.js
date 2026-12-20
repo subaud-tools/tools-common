@@ -160,3 +160,11 @@ test('thread: with no messages given, it says there are none', () => {
   const t = thread({ id: 'a', name: 'Example' });
   eq(t.querySelector('.kit-empty').textContent, 'No messages yet.');
 });
+
+test('thread: the room under its last part is the room over its first', () => {
+  const t = thread({ id: 'DCSN1', name: 'Which?', messages: [] });
+  fixture().append(t);
+  const r = t.getBoundingClientRect(), kids = [...t.children];
+  eq(Math.round(kids[0].getBoundingClientRect().top - r.top), Math.round(r.bottom - kids.at(-1).getBoundingClientRect().bottom));
+  fixture().replaceChildren();
+});

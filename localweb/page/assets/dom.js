@@ -2,7 +2,7 @@ import { createSelection } from './selection.js';
 import { MESSAGE_STATES } from './msgstate.js';
 import { submitOnEnter } from './enter.js';
 import { openGuide, guideForBar, markIfBeta } from './guide.js';
-import { rowMenu } from './frontpage.js';
+import { rowMenu, rowSlots } from './frontpage.js';
 import { listenForAsks } from './asks.js';
 import { signInEnded, onSignInEnded, goToSignIn, SIGNIN_TEXT } from './signin.js';
 
@@ -913,6 +913,28 @@ export function cardLine(o) {
   return h('div', { class: 'kit-card-line' },
     h('span', { class: 'kit-card-line-main' }, o.main),
     side.length ? h('span', { class: 'kit-card-line-side' }, dotted(side)) : null);
+}
+
+// inlineDetail is an opened row's detail, under a tree row (a tree node's
+// under) or a list row: div.kit-detail.kit-stack, the container padding on
+// every side and --kit-gap between its lines, its setting lines on one label
+// column and one value column. body is its lines (settingLine, cardLine, a
+// field); actions and danger, when given, end it with detailActions. A tool
+// appends more lines to it, or replaces them, as to any element; it adds no
+// padding or margins of its own.
+export function inlineDetail(o = {}) {
+  const actions = o.actions?.length || o.danger ? detailActions(o.actions || [], o.danger) : null;
+  return h('div', { class: 'kit-detail kit-stack' }, o.body ?? null, actions);
+}
+
+// detailActions is an inline detail's last line, under the stack's rule:
+// adds (buttons) in slots from the left, each its button's width, and danger
+// alone at the right end, the room between them empty (rowSlots). On a phone
+// the slots wrap rather than cut a button.
+export function detailActions(adds = [], danger = null) {
+  const slots = danger ? [...adds, null, danger] : adds;
+  const widths = danger ? [...adds.map(() => 'auto'), 'minmax(0, 1fr)', 'auto'] : adds.map(() => 'auto');
+  return h('div', { class: 'kit-card-line kit-detail-actions' }, rowSlots(slots, widths));
 }
 
 let fieldIds = 0;
