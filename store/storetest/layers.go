@@ -26,6 +26,7 @@ type layer struct {
 	owner, name string
 	versions    []wire.LayerVersion
 	followers   map[string]*wire.LayerFollower
+	moved       *wire.LayerMoved
 }
 
 type layerID struct{ owner, name string }
@@ -160,6 +161,9 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		if l == nil {
 			l = &layer{owner: me, name: req.Name, followers: map[string]*wire.LayerFollower{}}
 		}
+		if l.moved != nil {
+			return nil, wire.LayerRefusal(wire.CodeMoved)
+		}
 		if int64(len(l.versions)) != req.Latest {
 			return nil, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the layer's latest version is %d, not %d", len(l.versions), req.Latest)}
 		}
@@ -189,6 +193,9 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if l.moved != nil {
+			return nil, wire.LayerRefusal(wire.CodeMoved)
+		}
 		if req.Person == "" || req.Person == me {
 			return nil, &wire.Error{Code: wire.CodeBadRequest, Message: "offer a layer to someone else"}
 		}
@@ -216,10 +223,40 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 	case wire.LayerOpOffers:
 		out := wire.LayerOffersResponse{Offers: []wire.LayerOffer{}}
 		for _, id := range s.layerIDs(func(id layerID) bool { return s.layers[id].followers[me] != nil }) {
-			f := s.layers[id].followers[me]
-			out.Offers = append(out.Offers, wire.LayerOffer{Owner: id.owner, OwnerLogin: id.owner, Layer: id.name, Version: f.Version, State: f.State})
+			out.Offers = append(out.Offers, s.layers[id].offer(me))
 		}
 		return out, nil
+	case wire.LayerOpMove:
+		var req wire.LayerMoveRequest
+		if err := decodeLayer(body, &req); err != nil {
+			return nil, err
+		}
+		if req.To != nil {
+			if err := wire.CheckLayerMoveTo(*req.To); err != nil {
+				return nil, err
+			}
+		}
+		l, err := s.published(layerID{me, req.Name})
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(l.versions)) != req.Latest {
+			return nil, &wire.Error{Code: wire.CodeConditionFailed, Message: fmt.Sprintf("the layer's latest version is %d, not %d", len(l.versions), req.Latest)}
+		}
+		switch {
+		case req.To == nil:
+			l.moved = nil
+			for _, f := range l.followers {
+				if f.State == wire.LayerApproved {
+					f.State = wire.LayerFollowing
+				}
+			}
+		case l.moved == nil:
+			l.moved = &wire.LayerMoved{URL: req.To.URL, Commit: req.To.Commit, Version: req.Latest, At: Clock(s.t).Now().UTC()}
+		case l.moved.URL != req.To.URL || l.moved.Commit != req.To.Commit:
+			return nil, wire.LayerRefusal(wire.CodeMoved)
+		}
+		return wire.LayerMoveResponse{Layer: l.header()}, nil
 	}
 	var ref wire.LayerVersionRequest
 	if err := decodeLayer(body, &ref); err != nil {
@@ -232,20 +269,35 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		}
 		return wire.LayerLeaveResponse{}, nil
 	}
+	if id.owner == me && (op == wire.LayerOpLatest || op == wire.LayerOpVersion) {
+		return s.ownersRead(op, id, ref.Number)
+	}
 	l, f, err := s.reader(me, id)
 	if err != nil {
 		return nil, err
 	}
 	switch op {
 	case wire.LayerOpFollow:
-		if f.State == wire.LayerCopied {
+		switch f.State {
+		case wire.LayerCopied:
 			return nil, &wire.Error{Code: wire.CodeBadRequest, Message: "you took a copy of this layer"}
+		case wire.LayerApproved:
+			return nil, wire.LayerRefusal(wire.CodeNotShared)
 		}
 		f.State = wire.LayerFollowing
-		return wire.LayerOfferResponse{Offer: wire.LayerOffer{Owner: id.owner, OwnerLogin: id.owner, Layer: id.name, Version: f.Version, State: f.State}}, nil
+		return wire.LayerOfferResponse{Offer: l.offer(me)}, nil
+	case wire.LayerOpApprove:
+		if l.moved == nil || (f.State != wire.LayerFollowing && f.State != wire.LayerApproved) {
+			return nil, wire.LayerRefusal(wire.CodeNotShared)
+		}
+		f.State = wire.LayerApproved
+		return wire.LayerOfferResponse{Offer: l.offer(me)}, nil
 	case wire.LayerOpCopy:
-		if f.State == wire.LayerFollowing {
+		switch f.State {
+		case wire.LayerFollowing:
 			return nil, &wire.Error{Code: wire.CodeBadRequest, Message: "you follow this layer"}
+		case wire.LayerApproved:
+			return nil, wire.LayerRefusal(wire.CodeNotShared)
 		}
 		f.State = wire.LayerCopied
 		return wire.LayerVersionResponse{Version: s.withLinks(id, l.versions[f.Version-1])}, nil
@@ -254,7 +306,7 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 			return nil, wire.LayerRefusal(wire.CodeNotShared)
 		}
 		v := l.versions[len(l.versions)-1]
-		return wire.LayerLatestResponse{Number: v.Number, Published: v.Published}, nil
+		return wire.LayerLatestResponse{Number: v.Number, Published: v.Published, Moved: l.movedCopy()}, nil
 	case wire.LayerOpVersion:
 		n := ref.Number
 		switch {
@@ -269,6 +321,23 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		return wire.LayerVersionResponse{Version: s.withLinks(id, l.versions[n-1])}, nil
 	}
 	return nil, &wire.Error{Code: wire.CodeNotFound, Message: "no such layer op"}
+}
+
+// ownersRead answers the owner's own latest or version of their layer, as
+// billet does: no follower record needed.
+func (s *Server) ownersRead(op wire.LayerOp, id layerID, n int64) (any, error) {
+	l, err := s.published(id)
+	if err != nil {
+		return nil, err
+	}
+	if op == wire.LayerOpLatest {
+		v := l.versions[len(l.versions)-1]
+		return wire.LayerLatestResponse{Number: v.Number, Published: v.Published, Moved: l.movedCopy()}, nil
+	}
+	if n < 1 || n > int64(len(l.versions)) {
+		return nil, &wire.Error{Code: wire.CodeNotFound, Message: fmt.Sprintf("no version %d", n)}
+	}
+	return wire.LayerVersionResponse{Version: s.withLinks(id, l.versions[n-1])}, nil
 }
 
 // reader is the layer and me's follower record on it: not_shared with no
@@ -318,11 +387,26 @@ func (s *Server) withLinks(id layerID, v wire.LayerVersion) wire.LayerVersion {
 }
 
 func (l *layer) header() wire.PublishedLayer {
-	h := wire.PublishedLayer{Owner: l.owner, OwnerLogin: l.owner, Name: l.name, Latest: int64(len(l.versions)), Followers: len(l.followers)}
+	h := wire.PublishedLayer{Owner: l.owner, OwnerLogin: l.owner, Name: l.name, Latest: int64(len(l.versions)), Followers: len(l.followers), Moved: l.movedCopy()}
 	if n := len(l.versions); n > 0 {
 		h.Published = l.versions[n-1].Published
 	}
 	return h
+}
+
+// movedCopy is a copy of where the layer moved, nil when it hasn't.
+func (l *layer) movedCopy() *wire.LayerMoved {
+	if l.moved == nil {
+		return nil
+	}
+	m := *l.moved
+	return &m
+}
+
+// offer is the layer on reader's side.
+func (l *layer) offer(reader string) wire.LayerOffer {
+	f := l.followers[reader]
+	return wire.LayerOffer{Owner: l.owner, OwnerLogin: l.owner, Layer: l.name, Version: f.Version, State: f.State, Moved: l.movedCopy()}
 }
 
 // layerIDs is the layers keep picks, in order.

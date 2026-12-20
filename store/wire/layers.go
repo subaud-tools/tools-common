@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -35,7 +36,17 @@ import (
 // (LayerRef, LayerOfferResponse), copy (LayerRef, LayerVersionResponse),
 // leave (LayerRef, LayerLeaveResponse), latest (LayerRef,
 // LayerLatestResponse) and version (LayerVersionRequest,
-// LayerVersionResponse). A read by someone holding no offer and following
+// LayerVersionResponse).
+//
+// Moving where followers get a layer: the owner's move (LayerMoveRequest,
+// LayerMoveResponse) records, only at the layer's latest version, that
+// followers get it from a Git repository now (PublishedLayer.Moved), after
+// which publish and offer are refused CodeMoved while followers who haven't
+// approved keep reading that version and learn of the move from latest and
+// offers; a move with no To brings it back. A follower's approve (LayerRef,
+// LayerOfferResponse) takes the new source: their record turns
+// LayerApproved and reads nothing more, until a move back makes it
+// following again. A read by someone holding no offer and following
 // nothing there is refused CodeNotShared; one by someone who no longer
 // shares a workspace with the owner is refused CodeNoSharedWorkspace, and
 // their follow ends.
@@ -55,13 +66,15 @@ const (
 	LayerOpLeave   LayerOp = "leave"
 	LayerOpLatest  LayerOp = "latest"
 	LayerOpVersion LayerOp = "version"
+	LayerOpMove    LayerOp = "move"
+	LayerOpApprove LayerOp = "approve"
 )
 
 // Values lists the layer ops.
 func (LayerOp) Values() []string {
 	return []string{string(LayerOpMine), string(LayerOpPut), string(LayerOpPublish), string(LayerOpPeople),
 		string(LayerOpOffer), string(LayerOpStop), string(LayerOpOffers), string(LayerOpFollow), string(LayerOpCopy),
-		string(LayerOpLeave), string(LayerOpLatest), string(LayerOpVersion)}
+		string(LayerOpLeave), string(LayerOpLatest), string(LayerOpVersion), string(LayerOpMove), string(LayerOpApprove)}
 }
 
 // LayersPrefix starts every layer API path.
@@ -70,7 +83,9 @@ const LayersPrefix = "/api/layers/"
 // LayerPath is op's path: /api/layers/{op}.
 func LayerPath(op LayerOp) string { return LayersPrefix + string(op) }
 
-// The refusals a reader of a layer gets, both 403.
+// The refusals a reader of a layer gets, both 403. A publish or offer of a
+// layer that has moved is refused CodeMoved (409), the code a collection's
+// write uses (LayerRefusal gives its message).
 const (
 	// CodeNoSharedWorkspace: the reader and the owner share no workspace
 	// (any more), so the layer can't be offered to them or read by them.
@@ -88,6 +103,8 @@ func LayerRefusal(code string) *Error {
 		return &Error{Code: code, Message: "you no longer share a workspace with this layer's owner"}
 	case CodeNotShared:
 		return &Error{Code: code, Message: "this layer isn't shared with you"}
+	case CodeMoved:
+		return &Error{Code: code, Message: "this layer has moved: followers get it from its new source, so it takes no new version or offer here"}
 	}
 	return &Error{Code: code}
 }
@@ -159,13 +176,50 @@ func CheckLayerFiles(files []LayerFile) error {
 // on this billet, and their login), its name, its latest version (0 before
 // the first publish) and when that was published, and how many people
 // follow it or hold an offer of it.
+//
+// Moved is set once the owner moved where followers get it (move): it
+// takes no new version or offer while set.
 type PublishedLayer struct {
-	Owner      string    `json:"owner"`
-	OwnerLogin string    `json:"owner_login"`
-	Name       string    `json:"name"`
-	Latest     int64     `json:"latest"`
-	Published  time.Time `json:"published"`
-	Followers  int       `json:"followers"`
+	Owner      string      `json:"owner"`
+	OwnerLogin string      `json:"owner_login"`
+	Name       string      `json:"name"`
+	Latest     int64       `json:"latest"`
+	Published  time.Time   `json:"published"`
+	Followers  int         `json:"followers"`
+	Moved      *LayerMoved `json:"moved,omitempty"`
+}
+
+// LayerMoved is where followers get a layer now: a Git repository (URL,
+// its https address), the Commit holding the layer's version Version (the
+// latest when it moved), and when it moved.
+type LayerMoved struct {
+	URL     string    `json:"url"`
+	Commit  string    `json:"commit"`
+	Version int64     `json:"version"`
+	At      time.Time `json:"at"`
+}
+
+// LayerMoveTo is the Git repository a layer moves to: its https address
+// (no credentials) and the commit, a lower-case hex SHA-1 or SHA-256, that
+// holds the layer's latest version.
+type LayerMoveTo struct {
+	URL    string `json:"url"`
+	Commit string `json:"commit"`
+}
+
+var commitID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// CheckLayerMoveTo checks a move's place: an https URL with a host and no
+// user, and a full commit id. bad_request otherwise.
+func CheckLayerMoveTo(to LayerMoveTo) error {
+	u, err := url.Parse(to.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return &Error{Code: CodeBadRequest, Message: fmt.Sprintf("move to %q: give the repository's https address", to.URL)}
+	}
+	if !commitID.MatchString(to.Commit) {
+		return &Error{Code: CodeBadRequest, Message: fmt.Sprintf("move to commit %q: give its full lower-case id", to.Commit)}
+	}
+	return nil
 }
 
 // LayerVersion is one version of a layer: its number, when it was
@@ -176,17 +230,19 @@ type LayerVersion struct {
 	Files     []LayerFile `json:"files"`
 }
 
-// The states of a follower: holding an offer, following the layer, or
-// having taken a copy of one version.
+// The states of a follower: holding an offer, following the layer, having
+// taken a copy of one version, or, after the layer moved, having approved
+// its new source.
 const (
 	LayerOffered   = "offered"
 	LayerFollowing = "following"
 	LayerCopied    = "copied"
+	LayerApproved  = "approved"
 )
 
 // LayerFollower is someone a layer is offered to or followed by, on the
 // owner's side: their subject and login, the state (LayerOffered,
-// LayerFollowing or LayerCopied), the version they were offered or last
+// LayerFollowing, LayerCopied or LayerApproved), the version they were offered or last
 // read, and the workspace they share with the owner.
 type LayerFollower struct {
 	Person    string `json:"person"`
@@ -197,14 +253,15 @@ type LayerFollower struct {
 }
 
 // LayerOffer is a layer on the reader's side: its owner (subject and
-// login), its name, the version offered or last read, and the reader's
-// state.
+// login), its name, the version offered or last read, the reader's state,
+// and where followers get it now when it moved.
 type LayerOffer struct {
-	Owner      string `json:"owner"`
-	OwnerLogin string `json:"owner_login"`
-	Layer      string `json:"layer"`
-	Version    int64  `json:"version"`
-	State      string `json:"state"`
+	Owner      string      `json:"owner"`
+	OwnerLogin string      `json:"owner_login"`
+	Layer      string      `json:"layer"`
+	Version    int64       `json:"version"`
+	State      string      `json:"state"`
+	Moved      *LayerMoved `json:"moved,omitempty"`
 }
 
 // LayerPerson is someone the caller may offer a layer to, and the
@@ -297,9 +354,26 @@ type (
 
 	LayerLeaveResponse struct{}
 
+	// LayerLatestResponse is the latest version's number and time, and
+	// where followers get the layer now when it moved.
 	LayerLatestResponse struct {
-		Number    int64     `json:"number"`
-		Published time.Time `json:"published"`
+		Number    int64       `json:"number"`
+		Published time.Time   `json:"published"`
+		Moved     *LayerMoved `json:"moved,omitempty"`
+	}
+
+	// LayerMoveRequest moves where followers get the caller's layer Name,
+	// only while its latest version is Latest (condition_failed
+	// otherwise): To set, to that Git repository and commit; To nil, back
+	// to billet, clearing the move and making approved followers
+	// following again.
+	LayerMoveRequest struct {
+		Name   string       `json:"name"`
+		Latest int64        `json:"latest"`
+		To     *LayerMoveTo `json:"to,omitempty"`
+	}
+	LayerMoveResponse struct {
+		Layer PublishedLayer `json:"layer"`
 	}
 
 	// LayerVersionRequest reads version Number of the layer.

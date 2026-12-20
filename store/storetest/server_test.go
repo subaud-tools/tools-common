@@ -306,3 +306,38 @@ func TestLayersMineDropsWhoLeftTheWorkspace(t *testing.T) {
 		t.Fatalf("mine after leaving and rejoining: %+v", mine)
 	}
 }
+
+// A move is the owner's alone: another person moving a layer of that name
+// moves only their own, which they haven't published.
+func TestOnlyTheOwnerMovesTheirLayer(t *testing.T) {
+	srv := storetest.NewServer(t)
+	srv.CallAs("ann")
+	srv.ShareWorkspace("ann", "bob", "team")
+	sum := sha256.Sum256([]byte("x"))
+	f := []wire.LayerFile{{Path: "f", SHA256: hex.EncodeToString(sum[:]), Size: 1}}
+	var put wire.LayerPutResponse
+	layerPost(t, srv, wire.LayerOpPut, wire.LayerPutRequest{Name: "base", Files: f}, &put)
+	up, _ := http.NewRequest(http.MethodPut, put.Uploads[0].Link.URL, strings.NewReader("x"))
+	for k, v := range put.Uploads[0].Link.Header {
+		up.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(up)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if got := layerPost(t, srv, wire.LayerOpPublish, wire.LayerPublishRequest{Name: "base", Files: f}, nil); got != http.StatusOK {
+		t.Fatalf("publish: %d", got)
+	}
+	to := &wire.LayerMoveTo{URL: "https://github.com/ann/base", Commit: strings.Repeat("b", 40)}
+	srv.CallAs("bob")
+	if got := layerPost(t, srv, wire.LayerOpMove, wire.LayerMoveRequest{Name: "base", Latest: 1, To: to}, nil); got != http.StatusBadRequest {
+		t.Fatalf("bob moves ann's layer: %d, want 400", got)
+	}
+	srv.CallAs("ann")
+	var mine wire.LayersMineResponse
+	layerPost(t, srv, wire.LayerOpMine, wire.LayersMineRequest{}, &mine)
+	if mine.Layers[0].Layer.Moved != nil {
+		t.Fatalf("moved by bob: %+v", mine.Layers[0].Layer)
+	}
+}

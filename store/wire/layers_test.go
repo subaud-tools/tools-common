@@ -10,6 +10,12 @@ import (
 // A reader refused a layer is answered 403, whichever way sharing ended,
 // and each code reads as itself.
 func TestLayerCodesAre403(t *testing.T) {
+	if got := StatusOf(CodeMoved); got != http.StatusConflict {
+		t.Errorf("StatusOf(moved) = %d, want 409", got)
+	}
+	if err := LayerRefusal(CodeMoved); err.Code != CodeMoved || err.Message == "" {
+		t.Errorf("LayerRefusal(moved) = %v", err)
+	}
 	for _, code := range []string{CodeNoSharedWorkspace, CodeNotShared} {
 		if got := StatusOf(code); got != http.StatusForbidden {
 			t.Errorf("StatusOf(%s) = %d, want 403", code, got)
@@ -63,7 +69,31 @@ func TestLayerPath(t *testing.T) {
 	if got := LayerPath(LayerOpPublish); got != "/api/layers/publish" {
 		t.Errorf("LayerPath = %q", got)
 	}
-	if len(LayerOp("").Values()) != 12 {
+	if got := LayerPath(LayerOpApprove); got != "/api/layers/approve" || LayerPath(LayerOpMove) != "/api/layers/move" {
+		t.Errorf("LayerPath = %q", got)
+	}
+	if len(LayerOp("").Values()) != 14 {
 		t.Errorf("ops %v", LayerOp("").Values())
+	}
+}
+
+// A move to Git names an https repository and a commit id; anything else is
+// bad_request.
+func TestCheckLayerMoveTo(t *testing.T) {
+	good := LayerMoveTo{URL: "https://github.com/ann/base", Commit: strings.Repeat("a", 40)}
+	if err := CheckLayerMoveTo(good); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]LayerMoveTo{
+		"http":       {URL: "http://github.com/a/b", Commit: good.Commit},
+		"no host":    {URL: "https:///a", Commit: good.Commit},
+		"short":      {URL: good.URL, Commit: "abc"},
+		"upper":      {URL: good.URL, Commit: strings.Repeat("A", 40)},
+		"no commit":  {URL: good.URL},
+		"credential": {URL: "https://me:pw@github.com/a/b", Commit: good.Commit},
+	} {
+		if err := CheckLayerMoveTo(to); !errors.Is(err, &Error{Code: CodeBadRequest}) {
+			t.Errorf("%s: %v, want bad_request", name, err)
+		}
 	}
 }
