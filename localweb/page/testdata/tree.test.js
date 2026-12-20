@@ -309,3 +309,17 @@ test('tree: at 1280px a long meta ends in an ellipsis on one line; at 390px the 
   assert(indent[390] < indent[1280], `the indent narrows: ${indent[390]} < ${indent[1280]}`);
   fixture().replaceChildren();
 });
+
+test('tree: a branch\'s toggle is drawn 24px with a press of at least 32px, rows stay 30px and leaf labels line up', () => {
+  const t = tree({ label: 'Layers', nodes: nodes() });
+  fixture().append(t.el);
+  const tw = item(t.el, 'starter').querySelector('.kit-tree-tw');
+  const tws = item(t.el, 'pi-personal').querySelector('.kit-tree-tw');
+  const box = tws.getBoundingClientRect();
+  eq([box.width, box.height], [24, 24], 'the drawn toggle');
+  const press = getComputedStyle(tws, '::before');
+  assert(parseFloat(press.width) >= 32 && parseFloat(press.height) >= 32, `press ${press.width} x ${press.height}`);
+  eq(getComputedStyle(tw, '::before').content, 'none', 'a leaf has no press of its own');
+  eq(item(t.el, 'pi-personal').querySelector(':scope > .kit-tree-node').getBoundingClientRect().height, 30, 'row height');
+  eq(tw.getBoundingClientRect().width, 24, 'a leaf keeps the toggle\'s column');
+});
