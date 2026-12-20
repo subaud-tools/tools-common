@@ -83,6 +83,22 @@
   <main class="kit-read kit-col kit-mid" aria-label="Middle column">
     <section class="kit-card"><div class="mk-place">middle: a card, its top 24px under the band; 14px by 16px padding, 8px corner; up to 1100px, left-aligned</div></section>
     <section class="kit-card"><div class="mk-place">middle: the next card</div></section>
+    <section class="kit-card"><div class="kit-card-head"><span class="kit-card-crumb">a stacked card (card({ stack: true }))</span></div>
+      <div class="kit-card-body kit-stack">
+        <div class="kit-card-line kit-setting-line with-control"><span class="kit-setting-line-name"><span class="kit-setting-line-label">setting</span></span><span class="kit-setting-line-control"><input class="kit-input" type="text" value="its lines 12px apart (--kit-gap), a rule in the middle of each gap"></span></div>
+        <div class="kit-card-line"><span class="kit-card-line-main mk-place">a card line: no padding of its own in a stack</span><span class="kit-card-line-side"><small class="kit-card-line-meta">meta</small></span></div>
+      </div>
+    </section>
+    <section class="kit-card"><div class="mk-place">an opened tree row's inline detail (dom.js inlineDetail): 14px by 16px padding on every side, its lines 12px apart, values in one column, its actions last (detailActions), the danger one at the right end</div>
+      <ul class="kit-tree" role="tree" aria-label="Packages">
+        <li class="kit-tree-item" role="treeitem" tabindex="0" data-id="pi-personal-open" aria-selected="true" aria-expanded="true"><div class="kit-tree-node sel"><span class="kit-tree-tw" aria-hidden="true">▾</span><span class="kit-tree-kind">package</span><span class="kit-tree-label">pi-personal</span><span class="kit-tree-meta">opened</span>
+          <span class="kit-tree-under"><div class="kit-detail kit-stack">
+            <div class="kit-card-line kit-setting-line with-control"><span class="kit-setting-line-name"><span class="kit-setting-line-label">description</span></span><span class="kit-setting-line-control"><input class="kit-input" type="text" value="label column 160px, the value the rest"></span></div>
+            <div class="kit-card-line kit-setting-line with-control"><span class="kit-setting-line-name"><span class="kit-setting-line-label">install</span></span><span class="kit-setting-line-control"><input class="kit-input mono" type="text" value="npm:pi-hail"></span></div>
+            <div class="kit-card-line kit-detail-actions"><div class="kit-row-slots" style="--row-slots: auto auto minmax(0, 1fr) auto; --row-slots-rest: 3"><span class="kit-slot"><button class="kit-btn" type="button">+ step</button></span><span class="kit-slot"><button class="kit-btn" type="button">+ note</button></span><span class="kit-slot"></span><span class="kit-slot"><button class="kit-btn danger" type="button">Remove…</button></span></div></div>
+          </div></span></div></li>
+      </ul>
+    </section>
     <section class="kit-card" id="add-workspace"><div class="mk-place">the add-workspace form (dom.js addWorkspaceForm): inset under the field that opens it; a new name, with places, picks where specs and plans go</div>
       <div class="kit-field"><label class="kit-field-label">Workspace</label><div class="kit-pick"><button class="kit-input kit-pick-btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="kit-pick-label">Add workspace…</span></button></div><div class="kit-add-workspace kit-add-inset"><div class="kit-field"><label class="kit-field-label">Folder</label><input class="kit-input mono" type="text" value="~/code/shop-api"></div><div class="kit-field"><label class="kit-field-label">Workspace name</label><input class="kit-input" type="text" value="shop"><p class="kit-field-hint">A new workspace. The name starts as the folder’s; change it to the project’s.</p></div><div class="kit-field"><label class="kit-field-label">Specs and plans go to</label><div class="kit-pick"><button class="kit-input kit-pick-btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="kit-pick-label">Kept on this laptop only</span></button></div><p class="kit-field-hint">Or a repo in this folder: acme/shop-api.</p></div></div></div>
       <div class="mk-place">the name is a workspace's: the hint says what the folder joins, and the place is not asked</div>

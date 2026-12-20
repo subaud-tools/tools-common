@@ -323,3 +323,13 @@ test('tree: a branch\'s toggle is drawn 24px with a press of at least 32px, rows
   eq(item(t.el, 'pi-personal').querySelector(':scope > .kit-tree-node').getBoundingClientRect().height, 30, 'row height');
   eq(tw.getBoundingClientRect().width, 24, 'a leaf keeps the toggle\'s column');
 });
+
+test('tree: at 390px a node\'s control starts where its under does', async () => {
+  const doc = await windowOf(390);
+  const t = tree({ label: 'Layers', nodes: [{ id: 'p', kind: 'package', label: 'pi-personal', control: document.createElement('input'), under: 'its detail' }] });
+  doc.body.append(t.el);
+  const row = item(t.el, 'p').querySelector('.kit-tree-node');
+  const start = sel => { const e = row.querySelector(sel); return e.getBoundingClientRect().left + parseFloat(doc.defaultView.getComputedStyle(e).paddingLeft); };
+  eq(start('.kit-tree-control'), start('.kit-tree-under'));
+  fixture().replaceChildren();
+});

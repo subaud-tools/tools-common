@@ -28,6 +28,19 @@
      --kit-mono        controls, labels, keys, status and counts
      --kit-sans        titles, prose and item titles
 
+   SPACING, one value each, so a part's spacing is the kit's and never its own:
+     --kit-pad-y       a container's padding top and bottom (14px): a card,
+                       a sheet, an inline detail
+     --kit-pad-x       a container's padding left and right (16px)
+     --kit-gap         the space between a stack's parts (12px), and between
+                       a card's body and its buttons, a sheet's body and its
+                       buttons, the band's two lines
+     --kit-gap-tight   the space between controls in a row (8px), and under
+                       a label (a sheet's head, the thread's)
+   A stack (.kit-stack) owns the space between its parts: its parts carry no
+   margins and its lines no padding of their own, and a line's rule sits in
+   the middle of the gap.
+
    TOOL INPUTS (all optional; defaults are tackle rust and tackle wire):
      --tool-signal-light / --tool-signal-dark          (#a4512a / #d98f66)
      --tool-agent-light  / --tool-agent-dark           (#b06f14 / #eba63f)
@@ -61,6 +74,10 @@
   --kit-lift: 0 6px 22px rgba(0, 0, 0, .16);
   --kit-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
   --kit-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --kit-pad-y: 14px;
+  --kit-pad-x: 16px;
+  --kit-gap: 12px;
+  --kit-gap-tight: 8px;
 }
 html[data-theme="light"] { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
@@ -101,11 +118,18 @@ code { font: .88em var(--kit-mono); }
   width: min(480px, 92vw);
   max-height: 76vh;
   overflow: auto;
-  padding: 14px 20px 18px;
+  padding: var(--kit-pad-y) var(--kit-pad-x);
+  display: flex; flex-direction: column; gap: var(--kit-gap);
 }
-.kit-sheet-head { margin: 0 0 10px; }
-.kit-sheet-body { font-size: 15px; margin: 0 0 14px; }
-.kit-sheet-body:last-child { margin-bottom: 0; }
+/* the sheet's parts keep their height (the sheet scrolls, not them); the
+   head sits a tight gap over the body, the body a gap over the buttons, and
+   nothing in the body adds space at its top or foot */
+.kit-sheet > * { flex: none; margin-block: 0; }
+.kit-sheet > .kit-sheet-head { margin-bottom: calc(var(--kit-gap-tight) - var(--kit-gap)); }
+.kit-sheet-body { font-size: 15px; }
+.kit-sheet-body > :first-child { margin-top: 0; }
+.kit-sheet-body > :last-child { margin-bottom: 0; }
+.kit-sheet-body > .kit-note { display: block; }
 /* the sheet's error spot ends its button row, taking the rest of it, or a line
    of its own when less than 10em is left; empty it takes no space, and one
    line fits the row's height */
@@ -363,8 +387,11 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-app:has(> .kit-band) { grid-template-rows: auto auto minmax(0, 1fr); }
 .kit-app > .kit-band { grid-column: 1 / -1; grid-row: 2; }
 .kit-app:has(> .kit-band) > :not(.kit-bar, .kit-band) { grid-row: -2; }
+/* its lines sit in the middle of its fixed height, as much room above them as
+   below */
 .kit-band {
-  box-sizing: border-box; height: 104px; padding: 16px 24px; min-width: 0; overflow: hidden;
+  box-sizing: border-box; height: 104px; padding: 0 24px; min-width: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center;
   border-bottom: 1px solid var(--kit-line); background: var(--kit-panel);
 }
 .kit-band-line { display: flex; align-items: center; gap: 12px; height: 28px; min-width: 0; }
@@ -419,7 +446,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-band-more .kit-row-more {
   min-width: 28px; height: 28px; padding: 0 4px; border: 1px solid var(--kit-line); border-radius: 6px;
 }
-.kit-band-under { display: flex; align-items: center; gap: 8px; height: 28px; min-width: 0; margin-top: 12px; }
+.kit-band-line, .kit-band-under { flex: none; }
+.kit-band-under { display: flex; align-items: center; gap: var(--kit-gap-tight); height: 28px; min-width: 0; margin-top: var(--kit-gap); }
 .kit-band-under > .kit-band-under-end { flex: none; }
 .kit-band-under > .kit-stages {
   flex: 1 1 auto; min-width: 0; height: 28px; margin-top: 0;
@@ -536,7 +564,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* cards with a coloured edge; the card holds its own actions */
 .kit-card {
   background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px;
-  padding: 14px 16px; margin: 0 0 14px;
+  padding: var(--kit-pad-y) var(--kit-pad-x); margin: 0 0 14px;
 }
 .kit-card.edge-signal { border-left: 3px solid var(--kit-signal); }
 .kit-card.edge-agent { border-left: 3px solid var(--kit-agent); }
@@ -546,7 +574,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    then the crumb, each with an ellipsis; a pill never shrinks. */
 .kit-card-head {
   font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase;
-  color: var(--kit-muted); margin-bottom: 6px;
+  color: var(--kit-muted); margin-bottom: var(--kit-gap-tight);
   display: flex; align-items: center; height: 18px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -560,17 +588,29 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-card.edge-signal .kit-card-head { color: var(--kit-signal); }
 .kit-card.edge-agent .kit-card-head { color: var(--kit-agent); }
 .kit-card.edge-wait .kit-card-head { color: var(--kit-wait); }
-.kit-card-body { font-size: 15px; margin: 0 0 12px; }
+.kit-card-body { font-size: 15px; margin: 0 0 var(--kit-gap); }
 .kit-card-body:last-child { margin-bottom: 0; }
-/* a stacked card body (dom.js card({ stack: true })): 12px between its parts,
-   paragraphs without margins of their own; a fold's label takes its place in
-   the stack rather than its own 22px above. A hidden part leaves no gap. */
-.kit-card-body.kit-stack > :not([hidden]) ~ * { margin-top: 12px; }
-.kit-stack > p { margin: 0; }
-.kit-card-body.kit-stack > .kit-fold > summary { margin-top: 0; }
+/* nothing in a card's body adds space at the card's top or foot */
+.kit-card-body > :first-child { margin-top: 0; }
+.kit-card-body > :last-child { margin-bottom: 0; }
+/* a stack (dom.js card({ stack: true }), inlineDetail, or any .kit-stack):
+   --kit-gap between its parts and nothing else. Its parts carry no margins
+   (the :nth-child(n) outranks a part's own margin rule), its card lines no
+   padding, and a line's rule is drawn in the middle of the gap above it. A
+   fold's label takes its place in the stack rather than its own 22px above.
+   A hidden part leaves no gap. A lone button keeps its own width. */
+.kit-stack { display: flex; flex-direction: column; gap: var(--kit-gap); }
+.kit-stack > :nth-child(n) { margin-block: 0; }
+.kit-stack > :is(button, a, .kit-btn, .kit-ctl, .kit-chip) { align-self: flex-start; }
+.kit-stack > .kit-card-line { padding-block: 0; border-top: 0; position: relative; }
+.kit-stack > .kit-card-line:not(:first-child)::before {
+  content: ""; position: absolute; left: 0; right: 0; top: calc(var(--kit-gap) / -2 - .5px);
+  border-top: 1px solid var(--kit-line); pointer-events: none;
+}
+.kit-stack > .kit-fold > summary { margin-top: 0; }
 
 /* buttons: lowercase mono, outlined; one fill per card; red text destroys */
-.kit-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.kit-btns { display: flex; gap: var(--kit-gap-tight); flex-wrap: wrap; }
 .kit-btn {
   font: 13px var(--kit-mono); color: var(--kit-fg); background: transparent;
   border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 12px; cursor: pointer;
@@ -647,6 +687,21 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     grid-template-areas: "name" "control"; grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* an opened row's inline detail (dom.js inlineDetail), under a tree row or a
+   list row: a stack with the container padding on every side, so its last
+   line has the room below it its first has above. Its setting lines share
+   one label column (160px) and one value column, the value taking the room
+   the side leaves, so every value starts at one x. Its actions
+   (.kit-detail-actions) end it: a line under the stack's rule, a slot row
+   (rowSlots) as wide as the line, its danger action at the right end. */
+.kit-detail { padding: var(--kit-pad-y) var(--kit-pad-x); box-sizing: border-box; min-width: 0; }
+@media (width > 640px) {
+  .kit-detail > .kit-setting-line.with-control {
+    grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto);
+  }
+}
+.kit-detail-actions > .kit-row-slots { flex: 1 1 auto; }
 
 /* a labelled text field (dom.js textField) */
 .kit-field { margin-top: 10px; }
@@ -1024,23 +1079,26 @@ a.kit-index-main { text-decoration: none; }
 }
 
 /* a note box and its button */
-.kit-note-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
+.kit-note-line { display: flex; gap: var(--kit-gap-tight); align-items: flex-start; margin-top: var(--kit-gap); }
 .kit-note-line .kit-btns { flex: none; }
 
 /* the thread column (thread.js): each message edged by who wrote it */
 .kit-thread { padding: 16px; }
+/* nothing in the thread adds space at its top or foot */
+.kit-thread > :first-child { margin-top: 0; }
+.kit-thread > :last-child { margin-bottom: 0; }
 /* the label sits on the toggle's line, 16px under the band as the left
    column's first label is */
 .kit-right-col > .kit-col-body .kit-thread { padding-top: 16px; }
-.kit-thread > .kit-label { margin-bottom: 8px; }
+.kit-thread > .kit-label { margin-bottom: var(--kit-gap-tight); }
 .kit-thread-name {
-  font-weight: 600; margin: 0 0 12px;
+  font-weight: 600; margin: 0 0 var(--kit-gap);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
 .kit-thread-key { margin: -8px 0 12px; }
 .kit-thread-key .kit-label-link { font: inherit; color: inherit; text-align: left; }
 .kit-thread-key .kit-label-link:hover { color: var(--kit-signal); }
-.kit-thread-msgs { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kit-thread-msgs { list-style: none; margin: 0 0 var(--kit-gap); padding: 0; display: flex; flex-direction: column; gap: var(--kit-gap-tight); }
 .kit-thread-msg { border: 1px solid var(--kit-line); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
 .kit-thread-msg.agent { border-left: 3px solid var(--kit-agent); }
 .kit-thread-msg.user { border-left: 3px solid var(--kit-signal); }
@@ -1443,7 +1501,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   .kit-tree-group { margin-left: 7px; padding-left: 10px; }
   .kit-tree-group > li::before { left: -10px; width: 8px; }
   .kit-tree-kind { display: none; }
-  .kit-tree-node > .kit-tree-control { flex: 1 0 100%; margin-left: 0; padding-left: 24px; box-sizing: border-box; }
+  .kit-tree-node > .kit-tree-control { flex: 1 0 100%; margin-left: 0; padding-left: 32px; box-sizing: border-box; }
 }
 /* a version field (version.js versionField): its label, then Pinned or
    Rolling as one two-way switch, the side on filled in the text colour; while
@@ -1483,16 +1541,21 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 /* a row's actions in fixed slots (frontpage.js rowSlots): one column per
    slot, its width from rowSlots (--row-slots), an empty slot keeping its
    width so the buttons line up across rows; what a slot holds fills it. On a
-   phone the first slot takes its own line and the rest share the next, an
-   empty first slot taking none */
-.kit-row-slots { display: grid; grid-template-columns: var(--row-slots); gap: 8px; }
+   phone the first slot takes its own line and the rest share the next while
+   they fit (see below), an empty slot taking none */
+.kit-row-slots { display: grid; grid-template-columns: var(--row-slots); gap: var(--kit-gap-tight); }
 .kit-slot { display: flex; min-width: 0; }
 .kit-slot > .kit-btn, .kit-slot > .kit-combo, .kit-slot > .kit-field, .kit-slot > .kit-row-menu { flex: 1; min-width: 0; }
 .kit-slot .kit-pick-btn { width: 100%; max-width: none; }
+/* On a phone the slots wrap: the rest share a line while their buttons fit
+   whole, each at least its button's width, and go under one another when
+   they don't, so no button is cut or runs past the row. An empty slot there
+   takes no room. */
 @media (width <= 640px) {
-  .kit-row-slots { grid-template-columns: repeat(var(--row-slots-rest), minmax(0, 1fr)); }
-  .kit-row-slots > .kit-slot:first-child { grid-column: 1 / -1; }
-  .kit-row-slots > .kit-slot:first-child:empty { display: none; }
+  .kit-row-slots { display: flex; flex-wrap: wrap; }
+  .kit-row-slots > .kit-slot { flex: 1 0 auto; max-width: 100%; }
+  .kit-row-slots > .kit-slot:first-child { flex-basis: 100%; }
+  .kit-row-slots > .kit-slot:empty { display: none; }
 }
 /* one action done in several ways (comboButton): the main button and its ▾
    joined into one control, the ▾ opening the row menu of ways */
@@ -1736,7 +1799,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 /* ---- the Guide (guide.js) ------------------------------------------------ */
 /* A wide sheet: the installed tools down the side, the one picked in the
  * main pane. At 640 wide or less the side sits above the main pane. */
-.kit-sheet.kit-guide-sheet { top: 5vh; width: min(960px, 96vw); max-height: 90vh; padding: 0; }
+.kit-sheet.kit-guide-sheet { top: 5vh; width: min(960px, 96vw); max-height: 90vh; padding: 0; gap: 0; }
 .kit-guide-sheet > .kit-sheet-head { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--kit-line); }
 .kit-guide-sheet > .kit-sheet-body { margin: 0; }
 .kit-guide { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; }

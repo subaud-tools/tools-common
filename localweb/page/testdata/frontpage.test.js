@@ -1941,6 +1941,19 @@ test('rowSlots: at 390px an empty first slot takes no height, and the rest share
   assert(f1.top >= f0.bottom && f1.top === f2.top, 'a full first slot takes its own line, the rest the next');
 });
 
+test('rowSlots: at 390px buttons that don\'t fit beside one another wrap, none cut or past the row', async () => {
+  const doc = await sortWindow(390);
+  const row = rowSlots([btnOf('+ step'), btnOf('+ note'), btnOf('move up'), null, h('button', { class: 'kit-btn danger', type: 'button' }, 'Remove…')], ['auto', 'auto', 'auto', 'minmax(0, 1fr)', 'auto']);
+  row.style.width = '141px';
+  doc.body.append(row);
+  const box = row.getBoundingClientRect();
+  for (const b of row.querySelectorAll('.kit-btn')) {
+    const r = b.getBoundingClientRect();
+    assert(r.right <= box.right + 0.5, `${b.textContent} stays inside the row`);
+    assert(b.scrollWidth <= b.clientWidth, `${b.textContent} is whole`);
+  }
+});
+
 test('comboButton: the main press runs run; its ▾ opens a menu with each entry; an entry press runs it and closes the menu', () => {
   const got = [];
   const el = comboButton({ label: 'Open', fill: true, run: () => got.push('open'), more: [{ label: 'Open in Chrome', run: () => got.push('chrome') }, { label: 'Open in Ghostty', run: () => got.push('ghostty') }] });

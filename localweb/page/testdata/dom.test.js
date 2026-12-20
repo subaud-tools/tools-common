@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
-import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm } from '/_kit/dom.js';
+import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
 import { rowSlots } from '/_kit/frontpage.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
@@ -767,7 +767,7 @@ test('dom: band measures as diazo\'s does', () => {
     const b = band({ title: 'Plans', under: [h('nav', { class: 'kit-stages' }, h('button', { class: 'kit-stage now', type: 'button' }, 'All'))] });
     fx.append(b.el);
     const s = cs(b.el), t = cs(b.el.querySelector('.kit-band-title'));
-    eq([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft], ['16px', '24px', '16px', '24px']);
+    eq([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft], ['0px', '24px', '0px', '24px']);
     eq([s.borderBottomWidth, s.borderBottomStyle], ['1px', 'solid']);
     const token = name => { const p = h('span', { style: `color: var(${name})` }); fx.append(p); const c = cs(p).color; p.remove(); return c; };
     eq([s.borderBottomColor, s.backgroundColor], [token('--kit-line'), token('--kit-panel')]);
@@ -776,6 +776,8 @@ test('dom: band measures as diazo\'s does', () => {
     const line = b.el.querySelector('.kit-band-line').getBoundingClientRect();
     const under = b.el.querySelector('.kit-band-under').getBoundingClientRect();
     eq([line.height, under.top - line.bottom, under.height], [28, 12, 28]);
+    const box = b.el.getBoundingClientRect();
+    eq(line.top - box.top, box.bottom - 1 - under.bottom, 'its two lines in the middle: as much room above as below');
     eq(b.el.querySelector('.kit-stage').getBoundingClientRect().height, 24, 'a pill in the band is 24px');
     const pill = h('span', { class: 'kit-pill ok' }, 'running');
     b.setBeside([pill]);
@@ -786,6 +788,8 @@ test('dom: band measures as diazo\'s does', () => {
     assert(Math.abs((words.top + words.bottom) / 2 - (pr.top + pr.bottom) / 2) < 1, 'its words centred');
     b.setUnder(null);
     eq(b.el.getBoundingClientRect().height, 104, 'the title line alone: still 104px');
+    const alone = b.el.querySelector('.kit-band-line').getBoundingClientRect(), box1 = b.el.getBoundingClientRect();
+    eq(alone.top - box1.top, box1.bottom - 1 - alone.bottom, 'and in the middle');
   } finally { fx.style.width = ''; }
 });
 
@@ -3163,6 +3167,64 @@ test('dom: a stacked card puts 12px between its parts and none around a paragrap
   eq(inCard(shown, hid), inCard(parts[0], c), 'a hidden part leaves no gap above the first part shown');
   eq(Math.round(next.getBoundingClientRect().top - shown.getBoundingClientRect().bottom), 12, 'nor a double gap between two shown parts');
   assert(parseFloat(cs(plain.querySelector('p')).marginBottom) > 0, 'an unstacked card keeps its paragraphs\' margins');
+});
+
+test('dom: a stack\'s card lines carry no padding: their contents sit --kit-gap apart, each rule in the middle of the gap', () => {
+  const input = () => h('input', { class: 'kit-input', type: 'text' });
+  const c = card({ stack: true, body: [settingLine({ name: 'theme', control: input(), meta: 'changed here' }), cardLine({ main: 'A line', meta: 'meta' }), settingLine({ name: 'shell', actions: [{ label: 'Edit' }] })] });
+  fixture().append(c);
+  const lines = [...c.querySelectorAll('.kit-card-line')];
+  eq(lines.map(l => [cs(l).paddingTop, cs(l).paddingBottom, cs(l).borderTopWidth]), lines.map(() => ['0px', '0px', '0px']));
+  const gaps = lines.slice(1).map((l, i) => Math.round(l.getBoundingClientRect().top - lines[i].getBoundingClientRect().bottom));
+  eq(gaps, [12, 12], 'each line 12px under the one before');
+  const rule = getComputedStyle(lines[1], '::before');
+  eq([rule.borderTopWidth, rule.borderTopStyle], ['1px', 'solid'], 'a rule over the second line');
+  eq(getComputedStyle(lines[0], '::before').content, 'none', 'none over the first');
+  const ruleTop = lines[1].getBoundingClientRect().top + parseFloat(rule.top);
+  eq(ruleTop - lines[0].getBoundingClientRect().bottom, lines[1].getBoundingClientRect().top - (ruleTop + 1), 'as much room above the rule as below');
+  const body = c.querySelector('.kit-card-body').getBoundingClientRect(), r = c.getBoundingClientRect();
+  eq([Math.round(body.top - r.top - 1), Math.round(r.bottom - 1 - body.bottom)], [14, 14], 'the card\'s room above its lines is the room below');
+  fixture().replaceChildren();
+});
+
+test('dom: inlineDetail pads its lines evenly, --kit-gap apart, values in one column, its actions last with the danger one at the right end', () => {
+  const input = v => { const i = h('input', { class: 'kit-input', type: 'text' }); i.value = v; return i; };
+  const btn = (t, cls = '') => h('button', { class: 'kit-btn' + cls, type: 'button' }, t);
+  const fx = fixture();
+  fx.style.width = '900px';
+  try {
+    const d = inlineDetail({ body: [settingLine({ name: 'description', control: input('A package') }), settingLine({ name: 'install', control: input('npm:pi-hail'), meta: 'changed', actions: [{ label: 'Reset' }] })],
+      actions: [btn('+ step'), btn('+ note')], danger: btn('Remove…', ' danger') });
+    fx.append(d);
+    eq(d.className, 'kit-detail kit-stack');
+    const s = cs(d);
+    eq([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft], ['14px', '16px', '14px', '16px'], 'the container padding on every side');
+    const kids = [...d.children], r = d.getBoundingClientRect();
+    eq(kids.at(-1).className, 'kit-card-line kit-detail-actions', 'its actions end it');
+    eq(kids.slice(1).map((k, i) => Math.round(k.getBoundingClientRect().top - kids[i].getBoundingClientRect().bottom)), [12, 12]);
+    eq(Math.round(kids[0].getBoundingClientRect().top - r.top), Math.round(r.bottom - kids.at(-1).getBoundingClientRect().bottom), 'as much room above the first line as below the last');
+    const [a, b] = d.querySelectorAll('.kit-setting-line-control');
+    eq(a.getBoundingClientRect().left, b.getBoundingClientRect().left, 'values start at one x');
+    eq(Math.round(a.getBoundingClientRect().left - r.left), 16 + 160 + 12, 'after the 160px label column');
+    const danger = d.querySelector('.kit-btn.danger').getBoundingClientRect();
+    eq(Math.round(r.right - 16 - danger.right), 0, 'the danger action ends at the line\'s right');
+    eq(inlineDetail({ body: [] }).querySelector('.kit-detail-actions'), null, 'no actions, no actions line');
+    eq(detailActions([btn('+ step')]).querySelectorAll('.kit-slot').length, 1, 'with no danger, only the adds');
+  } finally { fx.style.width = ''; fx.replaceChildren(); }
+});
+
+test('dom: a sheet has the same room at its top and foot, its head a tight gap and its buttons a gap from the body', () => {
+  const note = h('textarea', { class: 'kit-note', rows: '2' });
+  const s = sheet({ title: 'Change', body: [h('p', null, 'Words.'), note], actions: [{ label: 'Save', fill: true }, { label: 'Cancel' }] });
+  try {
+    const el = document.querySelector('.kit-sheet'), r = el.getBoundingClientRect();
+    const [head, body, btns] = el.children;
+    eq([cs(el).paddingTop, cs(el).paddingRight, cs(el).paddingBottom, cs(el).paddingLeft], ['14px', '16px', '14px', '16px']);
+    eq(Math.round(head.getBoundingClientRect().top - r.top - 1), Math.round(r.bottom - 1 - btns.getBoundingClientRect().bottom), 'top and foot');
+    eq(Math.round(body.getBoundingClientRect().top - head.getBoundingClientRect().bottom), 8);
+    eq(Math.round(btns.getBoundingClientRect().top - body.getBoundingClientRect().bottom), 12);
+    eq(Math.round(body.getBoundingClientRect().bottom - note.getBoundingClientRect().bottom), 0, 'a note box ends the body with no line space under it');
+  } finally { s.close(); }
 });
 
 test('dom: a kit-input in a kit-next row grows and shrinks with its row', () => {

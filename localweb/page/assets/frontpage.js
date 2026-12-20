@@ -778,7 +778,8 @@ function menuItem(it) {
 // CSS width; 96px when left out). A slot given null stays empty and keeps
 // its width, so the buttons line up across rows and don't move when a row's
 // state changes. On a phone (640px or less) the first slot takes its own line
-// and the rest share the next; an empty first slot takes no line.
+// and the rest share the next while their buttons fit whole, wrapping when
+// they don't; an empty slot takes no room.
 export function rowSlots(slots, widths = []) {
   const width = i => {
     const w = widths[i] ?? 96;
