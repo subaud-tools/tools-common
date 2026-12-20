@@ -12,6 +12,7 @@ import (
 	"embed"
 	"io"
 	"io/fs"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -23,8 +24,17 @@ const Prefix = "_kit"
 //go:embed assets
 var assets embed.FS
 
-// FS is the kit's embedded assets, rooted at the asset directory.
+// KitDirEnv names a folder holding the kit's assets on disk (a checkout's
+// localweb/page/assets): set, the kit is read from it at every request, so
+// an edit shows on the next reload with no rebuild. Unset, the embedded kit.
+const KitDirEnv = "SUBAUD_KIT_DIR"
+
+// FS is the kit's assets, rooted at the asset directory: the folder
+// KitDirEnv names, else the embedded ones.
 func FS() fs.FS {
+	if dir := os.Getenv(KitDirEnv); dir != "" {
+		return onDisk{os.DirFS(dir)}
+	}
 	sub, err := fs.Sub(assets, "assets")
 	if err != nil {
 		panic(err) // the embed directive guarantees the directory
@@ -39,6 +49,33 @@ func FS() fs.FS {
 func With(tool fs.FS) fs.FS { return overlay{tool: tool, kit: FS()} }
 
 type overlay struct{ tool, kit fs.FS }
+
+// onDisk is a folder read at every open, its files carrying no modification
+// time (as embedded ones carry none), so no Last-Modified lets a browser
+// keep an old copy.
+type onDisk struct{ fs.FS }
+
+func (d onDisk) Open(name string) (fs.File, error) {
+	f, err := d.FS.Open(name)
+	if of, ok := f.(*os.File); ok && err == nil {
+		return undatedFile{of}, nil
+	}
+	return f, err
+}
+
+type undatedFile struct{ *os.File }
+
+func (f undatedFile) Stat() (fs.FileInfo, error) {
+	fi, err := f.File.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return undated{fi}, nil
+}
+
+type undated struct{ fs.FileInfo }
+
+func (undated) ModTime() time.Time { return time.Time{} }
 
 // kitName maps a name under the prefix to the kit's own name.
 func kitName(name string) (string, bool) {

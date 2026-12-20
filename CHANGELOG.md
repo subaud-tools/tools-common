@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Added
+- `SUBAUD_KIT_DIR` (`page.KitDirEnv`): set to a checkout's `localweb/page/assets`, the page kit's assets are read from that folder at every request, with no modification time (so no `Last-Modified`), and a kit edit shows on the next reload with no rebuild. Unset, the embedded kit, exactly as before.
+
 ## store 0.26.2
 
 ### Changed
