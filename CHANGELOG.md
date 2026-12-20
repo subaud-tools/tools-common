@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.203.0
 
 ### Changed
 - The page kit's tree: a branch's ▸/▾ toggle is drawn 24px (was 16px) with a press of 32px (44px on a touch screen, as the column toggles') and a hover state; rows stay 30px, and a child's line and the under/note text move 8px right with the toggle's growth.
