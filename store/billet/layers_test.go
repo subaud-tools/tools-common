@@ -171,6 +171,9 @@ func moveFixture(t *testing.T) (*storetest.Server, *Client) {
 
 var toGit = &wire.LayerMoveTo{URL: "https://github.com/ann/base", Commit: strings.Repeat("a", 40)}
 
+// shown is toGit's move at version 4, as a follower's card shows it.
+var shown = wire.LayerMoved{URL: toGit.URL, Commit: toGit.Commit, Version: 4}
+
 // A move names the latest version: a stale one is refused and moves
 // nothing; one at the latest records where followers get the layer now.
 func TestAMoveAtTheLatestVersionRecordsWhereTheLayerWent(t *testing.T) {
@@ -245,7 +248,7 @@ func TestApproveAndAMoveBack(t *testing.T) {
 	srv, c := moveFixture(t)
 	ref := wire.LayerRef{Owner: "ann", Name: "base"}
 	srv.CallAs("bob")
-	if _, err := c.ApproveLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+	if _, err := c.ApproveLayer(ctx, ref, shown); !isCode(err, wire.CodeNotShared) {
 		t.Fatalf("approve an unmoved layer: %v, want not_shared", err)
 	}
 	srv.CallAs("ann")
@@ -253,11 +256,11 @@ func TestApproveAndAMoveBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.CallAs("cy")
-	if _, err := c.ApproveLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+	if _, err := c.ApproveLayer(ctx, ref, shown); !isCode(err, wire.CodeNotShared) {
 		t.Fatalf("approve an offer: %v, want not_shared", err)
 	}
 	srv.CallAs("bob")
-	o, err := c.ApproveLayer(ctx, ref)
+	o, err := c.ApproveLayer(ctx, ref, shown)
 	if err != nil || o.State != wire.LayerApproved || o.Moved == nil {
 		t.Fatalf("approve: %+v, %v", o, err)
 	}
@@ -309,8 +312,43 @@ func TestACopyCantApprove(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.CallAs("cy")
-	if _, err := c.ApproveLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
+	if _, err := c.ApproveLayer(ctx, ref, shown); !isCode(err, wire.CodeNotShared) {
 		t.Fatalf("approve a copy: %v, want not_shared", err)
+	}
+}
+
+// Approve names the move the follower was shown: one billet doesn't hold
+// now (another place, commit or version, or moved back and elsewhere) is
+// refused moved, and nothing is approved.
+func TestApproveTakesOnlyTheMoveShown(t *testing.T) {
+	ctx := context.Background()
+	srv, c := moveFixture(t)
+	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	srv.CallAs("ann")
+	if _, err := c.MoveLayer(ctx, "base", 4, toGit); err != nil {
+		t.Fatal(err)
+	}
+	srv.CallAs("bob")
+	for _, other := range []wire.LayerMoved{
+		{URL: "https://github.com/ann/other", Commit: shown.Commit, Version: 4},
+		{URL: shown.URL, Commit: strings.Repeat("b", 40), Version: 4},
+		{URL: shown.URL, Commit: shown.Commit, Version: 3},
+		{},
+	} {
+		if _, err := c.ApproveLayer(ctx, ref, other); !isCode(err, wire.CodeMoved) {
+			t.Fatalf("approve %+v: %v, want moved", other, err)
+		}
+	}
+	srv.CallAs("ann")
+	mine, _ := c.MyLayers(ctx)
+	for _, p := range mine[0].People {
+		if p.Login == "bob" && p.State != wire.LayerFollowing {
+			t.Fatalf("bob after approving moves not shown: %+v", p)
+		}
+	}
+	srv.CallAs("bob")
+	if o, err := c.ApproveLayer(ctx, ref, shown); err != nil || o.State != wire.LayerApproved {
+		t.Fatalf("approve the move shown: %+v, %v", o, err)
 	}
 }
 
