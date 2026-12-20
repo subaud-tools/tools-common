@@ -284,6 +284,13 @@ func (s *Server) layerOp(me string, op wire.LayerOp, body []byte) (any, error) {
 		case wire.LayerApproved:
 			return nil, wire.LayerRefusal(wire.CodeNotShared)
 		}
+		var want wire.LayerFollowRequest
+		if err := decodeLayer(body, &want); err != nil {
+			return nil, err
+		}
+		if f.State == wire.LayerOffered && want.Version != 0 && want.Version != f.Version {
+			return nil, &wire.Error{Code: wire.CodeNotShared, Message: fmt.Sprintf("this layer is offered to you at version %d now, not %d: look again", f.Version, want.Version)}
+		}
 		f.State = wire.LayerFollowing
 		return wire.LayerOfferResponse{Offer: l.offer(me)}, nil
 	case wire.LayerOpApprove:

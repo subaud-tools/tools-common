@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.26.2
+
+### Changed
+- A follow names the version the follower was shown: its body is `wire.LayerFollowRequest` (the `wire.LayerRef` with `Version`), and `Client.FollowLayer` takes that version. An offer at another version now is refused `not_shared` and nothing is followed, so a follower takes only the offer they were shown. Version 0 (or a bare `wire.LayerRef`) follows at whatever version is offered, as before. `store/storetest` refuses it the same way.
+
 ## store 0.26.1
 
 ### Changed

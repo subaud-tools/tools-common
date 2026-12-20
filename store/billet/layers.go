@@ -110,10 +110,13 @@ func (c *Client) LayerOffers(ctx context.Context) ([]wire.LayerOffer, error) {
 	return resp.Offers, err
 }
 
-// FollowLayer follows a layer offered to the caller (layers/follow).
-func (c *Client) FollowLayer(ctx context.Context, ref wire.LayerRef) (wire.LayerOffer, error) {
+// FollowLayer follows a layer offered to the caller (layers/follow) only
+// while it is offered at version, the one the caller was shown: an offer
+// at another version now is refused not_shared and nothing is followed.
+// Version 0 follows it at whatever version it is offered.
+func (c *Client) FollowLayer(ctx context.Context, ref wire.LayerRef, version int64) (wire.LayerOffer, error) {
 	var resp wire.LayerOfferResponse
-	err := c.layerCall(ctx, wire.LayerOpFollow, ref, &resp)
+	err := c.layerCall(ctx, wire.LayerOpFollow, wire.LayerFollowRequest{LayerRef: ref, Version: version}, &resp)
 	return resp.Offer, err
 }
 
