@@ -33,7 +33,7 @@ import (
 //
 // The reader's ops, each naming the layer by its owner's subject and its
 // name (LayerRef): offers (LayerOffersRequest, LayerOffersResponse), follow
-// (LayerRef, LayerOfferResponse), copy (LayerRef, LayerVersionResponse),
+// (LayerFollowRequest, LayerOfferResponse), copy (LayerRef, LayerVersionResponse),
 // leave (LayerRef, LayerLeaveResponse), latest (LayerRef,
 // LayerLatestResponse) and version (LayerVersionRequest,
 // LayerVersionResponse).
@@ -347,6 +347,15 @@ type (
 	LayerOffersRequest  struct{}
 	LayerOffersResponse struct {
 		Offers []LayerOffer `json:"offers"`
+	}
+
+	// LayerFollowRequest follows the layer, only while it is offered at
+	// Version, the one the follower was shown: an offer at another version
+	// now is refused CodeNotShared and nothing is followed. Version 0 (a
+	// bare LayerRef) follows it at whatever version it is offered.
+	LayerFollowRequest struct {
+		LayerRef
+		Version int64 `json:"version,omitempty"`
 	}
 
 	// LayerApproveRequest approves the layer's move to the Git repository

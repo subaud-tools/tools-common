@@ -58,7 +58,7 @@ func TestLayersPublishOfferFollowRead(t *testing.T) {
 	if _, err := c.LatestLayer(ctx, ref); !isCode(err, wire.CodeNotShared) {
 		t.Fatalf("latest before following: %v, want not_shared", err)
 	}
-	if o, err := c.FollowLayer(ctx, ref); err != nil || o.State != wire.LayerFollowing {
+	if o, err := c.FollowLayer(ctx, ref, 0); err != nil || o.State != wire.LayerFollowing {
 		t.Fatalf("follow: %+v, %v", o, err)
 	}
 	latest, err := c.LatestLayer(ctx, ref)
@@ -162,7 +162,7 @@ func moveFixture(t *testing.T) (*storetest.Server, *Client) {
 		t.Fatal(err)
 	}
 	srv.CallAs("bob")
-	if _, err := c.FollowLayer(ctx, wire.LayerRef{Owner: "ann", Name: "base"}); err != nil {
+	if _, err := c.FollowLayer(ctx, wire.LayerRef{Owner: "ann", Name: "base"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	srv.CallAs("ann")
@@ -367,5 +367,36 @@ func TestTheOwnerReadsTheirOwnLayer(t *testing.T) {
 	}
 	if _, _, err := c.LayerFiles(ctx, ref, 9); !isCode(err, wire.CodeNotFound) {
 		t.Fatalf("a version that isn't there: %v, want not_found", err)
+	}
+}
+
+// A follow at the version the reader was shown is refused not_shared, with
+// nothing written, when the offer is at another version now (the owner
+// published and offered a later one); version 0 checks nothing.
+func TestFollowAtTheVersionShown(t *testing.T) {
+	ctx := context.Background()
+	srv := storetest.NewServer(t)
+	c := Machine(srv.URL, unsigned, nil)
+	srv.ShareWorkspace("ann", "bob", "team")
+	srv.CallAs("ann")
+	for n := int64(0); n < 2; n++ {
+		if _, err := c.PublishLayer(ctx, "base", n, []LayerContent{{Path: "kempt.toml", Data: []byte{byte('a' + n)}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.OfferLayer(ctx, "base", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	srv.CallAs("bob")
+	if _, err := c.FollowLayer(ctx, ref, 1); !isCode(err, wire.CodeNotShared) {
+		t.Fatalf("follow at version 1 of an offer of 2: %v, want not_shared", err)
+	}
+	offers, err := c.LayerOffers(ctx)
+	if err != nil || len(offers) != 1 || offers[0].State != wire.LayerOffered {
+		t.Fatalf("offers after the refused follow: %+v, %v", offers, err)
+	}
+	if o, err := c.FollowLayer(ctx, ref, 2); err != nil || o.State != wire.LayerFollowing {
+		t.Fatalf("follow at the version shown: %+v, %v", o, err)
 	}
 }
