@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.205.0
 
 ### Added
 - Page kit: `statusPick(row, { label, choices, value, onPick })` joins a dropdown filter to `statusPills` in the band. It fills when set, clears on `''` and scrolls with the pills on a phone. It returns the mounted `PickField`.
