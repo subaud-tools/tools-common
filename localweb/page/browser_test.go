@@ -206,6 +206,7 @@ func TestJSBoxes(t *testing.T)      { runBrowser(t, "boxes") }
 func TestJSMockup(t *testing.T)     { runBrowser(t, "mockup") }
 func TestJSCopybox(t *testing.T)    { runBrowser(t, "copybox") }
 func TestJSCopybutton(t *testing.T) { runBrowser(t, "copybutton") }
+func TestJSFileEditor(t *testing.T) { runBrowser(t, "fileeditor") }
 func TestJSTiles(t *testing.T)      { runBrowser(t, "tiles") }
 func TestJSWizard(t *testing.T)     { runBrowser(t, "wizard") }
 func TestJSTree(t *testing.T)       { runBrowser(t, "tree") }
