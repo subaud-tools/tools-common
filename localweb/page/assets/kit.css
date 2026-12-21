@@ -458,7 +458,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    every width: its bar stays on one line, as long as its stages */
 .kit-band-under > .kit-stages > .kit-stages-bar { max-width: none; flex-wrap: nowrap; }
 /* a pill in the band is 24px, its words centred with or without a border */
-.kit-band .kit-pill, .kit-band .kit-working, .kit-band .kit-stage {
+.kit-band .kit-pill, .kit-band .kit-working, .kit-band .kit-stage,
+.kit-band .kit-stages .kit-pick-compact .kit-pick-btn {
   box-sizing: border-box; display: inline-flex; align-items: center;
   height: 24px; padding: 0 12px; line-height: 22px;
 }
@@ -1171,9 +1172,33 @@ a.kit-index-main { text-decoration: none; }
 }
 .kit-stages-bar > :not(.kit-tip-at), .kit-stages-bar > .kit-tip-at > .kit-stage { margin: 0 0 -1px -1px; }
 .kit-stages-bar > .kit-tip-at { display: inline-flex; }
+.kit-stages-bar .kit-stage,
+.kit-band .kit-stages .kit-pick-compact .kit-pick-btn {
+  border-color: color-mix(in srgb, var(--kit-muted) 45%, var(--kit-card));
+}
 .kit-stages-bar .kit-stage {
   position: relative; border-radius: 0; padding: 0 10px;
-  border-color: color-mix(in srgb, var(--kit-muted) 45%, var(--kit-card));
+}
+/* Join filter menus to the state row, sharing one border at each seam. */
+.kit-band .kit-stages:has(> * > .kit-pick-compact) {
+  gap: 0;
+}
+.kit-band .kit-stages:has(> * > .kit-pick-compact) .kit-stages-bar > .kit-stage:last-child {
+  border-top-right-radius: 0; border-bottom-right-radius: 0;
+}
+.kit-band .kit-stages > :has(> .kit-pick-compact) { margin-left: -1px; }
+.kit-band .kit-stages > :last-child > .kit-pick-compact .kit-pick-btn { border-radius: 0 6px 6px 0; }
+.kit-band .kit-stages .kit-pick-compact .kit-pick-btn {
+  font-family: var(--kit-mono); padding: 0 28px 0 10px; border-radius: 0;
+  background-color: transparent; color: var(--kit-muted);
+}
+.kit-band .kit-stages .kit-pick-compact.now .kit-pick-btn {
+  color: var(--kit-signal-ink); background-color: var(--kit-signal); border-color: var(--kit-signal);
+  background-image: none; position: relative;
+}
+.kit-band .kit-stages .kit-pick-compact.now .kit-pick-btn::after {
+  content: ''; position: absolute; right: 12px; width: 6px; height: 6px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
 }
 .kit-stages-bar > .kit-stage:first-child, .kit-stages-bar > :first-child > .kit-stage { border-radius: 6px 0 0 6px; }
 .kit-stages-bar > .kit-stage:last-child, .kit-stages-bar > :last-child > .kit-stage { border-radius: 0 6px 6px 0; }
