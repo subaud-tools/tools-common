@@ -2213,6 +2213,44 @@ export function viewer(el: Element, caption: string, back?: HTMLElement | null):
  */
 export function zoomable(holder: HTMLElement, pic: () => Element | null, caption: string, opts?: ZoomableOptions): HTMLButtonElement;
 
+// ---- fileeditor.js
+
+export interface FileEditorOptions {
+  /** The file's name, bold at the head line's start (SKILL.md). */
+  name: string;
+  /** Where it is from, after the name and a dot (mine; starter, followed); left out, the name alone. */
+  from?: string;
+  /** The file's full path, in the mono face under the head line, with a copyButton labelled Copy the path. */
+  path: string;
+  /** The file's text. */
+  text: string;
+  /** A Markdown file: it opens in Preview and has the Preview | Edit switch. Otherwise there is no switch and only the text box shows. */
+  markdown?: boolean;
+  /** The text box is readonly and takes no typing, onInput is never called, and the switch reads Preview | Text. */
+  readOnly?: boolean;
+  /** Read only: why, in div.kit-file-ed-readonly under the path. */
+  readOnlyWords?: string;
+  /** Hears the whole text on every input the reader types. */
+  onInput?(text: string): void;
+}
+
+export interface FileEditor {
+  /** The card: put it in the page's middle column. */
+  el: HTMLElement;
+  /** Replaces the text without calling onInput, redrawing Preview when it shows; while the text box has the focus (the reader is typing) it is left as it is. */
+  setText(text: string): void;
+  /** The text as it stands now, typing included. */
+  text(): string;
+}
+
+/**
+ * A file in a card (div.kit-card.kit-file-ed), read as rendered Markdown or typed as text; it has no save, which stays with the tool.
+ * The head line (div.kit-card-line.kit-file-ed-head) holds the name and from, and for a Markdown file a sortSwitch labelled show (role group, aria-label "Show the file as") at its right: Preview | Edit, or Preview | Text read only. Under it div.kit-file-ed-path holds the path and its copyButton, then, read only, the readOnlyWords line.
+ * Preview draws a leading front matter block (the one renderMarkdown leaves out) as table.kit-file-ed-front captioned Front matter, one row per key in order with its value as written (a line naming no key goes on the value before it; each label above its value on a phone), then the text through renderMarkdown (no heading ids) in div.kit-md.kit-prose. It is drawn from the current text each time it is chosen.
+ * Edit, and a file that isn't Markdown, show a textField labelled The file: a mono textarea of 28 rows with spellcheck off. The text itself is never changed by the part, so the front matter is kept byte for byte.
+ */
+export function fileEditor(o: FileEditorOptions): FileEditor;
+
 // ---- diff.js
 
 export type DiffOp = 'same' | 'del' | 'add' | 'edit';

@@ -43,3 +43,4 @@ export * from './version.js';
 export * from './asks.js';
 export * from './vault.js';
 export * from './signin.js';
+export * from './fileeditor.js';
