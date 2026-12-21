@@ -51,6 +51,23 @@ export function statusPills({ pills, chosen, onToggle, label = 'Filter by status
         }, p.label, p.count == null || p.count === '' ? null : h('span', { class: 'kit-pill-n' }, ` · ${p.count}`)))));
 }
 
+// Append a filter to the joined statusPills row. Keep the fill in step
+// with the words on both a menu pick and a quiet set by the page.
+export function statusPick(row, { label, choices, value = '', onPick }) {
+  const fill = v => field.el.classList.toggle('now', Boolean(v));
+  const field = pickField({
+    label, choices, value, labelHidden: true, size: 'compact',
+    reads: c => c?.value ? `${label}: ${c.label}` : label,
+    onPick(v) { fill(v); onPick?.(v); },
+  });
+  fill(value);
+  const set = field.set;
+  field.set = v => { set(v); fill(v); };
+  // Contain the absolutely positioned hidden label in the scroller.
+  row.append(h('div', { style: 'position: relative' }, field.el));
+  return field;
+}
+
 // The press being handled: a switch drawn during it, with the order pressed
 // chosen, is the redraw, and its chosen chip takes the focus back.
 let picking = null;

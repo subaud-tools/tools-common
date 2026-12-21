@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture, focusEl } from './harness.js';
-import { filterRow, statusPills, groupList, rowMenu, sortSwitch, sortedList, rowSlots, comboButton } from '/_kit/frontpage.js';
+import { filterRow, statusPills, statusPick, groupList, rowMenu, sortSwitch, sortedList, rowSlots, comboButton } from '/_kit/frontpage.js';
 import { indexRow } from '/_kit/index.js';
 import { h, pickField, band } from '/_kit/dom.js';
 import { createSelection } from '/_kit/selection.js';
@@ -79,6 +79,48 @@ test('statusPills: each with its count, an empty one hidden', () => {
   eq(pillsOf(el), ['All · 3', 'Needs you · 3']);
   assert(!el.querySelector('.kit-arrow'), 'no arrows');
   eq([...el.children].map(c => c.className), ['kit-stages-bar']);
+});
+
+test('statusPick: filter menus finish the joined status bar and scroll with it on a phone', async () => {
+  const doc = await sortWindow(1180);
+  const filters = statusPills({ pills, chosen: [], onToggle() {} });
+  const choices = [{ value: '', label: 'Any' }, { value: 'install', label: 'Install' }];
+  const sort = pickField({ label: 'Sort', choices, size: 'compact', labelHidden: true });
+  doc.body.append(band({ title: 'Layers', under: [filters], underEnd: [sort.el] }).el);
+  const [all, needs] = filters.querySelectorAll('.kit-stage');
+  eq(getComputedStyle(needs).borderTopRightRadius, '6px', 'status alone ends round');
+  const picked = [];
+  const [kind] = ['Kind', 'Platform', 'Installer'].map(label =>
+    statusPick(filters, { label, choices, onPick: v => picked.push(v) }));
+  eq(sort.button.offsetHeight, 28, 'the separate picker stays compact');
+  const buttons = [...filters.querySelectorAll('.kit-stage, .kit-pick-btn')];
+  const boxes = buttons.map(b => b.getBoundingClientRect());
+  buttons.forEach((button, i) => {
+    const s = getComputedStyle(button);
+    eq([boxes[i].top, boxes[i].height, s.borderWidth], [boxes[0].top, 24, '1px']);
+    if (i) eq(boxes[i].left, boxes[i - 1].right - 1, 'one shared border');
+    eq(s.borderRadius, ['6px 0px 0px 6px', '0px', '0px', '0px', '0px 6px 6px 0px'][i]);
+    assert(s.fontFamily.includes('monospace'));
+    if (i >= 2) {
+      const pill = getComputedStyle(needs);
+      eq([s.borderColor, s.fontSize, s.fontFamily], [pill.borderColor, pill.fontSize, pill.fontFamily]);
+      assert(s.backgroundImage !== 'none', 'menu chevron');
+    }
+  });
+  doc.defaultView.frameElement.style.width = '390px';
+  eq(doc.documentElement.scrollWidth, 390);
+  filters.scrollLeft = filters.scrollWidth;
+  assert(filters.scrollLeft > 0 && buttons.at(-1).getBoundingClientRect().right <= filters.getBoundingClientRect().right + 1);
+  kind.button.click();
+  kind.el.querySelector('[data-value="install"]').click();
+  eq(picked, ['install']);
+  eq(kind.button.textContent, 'Kind: Install');
+  eq(getComputedStyle(kind.button).backgroundColor, getComputedStyle(all).backgroundColor);
+  const arrow = getComputedStyle(kind.button, '::after');
+  eq([arrow.content, arrow.borderRightColor, arrow.borderRightStyle], ['""', getComputedStyle(kind.button).color, 'solid']);
+  kind.set('');
+  eq(kind.button.textContent, 'Kind');
+  eq(getComputedStyle(kind.button).backgroundColor, getComputedStyle(needs).backgroundColor);
 });
 
 test('statusPills: one joined bar, the count after a dot, the segments touching', () => {

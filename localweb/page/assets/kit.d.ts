@@ -1501,6 +1501,9 @@ export function filterRow(o: { label: string; items: FilterItem[]; chosen: strin
 /** The status pills, drawn in the stage track's joined bar (nav.kit-stages holding span.kit-stages-bar), each count after a dot in its span.kit-pill-n: Open · 8. A pill with no count is hidden unless chosen. The value '' is the tool's All, on when none is chosen. onToggle hears the value pressed. */
 export function statusPills(o: { pills: FilterItem[]; chosen: string[]; onToggle(value: string): void; label?: string }): HTMLElement;
 
+/** Appends a compact filter menu to a statusPills row in the band's under. Include a choice with value '' for no filter (the default): the button reads label alone. A nonempty value fills the button and reads “label: choice”. Returns the mounted pickField; set updates it quietly. */
+export function statusPick(row: HTMLElement, o: { label: string; choices: PickChoice[]; value?: string; onPick?(value: string): void }): PickField;
+
 /** An order a sort switch offers. */
 export interface SortOrder {
   value: string;
