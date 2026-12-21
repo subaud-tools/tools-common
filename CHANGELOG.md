@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.206.0
+
+### Added
+- Page kit: `fileEditor({ name, from, path, text, markdown, readOnly, readOnlyWords, onInput })` (`fileeditor.js`) draws one file in a card: its name and where it is from, its full path with a copy button, and for Markdown a Preview | Edit switch (Preview | Text when read only). Preview shows the front matter as a table, keys in order and values as written, then the body through `renderMarkdown`; Edit is the mono text box. A file that isn't Markdown shows the text box alone. Read only, the box takes no typing and a line gives the tool's words. It has no save: `onInput` reports the typed text, and `setText` takes the tool's text back without overwriting what is being typed.
+
 ## 0.205.0
 
 ### Added
