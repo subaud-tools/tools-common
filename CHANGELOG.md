@@ -4,6 +4,19 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.207.0
+
+### Added
+- Page kit, for reviewing something live (a web page, a picture, a 3D model):
+  - `joinedSwitch({ label, choices, value, onPick })` (`switch.js`): a few short choices as one bordered group, the current one filled.
+  - `KIT_SCREENS` and `screenPick({ value, onPick })` (`screens.js`): nine screen sizes, from a large desktop to a phone with each iPad both ways, and the menu that picks one. `setScale` puts how far the screen is scaled after its name.
+  - `liveCard({ title, start, end, stage, onFull })` (`livecard.js`): a card for something that keeps running, its controls in one row ending in ⤢. ⤢ fills the window without copying or moving the stage, so an iframe doesn't load again. Keys pressed inside an iframe don't reach the card, so a page that should leave the full view on Esc has to pass the key on and call `setFull(false)`.
+  - `pinLayer()` (`pins.js`): numbered pins over a design, at the places given to `set`.
+  - `noteAt({ on, at, placeholder, sendLabel, more, onSend, onClose })` (`noteat.js`): a note box beside a spot, kept inside the window as it grows and as a keyboard comes up.
+
+### Changed
+- `versionField` draws Pinned and Rolling with `joinedSwitch`, so the current one is filled in the signal colour. The class `kit-ver-switch` is now `kit-switch`.
+
 ## 0.206.0
 
 ### Added
