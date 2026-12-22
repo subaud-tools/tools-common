@@ -1954,6 +1954,46 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-viewer-panel > table { width: auto; max-width: none; margin: 0; }
 @media (max-width: 640px) { .kit-viewer { padding: 10px; } }
 
+/* a card for something live (livecard.js liveCard): one row of controls, start
+   at its left, end and ⤢ at its right, over a stage that scrolls. Full, the
+   card itself is fixed over the window in the viewer's colours: over the page
+   and its columns (whose own layers end at 30) and under a tip (40) and every
+   .kit-float, so a note box opens over it. */
+.kit-live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 0 0 14px; }
+.kit-live-start, .kit-live-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; }
+.kit-live-end { margin-left: auto; }
+.kit-live-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px var(--kit-mono); }
+.kit-live-head > .kit-grow { position: static; width: 34px; height: 30px; padding: 0; font-size: 18px; line-height: 1; opacity: 1; cursor: pointer; }
+.kit-live-head > .kit-live-close { height: 30px; padding-block: 0; background: #fff; border-color: #fff; color: #111; }
+.kit-live-stage {
+  position: relative; height: calc(100vh - 326px); min-height: 380px; overflow: auto;
+  background: var(--kit-panel); border-top: 1px solid var(--kit-line);
+}
+.kit-card.kit-live.kit-live-full {
+  position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; max-width: none; margin: 0;
+  padding: 12px 32px 32px; border: 0; border-radius: 0; background: rgb(17 24 39);
+}
+.kit-live-full > .kit-live-head { flex: none; padding-bottom: 10px; color: #fff; }
+.kit-live-full > .kit-live-stage { flex: 1; height: auto; min-height: 0; border: 0; border-radius: 6px; }
+@media (width <= 640px) {
+  /* two lines: the title and start on the first, end and ⤢ (or Close) on the
+     second. A switch gives way inside itself, so nothing passes the edge. */
+  .kit-live-head { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr) auto; gap: 8px; }
+  .kit-live-start, .kit-live-end { flex-wrap: nowrap; gap: 8px; }
+  .kit-live-start { grid-area: 1 / 2 / auto / -1; }
+  .kit-live-title[hidden] + .kit-live-start { grid-column-start: 1; }
+  .kit-live-end { grid-area: 2 / 1 / auto / 3; margin: 0; }
+  .kit-live-head > :is(.kit-grow, .kit-live-close) { grid-area: 2 / 3; }
+  .kit-live-head .kit-switch { min-width: 0; }
+  .kit-live-start > .kit-switch, .kit-live-end > .kit-switch:only-child { flex: 1; }
+  .kit-live-head .kit-switch > button { flex: 1 1 auto; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+  .kit-live-end > .kit-switch:only-child > button { padding: 0 3px; font-size: 11px; }
+  .kit-live-end > .kit-screen-pick { flex: 1; min-width: 0; }
+  .kit-live-end > .kit-screen-pick .kit-input.kit-pick-btn { width: 100%; }
+  .kit-live-stage { min-height: 320px; }
+  .kit-card.kit-live.kit-live-full { padding: 10px; }
+}
+
 /* diff.js: what changed between two texts. The tool's head and why on the
    signal wash, then each hunk under its section, folded lines counted. A row
    is the sign and the text (with numbers, the old and new line numbers first),

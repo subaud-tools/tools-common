@@ -2262,6 +2262,36 @@ export interface ScreenPick {
  */
 export function screenPick(o?: { value?: string; onPick?(screen: KitScreen): void }): ScreenPick;
 
+// ---- livecard.js
+
+export interface LiveCardOptions {
+  /** What is live (dot.html), shown at the row's start in the full view only, and in ⤢'s name ("See ‹title› bigger"). */
+  title: string;
+  /** Controls at the row's left. */
+  start?: Node[];
+  /** Controls at the row's right, before ⤢. */
+  end?: Node[];
+  /** What is live: an iframe's holder, a canvas. It is put in the card once, when the card is made, and never moved after. */
+  stage: HTMLElement;
+  /** Hears the full view open and close, setFull's included, after the card has its new size. */
+  onFull?(full: boolean): void;
+}
+
+export interface LiveCard {
+  el: HTMLElement;
+  readonly full: boolean;
+  /** Opens or closes the full view, moving the focus as a press on ⤢ or Close does. */
+  setFull(full: boolean): void;
+}
+
+/**
+ * A card (div.kit-card.kit-live) for something that keeps running: a row of controls (div.kit-live-head: start, end, then ⤢, a button.kit-grow) over div.kit-live-stage, which holds stage and scrolls when it is bigger.
+ * ⤢ shows the card itself over the whole window (class kit-live-full, role dialog) in the viewer's colours, with title at the row's start and Close at its end in ⤢'s place. Nothing is copied or moved in the document, so an iframe never reloads and a canvas is never blanked. It is over the bar and the columns and under .kit-float, so a noteAt opens over it. No ancestor may have a transform, a filter or contain, which would hold it in.
+ * Esc closes the full view unless something in front already used the key (event.defaultPrevented). A key pressed inside an iframe in the stage is that page's and isn't heard. The focus goes to Close on opening and back to ⤢ on closing, and Tab stays inside while it is full.
+ * At 640px wide or less the row is two lines: start on the first, end and ⤢ on the second. The page never moves el while its stage holds an iframe.
+ */
+export function liveCard(o: LiveCardOptions): LiveCard;
+
 // ---- fileeditor.js
 
 export interface FileEditorOptions {
