@@ -2006,11 +2006,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-pin.on { box-shadow: 0 0 0 4px var(--kit-signal-soft), 0 1px 5px rgba(0, 0, 0, .4); }
 .kit-pin.faded { opacity: .3; }
 
-/* a note on a spot (noteat.js noteAt): a floating box placed beside it */
+/* a note on a spot (noteat.js noteAt): a floating box placed beside it. Its
+   text box grows with the words up to the room noteat.js gives it, so it has
+   no handle to drag it past the window. */
 .kit-note-at {
   width: 320px; max-width: calc(100vw - 16px); padding: var(--kit-pad-y) var(--kit-pad-x);
   display: grid; gap: var(--kit-gap-tight);
 }
+.kit-note-at > .kit-draft { resize: none; }
 .kit-note-at > .kit-label { margin: 0; overflow-wrap: anywhere; }
 
 /* diff.js: what changed between two texts. The tool's head and why on the

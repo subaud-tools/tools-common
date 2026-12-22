@@ -2252,7 +2252,7 @@ export interface ScreenPick {
   readonly value: KitScreen;
   /** Changes the screen by id without calling onPick; an id that is none of the nine changes nothing. */
   set(id: string): void;
-  /** How big the screen is drawn, rounded to a whole percent and read after its name on the button ("Laptop · 60%") until the next setScale. Before the first the button reads the name alone. */
+  /** How big the screen is drawn, rounded to a whole percent and read after its name on the button ("Laptop · 60%") until the next setScale. Before the first, and in a window 640px wide or less, the button reads the name alone. */
   setScale(percent: number): void;
 }
 
@@ -2344,7 +2344,7 @@ export interface NoteAt {
 
 /**
  * Opens a small box (div.kit-float.kit-note-at, 320px wide, over the page and over a full liveCard) beside a spot, for a note on it, and gives its text box the focus.
- * It sits below the spot, above it when it doesn't fit below, and is kept 8px inside the window, as its words grow too. Enter sends (submitOnEnter; Shift-Enter breaks the line). Esc closes it and marks the key used (preventDefault), so what is behind it stays as it is. On closing the focus goes back to what had it.
+ * It sits below the spot, above it when it doesn't fit below, and is kept 8px inside the window, as its words grow and as a keyboard comes up too: its text box is capped to the room there is and scrolls. Enter sends (submitOnEnter; Shift-Enter breaks the line). Esc closes it and marks the key used (preventDefault), so what is behind it stays as it is. On closing the focus goes back to what had it.
  */
 export function noteAt(o: NoteAtOptions): NoteAt;
 

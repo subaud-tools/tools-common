@@ -23,9 +23,11 @@ const byId = id => KIT_SCREENS.find(s => s.id === id);
 // laptop. onPick hears the screen picked; set changes it without telling
 // onPick (an id that is none of the nine changes nothing). setScale puts how
 // big the screen is drawn after its name on the button, and it stays there
-// until the next setScale.
+// until the next setScale; in a window 640px wide or less, where it would cut
+// the name, it is left out.
 export function screenPick(o = {}) {
   let scale = null;
+  const phone = matchMedia('(width <= 640px)');
   const choices = KIT_SCREENS.flatMap((s, i) => {
     const line = { value: s.id, label: s.label, detail: `${s.w} × ${s.h}` };
     return s.group === KIT_SCREENS[i - 1]?.group ? [line] : [{ heading: s.group }, line];
@@ -33,10 +35,11 @@ export function screenPick(o = {}) {
   const pick = pickField({
     label: 'Screen size', labelHidden: true, size: 'compact', choices,
     value: byId(o.value) ? o.value : 'laptop',
-    reads: c => (scale === null ? c.label : `${c.label} · ${scale}%`),
+    reads: c => (scale === null || phone.matches ? c.label : `${c.label} · ${scale}%`),
     onPick: id => o.onPick?.(byId(id)),
   });
   pick.el.classList.add('kit-screen-pick');
+  phone.addEventListener('change', () => pick.set(pick.value));
   return {
     el: pick.el,
     get value() { return byId(pick.value); },

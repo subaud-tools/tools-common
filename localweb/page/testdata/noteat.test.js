@@ -63,3 +63,33 @@ test('noteAt: more\'s buttons come between send and Cancel', async () => {
   eq(n.el.querySelector('.kit-label').textContent, 'On heading · Dot the cow');
   eq(n.el.querySelector('textarea').placeholder, 'What should change here?');
 });
+
+test('noteAt: with many lines in a 390px-high window, the whole box and its buttons stay inside the window', async () => {
+  const p = await page(1180, 390);
+  const frame = p.win.frameElement;
+  const inside = (n, words) => {
+    for (const el of [n.el, ...n.el.querySelectorAll('button')]) {
+      const r = el.getBoundingClientRect();
+      assert(r.top >= 8 && r.bottom <= 382, `${words}: ${el.className} is at ${r.top} to ${r.bottom}`);
+    }
+    const box = n.el.querySelector('textarea');
+    assert(box.scrollHeight > box.clientHeight, `${words}: the text box scrolls`);
+  };
+  const fill = n => {
+    const box = n.el.querySelector('textarea');
+    box.value = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
+    box.dispatchEvent(new p.win.Event('input', { bubbles: true }));
+  };
+  const n = p.open();
+  fill(n);
+  inside(n, 'typed in a short window');
+  n.close();
+  // The keyboard comes up once the box has the focus, so the window shortens
+  // under it. (The runner never draws, so the resize is sent by hand.)
+  frame.style.height = '700px';
+  const later = p.open();
+  fill(later);
+  frame.style.height = '390px';
+  p.win.visualViewport.dispatchEvent(new p.win.Event('resize'));
+  inside(later, 'the window shortened');
+});

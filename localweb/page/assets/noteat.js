@@ -3,6 +3,7 @@ import { h, buttons } from './dom.js';
 import { submitOnEnter } from './enter.js';
 
 const GAP = 8; // from the spot, and from the window's edges
+const LEAST = 72, MOST = 360; // the text box's height, .kit-draft's own, while there is room
 
 // noteAt opens the box over the page and gives it the focus: what it is on,
 // the text box, then send, more's buttons and Cancel. It sits below the spot,
@@ -29,13 +30,21 @@ export function noteAt(o) {
     buttons([{ label: o.sendLabel || 'Add instruction', fill: true, run: send }, ...(o.more || []), { label: 'Cancel', run: close }]));
   submitOnEnter(box, send);
 
+  // What can be seen of the window: an on-screen keyboard shortens the visual
+  // viewport and leaves the window's own height as it was.
+  const seen = window.visualViewport;
   function place() {
+    const head = seen.offsetTop + GAP;
+    // The text box has the room the label and the buttons leave, and scrolls.
+    const room = Math.max(0, seen.height - 2 * GAP - (el.offsetHeight - box.offsetHeight));
+    box.style.maxHeight = `${Math.min(MOST, room)}px`;
+    box.style.minHeight = `${Math.min(LEAST, room)}px`;
     const tall = el.offsetHeight;
     const right = document.documentElement.clientWidth - el.offsetWidth - GAP;
-    const foot = innerHeight - tall - GAP;
+    const foot = seen.offsetTop + seen.height - tall - GAP;
     const top = at.bottom + GAP <= foot ? at.bottom + GAP : at.top - GAP - tall;
     el.style.left = `${Math.max(GAP, Math.min(at.left, right))}px`;
-    el.style.top = `${Math.max(GAP, Math.min(top, foot))}px`;
+    el.style.top = `${Math.max(head, Math.min(top, foot))}px`;
   }
   const onKey = e => {
     if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
@@ -46,14 +55,17 @@ export function noteAt(o) {
     if (!open) return;
     open = false;
     document.removeEventListener('keydown', onKey, true);
+    seen.removeEventListener('resize', place);
     const had = el.contains(document.activeElement);
     el.remove();
     if (had && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
     o.onClose?.();
   }
 
-  // The box grows with its words, so it is placed again as they are typed.
+  // The box grows with its words, so it is placed again as they are typed, and
+  // when what is seen of the window changes size (a keyboard coming up).
   box.addEventListener('input', place);
+  seen.addEventListener('resize', place);
   document.addEventListener('keydown', onKey, true);
   document.body.append(el);
   place();
