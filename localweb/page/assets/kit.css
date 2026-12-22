@@ -1528,19 +1528,37 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   .kit-tree-kind { display: none; }
   .kit-tree-node > .kit-tree-control { flex: 1 0 100%; margin-left: 0; padding-left: 32px; box-sizing: border-box; }
 }
+/* the joined switch (switch.js joinedSwitch): a few short choices in one
+   border, 28px high, a line between each, the current one filled in the
+   signal colour. The keyboard's ring is drawn inside the button, since the
+   group clips it, and in the fill's ink on the current one. */
+.kit-switch { display: inline-flex; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; background: var(--kit-card); }
+.kit-switch > button {
+  height: 28px; padding: 0 12px; border: 0; background: none; color: var(--kit-muted);
+  font: 12.5px var(--kit-mono); white-space: nowrap; cursor: pointer;
+}
+.kit-switch > button + button { border-left: 1px solid var(--kit-line); }
+.kit-switch > button[aria-pressed="true"] { background: var(--kit-signal); color: var(--kit-signal-ink); }
+.kit-switch > button:focus-visible { outline-offset: -3px; }
+.kit-switch > button[aria-pressed="true"]:focus-visible { outline-color: var(--kit-signal-ink); }
+
+/* the menu of screen sizes (screens.js screenPick): pickField's compact
+   button at the joined switch's height, on the card's ground in the mono
+   face, as wide as its words; the current size has a ✓ in the menu */
+.kit-field.kit-screen-pick { margin: 0; }
+.kit-screen-pick .kit-input.kit-pick-btn {
+  height: 30px; width: auto; background-color: var(--kit-card); font: 12.5px var(--kit-mono); white-space: nowrap;
+}
+.kit-screen-pick .kit-pick-opt.on .kit-pick-name::after { content: " ✓"; color: var(--kit-signal); }
+
 /* a version field (version.js versionField): its label, then Pinned or
-   Rolling as one two-way switch, the side on filled in the text colour; while
-   pinned, the releases in a bordered box (the version in the mono face, its
+   Rolling as a joined switch; while pinned, the releases in a bordered box (the version in the mono face, its
    date and marks muted at the right, the chosen one tinted with the signal),
    the listbox's options, then under them Type a version…; then a muted line of installed and newest,
    the newest in the signal colour when the installed one is behind. */
 .kit-ver-field { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; font-size: 13px; }
 .kit-ver-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .kit-ver-label { color: var(--kit-muted); font-size: 12px; }
-.kit-ver-switch { display: inline-flex; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
-.kit-ver-switch > button { border: 0; background: none; padding: 3px 10px; font: 12.5px var(--kit-mono); color: var(--kit-muted); cursor: pointer; }
-.kit-ver-switch > button + button { border-left: 1px solid var(--kit-line); }
-.kit-ver-switch > button.on { background: var(--kit-fg); color: var(--kit-card); }
 .kit-ver-pick { border: 1px solid var(--kit-line); border-radius: 8px; padding: 4px 0; }
 .kit-ver-pick[hidden] { display: none; }
 .kit-ver-list { display: flex; flex-direction: column; }
@@ -1935,6 +1953,68 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 }
 .kit-viewer-panel > table { width: auto; max-width: none; margin: 0; }
 @media (max-width: 640px) { .kit-viewer { padding: 10px; } }
+
+/* a card for something live (livecard.js liveCard): one row of controls, start
+   at its left, end and ⤢ at its right, over a stage that scrolls. Full, the
+   card itself is fixed over the window in the viewer's colours: over the page
+   and its columns (whose own layers end at 30) and under a tip (40) and every
+   .kit-float, so a note box opens over it. */
+.kit-live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 0 0 14px; }
+.kit-live-start, .kit-live-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; }
+.kit-live-end { margin-left: auto; }
+.kit-live-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px var(--kit-mono); }
+.kit-live-head > .kit-grow { position: static; width: 34px; height: 30px; padding: 0; font-size: 18px; line-height: 1; opacity: 1; cursor: pointer; }
+.kit-live-head > .kit-live-close { height: 30px; padding-block: 0; background: #fff; border-color: #fff; color: #111; }
+.kit-live-stage {
+  position: relative; height: calc(100vh - 326px); min-height: 380px; overflow: auto;
+  background: var(--kit-panel); border-top: 1px solid var(--kit-line);
+}
+.kit-card.kit-live-card.kit-live-full {
+  position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; max-width: none; margin: 0;
+  padding: 12px 32px 32px; border: 0; border-radius: 0; background: rgb(17 24 39);
+}
+.kit-live-full > .kit-live-head { flex: none; padding-bottom: 10px; color: #fff; }
+.kit-live-full > .kit-live-stage { flex: 1; height: auto; min-height: 0; border: 0; border-radius: 6px; }
+@media (width <= 640px) {
+  /* two lines: the title and start on the first, end and ⤢ (or Close) on the
+     second. A switch gives way inside itself, so nothing passes the edge. */
+  .kit-live-head { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr) auto; gap: 8px; }
+  .kit-live-start, .kit-live-end { flex-wrap: nowrap; gap: 8px; }
+  .kit-live-start { grid-area: 1 / 2 / auto / -1; }
+  .kit-live-title[hidden] + .kit-live-start { grid-column-start: 1; }
+  .kit-live-end { grid-area: 2 / 1 / auto / 3; margin: 0; }
+  .kit-live-head > :is(.kit-grow, .kit-live-close) { grid-area: 2 / 3; }
+  .kit-live-head .kit-switch { min-width: 0; }
+  .kit-live-start > .kit-switch, .kit-live-end > .kit-switch:only-child { flex: 1; }
+  .kit-live-head .kit-switch > button { flex: 1 1 auto; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+  .kit-live-end > .kit-switch:only-child > button { padding: 0 3px; font-size: 11px; }
+  .kit-live-end > .kit-screen-pick { flex: 1; min-width: 0; }
+  .kit-live-end > .kit-screen-pick .kit-input.kit-pick-btn { width: 100%; padding: 0 20px 0 8px; background-position: right 6px center; font-size: 11.5px; }
+  .kit-live-stage { min-height: 320px; }
+  .kit-card.kit-live-card.kit-live-full { padding: 10px; }
+}
+
+/* numbered pins over a design (pins.js pinLayer): the layer covers its
+   parent and lets every click through but a pin's. A pin is centred on its
+   spot; the one picked has a ring, a hidden spot's is faint. */
+.kit-pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.kit-pin {
+  position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; pointer-events: auto; cursor: pointer;
+  border: 2px solid #fff; border-radius: 50%; background: var(--kit-signal); color: var(--kit-signal-ink);
+  font: 600 13px/24px var(--kit-mono); box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
+}
+.kit-pin.on { box-shadow: 0 0 0 4px var(--kit-signal-soft), 0 1px 5px rgba(0, 0, 0, .4); }
+.kit-pin.faded { opacity: .3; }
+
+/* a note on a spot (noteat.js noteAt): a floating box placed beside it. Its
+   text box grows with the words up to the room noteat.js gives it, so it has
+   no handle to drag it past the window. */
+.kit-note-at {
+  width: 320px; max-width: calc(100vw - 16px); padding: var(--kit-pad-y) var(--kit-pad-x);
+  display: grid; gap: var(--kit-gap-tight);
+}
+.kit-note-at > .kit-draft { resize: none; }
+.kit-note-at > .kit-label { margin: 0; overflow-wrap: anywhere; }
 
 /* diff.js: what changed between two texts. The tool's head and why on the
    signal wash, then each hunk under its section, folded lines counted. A row

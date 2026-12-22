@@ -211,6 +211,11 @@ func TestJSTiles(t *testing.T)      { runBrowser(t, "tiles") }
 func TestJSWizard(t *testing.T)     { runBrowser(t, "wizard") }
 func TestJSTree(t *testing.T)       { runBrowser(t, "tree") }
 func TestJSVersion(t *testing.T)    { runBrowser(t, "version") }
+func TestJSSwitch(t *testing.T)     { runBrowser(t, "switch") }
+func TestJSScreens(t *testing.T)    { runBrowser(t, "screens") }
+func TestJSLiveCard(t *testing.T)   { runBrowser(t, "livecard", "--window-size=1400,1000") }
+func TestJSPins(t *testing.T)       { runBrowser(t, "pins") }
+func TestJSNoteAt(t *testing.T)     { runBrowser(t, "noteat", "--window-size=1400,900") }
 func TestJSBarFold(t *testing.T)    { runBrowser(t, "barfold", "--window-size=1700,1000") }
 func TestJSAsks(t *testing.T)       { runBrowser(t, "asks") }
 func TestJSVault(t *testing.T)      { runBrowser(t, "vault") }
