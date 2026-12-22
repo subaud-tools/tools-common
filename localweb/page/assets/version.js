@@ -6,6 +6,7 @@
 // The field shows each press at once and onChange hears { pinned, version };
 // set redraws it from the page's state.
 import { h } from './dom.js';
+import { joinedSwitch } from './switch.js';
 
 let ids = 0;
 
@@ -44,10 +45,13 @@ export function versionField(o) {
 
   const labelId = `kit-ver-label-${++ids}`;
   const label = h('span', { class: 'kit-ver-label', id: labelId }, o.label || 'version');
-  const side = value => h('button', { type: 'button', 'data-value': value, onclick: () => setPinned(value === 'pinned') }, value === 'pinned' ? 'Pinned' : 'Rolling');
-  const pinBtn = side('pinned');
-  const rollBtn = side('rolling');
-  const sw = h('div', { class: 'kit-ver-switch', role: 'group', 'aria-labelledby': labelId }, pinBtn, rollBtn);
+  const sw = joinedSwitch({
+    label: o.label || 'version', choices: [{ value: 'pinned', label: 'Pinned' }, { value: 'rolling', label: 'Rolling' }],
+    value: pinned ? 'pinned' : 'rolling', onPick: v => setPinned(v === 'pinned'),
+  });
+  // Named by the label the reader sees.
+  sw.el.removeAttribute('aria-label');
+  sw.el.setAttribute('aria-labelledby', labelId);
 
   const sub = r => [r.version === newest ? 'newest' : null, r.date || null, r.version === installed ? 'installed' : null].filter(Boolean).join(' · ');
   const opts = releases.map(r => h('button', {
@@ -89,7 +93,7 @@ export function versionField(o) {
       behind ? h('span', { class: 'kit-label-hidden' }, ' (newer than installed)') : null);
   }
 
-  const el = h('div', { class: 'kit-ver-field' }, h('div', { class: 'kit-ver-head' }, label, sw), pickBox, now);
+  const el = h('div', { class: 'kit-ver-field' }, h('div', { class: 'kit-ver-head' }, label, sw.el), pickBox, now);
 
   const known = v => releases.some(r => r.version === v);
 
@@ -123,10 +127,7 @@ export function versionField(o) {
 
   // paint shows the state; back puts the focus on the type row after Esc.
   function paint(back = false) {
-    pinBtn.setAttribute('aria-pressed', String(pinned));
-    rollBtn.setAttribute('aria-pressed', String(!pinned));
-    pinBtn.classList.toggle('on', pinned);
-    rollBtn.classList.toggle('on', !pinned);
+    sw.set(pinned ? 'pinned' : 'rolling');
     pickBox.hidden = !pinned;
     for (const b of opts) b.setAttribute('aria-selected', String(pinned && b.dataset.version === version));
     const had = opts.find(b => b.tabIndex === 0 && b === b.ownerDocument.activeElement);

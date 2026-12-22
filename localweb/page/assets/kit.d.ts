@@ -892,7 +892,7 @@ export interface VersionRelease {
 export interface VersionState { pinned: boolean; version: string | null }
 
 /**
- * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and div.kit-ver-switch (role group, named by the label) of two buttons, Pinned and Rolling (data-value pinned, rolling; aria-pressed and .on on the one that holds).
+ * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and a joinedSwitch (named by the label) of Pinned and Rolling (data-value pinned, rolling).
  * While pinned, div.kit-ver-pick holds div.kit-ver-list (role listbox, aria-label Releases) with one button.kit-ver-opt (role option, aria-selected on the pinned one, data-version) per release in the order given (newest first), each its span.kit-ver-v, the major mark, and span.kit-ver-sub joining newest (on the newest), its date and installed (on the installed one) with ·. The listbox is one Tab stop (roving tabindex: the chosen release, else the first): ↑ ↓ Home End move the focus and the stop, Enter and Space pick the release with the focus. Beside it, under the listbox and not one of its options, button.kit-ver-type reads Type a version…; a press turns it into a mono text field (aria-label Type a version, focused): Enter takes the trimmed text (blank takes nothing), Esc puts the button back. A pinned version no release names is that button, aria-pressed true, reading the version and typed. Rolling hides div.kit-ver-pick.
  * Then p.kit-ver-now: `installed <v> · newest <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (newer than installed)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
  * newest is releases[0]'s version when left out. A press on Rolling calls onChange({ pinned: false, version: null }); on Pinned, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
@@ -2212,6 +2212,55 @@ export function viewer(el: Element, caption: string, back?: HTMLElement | null):
  * Returns the mark: hide it with mark.hidden, or take it off and append it to holder again, to show it only while it is wanted.
  */
 export function zoomable(holder: HTMLElement, pic: () => Element | null, caption: string, opts?: ZoomableOptions): HTMLButtonElement;
+
+// ---- switch.js
+
+export interface JoinedSwitchOptions {
+  /** The group's name, read by a screen reader and not drawn (aria-label). */
+  label: string;
+  choices: { value: string; label: string }[];
+  /** The current choice at first; the first choice when left out. */
+  value?: string;
+  /** Hears a press on a choice that isn't the current one. */
+  onPick?(value: string): void;
+}
+
+export interface JoinedSwitch {
+  el: HTMLElement;
+  /** The current choice's value. */
+  readonly value: string;
+  /** Changes the current choice without calling onPick. */
+  set(value: string): void;
+}
+
+/**
+ * A pick of one from a few short choices, drawn joined in one border (div.kit-switch, role group): Pinned | Rolling, Use | Change, Before | After.
+ * Each choice is a button 28px high with data-value and aria-pressed, the current one filled in the signal colour. A press shows at once and calls onPick; a press on the current one does nothing.
+ */
+export function joinedSwitch(o: JoinedSwitchOptions): JoinedSwitch;
+
+// ---- screens.js
+
+/** One screen size: w and h in CSS pixels, group the menu's heading it is listed under. */
+export interface KitScreen { id: string; label: string; group: string; w: number; h: number }
+/** The nine screen sizes, in the menu's order: desktop-large, laptop, ipad-13-side, ipad-13-up, ipad-11-side, ipad-11-up, ipad-mini-side, ipad-mini-up, phone. */
+export const KIT_SCREENS: readonly KitScreen[];
+
+export interface ScreenPick {
+  el: HTMLElement;
+  /** The current screen. */
+  readonly value: KitScreen;
+  /** Changes the screen by id without calling onPick; an id that is none of the nine changes nothing. */
+  set(id: string): void;
+  /** How big the screen is drawn, rounded to a whole percent and read after its name on the button ("Laptop · 60%") until the next setScale. Before the first the button reads the name alone. */
+  setScale(percent: number): void;
+}
+
+/**
+ * The menu of screen sizes: a compact pickField (.kit-screen-pick, its label not drawn) over KIT_SCREENS, with a heading for each group and each choice's size as its detail, its button 30px high in the mono face to sit beside a joinedSwitch.
+ * value is an id, laptop when left out. onPick hears the screen picked when it differs from the current one.
+ */
+export function screenPick(o?: { value?: string; onPick?(screen: KitScreen): void }): ScreenPick;
 
 // ---- fileeditor.js
 

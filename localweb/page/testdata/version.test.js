@@ -11,8 +11,8 @@ const releases = [
 ];
 const field = (heard, o = {}) => versionField({ label: 'version in kempt.toml', pinned: true, version: '0.8.0', releases, installed: '0.8.0', onChange: v => heard.push(v), ...o });
 const parts = el => ({
-  pinned: el.querySelector('.kit-ver-switch button[data-value="pinned"]'),
-  rolling: el.querySelector('.kit-ver-switch button[data-value="rolling"]'),
+  pinned: el.querySelector('.kit-switch button[data-value="pinned"]'),
+  rolling: el.querySelector('.kit-switch button[data-value="rolling"]'),
   pick: el.querySelector('.kit-ver-pick'),
   list: el.querySelector('.kit-ver-list'),
   opts: [...el.querySelectorAll('.kit-ver-list [role="option"]')],
@@ -30,7 +30,6 @@ test('version: draws the switch, the releases with their dates, the major mark, 
   assert(el.matches('div.kit-ver-field'), 'div.kit-ver-field');
   eq(el.querySelector('.kit-ver-label').textContent, 'version in kempt.toml');
   eq([p.pinned.textContent, p.pinned.getAttribute('aria-pressed'), p.rolling.textContent, p.rolling.getAttribute('aria-pressed')], ['Pinned', 'true', 'Rolling', 'false']);
-  eq(el.querySelector('.kit-ver-switch').getAttribute('aria-labelledby'), el.querySelector('.kit-ver-label').id);
   eq(p.list.getAttribute('role'), 'listbox');
   assert(!p.pick.hidden, 'pinned: the releases show');
   assert(!p.list.contains(p.type) && p.pick.contains(p.type), 'Type a version… sits beside the listbox, not in it');
@@ -41,6 +40,15 @@ test('version: draws the switch, the releases with their dates, the major mark, 
   eq(chosen(el), ['0.8.0']);
   eq(p.type.textContent, 'Type a version…');
   eq(p.now.textContent, 'installed 0.8.0 · newest 0.8.3 (newer than installed)');
+});
+
+test('versionField: Pinned and Rolling are a kit-switch named by the visible label', () => {
+  const el = field([]).el;
+  fixture().append(el);
+  const sw = el.querySelector('.kit-ver-head > .kit-switch');
+  assert(sw, 'a kit-switch');
+  eq([...sw.querySelectorAll('button')].map(b => b.textContent), ['Pinned', 'Rolling']);
+  eq(sw.getAttribute('aria-labelledby'), el.querySelector('.kit-ver-label').id);
 });
 
 test('version: a newest the installed one is behind is marked, and not otherwise', () => {
