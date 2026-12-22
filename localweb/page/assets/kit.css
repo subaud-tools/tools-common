@@ -1969,7 +1969,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   position: relative; height: calc(100vh - 326px); min-height: 380px; overflow: auto;
   background: var(--kit-panel); border-top: 1px solid var(--kit-line);
 }
-.kit-card.kit-live.kit-live-full {
+.kit-card.kit-live-card.kit-live-full {
   position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; max-width: none; margin: 0;
   padding: 12px 32px 32px; border: 0; border-radius: 0; background: rgb(17 24 39);
 }
@@ -1989,10 +1989,29 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   .kit-live-head .kit-switch > button { flex: 1 1 auto; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
   .kit-live-end > .kit-switch:only-child > button { padding: 0 3px; font-size: 11px; }
   .kit-live-end > .kit-screen-pick { flex: 1; min-width: 0; }
-  .kit-live-end > .kit-screen-pick .kit-input.kit-pick-btn { width: 100%; }
+  .kit-live-end > .kit-screen-pick .kit-input.kit-pick-btn { width: 100%; padding: 0 20px 0 8px; background-position: right 6px center; font-size: 11.5px; }
   .kit-live-stage { min-height: 320px; }
-  .kit-card.kit-live.kit-live-full { padding: 10px; }
+  .kit-card.kit-live-card.kit-live-full { padding: 10px; }
 }
+
+/* numbered pins over a design (pins.js pinLayer): the layer covers its
+   parent and lets every click through but a pin's. A pin is centred on its
+   spot; the one picked has a ring, a hidden spot's is faint. */
+.kit-pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.kit-pin {
+  position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; pointer-events: auto; cursor: pointer;
+  border: 2px solid #fff; border-radius: 50%; background: var(--kit-signal); color: var(--kit-signal-ink);
+  font: 600 13px/24px var(--kit-mono); box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
+}
+.kit-pin.on { box-shadow: 0 0 0 4px var(--kit-signal-soft), 0 1px 5px rgba(0, 0, 0, .4); }
+.kit-pin.faded { opacity: .3; }
+
+/* a note on a spot (noteat.js noteAt): a floating box placed beside it */
+.kit-note-at {
+  width: 320px; max-width: calc(100vw - 16px); padding: var(--kit-pad-y) var(--kit-pad-x);
+  display: grid; gap: var(--kit-gap-tight);
+}
+.kit-note-at > .kit-label { margin: 0; overflow-wrap: anywhere; }
 
 /* diff.js: what changed between two texts. The tool's head and why on the
    signal wash, then each hunk under its section, folded lines counted. A row

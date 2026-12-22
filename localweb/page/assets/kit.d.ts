@@ -2285,12 +2285,68 @@ export interface LiveCard {
 }
 
 /**
- * A card (div.kit-card.kit-live) for something that keeps running: a row of controls (div.kit-live-head: start, end, then ⤢, a button.kit-grow) over div.kit-live-stage, which holds stage and scrolls when it is bigger.
+ * A card (div.kit-card.kit-live-card) for something that keeps running: a row of controls (div.kit-live-head: start, end, then ⤢, a button.kit-grow) over div.kit-live-stage, which holds stage and scrolls when it is bigger.
  * ⤢ shows the card itself over the whole window (class kit-live-full, role dialog) in the viewer's colours, with title at the row's start and Close at its end in ⤢'s place. Nothing is copied or moved in the document, so an iframe never reloads and a canvas is never blanked. It is over the bar and the columns and under .kit-float, so a noteAt opens over it. No ancestor may have a transform, a filter or contain, which would hold it in.
  * Esc closes the full view unless something in front already used the key (event.defaultPrevented). A key pressed inside an iframe in the stage is that page's and isn't heard. The focus goes to Close on opening and back to ⤢ on closing, and Tab stays inside while it is full.
  * At 640px wide or less the row is two lines: start on the first, end and ⤢ on the second. The page never moves el while its stage holds an iframe.
  */
 export function liveCard(o: LiveCardOptions): LiveCard;
+
+// ---- pins.js
+
+export interface KitPin {
+  /** Its number, drawn on it. One pin to a number. */
+  n: number;
+  /** Its spot, in px from the layer's top left; the pin is centred on it. */
+  x: number;
+  y: number;
+  /** What it is on: its accessible name and its title. */
+  label: string;
+  /** The pin picked: it has a ring. */
+  on?: boolean;
+  /** Its spot is hidden (round the back of a model): drawn at 30%, and still pressed. */
+  faded?: boolean;
+  onPress?(): void;
+}
+
+/**
+ * Numbered pins over a design (div.kit-pins): put el last in the design's holder, which must be positioned; it covers the holder and lets every click through but a pin's.
+ * set draws these pins (button.kit-pin, 28px round in the signal colour) and takes away the others. A number that was there keeps its button, moved and relabelled, so a press or the focus on it isn't lost: call it again whenever the design scrolls, turns or changes size. A press calls the pin's onPress and goes no further, so the design never hears it.
+ */
+export function pinLayer(): { el: HTMLElement; set(pins: KitPin[]): void };
+
+// ---- noteat.js
+
+export interface NoteAtOptions {
+  /** What the note is on ("heading · Dot the cow"), read after "On" at the box's top. */
+  on: string;
+  /** The spot, in the window (an element's getBoundingClientRect(), or a DOMRect of no size at a click). */
+  at: DOMRect;
+  /** Default "What should change here?"; also the text box's accessible name. */
+  placeholder?: string;
+  /** The filled button's words, default "Add instruction". */
+  sendLabel?: string;
+  /** Extra buttons between send and Cancel. They don't close the box. */
+  more?: Button[];
+  /** Hears the trimmed words on Enter or send, once; the box then closes. An empty box sends nothing. */
+  onSend(text: string): void;
+  /** Hears every close: after a send, by Esc or Cancel, and by close(). */
+  onClose?(): void;
+}
+
+export interface NoteAt {
+  el: HTMLElement;
+  /** Places it again, when the design scrolls or changes size: the spot's new place in the window. */
+  move(at: DOMRect): void;
+  /** Closes it with nothing sent. */
+  close(): void;
+}
+
+/**
+ * Opens a small box (div.kit-float.kit-note-at, 320px wide, over the page and over a full liveCard) beside a spot, for a note on it, and gives its text box the focus.
+ * It sits below the spot, above it when it doesn't fit below, and is kept 8px inside the window, as its words grow too. Enter sends (submitOnEnter; Shift-Enter breaks the line). Esc closes it and marks the key used (preventDefault), so what is behind it stays as it is. On closing the focus goes back to what had it.
+ */
+export function noteAt(o: NoteAtOptions): NoteAt;
 
 // ---- fileeditor.js
 

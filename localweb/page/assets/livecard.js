@@ -29,7 +29,7 @@ export function liveCard(o) {
   const stops = () => [...el.querySelectorAll(STOPS)].filter(n => n.getClientRects().length);
   const before = guard(() => stops().at(-1));
   const after = guard(() => stops()[0]);
-  const el = h('div', { class: 'kit-card kit-live' }, before,
+  const el = h('div', { class: 'kit-card kit-live-card' }, before,
     h('div', { class: 'kit-live-head' }, title,
       h('div', { class: 'kit-live-start' }, o.start || []),
       h('div', { class: 'kit-live-end' }, o.end || []),

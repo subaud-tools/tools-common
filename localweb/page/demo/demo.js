@@ -1,5 +1,5 @@
 import { demoRecord, DEMO } from './record.js';
-import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton, copyButton, addWorkspaceForm } from '/_kit/kit.js';
+import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton, copyButton, addWorkspaceForm, liveCard, joinedSwitch, screenPick, pinLayer, noteAt } from '/_kit/kit.js';
 
 const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14161d"/><path d="M13 22H28M13 32H26M13 42H28" stroke="#9aa0ab" stroke-width="3.6" stroke-linecap="round"/><path d="M13 22H28" stroke="#d98f66" stroke-width="3.6" stroke-linecap="round"/><path d="M33 17V47" stroke="#d98f66" stroke-width="2.4"/><rect x="38" y="18" width="14" height="28" rx="3" fill="none" stroke="#d98f66" stroke-width="2.4"/></svg>`;
 const mark = () => {
@@ -692,6 +692,131 @@ function shapePage() {
   return [top, f];
 }
 
+// The small page of its own that the live card holds: its button counts, so a
+// reload would show.
+const DESIGN = `<!doctype html><html><head><style>
+  * { box-sizing: border-box } body { margin: 0; background: #1a2a20; color: #f4ead7; font: 18px/1.5 system-ui }
+  main { max-width: 1100px; margin: 0 auto; padding: 5vw; display: grid; gap: 24px; justify-items: start }
+  h1 { font: 64px/1.05 Georgia, serif; margin: 0 } [data-option="bake"] h1 { color: #e5a55d; font-size: 88px }
+  p { margin: 0; max-width: 34em } .cookie { width: min(100%, 560px); height: 300px; border-radius: 16px; background: #f0d9b0 }
+  button { font: 600 18px system-ui; padding: 14px 28px; border: 0; border-radius: 8px; background: #e5a55d; color: #1a2a20 }
+  input { font: 18px system-ui; padding: 12px; width: min(100%, 320px) }
+</style></head><body><main>
+  <h1>Dot the cow</h1><p>A standing cow with one big spot and a friendly muzzle.</p>
+  <div class="cookie" role="img" aria-label="The cookie"></div><p id="how">Cut the outline, then press the stamp.</p>
+  <button type="button" onclick="this.textContent = 'In the cart: ' + (window.n = (window.n || 0) + 1)">Add to cart</button>
+  <input placeholder="Your name on the box" aria-label="Your name on the box">
+</main></body></html>`;
+
+// ?view=live: a live card holding that page, with its switches, the screen
+// menu, pins and a note box working together, as galley's design review will
+// have them. ?open=note opens the note box as the page loads, ?leave=<words>
+// leaves them as a note, and ?full=1 shows it full.
+function livePage() {
+  const f = frame({
+    name: 'kitdemo-live',
+    left: { panel: 'index', label: 'Designs', folded: true },
+    centre: { label: 'The design' },
+    right: { panel: 'thread', label: 'Notes' },
+  });
+  f.leftBody.append(indexSection({ name: 'Designs', empty: '', rows: [indexRow({ id: 'dot', title: 'dot.html', meta: 'round 1', on: true, select() {} })] }));
+
+  const page = h('iframe', { title: 'dot.html', srcdoc: DESIGN, style: 'border:0; display:block; transform-origin:0 0' });
+  const cover = h('div', { style: 'position:absolute; inset:0; cursor:crosshair' });
+  const layer = pinLayer();
+  const holder = h('div', { style: 'position:relative; margin:0 auto; overflow:hidden' }, page, cover, layer.el);
+  const screens = screenPick({ value: innerWidth <= 640 ? 'phone' : 'laptop', onPick: () => fit() });
+  const c = liveCard({
+    title: 'Dot the cow',
+    start: [joinedSwitch({ label: 'Options', choices: [{ value: 'today', label: 'Today' }, { value: 'bake', label: 'Bake sale' }],
+      onPick: v => { page.contentDocument.body.dataset.option = v; draw(); } }).el],
+    end: [
+      joinedSwitch({ label: 'Use or change', value: 'change', choices: [{ value: 'use', label: 'Use' }, { value: 'change', label: 'Change' }],
+        onPick: v => { cover.hidden = v === 'use'; note?.close(); } }).el,
+      screens.el,
+    ],
+    stage: holder,
+  });
+  const stage = holder.parentElement;
+  // The scale follows the stage's width, which a scrollbar coming and going would change.
+  Object.assign(stage.style, { overflow: 'hidden auto', scrollbarGutter: 'stable' });
+  f.centre.append(c.el);
+
+  // A note is on an element of the page, at a place in it, so its pin follows
+  // the element at every screen size.
+  let notes = [];
+  let picked = null;
+  let pending = null; // the spot the note box is open on
+  let note = null;
+  let scale = 1;
+  const KIND = { H1: 'heading', P: 'text', BUTTON: 'button', INPUT: 'field' };
+  const label = el => `${KIND[el.tagName] || 'part'} · ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 60)}`;
+  const inWindow = el => {
+    const r = el.getBoundingClientRect(), p = page.getBoundingClientRect();
+    return new DOMRect(p.left + r.left * scale, p.top + r.top * scale, r.width * scale, r.height * scale);
+  };
+  const rows = draftList({
+    drafts: [], empty: 'No notes yet. Press a part of the page to leave one.',
+    onEdit(id, text) { notes.find(x => x.id === id).text = text; },
+    onDelete(id) { notes = notes.filter(x => x.id !== id); draw(); },
+    onSelect(id) { picked = id; draw(); },
+  });
+  f.rightBody.append(h('div', { style: 'padding:12px 16px' }, h('div', { class: 'kit-label', style: 'margin-bottom:16px' }, 'Notes on the page'), rows.el));
+
+  function draw() {
+    const pin = (x, n) => {
+      const r = x.el.getBoundingClientRect();
+      return { n, x: (r.left + r.width * x.fx) * scale, y: (r.top + r.height * x.fy) * scale, label: label(x.el), on: x === pending || x.id === picked,
+        onPress: () => { picked = x.id; draw(); } };
+    };
+    layer.set([...notes, ...(pending ? [pending] : [])].map((x, i) => pin(x, i + 1)));
+    rows.redraw({ drafts: notes.map((x, i) => ({ id: x.id, quote: `${i + 1} · ${label(x.el)}`, text: x.text, meta: x.screen })), selected: picked });
+    if (pending) note?.move(inWindow(pending.el));
+  }
+  function fit() {
+    const { w, h: tall } = screens.value;
+    scale = Math.min(1, stage.clientWidth / w);
+    Object.assign(page.style, { width: `${w}px`, height: `${tall}px`, transform: `scale(${scale})` });
+    Object.assign(holder.style, { width: `${w * scale}px`, height: `${tall * scale}px` });
+    screens.setScale(scale * 100);
+    draw();
+  }
+  function ask(el, fx, fy) {
+    note?.close();
+    picked = null;
+    pending = { id: `n${Date.now()}`, el, fx, fy, screen: screens.value.label };
+    note = noteAt({
+      on: label(el), at: inWindow(el),
+      onSend(text) { notes.push({ ...pending, text }); },
+      onClose() { pending = note = null; draw(); },
+    });
+    draw();
+  }
+  cover.addEventListener('click', e => {
+    const p = page.getBoundingClientRect();
+    const x = (e.clientX - p.left) / scale, y = (e.clientY - p.top) / scale;
+    const el = page.contentDocument.elementFromPoint(x, y);
+    const r = el.getBoundingClientRect();
+    ask(el, (x - r.left) / r.width, (y - r.top) / r.height);
+  });
+  stage.addEventListener('scroll', draw);
+  page.addEventListener('load', () => {
+    const doc = page.contentDocument;
+    notes = [{ id: 'n1', el: doc.querySelector('.cookie'), fx: .9, fy: .2, text: 'Tuck the cutter into the corner.', screen: 'Laptop' }];
+    new ResizeObserver(fit).observe(stage);
+    fit();
+    const q = new URLSearchParams(location.search);
+    if (q.get('full')) c.setFull(true);
+    if (q.get('open') === 'note' || q.get('leave')) ask(doc.querySelector('#how'), .5, .5);
+    if (q.get('leave')) {
+      note.el.querySelector('textarea').value = q.get('leave');
+      note.el.querySelector('.kit-btn.fill').click();
+      document.body.dataset.left = notes.at(-1).text; // the list's words are a box's value, which a dump of the page doesn't show
+    }
+  }, { once: true });
+  return [band({ title: 'dot.html', beside: [h('span', { class: 'kit-meta' }, 'a live card (liveCard)')] }), f];
+}
+
 // ------------------------------------------------------------------- the page
 const b = bar({
   brand: { name: view === 'label' ? 'cull' : 'casebook', mark: mark() },
@@ -729,6 +854,11 @@ if (view === 'parts' || view === 'tabs') {
   const [top, f] = shapePage();
   app.append(b.el, top.el, f.left, f.centre);
   narrowMode({ root: app, left: f.left });
+} else if (view === 'live') {
+  app.className = 'kit-app';
+  const [top, f] = livePage();
+  app.append(b.el, top.el, f.left, f.centre, f.right);
+  narrowMode({ root: app, left: f.left, right: f.right });
 } else if (view === 'record') {
   // ?view=record: a Record of the demo's cards (record.js), as a tool serves it.
   app.className = 'kit-app';

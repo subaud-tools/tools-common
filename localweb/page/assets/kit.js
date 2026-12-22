@@ -47,3 +47,5 @@ export * from './fileeditor.js';
 export * from './switch.js';
 export * from './screens.js';
 export * from './livecard.js';
+export * from './pins.js';
+export * from './noteat.js';

@@ -133,6 +133,7 @@ test('liveCard: at 390 the row is two lines and nothing passes the card\'s edge'
     eq(lines.size, 2, `${words}: two lines`);
     const top = sel => c.el.querySelector(sel).getBoundingClientRect().top;
     assert(top('.kit-live-end') > top('.kit-live-start') + 28, `${words}: end under start`);
+    assert(top('.kit-live-stage') >= c.el.querySelector('.kit-live-head').getBoundingClientRect().bottom, `${words}: the stage under the row`);
   };
   check('in the page');
   c.card.setFull(true);
