@@ -102,6 +102,10 @@ type Options struct {
 	// nil: the opener `<tool> serve` was given (Commands.Open, carried in
 	// ctx), else the system opener.
 	Open func(url string) error
+	// OtherHosts answers requests for any Host but the server's own, with the
+	// token header checked and taken out (localweb.Config.OtherHosts). nil:
+	// they are refused.
+	OtherHosts http.Handler
 }
 
 type openerKey struct{}
@@ -220,7 +224,7 @@ func Run(ctx context.Context, o Options) error {
 	if open == nil {
 		open = func(u string) error { return openBrowser(u) }
 	}
-	srv, err := localweb.Start(ctx, localweb.Config{Tool: tool, Assets: o.Assets, API: api, Port: o.Port, Token: token, Open: open})
+	srv, err := localweb.Start(ctx, localweb.Config{Tool: tool, Assets: o.Assets, API: api, Port: o.Port, Token: token, Open: open, OtherHosts: o.OtherHosts})
 	if err != nil {
 		return err
 	}

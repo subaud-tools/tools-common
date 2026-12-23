@@ -47,6 +47,13 @@ type Config struct {
 	// Open opens a URL in the user's browser: POST /signin calls it with the
 	// signed-out page's own URL and t=<token>. nil: OpenBrowser.
 	Open func(url string) error
+	// OtherHosts, when set, answers a request whose Host is not this server's
+	// own (127.0.0.1 or localhost, at its port), in place of every route here:
+	// a tool behind a proxy that serves more names than its page's. The request
+	// must carry the token header, which is taken out before it gets there; a
+	// cookie or ?t= doesn't do. One without it is refused as with none set. nil:
+	// every other Host is refused.
+	OtherHosts http.Handler
 }
 
 // Server is a running local page server.
@@ -145,6 +152,11 @@ func (s *Server) cookieName() string {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, port, _ := net.SplitHostPort(s.Addr())
 	if r.Host != "127.0.0.1:"+port && r.Host != "localhost:"+port {
+		if s.cfg.OtherHosts != nil && s.tokenOK(r.Header.Get(TokenHeader)) {
+			r.Header.Del(TokenHeader)
+			s.cfg.OtherHosts.ServeHTTP(w, r)
+			return
+		}
 		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
