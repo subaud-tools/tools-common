@@ -1,7 +1,6 @@
 package setupbundle
 
 import (
-	"embed"
 	"flag"
 	"io"
 	"io/fs"
@@ -13,9 +12,11 @@ import (
 // Source is a tool's canonical embedded setup declaration and its scoped assets.
 // Manifest is kept opaque. Files is rooted at the bundle's files/ directory;
 // nil means no assets, never the working directory or the user's home.
+// Plugin, when set, is the tool's plugin, carried at files/plugin/.
 type Source struct {
 	Manifest []byte
 	Files    fs.FS
+	Plugin   *Plugin
 }
 
 // BundleCommand builds a release archive, without installing or discovering
@@ -42,12 +43,7 @@ func BundleCommand(tool, version string, source Source) tools.Command {
 			if f.NArg() != 0 || v == "" || dest == "" {
 				return tools.UsageError{Msg: "setup-bundle requires a version and --out PATH, with no positional arguments"}
 			}
-			files := source.Files
-			if files == nil {
-				// A zero embed.FS has an empty root; no fallback filesystem is consulted.
-				files = embed.FS{}
-			}
-			data, err := Build(tool, v, source.Manifest, files)
+			data, err := BuildSource(tool, v, source)
 			if err != nil {
 				return err
 			}
