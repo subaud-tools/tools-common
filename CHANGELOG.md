@@ -4,6 +4,19 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.208.0
+
+### Added
+- Page kit: `noteAt` does what a note on a document's words needs. Each part is optional, and a box that uses none of them works as before:
+  - `foot()`: where the usable window ends, so the box stays above a docked send bar.
+  - `onSend` may answer a promise. The box stays, locked, with "sending…", until it settles: it closes when it resolves, and says why, with the words kept, when it is refused.
+  - `onEsc()` is asked first on Esc. True means the page used the key, and the box stays.
+  - On the open box: `say(text)` writes a line under its buttons, `hold(why)` turns sending off and says why (`null` lets it go), `rename(on)` changes what it is on, and `show(false)` puts it aside with its words kept until `show(true)`.
+
+### Changed
+- `noteAt` never moves over its spot as words are typed. It picks its side when it opens, on `move` and as a keyboard comes up, by the height it opens at, and its text box is held to the room on that side and scrolls.
+- An empty send in `noteAt` says "say something first" (it said nothing).
+
 ## 0.207.0
 
 ### Added

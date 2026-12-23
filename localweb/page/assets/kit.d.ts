@@ -2326,10 +2326,17 @@ export interface NoteAtOptions {
   placeholder?: string;
   /** The filled button's words, default "Add instruction". */
   sendLabel?: string;
-  /** Extra buttons between send and Cancel. They don't close the box. */
+  /** Extra buttons between send and Cancel. They don't close the box. They are off while a send is out and while sending is held. */
   more?: Button[];
-  /** Hears the trimmed words on Enter or send, once; the box then closes. An empty box sends nothing. */
-  onSend(text: string): void;
+  /** Where the usable window ends, in px from the window's top (a docked send bar's top): the box stays 8px above it. Read each time the box is placed. Default, the window's end. */
+  foot?(): number;
+  /**
+   * Hears the trimmed words on Enter or send, once; the box then closes. An empty box sends nothing and says "say something first".
+   * Answer a promise and the box stays until it settles, saying "sending…", its words read only and its buttons and Esc off. Resolved, it closes. Rejected, it says why in red (the Error's message, or the words rejected with; "not sent" for none) and keeps the words to send again. If the page calls close() first, nothing is said here and the refusal is the page's to tell.
+   */
+  onSend(text: string): void | Promise<unknown>;
+  /** Asked first on every Esc the box would take. True means the page used the key (it closed a menu over the box): the box stays, and the key is marked used. */
+  onEsc?(): boolean;
   /** Hears every close: after a send, by Esc or Cancel, and by close(). */
   onClose?(): void;
 }
@@ -2338,13 +2345,21 @@ export interface NoteAt {
   el: HTMLElement;
   /** Places it again, when the design scrolls or changes size: the spot's new place in the window. */
   move(at: DOMRect): void;
+  /** Writes a line under the buttons (div.kit-note-said, muted, read out); '' takes it away. An empty send, a send out and a refusal write the same line. */
+  say(text: string): void;
+  /** Turns send, Enter and more's buttons off, with why on that line until something else is said; null turns them on again. Cancel and Esc still close it. */
+  hold(why: string | null): void;
+  /** Changes what it is on: its label and its accessible name. */
+  rename(on: string): void;
+  /** false puts it aside with its words kept, while the reader does something on the page (drags a region): only a line said still shows, at the box's place, presses go through it, and Esc is the page's. true brings it back with the focus. */
+  show(on: boolean): void;
   /** Closes it with nothing sent. */
   close(): void;
 }
 
 /**
  * Opens a small box (div.kit-float.kit-note-at, 320px wide, over the page and over a full liveCard) beside a spot, for a note on it, and gives its text box the focus.
- * It sits below the spot, above it when it doesn't fit below, and is kept 8px inside the window, as its words grow and as a keyboard comes up too: its text box is capped to the room there is and scrolls. Enter sends (submitOnEnter; Shift-Enter breaks the line). Esc closes it and marks the key used (preventDefault), so what is behind it stays as it is. On closing the focus goes back to what had it.
+ * It sits below the spot, above it when it doesn't fit below, and is kept 8px inside the window. The side is picked when it opens, on move and as a keyboard comes up, by the height it opens at; typing never moves it over its spot, since its text box is held to the room on that side and scrolls. A spot with no room on either side is covered. Enter sends (submitOnEnter; Shift-Enter breaks the line). Esc closes it and marks the key used (preventDefault), so what is behind it stays as it is. On closing the focus goes back to what had it.
  */
 export function noteAt(o: NoteAtOptions): NoteAt;
 

@@ -2015,6 +2015,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 }
 .kit-note-at > .kit-draft { resize: none; }
 .kit-note-at > .kit-label { margin: 0; overflow-wrap: anywhere; }
+.kit-note-at[aria-busy] > .kit-draft { opacity: .45; }
+/* the line under its buttons (say, hold, a send's answer): muted, red for a
+   refusal; a long one scrolls. Put aside, the box is that line alone. */
+.kit-note-said { max-height: 8em; overflow: auto; color: var(--kit-muted); font: 12px var(--kit-mono); overflow-wrap: anywhere; }
+.kit-note-said[data-failed] { color: var(--kit-danger); }
+.kit-note-said:empty { display: none; }
+.kit-note-at[data-aside] { pointer-events: none; }
+.kit-note-at[data-aside] > :not(.kit-note-said) { display: none; }
 
 /* diff.js: what changed between two texts. The tool's head and why on the
    signal wash, then each hunk under its section, folded lines counted. A row
