@@ -4,7 +4,8 @@
 // `<bin> <group> watch`) and starts a turn with each event it prints. Every
 // tool's mod comes from the one template in this package; AssertCurrent keeps
 // a tool's committed copy equal to it. A tool with no events sets Spec.NoMod
-// and gets the manifest and the .mcp.json only.
+// and gets the manifest and the .mcp.json only. Tools lists the family's
+// plugins, and ToolPlugin adds a tool's skills to its own for its release.
 //
 // plugin.json carries no "version": for a plugin in a git-hosted marketplace
 // Claude Code then versions it by commit, so the committed plugin does not

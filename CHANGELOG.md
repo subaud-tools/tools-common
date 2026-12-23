@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.209.0
+
+### Added
+- `setupbundle`: a bundle can carry the tool's Claude Code plugin. `Source.Plugin` (`Published`, `PiChannel`, `Codex`, `Files`) puts its files under `files/plugin/`, and `setup.json` is then `format: 2` with a `plugin` object. `BuildSource(tool, version, Source)` builds it, and `BundleCommand` uses it. It refuses a plugin with no `.claude-plugin/plugin.json`, a `PiChannel` other than `shared`, `own` or none, and a tool file already under `plugin/`. `Read` accepts formats 1 and 2 and returns the plugin as `Bundle.Plugin`, its files rooted at the plugin's folder and not in `Bundle.Files`. A bundle with no plugin stays format 1, byte for byte as before, and `Build` is unchanged. An older reader refuses format 2 with `setup.json format 2 is not supported (want 1)`.
+- `claudeplugin`: `Tools()` is the list of the family's ten plugins, moved from the plugins repo's test, and `Tool(name)` finds one. `ToolPlugin(name, skills)` is that tool's rendered plugin with each skill's files at `skills/<name>/`, for its release.
+
 ## 0.208.0
 
 ### Added
