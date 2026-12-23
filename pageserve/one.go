@@ -11,8 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	tools "github.com/subaud-tools/tools-common"
 )
 
 // ServeRoom is a one-page tool's entry: live/serve.json.
@@ -52,8 +50,8 @@ func (l Live) readServe() (Entry, error) {
 	return e, json.Unmarshal(b, &e)
 }
 
-// Running returns the live serve's entry. A stale entry (dead PID) is
-// removed and reported as not running.
+// Running returns the live serve's entry. A stale entry (its PID is dead,
+// or another process's now) is removed and reported as not running.
 func (l Live) Running() (Entry, error) {
 	e, err := l.readServe()
 	if errors.Is(err, fs.ErrNotExist) {
@@ -62,7 +60,7 @@ func (l Live) Running() (Entry, error) {
 	if err != nil {
 		return e, err
 	}
-	if !tools.PIDAlive(e.PID) {
+	if !writerAlive(e.PID, e.PIDStart) {
 		_ = os.Remove(l.ServePath())
 		return e, l.notRunning()
 	}

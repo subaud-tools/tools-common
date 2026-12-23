@@ -128,7 +128,9 @@ func TestTheEntryKeysAreTheContract(t *testing.T) {
 			"v,url,base,token,pid,version,started_at,reopened"},
 		{"public Entry", Entry{V: 1, URL: "u", Base: "b", Local: "l", Token: "t", PID: 1, Version: "0.3.0", StartedAt: at},
 			"v,url,base,local,token,pid,version,started_at"},
+		{"started Entry", Entry{V: 1, URL: "u", Room: "r", Page: "p", PID: 1, PIDStart: "s", Owner: "o"}, "v,url,room,page,pid,pid_start,owner"},
 		{"Session", Session{V: 1, ID: "s", PID: 1}, "v,session,pid"},
+		{"started Session", Session{V: 1, ID: "s", PID: 1, PIDStart: "s"}, "v,session,pid,pid_start"},
 	} {
 		keys, err := topKeys(tc.val)
 		if err != nil {

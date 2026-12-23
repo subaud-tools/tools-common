@@ -72,6 +72,9 @@ type Entry struct {
 	// Page is the absolute path of what the page shows (galley's document).
 	Page string `json:"page,omitempty"`
 	PID  int    `json:"pid"`
+	// PIDStart tells PID's process from a later one given the same pid (see
+	// writerAlive). Written for the caller; absent on an older build's entry.
+	PIDStart string `json:"pid_start,omitempty"`
 	// Owner is the session the page wakes; empty is UNOWNED, claimable by any
 	// channel (see Claim).
 	Owner   string `json:"owner,omitempty"`
@@ -233,6 +236,7 @@ func (l Live) write(e Entry) error {
 	if err != nil {
 		return err
 	}
+	e.PIDStart = ownStart(e.PID, e.PIDStart)
 	raw, err := json.MarshalIndent(e, "", "  ")
 	if err != nil {
 		return err
@@ -409,7 +413,7 @@ func (l Live) Inspect() ([]Entry, []Problem, error) {
 			problems = append(problems, Problem{base, fmt.Sprintf("names room %q but is filed as %q", e.Room, room)})
 			continue
 		}
-		if !tools.PIDAlive(e.PID) {
+		if !writerAlive(e.PID, e.PIDStart) {
 			_ = os.Remove(name)
 			continue
 		}
@@ -473,6 +477,8 @@ type Session struct {
 	V   int    `json:"v"`
 	ID  string `json:"session"`
 	PID int    `json:"pid"`
+	// PIDStart is as on Entry.
+	PIDStart string `json:"pid_start,omitempty"`
 }
 
 // sub is a SUBDIRECTORY of the live directory. Inspect globs "*.json" in the
@@ -538,7 +544,7 @@ func (l Live) AnnounceSession(id string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(Session{V: Version, ID: id, PID: os.Getpid()}, "", "  ")
+	raw, err := json.MarshalIndent(Session{V: Version, ID: id, PID: os.Getpid(), PIDStart: processStart(os.Getpid())}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -589,7 +595,7 @@ func (l Live) SessionLive(id string) bool {
 		// question it has just admitted it cannot answer.
 		return false
 	}
-	if !tools.PIDAlive(s.PID) {
+	if !writerAlive(s.PID, s.PIDStart) {
 		_ = os.Remove(name)
 		return false
 	}
