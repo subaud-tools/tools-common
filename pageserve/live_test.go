@@ -25,9 +25,10 @@ func TestWriteListRemoveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Write stamps the schema generation — a caller cannot know it and must not
-	// be asked to — so the entry that comes back carries it.
-	e.V = Version
+	// Write stamps the schema generation and the writer's start — a caller
+	// cannot know them and must not be asked to — so the entry that comes back
+	// carries them.
+	e.V, e.PIDStart = Version, processStart(os.Getpid())
 	if len(got) != 1 || got[0] != e {
 		t.Fatalf("List = %+v, want the entry back", got)
 	}

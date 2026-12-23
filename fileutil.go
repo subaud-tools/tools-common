@@ -54,7 +54,8 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 
 // PIDAlive is the family's one liveness rule (from galley registry.Alive):
 // signal 0 asks the kernel whether pid exists; EPERM still means it exists.
-// pid <= 0 is never alive. A recycled PID is the accepted false positive.
+// pid <= 0 is never alive. A recycled PID is the accepted false positive
+// (a pageserve record, which outlives a restart, also keeps its pid's start).
 func PIDAlive(pid int) bool {
 	if pid <= 0 {
 		return false

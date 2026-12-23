@@ -95,7 +95,7 @@ func TestAnAdvertisedEntryReadsAsACullAdvert(t *testing.T) {
 }
 
 // galley's entry written by this package, read by galley 0.17.0, with no key
-// galley never wrote.
+// galley never wrote but pid_start.
 func TestAWrittenEntryReadsAsAGalleyEntry(t *testing.T) {
 	l, dir := tempLive(t)
 	e := Entry{URL: "http://127.0.0.1:52360", Room: "creel-00000000", Page: "/tmp/galley-creel/creel.md", PID: os.Getpid(), Owner: "sess-1"}
@@ -117,6 +117,7 @@ func TestAWrittenEntryReadsAsAGalleyEntry(t *testing.T) {
 	if err := json.Unmarshal(raw, &keys); err != nil {
 		t.Fatal(err)
 	}
+	delete(keys, "pid_start")
 	if len(keys) != 6 {
 		t.Fatalf("galley's entry gained keys: %s", raw)
 	}

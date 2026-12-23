@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.210.1
+
+### Fixed
+- `pageserve`: a serve no longer refuses to start with "already running" after a restart gave its old pid to another program. An entry and a session's presence record now carry `pid_start`, which tells the process that wrote them from a later one with the same pid; `Running`, `List`/`Inspect` and `SessionLive` remove a record whose pid is another process's now. Older builds ignore the key, and a record an older build wrote is judged by its pid alone, as before.
+
 ## 0.210.0
 
 ### Added
