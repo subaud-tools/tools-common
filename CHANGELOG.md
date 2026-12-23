@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.211.0
+
+### Added
+- `claudeplugin`: `Spec.NoServer` renders a plugin that brings only skills: the manifest, with no `mcpServers`, no `.mcp.json` and no mod. Such a Spec needs only `Name`, and one with a `ServerName` too is refused. Every other Spec renders byte for byte as before.
+- `claudeplugin`: `Tools()` gains cast and billet, both `NoServer`, and lists twelve. `Published()` is the ten the `subaud-tools` marketplace holds, in the order `Tools()` had them; a test of the published plugins loops over that one.
+- `claudeplugin`: `WithoutPlugin(pkg, tool)` takes out of a decoded setup package what the tool's plugin brings, for a release whose setup is derived from a declaration that installs without kempt also use: the `subaud-tools` marketplace, `enabledPlugins."<tool>@subaud-tools"` and the tool's server in `channelServers`. An entry left with nothing to do goes; every `remove`, `remove-hooks`, hook, permission and other server stays. It takes the entries as `[]any` or `[]map[string]any` and leaves them so.
+
 ## 0.210.1
 
 ### Fixed

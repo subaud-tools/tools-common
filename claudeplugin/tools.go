@@ -7,9 +7,40 @@ import (
 )
 
 // Tools is every family tool that has a plugin: the one list both the
-// published plugins and each tool's own release render from. creel has no
-// page and no events, so its plugin has no mod (NoMod).
+// published plugins and each tool's own release render from. It is Published,
+// then cast and billet, which have skills and no server (NoServer): their
+// plugins come only with their releases.
 func Tools() []Spec {
+	return append(Published(),
+		Spec{
+			Name:        "cast",
+			DisplayName: "cast",
+			Bin:         "cast",
+			NoServer:    true,
+			Description: "Pick, start and return to agent sessions in tmux; the skills help an agent choose a family tool, lay out its page and show you around.",
+			Author:      "Court Schuett",
+			AuthorURL:   "https://tackle.tools",
+			Homepage:    "https://tackle.tools",
+			Keywords:    []string{"agents", "sessions", "tmux"},
+		},
+		Spec{
+			Name:        "billet",
+			DisplayName: "billet",
+			Bin:         "billet",
+			NoServer:    true,
+			Description: "Workspaces in your own AWS account that you reach from a browser or a phone; the skill sets billet up and runs them.",
+			Author:      "Court Schuett",
+			AuthorURL:   "https://billet.tools",
+			Homepage:    "https://billet.tools",
+			Keywords:    []string{"workspaces", "aws", "remote"},
+		},
+	)
+}
+
+// Published is the plugins the subaud-tools marketplace (subaud-tools/plugins)
+// holds, in its order. creel has no page and no events, so its plugin has no
+// mod (NoMod).
+func Published() []Spec {
 	return []Spec{
 		{
 			Name:        "diazo",
@@ -176,4 +207,70 @@ func ToolPlugin(name string, skills map[string]map[string][]byte) (fs.FS, error)
 		}
 	}
 	return plugin, nil
+}
+
+// WithoutPlugin takes out of a setup package what the tool's plugin brings,
+// for a release whose setup is derived from a declaration that installs
+// without kempt also use. pkg is the decoded package, changed in place. From
+// the merge of each json-merge entry go the subaud-tools marketplace, the
+// tool's published plugin and its server in pi's channelServers. An entry
+// left with no merge, remove or remove-hooks goes, and so does a list left
+// with no entries. Everything else stays, and the list keeps the type its
+// decoder gave it: []any or []map[string]any.
+func WithoutPlugin(pkg map[string]any, tool string) {
+	switch entries := pkg["json-merge"].(type) {
+	case []any:
+		setEntries(pkg, withoutPlugin(entries, tool))
+	case []map[string]any:
+		setEntries(pkg, withoutPlugin(entries, tool))
+	}
+}
+
+// setEntries leaves the key out when there are none: an encoder would write
+// an empty list.
+func setEntries[E any](pkg map[string]any, entries []E) {
+	if len(entries) == 0 {
+		delete(pkg, "json-merge")
+		return
+	}
+	pkg["json-merge"] = entries
+}
+
+// withoutPlugin is the entries that still do something once each has lost
+// what the plugin brings.
+func withoutPlugin[E any](entries []E, tool string) []E {
+	s, _ := Tool(tool)
+	var kept []E
+	for _, e := range entries {
+		entry, _ := any(e).(map[string]any)
+		merge, ok := entry["merge"].(map[string]any)
+		if !ok {
+			kept = append(kept, e)
+			continue
+		}
+		dropKey(merge, "extraKnownMarketplaces", "subaud-tools")
+		dropKey(merge, "enabledPlugins", tool+"@subaud-tools")
+		dropKey(merge, "channelServers", s.ServerName)
+		if len(merge) == 0 {
+			delete(entry, "merge")
+			if entry["remove"] == nil && entry["remove-hooks"] == nil {
+				continue
+			}
+		}
+		kept = append(kept, e)
+	}
+	return kept
+}
+
+// dropKey deletes key from the table merge has at parent, and the table too
+// when that empties it.
+func dropKey(merge map[string]any, parent, key string) {
+	table, _ := merge[parent].(map[string]any)
+	if _, ok := table[key]; !ok {
+		return
+	}
+	delete(table, key)
+	if len(table) == 0 {
+		delete(merge, parent)
+	}
 }

@@ -19,7 +19,7 @@ func processStart(pid int) string {
 	// first and p_pid at 40.
 	var kp [648]byte
 	n := unsafe.Sizeof(kp)
-	_, _, errno := syscall.Syscall6(syscall.SYS___SYSCTL, uintptr(unsafe.Pointer(&mib)), uintptr(len(mib)),
+	_, _, errno := syscall.Syscall6(syscall.SYS___SYSCTL, uintptr(unsafe.Pointer(&mib)), uintptr(len(mib)), //nolint:gosec // G103: sysctl reads mib
 		uintptr(unsafe.Pointer(&kp)), uintptr(unsafe.Pointer(&n)), 0, 0) //nolint:gosec // G103: sysctl fills kp
 	if errno != 0 || n != unsafe.Sizeof(kp) || binary.LittleEndian.Uint32(kp[40:]) != uint32(pid) { //nolint:gosec // G115: a pid fits
 		return ""
