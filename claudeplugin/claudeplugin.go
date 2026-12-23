@@ -4,8 +4,11 @@
 // `<bin> <group> watch`) and starts a turn with each event it prints. Every
 // tool's mod comes from the one template in this package; AssertCurrent keeps
 // a tool's committed copy equal to it. A tool with no events sets Spec.NoMod
-// and gets the manifest and the .mcp.json only. Tools lists the family's
-// plugins, and ToolPlugin adds a tool's skills to its own for its release.
+// and gets the manifest and the .mcp.json only; one with only skills sets
+// Spec.NoServer and gets the manifest alone. Tools lists the family's plugins,
+// and Published those the marketplace holds. ToolPlugin adds a tool's skills
+// to its own for its release, and WithoutPlugin takes out of the release's
+// setup what the plugin brings.
 //
 // plugin.json carries no "version": for a plugin in a git-hosted marketplace
 // Claude Code then versions it by commit, so the committed plugin does not
@@ -27,7 +30,7 @@ import (
 var registerJS string
 
 // Spec is what differs between tools' plugins. Name, Bin and ServerName are
-// required; the rest go into plugin.json when set.
+// required, or only Name with NoServer; the rest go into plugin.json when set.
 type Spec struct {
 	// Name is the plugin's name (kebab-case) and the first word of each
 	// event Claude reads ("galley event ...").
@@ -45,7 +48,11 @@ type Spec struct {
 	// NoMod leaves the mod out, for a tool with no page and no events: the
 	// plugin is the manifest and the .mcp.json, with nothing under hooks/,
 	// and nothing runs `<Bin> watch`.
-	NoMod       bool
+	NoMod bool
+	// NoServer leaves the MCP server and the mod out, for a tool that brings
+	// only skills: the plugin is the manifest, with no .mcp.json and nothing
+	// under hooks/. A ServerName beside it is refused.
+	NoServer    bool
 	Description string
 	Author      string
 	AuthorURL   string
@@ -60,7 +67,12 @@ type Files map[string][]byte
 
 // Render returns the plugin's files for s.
 func Render(s Spec) (Files, error) {
-	if s.Name == "" || s.Bin == "" || s.ServerName == "" {
+	switch {
+	case s.NoServer && s.ServerName != "":
+		return nil, errors.New("claudeplugin: Spec has both NoServer and a ServerName")
+	case s.NoServer && s.Name == "":
+		return nil, errors.New("claudeplugin: Spec needs Name")
+	case !s.NoServer && (s.Name == "" || s.Bin == "" || s.ServerName == ""):
 		return nil, errors.New("claudeplugin: Spec needs Name, Bin and ServerName")
 	}
 	type author struct {
@@ -76,8 +88,11 @@ func Render(s Spec) (Files, error) {
 		Repository  string   `json:"repository,omitempty"`
 		License     string   `json:"license,omitempty"`
 		Keywords    []string `json:"keywords,omitempty"`
-		MCPServers  string   `json:"mcpServers"`
+		MCPServers  string   `json:"mcpServers,omitempty"`
 	}{s.Name, s.DisplayName, s.Description, nil, s.Homepage, s.Repository, s.License, s.Keywords, "./.mcp.json"}
+	if s.NoServer {
+		manifest.MCPServers = ""
+	}
 	if s.Author != "" {
 		manifest.Author = &author{s.Author, s.AuthorURL}
 	}
@@ -91,6 +106,9 @@ func Render(s Spec) (Files, error) {
 	var err error
 	if files[".claude-plugin/plugin.json"], err = indent(manifest); err != nil {
 		return nil, err
+	}
+	if s.NoServer {
+		return files, nil
 	}
 	if files[".mcp.json"], err = indent(mcp); err != nil {
 		return nil, err

@@ -422,7 +422,7 @@ func strconvQuote(s string) string {
 }
 
 func TestRenderRefusesIncompleteSpec(t *testing.T) {
-	for _, s := range []Spec{{Bin: "b", ServerName: "s"}, {Name: "n", ServerName: "s"}, {Name: "n", Bin: "b"}} {
+	for _, s := range []Spec{{Bin: "b", ServerName: "s"}, {Name: "n", ServerName: "s"}, {Name: "n", Bin: "b"}, {NoServer: true}} {
 		if _, err := Render(s); err == nil {
 			t.Fatalf("want an error for %+v", s)
 		}
@@ -742,6 +742,31 @@ func TestNoModRendersNoHooksFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "hooks")); !os.IsNotExist(err) {
 		t.Fatalf("Write made a hooks directory: %v", err)
+	}
+}
+
+// TestRenderSkillsOnly: a tool with skills and no server needs only a name,
+// and gets a manifest that points at no .mcp.json, and nothing else.
+func TestRenderSkillsOnly(t *testing.T) {
+	files, err := Render(Spec{Name: "cast", NoServer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := files.paths(), []string{".claude-plugin/plugin.json"}; !slices.Equal(got, want) {
+		t.Fatalf("files: %v, want %v", got, want)
+	}
+	if got, want := string(files[".claude-plugin/plugin.json"]), "{\n  \"name\": \"cast\"\n}\n"; got != want {
+		t.Fatalf("plugin.json = %s, want %s", got, want)
+	}
+}
+
+// TestNoServerRefusesAServerName: the two contradict each other, and leaving
+// the server out in silence would lose a tool its channel.
+func TestNoServerRefusesAServerName(t *testing.T) {
+	s := galley
+	s.NoServer = true
+	if _, err := Render(s); err == nil || !strings.Contains(err.Error(), "NoServer") {
+		t.Fatalf("got %v", err)
 	}
 }
 
