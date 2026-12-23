@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.210.0
+
+### Added
+- `localweb.Config.OtherHosts` and `pageserve.Options.OtherHosts`: a handler for requests whose Host isn't the server's own, for a tool behind a proxy that sends it more names than its page's. A request must carry the token header, which is taken out before the handler sees it. None of the server's own routes answer there. Left out, every other Host is refused, as before.
+
 ## 0.209.0
 
 ### Added

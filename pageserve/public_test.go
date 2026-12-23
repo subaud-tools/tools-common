@@ -95,3 +95,32 @@ func TestPageURLIsThePublicPageWithTheSetting(t *testing.T) {
 		t.Fatalf("not a url: %q", got)
 	}
 }
+
+// Another name the workspace's proxy sends here reaches Options.OtherHosts,
+// and none of the server's own routes: not /api/stop with the token.
+func TestAnotherHostReachesOtherHostsAlone(t *testing.T) {
+	startRun(t, Options{OtherHosts: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(localweb.TokenHeader) != "" {
+			t.Error("the token reached OtherHosts")
+		}
+		w.WriteHeader(http.StatusTeapot)
+	})})
+	e, err := LiveFor("cull").Running()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, e.Local+"/api/stop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "design-0123456789abcdef.ws.example.com"
+	req.Header.Set(localweb.TokenHeader, e.Token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusTeapot || res.Header.Get(BuildHeader) != "" {
+		t.Fatalf("status %d build %q, want OtherHosts' own answer", res.StatusCode, res.Header.Get(BuildHeader))
+	}
+}
