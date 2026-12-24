@@ -784,9 +784,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-field-part > .kit-btn { white-space: nowrap; }
 :is(.kit-field-part, .kit-field-cell) > .kit-label-link { font: var(--kit-size-meta) var(--kit-mono); }
 /* a switch wider than a field's room wraps its choices */
-:is(.kit-setting-line-control, .kit-field-part) > .kit-switch { max-width: 100%; flex-wrap: wrap; gap: 1px; background: var(--kit-line); }
-:is(.kit-setting-line-control, .kit-field-part) > .kit-switch > button { flex: 1 1 auto; border-left: 0; background-color: var(--kit-card); }
-:is(.kit-setting-line-control, .kit-field-part) > .kit-switch > button[aria-pressed="true"] { background-color: var(--kit-signal); }
+:is(.kit-setting-line-control, .kit-field-part, .kit-ver-head) > .kit-switch { max-width: 100%; flex-wrap: wrap; gap: 1px; background: var(--kit-line); }
+:is(.kit-setting-line-control, .kit-field-part, .kit-ver-head) > .kit-switch > button { flex: 1 1 auto; border-left: 0; background-color: var(--kit-card); }
+:is(.kit-setting-line-control, .kit-field-part, .kit-ver-head) > .kit-switch > button[aria-pressed="true"] { background-color: var(--kit-signal); }
 .kit-field-help, .kit-field-problem { margin: 4px 0 0; font: var(--kit-size-meta)/var(--kit-leading) var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
 .kit-field-problem { color: var(--kit-danger); }
 /* rows whose parts line up (fields.js fieldGrid): the columns are the tool's

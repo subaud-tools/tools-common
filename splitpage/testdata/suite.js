@@ -715,6 +715,12 @@ if (phone) {
       const notice = doc().getElementById('stopped');
       await until(() => !notice.hidden, 'the page says the server has stopped');
       assert(notice.textContent.includes('has stopped'), notice.textContent);
+      // billet's proxy answers for a server that is still away
+      let asked = 0;
+      win().fetch = () => { asked++; return Promise.resolve(new win().Response('', { status: 502 })); };
+      await until(() => asked > 0, 'it asks again');
+      await sleep(100);
+      assert(!notice.hidden && split().socket === before, 'a 502 is no server');
       win().fetch = real;
       await until(() => notice.hidden && split().socket !== before, 'the page reconnects by itself');
       await until(() => split().canSend(), 'the new connection has its replay');

@@ -168,3 +168,13 @@ test('version: the releases are one Tab stop; ↑ ↓ Home End move, Enter and S
   const none = field([], { version: '0.7.0' }).el;
   eq([...none.querySelectorAll('.kit-ver-list [role="option"]')].map(b => b.tabIndex), [0, -1, -1, -1], 'no release chosen: the first is the stop');
 });
+
+test('versionField: in a phone\'s detail both choices of the switch read whole', () => {
+  const { el } = versionField({ pinned: true, version: '1.0.0', releases: [], onChange() {} });
+  const at = document.createElement('div');
+  at.style.width = '230px';
+  at.append(el);
+  fixture().append(at);
+  const right = at.getBoundingClientRect().right;
+  for (const b of el.querySelectorAll('.kit-switch button')) assert(b.getBoundingClientRect().right <= right + 0.5 && b.scrollWidth <= b.clientWidth, `${b.textContent} is whole`);
+});

@@ -14391,16 +14391,23 @@ function startTabs(session2, changed) {
     }
   };
   reload.addEventListener("click", () => fresh(current.selected));
-  const stream = new EventSource(`${api2}stream?session=${encodeURIComponent(session2)}`);
-  stream.onmessage = (ev) => {
-    const data = ev.data;
-    const again = last === data;
-    last = data;
-    render(JSON.parse(data), again, true);
-    heard = true;
+  const open = () => {
+    const s15 = new EventSource(`${api2}stream?session=${encodeURIComponent(session2)}`);
+    s15.onmessage = (ev) => {
+      const data = ev.data;
+      const again = last === data;
+      last = data;
+      render(JSON.parse(data), again, true);
+      heard = true;
+    };
+    s15.onerror = () => {
+      last = null;
+    };
+    return s15;
   };
-  stream.onerror = () => {
-    last = null;
+  let stream = open();
+  const listen = () => {
+    if (stream.readyState === EventSource.CLOSED) stream = open();
   };
   render(current);
   const from = (source) => {
@@ -14410,7 +14417,7 @@ function startTabs(session2, changed) {
     }
     return void 0;
   };
-  return { list: () => current, from, take: (l2) => render(l2), fresh };
+  return { list: () => current, from, take: (l2) => render(l2), fresh, listen };
 }
 
 // entry.ts
@@ -14493,6 +14500,7 @@ function leave(href) {
   if (stand) stand(href);
   else location.assign(href);
 }
+var away = (res) => res.status >= 500;
 var serverGone = false;
 var reconnect = () => {
 };
@@ -14504,13 +14512,15 @@ function sayServerGone() {
     let res;
     try {
       res = await fetch(withSession("/api/split/tabs"));
+      if (away(res)) throw new Error(`HTTP ${res.status}`);
     } catch {
       setTimeout(() => void ask(), 2e3);
       return;
     }
     serverGone = false;
-    if (signedOut(res)) return;
     notice.hidden = true;
+    if (signedOut(res)) return;
+    tabs?.listen();
     reconnect();
   };
   setTimeout(() => void ask(), 2e3);
@@ -14722,9 +14732,15 @@ function startTerminal() {
     try {
       const res = await fetch(withSession("/api/split/tabs"));
       if (signedOut(res)) return;
+      if (away(res)) {
+        sayServerGone();
+        return;
+      }
       if (ev.reason === "session ended") term.write("\r\n[session ended]\r\n");
-      else if (Date.now() - since > 5e3) connect();
-      else term.write(`\r
+      else if (Date.now() - since > 5e3) {
+        tabs?.listen();
+        connect();
+      } else term.write(`\r
 [${ev.reason || "connection lost"}: reload to reconnect]\r
 `);
     } catch {

@@ -149,7 +149,10 @@ function leave(href: string): void {
 
 // Once the server has gone nothing replaces this notice until it answers again
 // (an update restarts it): the page asks every two seconds, and then the
-// terminal connects where it was, with the frames' pages left as they are.
+// terminal connects where it was. The server keeps its tabs in memory, so after
+// a restart its list is empty and the frames close.
+// away says a proxy answered for a server that isn't there (billet's 502).
+const away = (res: Response): boolean => res.status >= 500;
 let serverGone = false;
 let reconnect = (): void => {}; // set by startTerminal
 function sayServerGone(): void {
@@ -160,13 +163,15 @@ function sayServerGone(): void {
     let res: Response;
     try {
       res = await fetch(withSession('/api/split/tabs'));
+      if (away(res)) throw new Error(`HTTP ${res.status}`);
     } catch {
       setTimeout(() => void ask(), 2000);
       return;
     }
     serverGone = false;
-    if (signedOut(res)) return;
     notice.hidden = true;
+    if (signedOut(res)) return;
+    tabs?.listen();
     reconnect();
   };
   setTimeout(() => void ask(), 2000);
@@ -425,11 +430,17 @@ function startTerminal(): void {
     try {
       const res = await fetch(withSession('/api/split/tabs'));
       if (signedOut(res)) return;
+      if (away(res)) {
+        sayServerGone();
+        return;
+      }
       // An ended session has nothing to reconnect to. Any other close with the
       // server there (it restarted) connects again, unless it only just did.
       if (ev.reason === 'session ended') term.write('\r\n[session ended]\r\n');
-      else if (Date.now() - since > 5000) connect();
-      else term.write(`\r\n[${ev.reason || 'connection lost'}: reload to reconnect]\r\n`);
+      else if (Date.now() - since > 5000) {
+        tabs?.listen();
+        connect();
+      } else term.write(`\r\n[${ev.reason || 'connection lost'}: reload to reconnect]\r\n`);
     } catch {
       sayServerGone();
     }
