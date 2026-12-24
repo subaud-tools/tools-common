@@ -11,7 +11,7 @@ tags and PRs.
 - `App.HasBuiltin(word)`: whether a word is a command every tool gets from this module (version, help, update, login, logout, man, commands) or a flag spelling of one, so a tool that reads bare words as something else needs no list of its own.
 
 ### Fixed
-- `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every command with a `Run`, whether or not it declares help text; a self-routed command and a sub-verb's `-h` are passed on as before.
+- `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every built-in command, and for a tool's own in its place, whether or not it declares help text. A tool's other commands are as before: one that declares no help text answers `-h` in its own `Run`.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 
 ## 0.211.0

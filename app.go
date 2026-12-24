@@ -313,10 +313,12 @@ func (a *App) Dispatch(args []string, out, errw io.Writer) int {
 		a.usage(errw)
 		return 2
 	}
-	// Asking for help never does the thing: a command with a Run is never run
-	// to answer it, whether or not it declares help text.
+	// Asking for help never does the thing: a built-in (or a tool's own in its
+	// place) is never run to answer it, whether or not it declares help text. A
+	// tool's other command with none declared may answer -h in its Run, with its
+	// flags (ParseFlags), so that one is passed on.
 	declared := cmd.Help != "" || cmd.Synopsis != "" || cmd.NewFlags != nil
-	if (cmd.Run != nil || declared) && hasHelpArg(args[1:]) && !isSubcommand(cmd, args[1:]) {
+	if (declared || (cmd.Run != nil && a.builtins[cmd.Name])) && hasHelpArg(args[1:]) && !isSubcommand(cmd, args[1:]) {
 		HelpFor(out, a.name, cmd)
 		return 0
 	}

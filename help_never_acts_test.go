@@ -13,7 +13,8 @@ import (
 )
 
 // Asking for a command's help prints it and never runs the command: every
-// command the module makes, and a tool's own that declares no help text.
+// command the module makes, and a tool's own in a built-in's place that declares
+// no help text.
 func TestHelpNeverActs(t *testing.T) {
 	skillRead := false
 	pages := pageserve.Commands{
@@ -28,7 +29,7 @@ func TestHelpNeverActs(t *testing.T) {
 		pages.ReportCommand(),
 		pages.SkillsCommand(),
 		setupbundle.BundleCommand("demo", "1.0.0", setupbundle.Source{}),
-		{Name: "bare", Run: func([]string, io.Writer, io.Writer) error { return nil }},
+		{Name: "update", Run: func([]string, io.Writer, io.Writer) error { return nil }},
 		{Name: "routed"}, // self-routed: the tool answers its -h, not Dispatch
 	} {
 		a.Register(c)
