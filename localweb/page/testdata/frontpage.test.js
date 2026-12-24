@@ -2171,3 +2171,10 @@ test('sortedList columns: a screen reader hears each group as a table, its heade
   eq([plain.getAttribute('role'), plain.getAttribute('aria-label')], ['table', null], 'with no groups, a table with no name of its own');
   cfresh();
 });
+
+test('statusPills and filterRow: a filter with nothing to count shows, with no number', () => {
+  const pills = statusPills({ pills: [{ value: '', label: 'All' }, { value: 'on', label: 'Turned on', always: true }, { value: 'gone', label: 'Gone' }, { value: 'b', label: 'Behind', count: 4 }], chosen: [], onToggle() {} });
+  eq([...pills.querySelectorAll('.kit-stage')].map(p => p.textContent), ['All', 'Turned on', 'Behind · 4']);
+  const el = filterRow({ label: 'Packages', items: [{ value: 'core', label: 'core' }, { value: 'pi', label: 'pi' }], chosen: [], onToggle() {} });
+  eq([el.querySelectorAll('.kit-filter').length, el.querySelectorAll('.kit-meta').length], [3, 0]);
+});

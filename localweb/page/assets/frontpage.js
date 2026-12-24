@@ -9,7 +9,8 @@ import { confirm } from './sheet.js';
 // per item. Several can be chosen; All is on when none is. onToggle hears the
 // value pressed, '' for All. An item's subs are rows of their own, indented
 // right after it, drawn only while it or one of them is chosen; All counts the
-// top items alone.
+// top items alone. An item with no count draws no number, and All draws one
+// only when an item has one.
 export function filterRow({ label, items, chosen, onToggle }) {
   const row = ({ value, label: text, count }, sub) => {
     const on = value ? chosen.includes(value) : !chosen.length;
@@ -22,9 +23,10 @@ export function filterRow({ label, items, chosen, onToggle }) {
         onclick: () => onToggle(value),
       },
       h('span', { class: 'kit-index-title' }, text),
-      h('span', { class: 'kit-meta' }, String(count))));
+      count === undefined || count === null ? null : h('span', { class: 'kit-meta' }, String(count))));
   };
-  const total = items.reduce((n, it) => n + it.count, 0);
+  const counted = items.filter(it => it.count !== undefined && it.count !== null);
+  const total = counted.length ? counted.reduce((n, it) => n + it.count, 0) : undefined;
   return h('section', { class: 'kit-index-section kit-filter-row' },
     h('div', { class: 'kit-label' }, label),
     h('ul', { class: 'kit-index-rows' }, row({ value: '', label: 'All', count: total }), items.flatMap(it => {
@@ -35,13 +37,14 @@ export function filterRow({ label, items, chosen, onToggle }) {
 }
 
 // statusPills draws the pills in the stage track's joined bar, each count
-// after a dot (Open · 8). A pill with no count is hidden unless chosen. The
-// value '' is the tool's All, on when none is chosen.
+// after a dot (Open · 8). A pill with no count is hidden unless chosen, or always
+// is set: a filter that has nothing to count (Turned on), drawn with no number
+// when count is left out. The value '' is the tool's All, on when none is chosen.
 export function statusPills({ pills, chosen, onToggle, label = 'Filter by status' }) {
   const on = value => (value ? chosen.includes(value) : !chosen.length);
   return h('nav', { class: 'kit-stages', 'aria-label': label },
     h('span', { class: 'kit-stages-bar' },
-      pills.filter(p => on(p.value) || p.count).map(p =>
+      pills.filter(p => on(p.value) || p.count || p.always).map(p =>
         h('button', {
           class: `kit-stage${on(p.value) ? ' now' : ''}`,
           type: 'button',

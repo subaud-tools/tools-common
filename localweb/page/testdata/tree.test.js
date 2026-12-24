@@ -1,4 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
+import { h } from '/_kit/dom.js';
 import { tree } from '/_kit/tree.js';
 import { createKeys } from '/_kit/keys.js';
 
@@ -331,5 +332,53 @@ test('tree: at 390px a node\'s control starts where its under does', async () =>
   const row = item(t.el, 'p').querySelector('.kit-tree-node');
   const start = sel => { const e = row.querySelector(sel); return e.getBoundingClientRect().left + parseFloat(doc.defaultView.getComputedStyle(e).paddingLeft); };
   eq(start('.kit-tree-control'), start('.kit-tree-under'));
+  fixture().replaceChildren();
+});
+
+test('tree: openAll opens or closes every branch in one draw, onToggle hearing each and onPick nothing, and its button says which', () => {
+  const heard = [];
+  let picks = 0;
+  const lazy = { id: 'later', label: 'later', load: () => { throw new Error('not asked'); } };
+  const t = tree({ label: 'Layers', nodes: [...nodes(), lazy], onToggle: (id, on) => heard.push([id, on]), onPick: () => picks++ });
+  fixture().append(t.expandAll, t.el);
+  eq(t.expandAll.textContent, 'Expand all', 'one branch is closed');
+  t.expandAll.click();
+  eq(heard, [['pi-personal', true]], 'a branch already open is not told, nor one still to load');
+  eq([t.expandAll.textContent, shown(t.el).includes('hail')], ['Collapse all', true]);
+  t.expandAll.click();
+  eq(heard.slice(1), [['pi-personal', false], ['dotfiles', false]], 'children first');
+  eq([shown(t.el), t.expandAll.textContent, picks], [['starter', 'dotfiles', 'later'], 'Expand all', 0]);
+  t.set([{ id: 'a', label: 'a' }]);
+  assert(t.expandAll.hidden, 'nothing to open');
+});
+
+test('tree: a strong leaf reads as a branch does, and a toned badge is a pill', () => {
+  const t = tree({ label: 'x', nodes: [{ id: 'a', label: 'a', strong: true, badges: [{ label: 'Read-only', tone: 'muted' }] }] });
+  fixture().append(t.el);
+  assert(!item(t.el, 'a').querySelector('.kit-tree-leaf'), 'not a leaf\'s face');
+  eq(item(t.el, 'a').querySelector('.kit-pill').className, 'kit-pill muted');
+});
+
+test('tree: a wrapped node is never cut; on a phone its meta has its own line and its under the tree\'s width', async () => {
+  const words = 'when Claude Code needs you to look at something it has done '.repeat(3);
+  const deep = [{ id: '1', label: '1', open: true, children: [{ id: '2', label: '2', open: true, children: [
+    { id: 'w', label: words, strong: true, wrap: true, meta: words, under: h('p', null, 'its detail') }] }] }];
+  for (const w of [1280, 390]) {
+    const doc = await windowOf(w);
+    const t = tree({ label: 'x', nodes: deep });
+    doc.body.append(t.el);
+    const row = item(t.el, 'w').querySelector('.kit-tree-node');
+    const at = c => row.querySelector(`:scope > .kit-tree-${c}`).getBoundingClientRect();
+    for (const c of ['label', 'meta']) {
+      const e = row.querySelector(`:scope > .kit-tree-${c}`);
+      assert(e.scrollWidth <= e.clientWidth + 1 && at(c).right <= w, `${w}: the ${c} is whole`);
+    }
+    assert(Math.abs(at('tw').top - at('label').top) < 12, `${w}: the label is on the ▸'s line`);
+    if (w === 390) {
+      eq([Math.round(at('under').left), Math.round(at('meta').left) + 32], [0, Math.round(at('label').left)], 'under from the tree\'s edge, meta under the label');
+      assert(at('meta').top >= at('label').bottom, 'on its own line');
+    }
+    assert(doc.documentElement.scrollWidth <= w, `${w}: nothing past the edge`);
+  }
   fixture().replaceChildren();
 });

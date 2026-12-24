@@ -111,6 +111,25 @@ export function bar(o) {
   // children; on a phone a line that scrolls sideways when they don't fit).
   // A redraw (setSections) puts the new ones in it.
   const sectionsEl = h('span', { class: 'kit-bar-sections' }, ...ctls.values());
+  // Where even that is short of room, they are one button naming the section
+  // you are on, whose menu lists them all (data-pick on the bar, set by fit),
+  // so none is ever out of sight.
+  const sectionPick = h('span', { class: 'kit-bar-section-pick' });
+  let sections = o.sections || [];
+  const counts = new Map(sections.map(s => [s.id, s.count]));
+  let current = null;
+  const drawPick = () => {
+    const name = s => (count(counts.get(s.id)) ? h('span', null, s.label, count(counts.get(s.id))) : s.label);
+    const on = sections.find(s => s.id === current);
+    const had = sectionPick.contains(document.activeElement);
+    sectionPick.hidden = !sectionsShown || sections.length < 2;
+    sectionPick.replaceChildren(sections.length < 2 ? '' : rowMenu({
+      label: on ? `Sections: ${on.label}` : 'Sections', buttonClass: `kit-ctl${on ? ' on' : ''}`,
+      glyph: `${on ? on.label : 'Go to'} ▾`,
+      items: sections.map(s => ({ label: name(s), action: `section-${s.id}`, current: s === on, run: () => o.onSection && o.onSection(s.id) })),
+    }));
+    if (had) sectionPick.querySelector('button')?.focus();
+  };
   const status = h('span', { class: 'kit-status' }, o.status || '');
   const also = alsoOpen();
   const pill = h('span', { class: 'kit-live', hidden: true, role: 'status' });
@@ -239,7 +258,7 @@ export function bar(o) {
   // .kit-app, so the page's rows after it stay where they are.
   const el = h('header', { class: 'kit-bar', hidden: window.self !== window.top },
     brand, brandMenu,
-    sectionsEl, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
+    sectionsEl, sectionPick, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
   // Folding by measurement: the bar is data-fold, and its status goes into
   // the ⋯ (kit.css), whenever the bar's parts don't fit its line unfolded, at
   // any width, a phone's included. Fit is decided from need, the bar's
@@ -265,14 +284,22 @@ export function bar(o) {
   let ro = null;
   let mo = null;
   let win = null;
+  // least is that width with the status in the ⋯: where even it doesn't fit,
+  // the sections become their one button (data-pick).
+  let least = null;
   const measure = () => {
     const folded = el.hasAttribute('data-fold');
+    const picked = el.hasAttribute('data-pick');
     const width = el.style.width;
     el.removeAttribute('data-fold');
+    el.removeAttribute('data-pick');
     el.style.width = 'max-content';
     need = el.getBoundingClientRect().width;
+    el.toggleAttribute('data-fold', true);
+    least = el.getBoundingClientRect().width;
     el.style.width = width;
     el.toggleAttribute('data-fold', folded);
+    el.toggleAttribute('data-pick', picked);
   };
   const fit = () => {
     if (!el.isConnected) {
@@ -288,6 +315,7 @@ export function bar(o) {
     }
     if (!more.open) measure();
     el.toggleAttribute('data-fold', need > room());
+    el.toggleAttribute('data-pick', least > room());
     mo?.takeRecords();
   };
   const unwatch = () => {
@@ -325,6 +353,8 @@ export function bar(o) {
     guideControl,
     moreControl: more.button,
     setSection(id) {
+      current = id;
+      drawPick();
       for (const [k, el] of ctls) {
         el.classList.toggle('on', k === id);
         if (k === id) el.setAttribute('aria-current', 'page');
@@ -334,19 +364,27 @@ export function bar(o) {
     setSectionsShown(shown) {
       sectionsShown = !!shown;
       for (const el of ctls.values()) el.hidden = !shown;
+      drawPick();
     },
     // setSections redraws the section buttons where they were, with the
     // same look and onSection, for one bar kept across pages. They keep
     // setSectionsShown's state; active (or none) is the one on.
-    setSections(sections, active) {
+    setSections(next, active) {
+      sections = next || [];
+      counts.clear();
       ctls.clear();
-      for (const s of sections || []) ctls.set(s.id, sectionButton(s));
+      for (const s of sections) {
+        counts.set(s.id, s.count);
+        ctls.set(s.id, sectionButton(s));
+      }
       sectionsEl.replaceChildren(...ctls.values());
       handle.setSection(active);
     },
     setCount(id, n) {
       const el = ctls.get(id);
       if (!el) return;
+      counts.set(id, n);
+      drawPick();
       el.querySelector('.kit-n')?.remove();
       const c = count(n);
       if (c) el.append(c);
@@ -492,7 +530,9 @@ function barMore(groups) {
 // floor (320px, or its own width when shorter): where it would be, on any
 // width, the band is measured short of room, kit-band-folded, and the fold
 // (an end fold too) goes into the ⋯ as on a phone, back as soon as it fits
-// (a band with fold entries watches its line). A title too long for the line
+// (a band with fold entries or something beside its title watches its line). On a phone, where
+// the line would cut the last thing beside the title to under 96px, what is
+// beside it goes on a small line of its own under the title. A title too long for the line
 // alone shrinks last. setPicked holds a list's picked actions (sortedList's
 // pick actions set them): fold entries after the page's own, kept apart so
 // neither setter replaces the other's. The band draws one ⋯ (rowMenu), only while there is
@@ -519,10 +559,16 @@ export function band(o) {
   const foldEl = h('span', { class: 'kit-band-fold' });
   const foldEndEl = h('span', { class: 'kit-band-fold kit-band-fold-end' });
   const endEl = h('div', { class: 'kit-band-end' });
+  // On a phone, where the line leaves the last thing beside the title only a few letters,
+  // what is beside it goes on a small line of its own under it (tuck).
+  const subEl = h('div', { class: 'kit-band-sub' });
+  let besideEls = [];
   const drawLine = () => {
+    subEl.remove();
     for (const c of [...line.childNodes]) if (c !== title && c !== foldEl && c !== endEl) c.remove();
     const anchor = foldEl.parentNode === line ? foldEl : endEl.parentNode === line ? endEl : null;
-    for (const n of s.beside) line.insertBefore(typeof n === 'string' ? document.createTextNode(n) : n, anchor);
+    besideEls = s.beside.map(n => (typeof n === 'string' ? document.createTextNode(n) : n));
+    for (const n of besideEls) line.insertBefore(n, anchor);
     const shown = fs => fs.map(f => f.node).filter(n => n !== null && n !== undefined && n !== false);
     const fold = allFold();
     for (const f of fold) f.node?.classList?.toggle('kit-band-shrink', !!f.shrink);
@@ -589,10 +635,23 @@ export function band(o) {
       unwatch();
       return;
     }
+    if (subEl.isConnected) {
+      title.after(...besideEls);
+      subEl.remove();
+    }
     const short = () => title.clientWidth < Math.min(320, title.scrollWidth);
-    if (!el.classList.contains('kit-band-folded') && !short()) return;
-    el.classList.remove('kit-band-folded');
-    if (short()) el.classList.add('kit-band-folded');
+    if (el.classList.contains('kit-band-folded') || short()) {
+      el.classList.remove('kit-band-folded');
+      if (allFold().length && short()) el.classList.add('kit-band-folded');
+    }
+    tuck();
+  };
+  const tuck = () => {
+    const last = besideEls.at(-1);
+    if (el.clientWidth > 640) return;
+    if (last?.nodeType !== 1 || last.clientWidth >= 96 || last.scrollWidth <= last.clientWidth + 1) return;
+    subEl.replaceChildren(...besideEls);
+    line.after(subEl);
   };
   const unwatch = () => {
     ro?.disconnect();
@@ -604,7 +663,7 @@ export function band(o) {
   };
   let pending = false;
   function watch() {
-    if (!allFold().length) {
+    if (!allFold().length && !s.beside.length) {
       unwatch();
       el.classList.remove('kit-band-folded');
       return;
@@ -615,7 +674,7 @@ export function band(o) {
       pending = true;
       queueMicrotask(() => {
         pending = false;
-        if (allFold().length) bind();
+        if (allFold().length || s.beside.length) bind();
       });
     }
     if (el.isConnected) bind();
@@ -886,20 +945,27 @@ export function card(o) {
     o.actions && o.actions.length ? buttons(o.actions) : null);
 }
 
-// lineSide is the right side of a card's line (cardLine, settingLine): its
-// small mono meta, or null, and its actions as link-buttons. An action is
-// { label, run, danger, disabled, title, data }: title is its aria-label and
-// data its data-* attributes.
-function lineSide(o) {
-  const meta = o.meta !== undefined && o.meta !== null && o.meta !== '' ? h('small', { class: 'kit-card-line-meta' }, o.meta) : null;
-  const acts = (o.actions || []).map(a => h('button', {
+// linkButton is an action drawn as a link, in a card's line, beside a thread's
+// name or at a row's end: { label, run, danger, disabled, title, data }, title
+// its aria-label and data its data-* attributes.
+export function linkButton(a) {
+  return h('button', {
     class: 'kit-label-link kit-card-line-act' + (a.danger ? ' danger' : ''),
     type: 'button',
     disabled: !!a.disabled,
     'aria-label': a.title || null,
     dataset: a.data,
     onclick: () => a.run && a.run(),
-  }, a.label));
+  }, a.label);
+}
+
+// lineSide is the right side of a card's line (cardLine, settingLine): its
+// small mono meta, or null, and its actions as link-buttons. An action is
+// { label, run, danger, disabled, title, data }: title is its aria-label and
+// data its data-* attributes.
+function lineSide(o) {
+  const meta = o.meta !== undefined && o.meta !== null && o.meta !== '' ? h('small', { class: 'kit-card-line-meta' }, o.meta) : null;
+  const acts = (o.actions || []).map(linkButton);
   return { meta, acts };
 }
 const dotted = xs => xs.flatMap((x, i) => (i ? [' · ', x] : [x]));
@@ -1206,6 +1272,49 @@ export function placePop(btn, pop, { right = false } = {}) {
   }
 }
 
+// scrollerOf is what scrolls btn up and down the page.
+function scrollerOf(btn) {
+  const doc = btn.ownerDocument;
+  for (let el = btn.parentElement; el; el = el.parentElement) {
+    if (/auto|scroll/.test(doc.defaultView.getComputedStyle(el).overflowY)) return el;
+  }
+  return doc.scrollingElement;
+}
+
+// placeList puts pickField's long menu (menu: 'list') under its button,
+// whatever the room, its list scrolling inside when even that is short; on a
+// phone it is the window's width.
+function placeList(btn, pop) {
+  const win = btn.ownerDocument.defaultView;
+  placePop(btn, pop);
+  const b = btn.getBoundingClientRect();
+  Object.assign(pop.style, { top: `${b.bottom + 4}px`, maxHeight: `${Math.max(120, win.innerHeight - b.bottom - 12)}px` });
+  if (win.matchMedia('(width <= 640px)').matches) {
+    const wide = `${btn.ownerDocument.documentElement.clientWidth - 12}px`;
+    Object.assign(pop.style, { left: '6px', minWidth: wide, maxWidth: wide });
+  }
+}
+
+// roomFor scrolls btn's row up until pop, open under it, shows whole, never
+// under the band; a row near the end of its column gets room under it meanwhile.
+// It returns what takes that room away again.
+function roomFor(btn, pop) {
+  const doc = btn.ownerDocument;
+  const win = doc.defaultView;
+  pop.style.maxHeight = 'none';
+  const tall = pop.offsetHeight;
+  const at = btn.getBoundingClientRect();
+  const box = scrollerOf(btn);
+  const top = Math.max(box === doc.scrollingElement ? 0 : box.getBoundingClientRect().top, doc.querySelector('.kit-band')?.getBoundingClientRect().bottom ?? 0);
+  const by = Math.min(tall - (win.innerHeight - at.bottom - 12), at.top - top - 8);
+  if (by <= 0) return () => {};
+  const short = by - (box.scrollHeight - box.clientHeight - box.scrollTop);
+  const was = box.style.paddingBottom;
+  if (short > 0) box.style.paddingBottom = `calc(${win.getComputedStyle(box).paddingBottom} + ${Math.ceil(short)}px)`;
+  box.scrollBy({ top: by, behavior: 'instant' });
+  return () => { if (short > 0) box.style.paddingBottom = was; };
+}
+
 // pickField is the kit's dropdown: a label over a button drawn as kit-input
 // with a chevron, naming the current choice, that opens the kit's menu surface
 // (kit-row-pop) listing each choice ({ value, label, detail?, blank? }) with
@@ -1239,6 +1348,9 @@ export function placePop(btn, pop, { right = false } = {}) {
 // and { separator: true }, a line between them, drawn as rowMenu draws them
 // (div.kit-row-head and hr, both role presentation): neither is an option,
 // takes the focus, is reached by the arrows or picks anything.
+// menu 'list' is for a long menu whose choices each have a detail (what a new
+// step does): its rows close together and up to 560px wide, always under the
+// button, the page scrolled up to make the room, so all of it shows at once.
 export function pickField(o) {
   const rest = o.more?.choices || [];
   const shown = o.choices.filter(c => !c.separator && c.heading === undefined);
@@ -1268,7 +1380,7 @@ export function pickField(o) {
     ? h('button', { class: 'kit-pick-opt kit-pick-more', type: 'button', role: 'option', 'aria-selected': 'false', onclick: () => expand() }, o.more.label)
     : null;
   const rule = moreLine ? h('hr', { role: 'presentation' }) : null;
-  const pop = h('div', { class: 'kit-row-pop kit-pick-pop', role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, menuLines, opts.slice(shown.length), rule, moreLine);
+  const pop = h('div', { class: 'kit-row-pop kit-pick-pop' + (o.menu === 'list' ? ' kit-pick-list' : ''), role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, menuLines, opts.slice(shown.length), rule, moreLine);
   pop.hidden = true;
   const box = h('div', { class: 'kit-pick' }, btn, pop);
   const label = h('label', { class: 'kit-field-label' + (o.labelHidden ? ' kit-label-hidden' : ''), for: btn.id }, o.label);
@@ -1281,7 +1393,9 @@ export function pickField(o) {
     name.id = `kit-pick-reads-${n}`;
     btn.setAttribute('aria-labelledby', `${label.id} ${name.id}`);
   }
-  const p = popOut({ wrap: box, btn, pop, onToggle: on => on || closed(), place: () => placePop(btn, pop) });
+  const place = () => (o.menu === 'list' ? placeList : placePop)(btn, pop);
+  let roomBack = null;
+  const p = popOut({ wrap: box, btn, pop, onToggle: on => on || closed(), place, onClose: () => { roomBack?.(); roomBack = null; } });
   // Whether the rest shows: the lines the arrows walk are the choices shown,
   // then the more line while it is there.
   let wide = false;
@@ -1295,7 +1409,7 @@ export function pickField(o) {
   }
   function expand() {
     widen(true);
-    placePop(btn, pop);
+    place();
     show(opts[shown.length]);
   }
   const at = () => Math.max(0, all.findIndex(c => c.value === value));
@@ -1337,6 +1451,10 @@ export function pickField(o) {
   function open() {
     widen(onlyInRest());
     p.show();
+    if (o.menu === 'list') {
+      roomBack = roomFor(btn, pop);
+      place();
+    }
     win = box.ownerDocument.defaultView;
     win.addEventListener('keydown', esc, true);
     show(opts[at()]);

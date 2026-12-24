@@ -251,3 +251,16 @@ test('workingLine: in a slot a long line shows in full in a tip', () => {
 test('workingLine: a message not settled yet reads as pending', () => {
   eq(workingLine({ text: 'sent', pending: true, slot: true }).querySelector('.kit-working').className, 'kit-working kit-pending');
 });
+
+test('stageTrack: plain reads as progress, with nothing to press', () => {
+  const opened = [];
+  const t = stageTrack({ label: 'Where it stands', plain: true, open: x => opened.push(x), stages: [
+    { key: 'a', label: 'Look it over', state: 'done', opens: 'a' }, { key: 'b', label: 'Update', state: 'now', opens: 'b' }, { key: 'c', label: 'Done' }] });
+  fixture().append(h('div', { class: 'kit-band' }, h('div', { class: 'kit-band-under' }, t)));
+  eq([t.getAttribute('role'), t.querySelectorAll('button').length], ['group', 0]);
+  const now = t.querySelector('.now');
+  const cs = getComputedStyle(now);
+  eq([cs.borderTopWidth, cs.backgroundColor], ['0px', 'rgba(0, 0, 0, 0)']);
+  eq(getComputedStyle(now, '::before').content, '"→"');
+  eq(now.getAttribute('aria-current'), 'step');
+});

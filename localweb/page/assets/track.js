@@ -49,11 +49,13 @@ export function stagePill(s, open) {
 // arrows and no gaps, one border and radius round them all. A stage whose opens
 // is set presses through to open(opens); an element in stages (a tab of the
 // caller's) takes its place in the bar as it is. after holds what follows the
-// bar on the line, after a gap: wait badges, words.
+// bar on the line, after a gap: wait badges, words. plain draws it as progress
+// and not as something to press: words with an arrow between them, no borders
+// and no fill, for a track whose stages open nothing.
 export function stageTrack(o) {
-  return h('nav', { class: 'kit-stages' + (o.parked ? ' parked' : ''), 'aria-label': o.label },
+  return h(o.plain ? 'div' : 'nav', { class: 'kit-stages' + (o.parked ? ' parked' : '') + (o.plain ? ' kit-steps' : ''), role: o.plain ? 'group' : null, 'aria-label': o.label },
     h('span', { class: 'kit-stages-bar' },
-      o.stages.map(s => s instanceof Node ? s : stagePill(s, o.open && s.opens != null ? () => o.open(s.opens) : null))),
+      o.stages.map(s => s instanceof Node ? s : stagePill(s, !o.plain && o.open && s.opens != null ? () => o.open(s.opens) : null))),
     o.after);
 }
 

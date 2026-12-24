@@ -90,7 +90,7 @@ test('dom: bar setSections redraws the sections in place', () => {
   eq(el.querySelectorAll('.kit-ctl[data-id]').length, 2);
   // the shown parts: a bar with no lists and no place draws no ▾
   const ids = [...el.children].filter(n => !n.hidden).map(n => n.dataset.id || n.className);
-  eq(ids.slice(0, 3), ['kit-brand', 'kit-bar-sections', 'kit-status']);
+  eq(ids.slice(0, 4), ['kit-brand', 'kit-bar-sections', 'kit-bar-section-pick', 'kit-status']);
   eq([...el.querySelector('.kit-bar-sections').children].map(n => n.dataset.id), ['plan', 'record'], 'the sections, in the place they had');
   const rec = el.querySelector('.kit-ctl[data-id="record"]');
   eq(rec.textContent, 'Record2');
@@ -1384,7 +1384,7 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in 
     eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
     insideWindow(doc, b.el, 'closed');
     const also = b.el.querySelector('.kit-also'), pill = b.el.querySelector('.kit-live');
-    for (const n of [b.el.querySelector('.kit-brand'), b.el.querySelector('.kit-bar-brand-more'), ...b.el.querySelectorAll('.kit-ctl[data-id]'), also, b.el.querySelector('.kit-primary'), b.moreControl]) {
+    for (const n of [b.el.querySelector('.kit-brand'), b.el.querySelector('.kit-bar-brand-more'), b.el.querySelector('.kit-bar-section-pick > .kit-row-menu > button'), also, b.el.querySelector('.kit-primary'), b.moreControl]) {
       assert(shown(n), `${n.className} stays on the bar`);
       assert(n.getBoundingClientRect().height <= 40, `${n.className} is one line`);
     }
@@ -3336,3 +3336,11 @@ for (const w of [1280, 390]) {
     fixture().replaceChildren();
   });
 }
+
+test('dom: tickList puts the box level with the words when a detail is under them', () => {
+  const { el } = tickList({ items: [{ value: 'a', label: 'go', detail: 'Go, its cache and its tools' }] });
+  fixture().append(el);
+  const input = el.querySelector('input').getBoundingClientRect();
+  const meta = el.querySelector('.kit-meta').getBoundingClientRect();
+  assert(input.bottom <= meta.top + 1, `the box ends (${input.bottom}) over the detail (${meta.top})`);
+});

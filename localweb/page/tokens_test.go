@@ -16,7 +16,9 @@ var wantTokens = []string{
 	"bg", "panel", "card", "fg", "muted", "line",
 	"signal", "signal-soft", "signal-ink", "agent", "agent-soft",
 	"wait", "danger", "ok", "lift", "mono", "sans",
-	"pad-y", "pad-x", "gap", "gap-tight",
+	"pad-y", "pad-x", "gap", "gap-tight", "indent",
+	"radius", "radius-control",
+	"size-title", "size-body", "size-control", "size-meta", "size-label", "leading",
 }
 
 // declarations maps "<source>/<file>" to the --kit-* names it declares.
@@ -85,7 +87,7 @@ func TestKitCSSHeader(t *testing.T) {
 		t.Fatal("kit.css must open with its header comment")
 	}
 	header := s[:end]
-	for _, n := range []string{"bg", "panel", "card", "fg", "muted", "line", "signal", "signal-ink", "agent", "wait", "danger", "ok", "lift", "pad-y", "pad-x", "gap", "gap-tight"} {
+	for _, n := range []string{"bg", "panel", "card", "fg", "muted", "line", "signal", "signal-ink", "agent", "wait", "danger", "ok", "lift", "pad-y", "pad-x", "gap", "gap-tight", "indent", "radius", "radius-control", "size-title", "size-body", "size-control", "size-meta", "size-label", "leading"} {
 		if !strings.Contains(header, "--kit-"+n) {
 			t.Errorf("header does not give --kit-%s its meaning", n)
 		}

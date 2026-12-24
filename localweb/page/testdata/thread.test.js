@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { thread, threadMessage } from '/_kit/thread.js';
+import { h } from '/_kit/dom.js';
+import { thread, threadMessage, timeText } from '/_kit/thread.js';
 
 const AT = '2026-10-30T12:00:00Z';
 const noteBox = () => {
@@ -167,4 +168,30 @@ test('thread: the room under its last part is the room over its first', () => {
   const r = t.getBoundingClientRect(), kids = [...t.children];
   eq(Math.round(kids[0].getBoundingClientRect().top - r.top), Math.round(r.bottom - kids.at(-1).getBoundingClientRect().bottom));
   fixture().replaceChildren();
+});
+
+test('timeText: the clock today, the date this year, the year before that', () => {
+  const now = new Date(2026, 11, 23, 18, 0);
+  const at = (...d) => timeText(new Date(...d), { now });
+  const has = (s, ...parts) => assert(parts.every(p => s.includes(p)), `${s} has ${parts}`);
+  assert(!at(2026, 11, 23, 16, 5).includes('23'), 'today is the clock alone');
+  has(at(2026, 11, 23, 16, 5), '05');
+  has(at(2026, 11, 3, 16, 5), 'Dec', '3', '05');
+  assert(!at(2026, 11, 3, 16, 5).includes('2026'), 'no year in this one');
+  has(at(2025, 11, 3, 16, 5), 'Dec', '3', '2025');
+  eq([timeText(new Date(2026, 11, 23, 1), { now, day: true }), timeText('soon'), timeText('')], ['Today', 'soon', '']);
+  assert(!timeText(new Date(2026, 11, 3, 16, 5), { now, day: true }).includes('05'), 'day has no clock');
+});
+
+test('thread: an action sits at the name\'s right end, and a status over the note box', () => {
+  let closed = 0;
+  const box = h('textarea', { class: 'kit-note' });
+  const t = thread({ id: 'a', name: 'Agent · Install Go', messages: [], actions: [{ label: 'Close', run: () => closed++, data: { action: 'close-thread' } }],
+    status: h('p', { class: 'mine' }, 'working'), note: { el: box, box, send() {} } });
+  fixture().append(t);
+  t.querySelector('[data-action="close-thread"]').click();
+  eq(closed, 1);
+  assert(t.querySelector('.mine').nextElementSibling.matches('.kit-note-line'), 'the status is right over the box');
+  const [name, act] = t.querySelector('.kit-thread-top').children;
+  assert(act.getBoundingClientRect().left > name.getBoundingClientRect().left && act.getBoundingClientRect().top < name.getBoundingClientRect().bottom, 'on the name\'s line');
 });
