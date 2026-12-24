@@ -754,19 +754,12 @@ function menuButton({ label, items, onMenu, open = false, align, buttonClass = '
   const pop = h('div', { class: 'kit-row-pop', role: 'menu', popover: 'manual' }, items.map(menuItem));
   pop.hidden = true;
   const wrap = h('div', { class: `kit-row-menu${wrapClass ? ` ${wrapClass}` : ''}` }, lead, btn, pop);
-  // The menu's width is what it was when it hung inside the wrapper: its
-  // widest line, but no wider than the wrapper unless a word needs it. A menu
-  // with details has its own width (kit.css).
+  // A menu is as wide as its widest line, so each action reads on one; placePop
+  // caps it to the room. A menu with details has its own width (kit.css).
   const fit = () => {
     Object.assign(pop.style, { width: '', maxWidth: '' });
     if (pop.querySelector('.kit-row-detail')) return;
-    const wide = () => pop.getBoundingClientRect().width;
-    pop.style.width = 'min-content';
-    const least = wide();
     pop.style.width = 'max-content';
-    const most = wide();
-    const edges = most - parseFloat(getComputedStyle(pop).width);
-    pop.style.width = `${Math.min(most, Math.max(least, wrap.clientWidth)) - edges}px`;
   };
   const place = e => {
     if (e?.type !== 'scroll') fit();

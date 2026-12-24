@@ -513,6 +513,22 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
 }
 .kit-band-under > .kit-stages > * { flex: none; }
+/* its scroll bar is hidden, so an end with more past it fades out; the fade
+   follows the scroll, and a row that fits has none */
+@property --edge-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes kit-edges {
+  0% { --edge-start: 0px; --edge-end: 36px; }
+  8% { --edge-start: 36px; }
+  92% { --edge-end: 36px; }
+  100% { --edge-start: 36px; --edge-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .kit-band-under > .kit-stages {
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge-start), #000 calc(100% - var(--edge-end)), transparent);
+    animation: kit-edges linear both; animation-timeline: scroll(self inline);
+  }
+}
 /* the band's second line is one fixed-height row that scrolls sideways, at
    every width: its bar stays on one line, as long as its stages */
 .kit-band-under > .kit-stages > .kit-stages-bar { max-width: none; flex-wrap: nowrap; }
@@ -1804,7 +1820,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-wrap > .kit-tree-meta { flex: 0 1 auto; overflow: visible; overflow-wrap: anywhere; }
 .kit-tree-wrap > .kit-tree-ver { white-space: nowrap; }
 /* one line of it is a plain row's: each part centred on its first line */
-.kit-tree-wrap > .kit-tree-label { line-height: 24px; }
+.kit-tree-wrap > :is(.kit-tree-label, .kit-tree-kind) { line-height: 24px; }
 .kit-tree-wrap > .kit-tree-meta { line-height: 1.5; padding-top: 2.5px; }
 .kit-tree-wrap > :is(.kit-pill, .kit-tree-ver) { line-height: 18px; margin-top: 2px; }
 .kit-tree-wrap > .kit-pill { max-width: 100%; }

@@ -47,7 +47,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press OK; no need to open it in Ghostty now.
-On macOS a session can be shown two ways, listed under Open ▾. Chrome, this window, puts the terminal beside its pages. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. A session shows in one place at a time: opening it in Ghostty moves it there, and Chrome brings it back with its pages where you left them.
+On macOS a session can be shown three ways, listed under Open ▾. Chrome, this window, puts the terminal beside its pages, and a new tab does the same in a browser tab. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. A session shows in one place at a time: opening it in Ghostty moves it there, and Chrome brings it back with its pages where you left them.
 
 ## 5
 tool: cast
@@ -57,7 +57,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press folders.
-These are the folders cast knows. A folder of workspaces, like your GitHub folder, makes each folder inside it a workspace. A single workspace is one folder on its own, and it can hold several repos, so one session can work across all of them. Ask your agent to add a folder.
+These are the folders cast knows. A folder of workspaces, like your GitHub folder, makes each folder inside it a workspace. A single workspace is one folder on its own, and it can hold several repos, so one session can work across all of them. Add one with the form below, or ask your agent.
 
 ## end
 learned: A session is a terminal for one piece of work in one workspace, and it keeps running when you close its window.

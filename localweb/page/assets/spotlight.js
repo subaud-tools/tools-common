@@ -91,7 +91,7 @@ export async function spotlight(step) {
   const waiting = h('p', { class: step.prepare ? 'kit-spot-wait kit-spot-prep' : 'kit-spot-wait', hidden: true }, step.prepare || 'Your agent is getting this ready…');
   const title = h('p', { class: 'kit-spot-title' }, step.title || '');
   const note = step.note ? h('p', { class: 'kit-spot-note' }, step.note) : null;
-  const okBtn = step.ok ? h('button', { class: 'kit-btn fill kit-spot-ok', type: 'button' }, 'ok') : null;
+  const okBtn = step.ok ? h('button', { class: 'kit-btn fill kit-spot-ok', type: 'button' }, 'OK') : null;
   const acts = okBtn ? h('div', { class: 'kit-spot-acts' }, okBtn) : null;
   const card = h('div', { class: 'kit-spot-card', role: 'status', 'aria-live': 'polite', popover: 'manual', hidden: true, 'data-walk-step': String(step.n || '') },
     h('p', { class: 'kit-spot-count' }, step.n && step.of ? `${step.n} of ${step.of}` : ''),

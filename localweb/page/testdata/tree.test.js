@@ -400,3 +400,10 @@ test('tree: a wrapped row of one line is as high as a plain one, its label at th
   const [plain, wrapped] = [at('a'), at('b')];
   assert(plain.every((v, i) => Math.abs(v - wrapped[i]) <= 1.5), `${plain} and ${wrapped}`);
 });
+
+test('tree: a wrapped row\'s kind is level with its name', () => {
+  const t = tree({ label: 'x', nodes: [{ id: 'a', kind: 'layer', label: 'personal', wrap: true }] });
+  fixture().append(t.el);
+  const mid = s => { const b = t.el.querySelector(s).getBoundingClientRect(); return b.top + b.height / 2; };
+  assert(Math.abs(mid('.kit-tree-kind') - mid('.kit-tree-label')) <= 1, `${mid('.kit-tree-kind')} and ${mid('.kit-tree-label')}`);
+});
