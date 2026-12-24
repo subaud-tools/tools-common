@@ -8,8 +8,10 @@ tags and PRs.
 
 ### Added
 - `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
+- `App.HasBuiltin(word)`: whether a word is a command every tool gets from this module (version, help, update, login, logout, man, commands) or a flag spelling of one, so a tool that reads bare words as something else needs no list of its own.
 
 ### Fixed
+- `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every command with a `Run`, whether or not it declares help text; a self-routed command and a sub-verb's `-h` are passed on as before.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 
 ## 0.211.0

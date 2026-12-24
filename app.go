@@ -80,6 +80,7 @@ type App struct {
 	version  Version
 	registry map[string]Command
 	aliases  map[string]string // alias → canonical Name
+	builtins map[string]bool   // the names New registered
 	groups   []Group
 	about    string
 	dlHost   string
@@ -105,6 +106,7 @@ func New(cfg Config) *App {
 		version:  cfg.Version,
 		registry: map[string]Command{},
 		aliases:  map[string]string{},
+		builtins: map[string]bool{},
 		groups:   cfg.Groups,
 		about:    cfg.About,
 		dlHost:   "https://" + cfg.Domain,
@@ -218,7 +220,28 @@ func New(cfg Config) *App {
 			return nil
 		},
 	})
+	for name := range a.registry {
+		a.builtins[name] = true
+	}
 	return a
+}
+
+// HasBuiltin reports whether word is a command New registers itself (logout,
+// update, …), or a flag spelling of one (-v, --version, -h, --help). A tool that
+// reads a bare word as something else (cast's workspace, creel's key name)
+// asks it first, instead of keeping its own list of them.
+func (a *App) HasBuiltin(word string) bool { return a.builtins[commandWord(word)] }
+
+// commandWord is the command a first argument names: version and help also
+// have flag spellings.
+func commandWord(word string) string {
+	switch word {
+	case "--version", "-v":
+		return "version"
+	case "--help", "-h":
+		return "help"
+	}
+	return word
 }
 
 // Register adds or overrides a command by Name. A tool can override a built-in
@@ -282,13 +305,7 @@ func (a *App) Dispatch(args []string, out, errw io.Writer) int {
 		a.usage(errw)
 		return 2
 	}
-	name := args[0]
-	switch name {
-	case "--version", "-v":
-		name = "version"
-	case "--help", "-h":
-		name = "help"
-	}
+	name := commandWord(args[0])
 	jsonMode := hasJSONFlag(args[1:])
 	cmd, ok := a.lookup(name)
 	if !ok {
@@ -296,7 +313,10 @@ func (a *App) Dispatch(args []string, out, errw io.Writer) int {
 		a.usage(errw)
 		return 2
 	}
-	if (cmd.Help != "" || cmd.Synopsis != "" || cmd.NewFlags != nil) && hasHelpArg(args[1:]) && !isSubcommand(cmd, args[1:]) {
+	// Asking for help never does the thing: a command with a Run is never run
+	// to answer it, whether or not it declares help text.
+	declared := cmd.Help != "" || cmd.Synopsis != "" || cmd.NewFlags != nil
+	if (cmd.Run != nil || declared) && hasHelpArg(args[1:]) && !isSubcommand(cmd, args[1:]) {
 		HelpFor(out, a.name, cmd)
 		return 0
 	}
@@ -341,21 +361,32 @@ func hasJSONFlag(args []string) bool {
 	return false
 }
 
-// hasHelpArg reports whether -h or --help appears in args.
 // isSubcommand reports whether a -h in args belongs to the command itself
 // rather than to tools.App. For a command that owns sub-verbs, tools.App
 // answers only `<cmd> -h`; with any other first word (a sub-verb, or a typo
-// the command should reject) the arguments are the command's to judge.
+// the command should reject) the arguments are the command's to judge. help is
+// the same: `help <cmd> -h` is about <cmd>.
 func isSubcommand(cmd Command, args []string) bool {
-	if len(cmd.Subcommands) == 0 || len(args) == 0 {
+	if (len(cmd.Subcommands) == 0 && cmd.Name != "help") || len(args) == 0 {
 		return false
 	}
-	return args[0] != "-h" && args[0] != "--help"
+	return !isHelpArg(args[0])
 }
 
+// isHelpArg reports whether arg asks for help, in any spelling package flag
+// takes.
+func isHelpArg(arg string) bool {
+	switch arg {
+	case "-h", "--h", "-help", "--help":
+		return true
+	}
+	return false
+}
+
+// hasHelpArg reports whether any of args asks for help.
 func hasHelpArg(args []string) bool {
 	for _, a := range args {
-		if a == "-h" || a == "--help" {
+		if isHelpArg(a) {
 			return true
 		}
 	}
