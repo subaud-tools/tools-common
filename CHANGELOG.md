@@ -26,6 +26,7 @@ tags and PRs.
 ### Fixed
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 - `splitpage`: the page connects again by itself when its server comes back, or after a dropped connection. It follows Light / dark. A session opened somewhere else says so, and an ended one no longer says to reload.
+- Page kit: a pill never breaks over two lines, and a button that is a link has no underline.
 - Page kit: a badge is whole in a card's head and as high as a pill in the band, and the Share menu stays inside the window from a button at its left.
 - Page kit: a count's dot in the band's pills has its space back (`Behind · 4`), a detail's last buttons are as wide as their words, and a band's ⋯ keeps each item on one line.
 

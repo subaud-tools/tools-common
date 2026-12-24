@@ -678,6 +678,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   font: var(--kit-size-control) var(--kit-mono); color: var(--kit-fg); background: transparent;
   border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 12px; cursor: pointer;
 }
+.kit-btn:is(a) { text-decoration: none; }
 .kit-btn.fill { background: var(--kit-signal); border-color: var(--kit-signal); color: var(--kit-signal-ink); font-weight: 700; }
 .kit-btn.danger { color: var(--kit-danger); }
 .kit-btn:disabled { opacity: .45; cursor: default; }
@@ -953,7 +954,7 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 .kit-empty-card-text:last-child { margin-bottom: 0; }
 
 /* pills */
-.kit-pill { font: 11px var(--kit-mono); border-radius: var(--kit-radius-control); padding: 1px 7px; }
+.kit-pill { font: 11px var(--kit-mono); border-radius: var(--kit-radius-control); padding: 1px 7px; white-space: nowrap; }
 .kit-pill.wait { color: var(--kit-wait); background: color-mix(in srgb, var(--kit-wait) 10%, transparent); }
 .kit-pill.danger { color: var(--kit-danger); background: color-mix(in srgb, var(--kit-danger) 10%, transparent); }
 .kit-pill.muted { color: var(--kit-muted); }
@@ -1799,6 +1800,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-wrap > .kit-pill { max-width: 100%; }
 @media (width <= 640px) {
   .kit-tree-wrap > .kit-tree-meta { flex: 1 1 100%; order: 1; padding-left: 32px; box-sizing: border-box; }
+  .kit-tree-wrap > .kit-pill { white-space: normal; }
   .kit-tree-wrap > .kit-tree-control { order: 2; }
   .kit-tree-wrap > .kit-tree-under { order: 3; }
   /* open, its under has the tree's whole width: the line starts at the tree's
