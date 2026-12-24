@@ -1241,7 +1241,7 @@ for (const w of [1280, 390]) {
   });
 }
 
-test('dom: the ⋯ carries a dot in the live state\'s tone: green live, red down or signed out', async () => {
+test('dom: the ⋯ carries a dot in the live state\'s tone: none live, red down or signed out', async () => {
   const doc = await bandWindow(1280);
   document.documentElement.dataset.theme = 'light';
   const b = bar({ brand: { name: 'diazo' } });
@@ -1252,8 +1252,7 @@ test('dom: the ⋯ carries a dot in the live state\'s tone: green live, red down
     const token = name => { const p = doc.createElement('span'); p.style.color = `var(${name})`; doc.body.append(p); const c = doc.defaultView.getComputedStyle(p).color; p.remove(); return c; };
     assert(dot(b) && !shown(dot(b)), 'no dot until a live client reports');
     b.setLive('live');
-    assert(shown(dot(b)), 'a dot once it does');
-    eq([dot(b).dataset.state, color()], ['live', token('--kit-ok')], 'live is green');
+    assert(dot(b).dataset.state === 'live' && !shown(dot(b)), 'none while connected');
     b.setLive('down');
     eq([dot(b).dataset.state, color()], ['down', token('--kit-danger')], 'down is red');
     b.setLive('polling');
@@ -3429,4 +3428,16 @@ test('dom: a card\'s end sits whole at the right of its head', () => {
   fixture().append(h('div', { style: 'width: 400px' }, c));
   const head = c.querySelector('.kit-card-head').getBoundingClientRect(), s = sw.el.getBoundingClientRect();
   assert(s.top >= head.top - 0.5 && s.bottom <= head.bottom + 0.5 && Math.abs(s.right - head.right) < 1, `${s.top}-${s.bottom} in ${head.top}-${head.bottom}`);
+});
+
+test('dom: the ⋯ has a dot only when the connection is not well, and it moves nothing', () => {
+  const b = bar({ brand: { name: 'kempt' }, primary: { label: 'Go', run() {} } });
+  fixture().append(b.el);
+  const left = () => b.moreControl.getBoundingClientRect().left, width = () => b.moreControl.getBoundingClientRect().width;
+  b.setLive('live');
+  const was = [left(), width()];
+  eq(cs(dot(b)).display, 'none', 'connected: none');
+  b.setLive('down');
+  assert(dot(b).getBoundingClientRect().width > 0, 'offline: a dot');
+  eq([left(), width()], was);
 });

@@ -20,6 +20,7 @@ tags and PRs.
 - Page kit: the bar's section buttons, where they don't fit, are one button that lists them all; on a phone they used to scroll out of sight.
 - Page kit: on a phone, what is beside a band's title goes on its own small line where it would be cut, and a note box's buttons go under it.
 - Page kit: a chosen filter in the band is tinted with the signal's edge instead of filled, so the one filled thing on a page is its main button (and a track's current stage).
+- Page kit: the bar's ⋯ has no dot while the page is connected; it shows on the button's corner when the page is polling, offline, signed out or out of date.
 - Page kit: a thread's times read as `timeText` has them, with the whole moment on hover.
 - Page kit: the bar's needs-you button reads "2 need you" in every tool, whatever its pages are ("2 plans need you" before), and doesn't count the page you are on.
 - Page kit: `sortedList` columns with no labels draw no header, and on a phone an empty cell draws no line. A tick with a detail has its box level with its words.
