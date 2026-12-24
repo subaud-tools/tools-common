@@ -7,11 +7,12 @@ tags and PRs.
 ## 0.212.0
 
 ### Added
+- `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
 - Page kit, for forms: `fieldRow` (one line of inputs, menus and buttons with its help and problem), `fieldGrid` (rows whose parts line up) and `rowsField` (a list typed one item a row); `textField` takes `type`, `labelHidden`, `required` and `suggest`; `pickField` takes `menu: 'list'` (a long menu with a detail on each choice), `search`, `disabled` and `data`.
 - Page kit, for how a thing stands: `badge`, `statusDot`, `notice`, `progressBar`, `stepList`, `factList` and `walkBar`, one set of tones for all of them; `stageTrack`'s `plain`; `timeText` and `agoText`.
 - Page kit, `tree`: `openAll`, `reveal` and the `expandAll` button; a node's `strong` and `wrap`; a badge's `tone` and `title`.
 - Page kit, `bar`: `account`, `tool`, `theme: false` and a primary's `short`.
-- Page kit: `button` (`title`, `data`, `submit`; `buttons` too), `linkButton`, `card`'s `end`, `sticky` and `stickyActions`, `cardLine`'s `keep` and `under`, `fold`'s `plain`, `copyBox`'s `quiet`, `comboButton`'s `title`, `data` and `disabled`, `joinedSwitch`'s `size`, `disabled` and counts, a sheet's `setAction`, `thread`'s `actions` and `status`, `sortedList` groups' `action`, `rowMenu`'s `align`, and `always` on a filter with no count.
+- Page kit: `button` (`title`, `data`, `submit`; `buttons` too), `linkButton`, `card`'s `end`, `sticky` and `stickyActions`, `cardLine`'s `keep` and `under`, `fold`'s `plain`, `copyBox`'s `quiet`, `comboButton`'s `title`, `data` and `disabled`, `joinedSwitch`'s `size`, `disabled` and counts, a sheet's `setAction`, `thread`'s `actions` and `status`, `sortedList` groups' `action`, `rowMenu`'s `align`, a stage's `failed` state, `.kit-pill.danger`, a message's `stateLabel`, and `always` on a filter with no count.
 - Page kit tokens: `--kit-indent`, `--kit-radius`, `--kit-radius-control`, `--kit-size-title`, `-body`, `-control`, `-meta`, `-label`, and `--kit-leading`. `KIT_WIDTHS.phone` is 640. Classes `.kit-say`, `.kit-value` and `.kit-pill.muted`.
 
 ### Changed
@@ -20,8 +21,11 @@ tags and PRs.
 - Page kit: a thread's times read as `timeText` has them, with the whole moment on hover.
 - Page kit: the bar's needs-you button reads "2 need you" in every tool, whatever its pages are ("2 plans need you" before), and doesn't count the page you are on.
 - Page kit: `sortedList` columns with no labels draw no header, and on a phone an empty cell draws no line. A tick with a detail has its box level with its words.
+- Page kit: `versionField` reads Stays at a version / Follows new versions, and `newest 0.6.0 · here 0.5.0`.
 
 ### Fixed
+- `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
+- `splitpage`: the page connects again by itself when its server comes back, or after a dropped connection. It follows Light / dark. A session opened somewhere else says so, and an ended one no longer says to reload.
 - Page kit: a count's dot in the band's pills has its space back (`Behind · 4`), a detail's last buttons are as wide as their words, and a band's ⋯ keeps each item on one line.
 
 ## 0.211.0
