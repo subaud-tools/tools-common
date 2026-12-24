@@ -14693,8 +14693,8 @@ function startTerminal() {
         showNotice("The session’s program has stopped.", canRestart ? startAgain : null);
         return;
       case closeReplaced:
-        if (canTake) showNotice("Opened in another tab.", takeHere);
-        else showNotice("Opened in another tab: reload to show it here.");
+        if (canTake) showNotice("Opened somewhere else.", takeHere);
+        else showNotice("Opened somewhere else: reload to show it here.");
         return;
       case closeNoSession:
         showNotice("This session no longer exists.");
@@ -14703,7 +14703,7 @@ function startTerminal() {
     try {
       const res = await fetch(withSession("/api/split/tabs"));
       if (signedOut(res)) return;
-      term.write(`\r
+      term.write(ev.reason === "session ended" ? "\r\n[session ended]\r\n" : `\r
 [${ev.reason || "connection lost"}: reload to reconnect]\r
 `);
     } catch {

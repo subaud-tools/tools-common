@@ -1,6 +1,7 @@
 import { test, eq, assert, fixture } from './harness.js';
 import { h, pickField } from '/_kit/dom.js';
 import { fieldGrid, fieldRow, rowsField } from '/_kit/fields.js';
+import { joinedSwitch } from '/_kit/switch.js';
 
 async function windowOf(w) {
   const win = document.createElement('iframe');
@@ -123,4 +124,12 @@ test('pickField: a list menu opens whole under its button near the foot of the c
   assert(box(pop).width > 340 && box(pop).width <= 560, `wide: ${box(pop).width}`);
   p.button.click();
   eq(col.style.paddingBottom, '10px');
+});
+
+test('fieldRow: a switch wider than its room wraps inside it', () => {
+  const s = joinedSwitch({ label: 'where', choices: [{ value: 'a', label: 'On this device' }, { value: 'b', label: 'On the internet' }] });
+  const at = h('div', { style: 'width: 180px' }, fieldRow(s.el).el);
+  fixture().append(at);
+  assert(box(s.el).right <= box(at).right + 0.5 && s.el.scrollWidth <= s.el.clientWidth, 'inside');
+  assert(box(s.el.children[1]).top > box(s.el.children[0]).top, 'on two lines');
 });

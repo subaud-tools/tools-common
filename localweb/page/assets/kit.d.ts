@@ -335,8 +335,6 @@ export interface BarHandle {
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
-  /** Whoever is signed in, right before the primary; null hides it. */
-  setAccount(a: BarAccount | null): void;
   /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you but the page you are on; "1 plan needs you"; alsoNoun for another word), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
 }
@@ -388,7 +386,10 @@ export function bar(o: {
   guideUrl?: string;
   /** Swaps the ask listener's requests and timers (tests): listenForAsks' fetch, setTimeout and clearTimeout. */
   asks?: { fetch?: typeof fetch; setTimeout?: (f: () => void, ms: number) => unknown; clearTimeout?: (id: unknown) => void };
-}): BarHandle;
+}): BarHandle & {
+  /** Whoever is signed in, right before the primary; null hides it. Apart from BarHandle, which a tool may build itself (one bar passed between pages). */
+  setAccount(a: BarAccount | null): void;
+};
 
 export interface BandHandle {
   /** header.kit-band: on the app grid it spans every column in row 2, between the bar and the columns, wherever it is appended. */

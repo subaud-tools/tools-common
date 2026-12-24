@@ -325,6 +325,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-section-pick .kit-row-pop [aria-current] { background: var(--kit-signal-soft); }
 .kit-bar-section-pick .kit-n { color: var(--kit-muted); margin-left: 6px; }
 .kit-bar[data-pick] > .kit-bar-section-pick:not([hidden]) { display: block; }
+/* a primary too long for a phone ends in an ellipsis (or give it short words:
+   setPrimary's short), so the section keeps its name */
+.kit-bar[data-pick] > .kit-primary { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
    placed under it, holds the live pill, Guide and theme, with the status
    first while the bar is folded. Its dot takes the live pill's tone: green
@@ -775,6 +778,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-field-part > .kit-field, .kit-field-part > .kit-chip-pick { margin: 0; }
 .kit-field-part > .kit-btn { white-space: nowrap; }
 :is(.kit-field-part, .kit-field-cell) > .kit-label-link { font: var(--kit-size-meta) var(--kit-mono); }
+/* a switch wider than a field's room wraps its choices */
+:is(.kit-setting-line-control, .kit-field-part) > .kit-switch { max-width: 100%; flex-wrap: wrap; gap: 1px; background: var(--kit-line); }
+:is(.kit-setting-line-control, .kit-field-part) > .kit-switch > button { flex: 1 1 auto; border-left: 0; background-color: var(--kit-card); }
+:is(.kit-setting-line-control, .kit-field-part) > .kit-switch > button[aria-pressed="true"] { background-color: var(--kit-signal); }
 .kit-field-help, .kit-field-problem { margin: 4px 0 0; font: var(--kit-size-meta)/var(--kit-leading) var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
 .kit-field-problem { color: var(--kit-danger); }
 /* rows whose parts line up (fields.js fieldGrid): the columns are the tool's
@@ -1770,10 +1777,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-control, .kit-tree-under { cursor: auto; }
 .kit-tree-control > *, .kit-tree-under > * { max-width: 100%; box-sizing: border-box; }
 /* a node that is never cut (tree's wrap): its label, then its meta, wrap */
-.kit-tree-node.kit-tree-wrap { flex-wrap: wrap; align-items: baseline; row-gap: 2px; white-space: normal; }
+.kit-tree-node.kit-tree-wrap { flex-wrap: wrap; align-items: flex-start; padding-block: 3px; row-gap: 2px; white-space: normal; }
 .kit-tree-wrap > .kit-tree-label { max-width: calc(100% - 32px); overflow: visible; overflow-wrap: anywhere; }
 .kit-tree-wrap > .kit-tree-meta { flex: 0 1 auto; overflow: visible; overflow-wrap: anywhere; }
 .kit-tree-wrap > .kit-tree-ver { white-space: nowrap; }
+/* one line of it is a plain row's: each part centred on its first line */
+.kit-tree-wrap > .kit-tree-label { line-height: 24px; }
+.kit-tree-wrap > .kit-tree-meta { line-height: 1.5; padding-top: 2.5px; }
+.kit-tree-wrap > :is(.kit-pill, .kit-tree-ver) { line-height: 18px; margin-top: 2px; }
 .kit-tree-wrap > .kit-pill { max-width: 100%; }
 @media (width <= 640px) {
   .kit-tree-wrap > .kit-tree-meta { flex: 1 1 100%; order: 1; padding-left: 32px; box-sizing: border-box; }

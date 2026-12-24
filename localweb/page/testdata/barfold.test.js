@@ -246,3 +246,20 @@ test('band: what is beside the title goes on a line of its own where the line wo
     assert(sub.parentNode === title.parentNode && title.nextElementSibling === sub, 'back beside it');
   } finally { fixture().replaceChildren(); }
 });
+
+test('bar fold: a long primary on a phone leaves the section its name, or shows its short words', async () => {
+  const { doc, b: old } = await itemPage(390);
+  try {
+    const b = bar({ brand: { name: 'kempt', href: '/' }, active: 'layers', sections: ['Layers', 'Workspaces', 'Versions', 'Update'].map(label => ({ id: label.toLowerCase(), label })),
+      primary: { label: 'Save 4 changes to your layer', run() {} } });
+    old.el.replaceWith(b.el);
+    await sleep(50);
+    const pick = b.el.querySelector('.kit-bar-section-pick'), primary = b.el.querySelector('.kit-primary');
+    assert(pick.getBoundingClientRect().width >= 56 && primary.getBoundingClientRect().right <= 390, `${pick.getBoundingClientRect().width}, ${primary.getBoundingClientRect().right}`);
+    b.setPrimary({ label: 'Save 4 changes to your layer', short: 'Save 4', run() {} });
+    await sleep(50);
+    const name = pick.querySelector('.kit-ctl > span');
+    assert(name.scrollWidth <= name.clientWidth, 'the whole name');
+    eq(primary.innerText, 'Save 4');
+  } finally { fixture().replaceChildren(); }
+});

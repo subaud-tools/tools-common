@@ -389,3 +389,14 @@ test('tree: reveal opens what is above a node, and says when there is none', () 
   fixture().append(t.el);
   eq([t.reveal('hail'), t.reveal('nowhere'), heard, shown(t.el).includes('hail')], [true, false, [['pi-personal', true]], true]);
 });
+
+test('tree: a wrapped row of one line is as high as a plain one, its label at the same place', () => {
+  const t = tree({ label: 'x', nodes: [{ id: 'a', label: 'release-notes', meta: 'pi', strong: true, badges: ['Git'] }, { id: 'b', label: 'release-notes', meta: 'pi', strong: true, wrap: true, badges: ['Git'] }] });
+  fixture().append(t.el);
+  const at = id => {
+    const row = item(t.el, id).querySelector('.kit-tree-node'), r = row.getBoundingClientRect();
+    return [r.height, ...['.kit-tree-label', '.kit-pill', '.kit-tree-meta'].map(s => { const b = row.querySelector(s).getBoundingClientRect(); return b.top + b.height / 2 - r.top; })];
+  };
+  const [plain, wrapped] = [at('a'), at('b')];
+  assert(plain.every((v, i) => Math.abs(v - wrapped[i]) <= 1.5), `${plain} and ${wrapped}`);
+});
