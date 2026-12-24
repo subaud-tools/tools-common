@@ -21,10 +21,10 @@ Work in diazo has a kind, which sets the stages its page walks through. You pick
 - **A feature** is a change you want built: a new page, a button that behaves differently, a redesign. Most work is a feature.
 - **An investigation** is for something broken that you can't explain. The agent collects facts and tests one explanation at a time; once the cause is confirmed, the fix goes to a new feature or is planned inside the investigation.
 - **A system design** is for an idea for a system of several parts while its shape is still open. You talk it through, and each part becomes a feature of its own when it's ready.
-- **A verification** checks that something already built works end to end, such as a release on a real device or a check you put off until later. The agent runs every check it can and asks you to answer the rest with Passes, Fails or Skip; if anything failed, you choose whether to fix it, and the failed checks are run again after the fix.
-- **Research** answers a question with sources, such as how an app handles refunds, and says what is still open. When you've read the findings, you can finish, or have a feature map made from them: a guide to what an app does and how to check it.
+- **A verification** checks that something already built works end to end, such as a release on a real device or a check you put off until later. The agent runs every check it can and asks you to answer the rest, each with two answers that say what you saw; if anything failed, you choose whether to fix it, and the failed checks are run again after the fix.
+- **Research** answers a question with sources, such as how an app handles refunds, and says what is still open. When you've read the findings, press Go. If the question was about an app in a repo, you can then have a feature map made from them: a guide to what an app does and how to check it.
 
-Each kind is one of diazo's packages: two files inside diazo that add the kind, one that sets its stages and one the agent reads to work it. They are not kempt's packages, which are the programs kempt installs on your device.
+Each kind is a package that kempt installs beside diazo: two files, one that sets its stages and one the agent reads to work it.
 
 ## How a change usually goes
 
