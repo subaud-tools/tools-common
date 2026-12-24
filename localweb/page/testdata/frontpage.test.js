@@ -1194,15 +1194,14 @@ test('rowMenu: an open menu whose row is taken off the page closes and stops lis
   parts(other).btn.click();
 });
 
-test('rowMenu: a menu with no details keeps the width it had inside its wrapper: 140px in a row, its widest line in a wide wrapper', () => {
+test('rowMenu: a menu with no details is as wide as its widest line, in a row too', () => {
   const draw = () => rowMenu({ label: 'More', items: [{ label: 'Move this plan over to planned', run() {} }, { label: 'Rename', run() {} }] });
   const inRow = draw(), wide = draw();
   const row = line('Row', inRow);
   row.style.cssText = 'display:flex;justify-content:space-between';
   fixture().append(row, wide);
   parts(inRow).btn.click();
-  eq(parts(inRow).pop.getBoundingClientRect().width, 140, 'in a row: 140px');
-  assert(parts(inRow).pop.querySelector('button').getBoundingClientRect().height > 40, 'and the long label wraps');
+  assert(parts(inRow).pop.querySelector('button').getBoundingClientRect().height < 40, 'in a row: on one line');
   parts(wide).btn.click();
   const w = parts(wide).pop.getBoundingClientRect().width;
   assert(w > 200 && w < 240, `in a wrapper as wide as the page: its widest line (${w})`);

@@ -30,6 +30,8 @@ tags and PRs.
 - `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every built-in command, and for a tool's own in its place, whether or not it declares help text. A tool's other commands are as before: one that declares no help text answers `-h` in its own `Run`.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 - `splitpage`: the page connects again by itself when its server comes back, or after a dropped connection. It follows Light / dark. A session opened somewhere else says so, and an ended one no longer says to reload.
+- Page kit: a row's menu is as wide as its longest line, and a band's filters fade at an end with more past it (where the browser has scroll-driven animations).
+- The first walk's notes: its button reads OK, Open ▾ is named with its three places, and the folders step names the form.
 - Page kit: a pill never breaks over two lines, and a button that is a link has no underline.
 - Page kit: a badge is whole in a card's head and as high as a pill in the band, and the Share menu stays inside the window from a button at its left.
 - Page kit: a count's dot in the band's pills has its space back (`Behind · 4`), a detail's last buttons are as wide as their words, and a band's ⋯ keeps each item on one line.
