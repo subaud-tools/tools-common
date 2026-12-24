@@ -47,6 +47,9 @@ type Auth struct {
 	RefreshBefore time.Duration
 }
 
+// refreshTimeout bounds a refresh, which its caller's context doesn't stop.
+const refreshTimeout = 30 * time.Second
+
 var defaultHTTP = &http.Client{Timeout: 30 * time.Second}
 
 func (a *Auth) http() *http.Client {
@@ -233,7 +236,16 @@ func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error)
 	if !s.Ends.IsZero() && time.Now().After(s.Ends) {
 		return key, Session{}, signInAgain("the sign-in to "+key+" has ended", key, s.Email)
 	}
-	t, err := a.cognito().Refresh(ctx, s.Region, s.ClientID, s.Refresh)
+	if err := ctx.Err(); err != nil {
+		return key, Session{}, err // the caller gave up while this one waited: nothing is spent
+	}
+	// Once asked, Cognito may have spent the refresh token whether or not the
+	// answer is read. So a caller giving up (a closed page, Ctrl-C) doesn't
+	// stop the call: its answer is stored, or the next refresh would use the
+	// spent token and end the sign-in.
+	spend, done := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+	defer done()
+	t, err := a.cognito().Refresh(spend, s.Region, s.ClientID, s.Refresh)
 	if err == nil && t.Access == "" {
 		err = &CognitoError{Type: "NoTokens", Message: "the refresh answered with no access token", Status: http.StatusBadRequest}
 	}

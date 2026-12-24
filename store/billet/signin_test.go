@@ -272,6 +272,42 @@ func TestRefreshesAtOnceSpendTheRefreshTokenOnce(t *testing.T) {
 	}
 }
 
+// A caller that gives up during a refresh (a closed page, Ctrl-C) doesn't
+// lose the new refresh token: Cognito has already spent the old one, so the
+// refresh is finished and stored, and the next one isn't refused as a reuse.
+func TestARefreshItsCallerGaveUpOnIsStillStored(t *testing.T) {
+	t.Setenv("BILLET_HOME", t.TempDir())
+	ctx, giveUp := context.WithCancel(context.Background())
+	defer giveUp()
+	r := &rotatingCognito{current: "refresh-1"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var in struct{ ClientId, RefreshToken string }
+		_ = json.NewDecoder(req.Body).Decode(&in)
+		tok, err := r.Refresh(req.Context(), "", in.ClientId, in.RefreshToken)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"__type":"RefreshTokenReuseException","message":"Refresh token reuse detected"}`)
+			return
+		}
+		giveUp()
+		time.Sleep(50 * time.Millisecond) // the answer is on its way when the caller goes
+		_ = json.NewEncoder(w).Encode(map[string]any{"AuthenticationResult": map[string]any{
+			"AccessToken": tok.Access, "RefreshToken": tok.Refresh, "ExpiresIn": tok.ExpiresIn}})
+	}))
+	defer srv.Close()
+	a := &Auth{Cognito: cognitoHTTP{Endpoint: func(string) string { return srv.URL }}}
+	if err := saveSessions(sessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
+		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
+		Access: "access-1", Refresh: "refresh-1", Expires: time.Now(), Ends: time.Now().Add(24 * time.Hour),
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = a.fresh(ctx, "")
+	if _, s, err := a.fresh(context.Background(), ""); err != nil || s.Refresh != "refresh-2" {
+		t.Fatalf("the next call: refresh token %q, err %v", s.Refresh, err)
+	}
+}
+
 // A refresh Cognito refuses says to sign in again and names Cognito's
 // reason, so a reused token doesn't read as an expired sign-in.
 func TestARefusedRefreshNamesCognitosReason(t *testing.T) {
