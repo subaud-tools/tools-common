@@ -13,6 +13,11 @@ tags and PRs.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 - `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
 
+## store 0.26.3
+
+### Fixed
+- `store/billet`: a refresh whose caller gives up (a closed page, a deadline) is finished and its new refresh token stored. Before, the token was lost after Cognito had spent the old one, and a refresh more than 60 seconds later was refused with `RefreshTokenReuseException`, which signed the machine out (billet #212).
+
 ## 0.211.0
 
 ### Added
