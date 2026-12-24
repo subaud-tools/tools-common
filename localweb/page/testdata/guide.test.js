@@ -104,9 +104,13 @@ test('openGuide: loads /api/kit/guide into a dialog, and Esc closes it', async (
     eq(asked, ['/api/kit/guide']);
     const dlg = document.querySelector('.kit-guide-sheet[role="dialog"]');
     assert(dlg && dlg.querySelector('.kit-guide-main h2').textContent === 'diazo');
+    eq(document.activeElement?.dataset.pick, 'diazo', 'the focus on the tool it shows');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert(!document.querySelector('.kit-guide-sheet'), 'closed');
     assert(s);
+    await openGuide();
+    document.querySelector('[data-action="close-guide"]').click();
+    assert(!document.querySelector('.kit-guide-sheet'), 'Close closes it');
   } finally {
     window.fetch = real;
   }

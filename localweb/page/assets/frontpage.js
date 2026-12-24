@@ -200,7 +200,7 @@ export function sortedList({ name, orders, items, row, empty, label, title, note
   }
   const sortLabel = () => (groupings && by ? 'sort in groups' : label || 'sort');
   const sortable = orders.length > 1;
-  const picker = band && sortable ? pickField({ label: sortLabel(), labelHidden: true, size: 'compact', choices: orders.map(o => ({ value: o.value, label: o.label })), value: chosen, onPick: choose }) : null;
+  const picker = band && sortable ? pickField({ label: sortLabel(), labelHidden: true, size: 'compact', reads: c => `sort: ${c?.label ?? ''}`, choices: orders.map(o => ({ value: o.value, label: o.label })), value: chosen, onPick: choose }) : null;
   const place = band && sortable ? h('div', { class: 'kit-band-sort' }) : null;
   const gpicker = band && sortable && groupings ? pickField({ label: 'group', labelHidden: true, size: 'compact', choices: groupings.map(g => ({ value: g.value, label: g.label })), value: gchosen, onPick: chooseGroup }) : null;
   const gplace = gpicker ? h('div', { class: 'kit-band-sort kit-band-group' }) : null;

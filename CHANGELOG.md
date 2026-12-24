@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Fixed
+- Page kit: on a phone, a badge or a coloured pill under the band's title keeps its colour and the room round its words.
+- Page kit: the Share menu is never wider than the window, and its heading wraps.
+- Page kit: the Guide has a Close button, and opens with the focus on the tool it shows.
+- Page kit: a box grid's descriptions are muted, not in the agent's colour. The needs-you button is as wide as its words need. On a phone the sort picker reads "sort: recent", and a second filter section keeps its distance. Settings' line clears the ‹ of an empty column.
+
 ## 0.212.0
 
 ### Added

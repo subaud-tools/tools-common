@@ -206,3 +206,14 @@ test('share: from a button at the window\'s left the menu stays inside the windo
     assert(r.left >= 0 && r.right <= document.documentElement.clientWidth, `${r.left} to ${r.right}`);
   } finally { menu.destroy(); button.remove(); }
 });
+
+test('share: a menu with a long heading is never wider than the window', () => {
+  const button = document.createElement('button');
+  document.body.append(button);
+  const menu = shareMenu(button, [{ label: 'Remove from list? This ends the review and tells the agent. '.repeat(6), heading: true }, { act: 'x', label: 'Remove' }], () => {});
+  try {
+    button.click();
+    const r = menu.el.getBoundingClientRect();
+    assert(r.left >= 0 && r.right <= innerWidth && menu.el.scrollWidth <= menu.el.clientWidth, `${r.left} to ${r.right}`);
+  } finally { menu.destroy(); button.remove(); }
+});

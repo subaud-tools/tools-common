@@ -152,22 +152,30 @@ async function load(url = GUIDE_URL) {
   return r.json();
 }
 
+// guideSheet is the Guide's sheet, with Close at its head's right end: a phone
+// has no Esc.
+function guideSheet(body) {
+  const s = sheet({ title: 'Guide', body });
+  s.el.classList.add('kit-guide-sheet');
+  s.el.querySelector('.kit-sheet-head').append(h('button', { class: 'kit-btn', type: 'button', 'data-action': 'close-guide', onclick: () => s.close() }, 'Close'));
+  return s;
+}
+
 // openGuide loads the guide and opens it in a sheet over the page, offering
-// the page's registered tour. Esc closes it.
+// the page's registered tour. Close, Esc or a press outside closes it. It opens
+// with the focus on the tool it shows.
 export async function openGuide(o = {}) {
   let body;
   try {
     const data = await load(o.url);
     let s = null;
     body = guideView(data, { tour: o.tour === undefined ? registeredTour() : o.tour, copy: o.copy, onTour: () => s && s.close() });
-    s = sheet({ title: 'Guide', body });
-    s.el.classList.add('kit-guide-sheet');
+    s = guideSheet(body);
+    body.querySelector('.kit-guide-pick.on')?.focus();
     return s;
   } catch (e) {
     body = h('p', { class: 'kit-empty' }, `The guide didn't load: ${e && e.message ? e.message : e}`);
-    const s = sheet({ title: 'Guide', body });
-    s.el.classList.add('kit-guide-sheet');
-    return s;
+    return guideSheet(body);
   }
 }
 

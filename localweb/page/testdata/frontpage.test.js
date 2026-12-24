@@ -1296,12 +1296,12 @@ test('sortedList: given a band, on a phone the switch is a compact picker that r
   const btn = pick.querySelector('.kit-pick-btn');
   assert(btn.getBoundingClientRect().width > 0, 'the picker shows');
   eq(btn.getBoundingClientRect().height, 28, 'a compact one');
-  eq(btn.textContent, 'recent');
+  eq(btn.textContent, 'sort: recent');
   btn.click();
   pick.querySelector('.kit-pick-opt[data-value="name"]').click();
   eq(namesOf(list.el), ['a.md', 'b.md', 'c.md']);
   eq(localStorage.getItem('kittest.sort'), 'name');
-  eq(b.el.querySelector('.kit-pick-btn').textContent, 'name');
+  eq(b.el.querySelector('.kit-pick-btn').textContent, 'sort: name');
   assert(b.el.querySelector('.kit-pick-btn') === btn && btn.isConnected, 'the picker stays in place');
   assert(doc.activeElement === btn, `after the redraw the picker has the focus (${doc.activeElement && doc.activeElement.className})`);
   eq(b.el.querySelector('.kit-sort .kit-chip.on').dataset.value, 'name', 'the chips follow');

@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture } from './harness.js';
 import { band, bar } from '/_kit/dom.js';
+import { badge } from '/_kit/marks.js';
 
 // The bar folds whenever its parts don't fit its line: the layout starter's
 // item page (served with the kit at /_kit/layout/) in a window of each width,
@@ -272,5 +273,19 @@ test('band: one fold entry and no menu ends the line at the band\'s own edge', a
     doc.querySelector('.kit-band').replaceWith(b.el);
     await sleep(50);
     eq(Math.round(b.el.getBoundingClientRect().right - btn.getBoundingClientRect().right), 24);
+  } finally { fixture().replaceChildren(); }
+});
+
+test('band: on a phone a badge under the title keeps its tint and room round its words', async () => {
+  const { doc } = await itemPage(390);
+  try {
+    const pill = badge('machine · installing tools', 'wait');
+    const b = band({ title: 'timewalk-workspace', beside: [pill, Object.assign(doc.createElement('span'), { textContent: 'tools updated 4 minutes ago' })] });
+    doc.querySelector('.kit-band').replaceWith(b.el);
+    await sleep(50);
+    assert(pill.parentElement.classList.contains('kit-band-sub'), 'under the title');
+    const cs = doc.defaultView.getComputedStyle(pill), r = pill.getBoundingClientRect(), row = pill.parentElement.getBoundingClientRect();
+    assert(parseFloat(cs.paddingLeft) >= 6 && cs.backgroundColor !== 'rgba(0, 0, 0, 0)', `${cs.paddingLeft} ${cs.backgroundColor}`);
+    assert(r.top >= row.top - 0.5 && r.bottom <= row.bottom + 0.5, 'whole');
   } finally { fixture().replaceChildren(); }
 });
