@@ -137,13 +137,12 @@ func LabelOption() string {
 
 // SessionLabel reads the label option and its manual flag for target (a pane
 // or session) on socket. manual is true only when <option>_manual is "1".
+// The flag comes first and the value is cut once, so a label may hold a ":";
+// tmux 3.4 and 3.5a print a control byte as text, so none can separate them.
 func SessionLabel(ctx context.Context, socket, target string) (label string, manual bool) {
 	opt := LabelOption()
-	raw := Query(ctx, socket, target, "#{"+opt+"}\x1f#{"+opt+"_manual}")
-	if raw == "" {
-		return "", false
-	}
-	label, flag, _ := strings.Cut(raw, "\x1f")
+	raw := Query(ctx, socket, target, "#{"+opt+"_manual}:#{"+opt+"}")
+	flag, label, _ := strings.Cut(raw, ":")
 	return label, flag == "1"
 }
 

@@ -8,6 +8,7 @@ tags and PRs.
 
 ### Fixed
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
+- `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
 
 ## 0.211.0
 
