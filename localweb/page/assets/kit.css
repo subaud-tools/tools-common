@@ -1429,6 +1429,9 @@ a.kit-index-main { text-decoration: none; }
   font-size: var(--kit-size-meta); line-height: 18px; white-space: nowrap;
   background: var(--kit-line); color: var(--kit-muted);
 }
+/* whole in a card's 18px head, and a pill's height in the band */
+.kit-card-head > .kit-pill.kit-badge { height: 18px; line-height: 16px; }
+.kit-band .kit-pill.kit-badge { height: 24px; line-height: 22px; }
 .kit-pill.kit-badge.t-you {
   background: color-mix(in srgb, var(--kit-signal) 14%, transparent); color: var(--kit-signal); font-weight: 600;
 }

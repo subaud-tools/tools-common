@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { h } from '/_kit/dom.js';
+import { band, card, h } from '/_kit/dom.js';
 import { badge, factList, notice, progressBar, statusDot, stepList, walkBar } from '/_kit/marks.js';
 import { agoText, timeText } from '/_kit/time.js';
 
@@ -78,4 +78,15 @@ test('walkBar: where you are, and its presses', () => {
   at('back').click();
   at('stop').click();
   eq(heard, ['back', 'stop']);
+});
+
+test('badge: whole in a card\'s head, and as high as a pill in the band', () => {
+  const inHead = badge('planned', 'you'), inBand = badge('planned', 'you');
+  const c = card({ head: 'PLAN1', body: 'x' });
+  c.querySelector('.kit-card-head').append(inHead);
+  const b = band({ title: 'x', beside: [inBand] });
+  fixture().append(c, b.el);
+  const head = box(c.querySelector('.kit-card-head'));
+  assert(box(inHead).top >= head.top - 0.5 && box(inHead).bottom <= head.bottom + 0.5, 'whole');
+  eq(box(inBand).height, 24);
 });
