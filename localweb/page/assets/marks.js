@@ -21,9 +21,11 @@ export function statusDot(tone, label) {
 
 // notice is a strip that says one thing and what to do about it: its words,
 // then its actions (Button values, or nodes) at the right end, under them when
-// there is no room. at 'page' it runs the full width of what it is in, right
-// under the band; else it is a tinted box in a card or over one. A danger
-// notice is an alert, any other a status.
+// there is no room. at 'page' it is about the whole page: the first thing in
+// the middle column (never between the band and the columns, which it would
+// push down), flush under the band and as wide as the column; else it is a
+// tinted box in a card or over one. A danger notice is an alert, any other a
+// status.
 export function notice({ tone = 'you', body, actions = [], at = 'card' }) {
   return h('div', { class: `kit-notice t-${tone}${at === 'page' ? ' page' : ''}`, role: tone === 'danger' ? 'alert' : 'status' },
     h('div', { class: 'kit-notice-body' }, body),

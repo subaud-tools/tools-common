@@ -126,7 +126,7 @@ export function bar(o) {
     sectionPick.hidden = !sectionsShown || sections.length < 2;
     sectionPick.replaceChildren(sections.length < 2 ? '' : rowMenu({
       label: on ? `Sections: ${on.label}` : 'Sections', buttonClass: `kit-ctl${on ? ' on' : ''}`, align: 'left',
-      glyph: `${on ? on.label : 'Go to'} ▾`,
+      glyph: [h('span', null, on ? on.label : 'Go to'), ' ▾'],
       items: sections.map(s => ({ label: name(s), action: `section-${s.id}`, current: s === on, run: () => o.onSection && o.onSection(s.id) })),
     }));
     if (had) sectionPick.querySelector('button')?.focus();
@@ -549,7 +549,7 @@ function barMore(groups) {
 // width, the band is measured short of room, kit-band-folded, and the fold
 // (an end fold too) goes into the ⋯ as on a phone, back as soon as it fits
 // (a band with fold entries or something beside its title watches its line). On a phone, where
-// the line would cut the last thing beside the title to under 96px, what is
+// the line would cut the last thing beside the title, what is
 // beside it goes on a small line of its own under the title. A title too long for the line
 // alone shrinks last. setPicked holds a list's picked actions (sortedList's
 // pick actions set them): fold entries after the page's own, kept apart so
@@ -577,7 +577,7 @@ export function band(o) {
   const foldEl = h('span', { class: 'kit-band-fold' });
   const foldEndEl = h('span', { class: 'kit-band-fold kit-band-fold-end' });
   const endEl = h('div', { class: 'kit-band-end' });
-  // On a phone, where the line leaves the last thing beside the title only a few letters,
+  // On a phone, where the line would cut the last thing beside the title,
   // what is beside it goes on a small line of its own under it (tuck).
   const subEl = h('div', { class: 'kit-band-sub' });
   let besideEls = [];
@@ -667,7 +667,7 @@ export function band(o) {
   const tuck = () => {
     const last = besideEls.at(-1);
     if (el.clientWidth > 640) return;
-    if (last?.nodeType !== 1 || last.clientWidth >= 96 || last.scrollWidth <= last.clientWidth + 1) return;
+    if (last?.nodeType !== 1 || last.scrollWidth <= last.clientWidth + 1) return;
     subEl.replaceChildren(...besideEls);
     line.after(subEl);
   };

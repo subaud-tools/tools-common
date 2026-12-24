@@ -320,7 +320,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* where they don't fit even with the status in the ⋯ (dom.js fit sets
    data-pick), one button naming the section you are on opens them all */
 .kit-bar-section-pick { display: none; flex: 0 1 auto; min-width: 0; }
-.kit-bar-section-pick .kit-ctl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-bar-section-pick .kit-ctl { display: flex; max-width: 100%; white-space: pre; }
+.kit-bar-section-pick .kit-ctl > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .kit-bar-section-pick .kit-row-pop [aria-current] { background: var(--kit-signal-soft); }
 .kit-bar-section-pick .kit-n { color: var(--kit-muted); margin-left: 6px; }
 .kit-bar[data-pick] > .kit-bar-section-pick:not([hidden]) { display: block; }
@@ -470,7 +471,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 /* what is beside the title, on a small line under it where the title's own
-   line would cut it to a few letters (dom.js tuck) */
+   line would cut it (dom.js tuck) */
 .kit-band-sub {
   display: flex; align-items: center; gap: var(--kit-gap-tight); flex: none; height: 16px; margin-top: 2px;
   min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--kit-size-meta); line-height: 16px; color: var(--kit-muted);
@@ -1438,7 +1439,8 @@ a.kit-index-main { text-decoration: none; }
 .kit-dot.t-stopped { background: none; border: 1.5px solid var(--kit-muted); }
 
 /* a strip that says one thing and what to do about it (marks.js notice): a
-   tinted box in a card, or with page a full-width strip under the band */
+   tinted box in a card, or with page a strip across the top of the middle column,
+   taking back the column's own padding */
 .kit-notice {
   --tone: var(--kit-muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap);
   padding: 10px 14px; border-radius: var(--kit-radius-control); background: color-mix(in srgb, var(--tone) 9%, transparent); box-shadow: inset 3px 0 0 var(--tone);
@@ -1454,6 +1456,7 @@ a.kit-index-main { text-decoration: none; }
 .kit-notice > .kit-btns { flex: none; max-width: 100%; }
 .kit-notice .kit-btn:not(.fill) { background: var(--kit-card); }
 .kit-notice.page { border-radius: 0; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
+.kit-mid > .kit-notice.page { margin: -24px -24px 24px; }
 @media (width <= 640px) { .kit-notice.page { padding-inline: 12px; } }
 
 /* how far a thing is (marks.js progressBar): one fill, or a segment per part */

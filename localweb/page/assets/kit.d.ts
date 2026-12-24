@@ -2743,7 +2743,7 @@ export function badge(label: string, tone?: Tone | 'planned', o?: { title?: stri
 /** A row's state as a dot (i.kit-dot): a tone's colour, idle grey, stopped hollow. label says it to a screen reader and on hover; with none it is a mark beside words that say it. */
 export function statusDot(tone: Tone | 'idle' | 'stopped', label?: string): HTMLElement;
 
-/** A strip that says one thing and what to do about it (div.kit-notice): its words, then its actions at the right end, under them when there is no room. at 'page' runs it full width under the band; else it is a tinted box in a card. tone's default is you; danger is an alert, any other a status. */
+/** A strip that says one thing and what to do about it (div.kit-notice): its words, then its actions at the right end, under them when there is no room. at 'page' is about the whole page: put it first in the middle column, where it sits flush under the band, as wide as the column (never between the band and the columns); else it is a tinted box in a card. tone's default is you; danger is an alert, any other a status. */
 export function notice(o: { tone?: Tone; body: Node | string | Array<Node | string>; actions?: Array<Button | Node>; at?: 'card' | 'page' }): HTMLElement;
 
 /** One part of a progressBar: done, being done, waiting for someone, or to do. */
