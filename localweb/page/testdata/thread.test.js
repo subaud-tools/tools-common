@@ -1,4 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
+import { h } from '/_kit/dom.js';
 import { thread, threadMessage } from '/_kit/thread.js';
 
 const AT = '2026-10-30T12:00:00Z';
@@ -167,4 +168,21 @@ test('thread: the room under its last part is the room over its first', () => {
   const r = t.getBoundingClientRect(), kids = [...t.children];
   eq(Math.round(kids[0].getBoundingClientRect().top - r.top), Math.round(r.bottom - kids.at(-1).getBoundingClientRect().bottom));
   fixture().replaceChildren();
+});
+
+test('thread: an action sits at the name\'s right end, and a status over the note box', () => {
+  let closed = 0;
+  const box = h('textarea', { class: 'kit-note' });
+  const t = thread({ id: 'a', name: 'Agent · Install Go', messages: [], actions: [{ label: 'Close', run: () => closed++, data: { action: 'close-thread' } }],
+    status: h('p', { class: 'mine' }, 'working'), note: { el: box, box, send() {} } });
+  fixture().append(t);
+  t.querySelector('[data-action="close-thread"]').click();
+  eq(closed, 1);
+  assert(t.querySelector('.mine').nextElementSibling.matches('.kit-note-line'), 'the status is right over the box');
+  const [name, act] = t.querySelector('.kit-thread-top').children;
+  assert(act.getBoundingClientRect().left > name.getBoundingClientRect().left && act.getBoundingClientRect().top < name.getBoundingClientRect().bottom, 'on the name\'s line');
+});
+
+test('threadMessage: a state\'s own words can be replaced', () => {
+  eq(threadMessage({ id: 1, from: 'user', at: 'x', text: 'y', state: 'sent', stateLabel: 'waiting for an agent' }).querySelector('.kit-pill').textContent, 'waiting for an agent');
 });

@@ -1,7 +1,7 @@
 // frontpage.js: a front page's list, moved from diazo's. The parts take plain
 // values: a tool works out its own rows, counts and groups, keeps what is
 // chosen and redraws on a press.
-import { h, popOut, placePop, pickField } from './dom.js';
+import { button, h, popOut, placePop, pickField } from './dom.js';
 import { remembered } from './remembered.js';
 import { confirm } from './sheet.js';
 
@@ -9,7 +9,8 @@ import { confirm } from './sheet.js';
 // per item. Several can be chosen; All is on when none is. onToggle hears the
 // value pressed, '' for All. An item's subs are rows of their own, indented
 // right after it, drawn only while it or one of them is chosen; All counts the
-// top items alone.
+// top items alone. An item with no count draws no number, and All draws one
+// only when an item has one.
 export function filterRow({ label, items, chosen, onToggle }) {
   const row = ({ value, label: text, count }, sub) => {
     const on = value ? chosen.includes(value) : !chosen.length;
@@ -22,9 +23,10 @@ export function filterRow({ label, items, chosen, onToggle }) {
         onclick: () => onToggle(value),
       },
       h('span', { class: 'kit-index-title' }, text),
-      h('span', { class: 'kit-meta' }, String(count))));
+      count === undefined || count === null ? null : h('span', { class: 'kit-meta' }, String(count))));
   };
-  const total = items.reduce((n, it) => n + it.count, 0);
+  const counted = items.filter(it => it.count !== undefined && it.count !== null);
+  const total = counted.length ? counted.reduce((n, it) => n + it.count, 0) : undefined;
   return h('section', { class: 'kit-index-section kit-filter-row' },
     h('div', { class: 'kit-label' }, label),
     h('ul', { class: 'kit-index-rows' }, row({ value: '', label: 'All', count: total }), items.flatMap(it => {
@@ -35,13 +37,14 @@ export function filterRow({ label, items, chosen, onToggle }) {
 }
 
 // statusPills draws the pills in the stage track's joined bar, each count
-// after a dot (Open · 8). A pill with no count is hidden unless chosen. The
-// value '' is the tool's All, on when none is chosen.
+// after a dot (Open · 8). A pill with no count is hidden unless chosen, or always
+// is set: a filter that has nothing to count (Turned on), drawn with no number
+// when count is left out. The value '' is the tool's All, on when none is chosen.
 export function statusPills({ pills, chosen, onToggle, label = 'Filter by status' }) {
   const on = value => (value ? chosen.includes(value) : !chosen.length);
   return h('nav', { class: 'kit-stages', 'aria-label': label },
     h('span', { class: 'kit-stages-bar' },
-      pills.filter(p => on(p.value) || p.count).map(p =>
+      pills.filter(p => on(p.value) || p.count || p.always).map(p =>
         h('button', {
           class: `kit-stage${on(p.value) ? ' now' : ''}`,
           type: 'button',
@@ -53,10 +56,11 @@ export function statusPills({ pills, chosen, onToggle, label = 'Filter by status
 
 // Append a filter to the joined statusPills row. Keep the fill in step
 // with the words on both a menu pick and a quiet set by the page.
-export function statusPick(row, { label, choices, value = '', onPick }) {
+export function statusPick(row, { label, choices, value = '', onPick, search }) {
   const fill = v => field.el.classList.toggle('now', Boolean(v));
   const field = pickField({
     label, choices, value, labelHidden: true, size: 'compact',
+    search,
     reads: c => c?.value ? `${label}: ${c.label}` : label,
     onPick(v) { fill(v); onPick?.(v); },
   });
@@ -317,7 +321,8 @@ function columnLayout(columns, orders, chosen, choose, picking, root) {
       el.style.setProperty('--cols', tracks);
     },
     list(rows, label) {
-      return h('ul', { class: 'kit-group-rows kit-cols', role: 'table', 'aria-label': label || null }, head(), rows);
+      // columns with no label at all have no header to draw
+      return h('ul', { class: 'kit-group-rows kit-cols', role: 'table', 'aria-label': label || null }, columns.some(c => c.label) ? head() : null, rows);
     },
     // A pick row's box goes in a cell of its own (span.kit-cols-box), out of
     // the columns, so the row holds only cells.
@@ -553,7 +558,8 @@ let dragging = null;
 // while none is kept. Every group is drawn alike. A grouping with menu(key,
 // rows) gives each group the page's own items: the grip is then only dragged
 // (a span, as boxGrid's), and a ⋯ at the heading's end holds the Move items,
-// a line, then the page's items.
+// a line, then the page's items. action(key, rows), when given, is one button
+// (button's values, or a node; null for none) at the heading's end, before its ⋯.
 function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox, onFold, cols }) {
   const orderKey = `${name}.order.${groups.name}`;
   const byKey = new Map();
@@ -611,8 +617,9 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
       grip.draggable = true;
       grip.title = 'Drag, or press for Move up and Move down';
     }
+    const act = groups.action?.(k, inGroup);
     const sec = h('section', { class: 'kit-card kit-group', 'data-group': k },
-      h('div', { class: 'kit-group-line' }, lead, headBox ? headBox(inGroup) : null, head, more),
+      h('div', { class: 'kit-group-line' }, lead, headBox ? headBox(inGroup) : null, head, act ? h('span', { class: 'kit-group-act' }, act instanceof Node ? act : button(act)) : null, more),
       rowList(rows, cols, label));
     const foldKey = `${name}.folded.${k}`;
     const set = on => {
@@ -709,7 +716,8 @@ export function groupList({ groups, folded, onFold }) {
 // danger and disabled as the item is, its href a link) in the same
 // div.kit-row-menu, with no ⋯; its detail becomes the button's title and its
 // accessible description. keepMenu draws the ⋯ even for one item (the band's
-// lone entry once the band has folded for room).
+// lone entry once the band has folded for room). align 'left' puts the menu on
+// the button's left edge first (the bar's sections).
 export function rowMenu(o) {
   const real = o.items.filter(it => !it.separator && it.heading === undefined);
   if (real.length === 1 && !o.keepMenu) return h('div', { class: 'kit-row-menu' }, itemButton(real[0]));
@@ -734,7 +742,7 @@ function itemButton(it) {
 // menuButton is rowMenu's ⋯ and its menu, whatever it holds. glyph replaces
 // the ⋯, lead goes before the button in the wrapper and wrapClass is added to
 // it (comboButton's ▾).
-function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row-more', glyph = '⋯', lead = [], wrapClass = '' }) {
+function menuButton({ label, items, onMenu, open = false, align, buttonClass = 'kit-row-more', glyph = '⋯', lead = [], wrapClass = '' }) {
   const btn = h('button', {
     class: buttonClass,
     type: 'button',
@@ -761,7 +769,7 @@ function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row
   };
   const place = e => {
     if (e?.type !== 'scroll') fit();
-    placePop(btn, pop, { right: true });
+    placePop(btn, pop, { right: align !== 'left' });
   };
   const { show, close } = popOut({ wrap, btn, pop, onToggle: onMenu, place });
   btn.addEventListener('click', () => {
@@ -813,11 +821,12 @@ export function rowSlots(slots, widths = []) {
 // opens the kit's row menu listing more ([{ label, run, danger? }], any
 // rowMenu item), placed by placePop so it stays on screen. With more empty it
 // is the main button alone.
-export function comboButton({ label, fill = false, danger = false, run, more = [] }) {
+// disabled turns off both, and title and data are the main button's (button).
+export function comboButton({ label, fill = false, danger = false, run, more = [], title, data, disabled }) {
   const tone = `${fill ? ' fill' : ''}${danger ? ' danger' : ''}`;
-  const main = h('button', { class: `kit-btn${tone}`, type: 'button', onclick: () => run() }, label);
+  const main = button({ label, fill, danger, run, title, data, disabled });
   if (!more.length) return h('div', { class: 'kit-combo' }, main);
-  return menuButton({
+  const el = menuButton({
     label: `More ways: ${label}`,
     items: more,
     buttonClass: `kit-btn kit-combo-more${tone}`,
@@ -825,4 +834,6 @@ export function comboButton({ label, fill = false, danger = false, run, more = [
     lead: [main],
     wrapClass: 'kit-combo',
   });
+  if (disabled) el.querySelector('.kit-combo-more').disabled = true;
+  return el;
 }

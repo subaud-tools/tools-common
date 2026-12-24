@@ -21,6 +21,9 @@ export interface TabsView {
   // fresh loads tab id again in a new frame in place, though its address is
   // unchanged: its page may have moved inside the frame.
   fresh(id: string): void;
+  // listen opens the list's stream again when the browser gave it up: an answer
+  // that wasn't the stream (a proxy's 502) closes it for good.
+  listen(): void;
 }
 
 // changed hears each list the page shows, with the one it showed before:
@@ -178,17 +181,24 @@ export function startTabs(
   };
   reload.addEventListener('click', () => fresh(current.selected));
 
-  const stream = new EventSource(`${api}stream?session=${encodeURIComponent(session)}`);
-  stream.onmessage = (ev) => {
-    const data = ev.data as string;
-    const again = last === data;
-    last = data;
-    render(JSON.parse(data) as TabList, again, true);
-    heard = true;
+  const open = (): EventSource => {
+    const s = new EventSource(`${api}stream?session=${encodeURIComponent(session)}`);
+    s.onmessage = (ev) => {
+      const data = ev.data as string;
+      const again = last === data;
+      last = data;
+      render(JSON.parse(data) as TabList, again, true);
+      heard = true;
+    };
+    // A stream that reconnects sends its list again: that is no open.
+    s.onerror = () => {
+      last = null;
+    };
+    return s;
   };
-  // A stream that reconnects sends its list again: that is no open.
-  stream.onerror = () => {
-    last = null;
+  let stream = open();
+  const listen = (): void => {
+    if (stream.readyState === EventSource.CLOSED) stream = open();
   };
   render(current);
   const from = (source: MessageEventSource | null): Tab | undefined => {
@@ -199,5 +209,5 @@ export function startTabs(
     return undefined;
   };
 
-  return { list: () => current, from, take: (l) => render(l), fresh };
+  return { list: () => current, from, take: (l) => render(l), fresh, listen };
 }

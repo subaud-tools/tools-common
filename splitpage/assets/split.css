@@ -330,12 +330,6 @@ body {
 #take-here[hidden] {
   display: none;
 }
-#start-again,
-#take-here {
-  padding: 6px 14px;
-  font: inherit;
-  cursor: pointer;
-}
 #divider {
   position: relative;
   z-index: 5;

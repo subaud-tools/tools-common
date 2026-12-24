@@ -295,3 +295,12 @@ test('confirm: setDisabled and disabled turn the action off and on', () => {
     assert(actionBtn(c).disabled, 'disabled again');
   } finally { c.close(); }
 });
+
+test('sheet: setAction changes one of its buttons in place', () => {
+  const s = sheet({ title: 'Move', actions: [{ label: 'Next', fill: true }, { label: 'Cancel' }] });
+  s.setAction(0, { label: 'Finish', disabled: true });
+  s.setAction(1, { hidden: true });
+  const [a, b] = s.el.querySelectorAll('.kit-btns .kit-btn');
+  eq([a.textContent, a.disabled, b.hidden, b.textContent], ['Finish', true, true, 'Cancel']);
+  s.close();
+});

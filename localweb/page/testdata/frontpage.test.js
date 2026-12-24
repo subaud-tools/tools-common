@@ -2171,3 +2171,39 @@ test('sortedList columns: a screen reader hears each group as a table, its heade
   eq([plain.getAttribute('role'), plain.getAttribute('aria-label')], ['table', null], 'with no groups, a table with no name of its own');
   cfresh();
 });
+
+test('statusPills and filterRow: a filter with nothing to count shows, with no number', () => {
+  const pills = statusPills({ pills: [{ value: '', label: 'All' }, { value: 'on', label: 'Turned on', always: true }, { value: 'gone', label: 'Gone' }, { value: 'b', label: 'Behind', count: 4 }], chosen: [], onToggle() {} });
+  eq([...pills.querySelectorAll('.kit-stage')].map(p => p.textContent), ['All', 'Turned on', 'Behind · 4']);
+  const el = filterRow({ label: 'Packages', items: [{ value: 'core', label: 'core' }, { value: 'pi', label: 'pi' }], chosen: [], onToggle() {} });
+  eq([el.querySelectorAll('.kit-filter').length, el.querySelectorAll('.kit-meta').length], [3, 0]);
+});
+
+test('sortedList: columns with no labels draw no header, and a phone draws no line for an empty cell', async () => {
+  const doc = await sortWindow(390);
+  const mk = labels => sortedList({ name: 'bare', orders: [{ value: 'a', label: 'a', compare: () => 0 }], items: [1], empty: '',
+    columns: labels.map((label, i) => ({ key: `c${i}`, label })), row: () => h('li', null, h('span', null, 'one'), h('span')) }).el;
+  const bare = mk([undefined, undefined]);
+  eq(bare.querySelectorAll('.kit-cols-head').length, 0);
+  const named = mk(['Name', 'Doing']);
+  doc.body.append(named);
+  eq(doc.defaultView.getComputedStyle(named.querySelector('[data-col="c1"]:not(.kit-col-head)')).display, 'none');
+  fixture().replaceChildren();
+});
+
+test('sortedList: a group\'s action is a button at its heading\'s end, before the ⋯', () => {
+  const heard = [];
+  const { el } = sortedList({ name: 'acts', orders: [{ value: 'a', label: 'a', compare: () => 0 }], items: [1, 2], empty: '', row: () => h('li', null, 'x'),
+    groups: { name: 'g', order: [], key: n => ({ key: `k${n}`, label: `K${n}` }), menu: () => [{ label: 'Open', run() {} }],
+      action: (k, rows) => (k === 'k1' ? { label: 'New work', run: () => heard.push([k, rows.length]) } : null) } });
+  fixture().append(el);
+  const [one, two] = el.querySelectorAll('.kit-group-line');
+  one.querySelector('.kit-group-act .kit-btn').click();
+  eq([heard, two.querySelector('.kit-group-act')], [[['k1', 1]], null]);
+  assert(one.querySelector('.kit-group-act').nextElementSibling.matches('.kit-row-menu'), 'before the ⋯');
+});
+
+test('comboButton: disabled turns off both its buttons, and data is the main one\'s', () => {
+  const c = comboButton({ label: 'New work', run() {}, more: [{ label: 'Here', run() {} }], disabled: true, data: { action: 'new' } });
+  eq([...c.querySelectorAll(':scope > button')].map(b => [b.disabled, b.dataset.action || '']), [[true, 'new'], [true, '']]);
+});

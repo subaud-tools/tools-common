@@ -37,6 +37,20 @@
                        buttons, the band's two lines
      --kit-gap-tight   the space between controls in a row (8px), and under
                        a label (a sheet's head, the thread's)
+     --kit-indent      one level in (26px): a tree's children under their
+                       parent, a line under a tick's words
+   SHAPE AND TYPE, the sizes most parts use, so a tool's own part matches them:
+     --kit-radius         a card's, a sheet's and a menu's corner (8px)
+     --kit-radius-control a control's: a button, a field, a pill (6px)
+     --kit-size-title     the band's title (18px)
+     --kit-size-body      words in a card's row or a message (14px)
+     --kit-size-control   a button, a menu's line (13px)
+     --kit-size-meta      a muted line, a mono note (12px)
+     --kit-size-label     a small capital label (10.5px)
+     --kit-leading        the line height of small text that wraps (1.45)
+   WIDTHS: a media query can't read a token, so the width lines are
+   KIT_WIDTHS in frame.js (phone 640, one column 999, two 1319). A tool's CSS
+   asks for the frame's class instead: .kit-narrow, .kit-two.
    A stack (.kit-stack) owns the space between its parts: its parts carry no
    margins and its lines no padding of their own, and a line's rule sits in
    the middle of the gap.
@@ -78,6 +92,15 @@
   --kit-pad-x: 16px;
   --kit-gap: 12px;
   --kit-gap-tight: 8px;
+  --kit-indent: 26px;
+  --kit-radius: 8px;
+  --kit-radius-control: 6px;
+  --kit-size-title: 18px;
+  --kit-size-body: 14px;
+  --kit-size-control: 13px;
+  --kit-size-meta: 12px;
+  --kit-size-label: 10.5px;
+  --kit-leading: 1.45;
 }
 html[data-theme="light"] { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
@@ -105,7 +128,7 @@ code { font: .88em var(--kit-mono); }
   z-index: 100;
   background: var(--kit-card);
   border: 1px solid var(--kit-line);
-  border-radius: 8px;
+  border-radius: var(--kit-radius);
   box-shadow: var(--kit-lift);
 }
 
@@ -134,7 +157,7 @@ code { font: .88em var(--kit-mono); }
    of its own when less than 10em is left; empty it takes no space, and one
    line fits the row's height */
 .kit-sheet > .kit-btns { align-items: center; }
-.kit-sheet-error { flex: 1 1 10em; min-width: 0; margin: 0; color: var(--kit-danger); font: 12px var(--kit-mono); overflow-wrap: anywhere; }
+.kit-sheet-error { flex: 1 1 10em; min-width: 0; margin: 0; color: var(--kit-danger); font: var(--kit-size-meta) var(--kit-mono); overflow-wrap: anywhere; }
 .kit-sheet-error:empty { display: none; }
 
 /* a wide sheet (sheet({ wide: true })) holds a list: with an element marked
@@ -153,22 +176,22 @@ code { font: .88em var(--kit-mono); }
    pager and the typed field, one under another */
 .kit-repo-pick { display: flex; flex-direction: column; gap: 8px; }
 .kit-repo-pick > .kit-repo-owners { margin-top: 0; }
-.kit-repo-all { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
-.kit-repo-count, .kit-repo-meta, .kit-repo-pager { font: 12px var(--kit-mono); color: var(--kit-muted); }
+.kit-repo-all { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--kit-size-body); }
+.kit-repo-count, .kit-repo-meta, .kit-repo-pager { font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 .kit-repo-count, .kit-repo-meta { white-space: nowrap; }
 .kit-repo-rows { border-top: 1px solid var(--kit-line); border-bottom: 1px solid var(--kit-line); }
-.kit-repo-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-top: 1px solid var(--kit-line); font-size: 14px; }
+.kit-repo-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-top: 1px solid var(--kit-line); font-size: var(--kit-size-body); }
 .kit-repo-row:first-child { border-top: 0; }
 .kit-repo-name { flex: 1 1 auto; min-width: 0; }
 .kit-repo-name > span { min-width: 0; overflow-wrap: anywhere; }
 .kit-repo-had { color: var(--kit-muted); }
-.kit-repo-mark { padding: 0; border: 0; background: none; font: 12px var(--kit-mono); color: var(--kit-muted); white-space: nowrap; cursor: pointer; }
+.kit-repo-mark { padding: 0; border: 0; background: none; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); white-space: nowrap; cursor: pointer; }
 .kit-repo-mark.on { color: var(--kit-fg); }
-.kit-repo-msg { margin: 0; padding: 14px 2px; font-size: 14px; color: var(--kit-muted); }
+.kit-repo-msg { margin: 0; padding: 14px 2px; font-size: var(--kit-size-body); color: var(--kit-muted); }
 .kit-repo-pager { display: flex; align-items: center; gap: 10px; }
 .kit-repo-typed > .kit-field-label { margin: 6px 0 0; }
 .kit-repo-typed .kit-input { display: block; width: 100%; margin-top: 4px; }
-.kit-repo-typed-error { margin: 4px 0 0; font: 12px var(--kit-mono); color: var(--kit-danger); }
+.kit-repo-typed-error { margin: 4px 0 0; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-danger); }
 .kit-repo-typed-error:empty { display: none; }
 /* on a phone the name (its label reaching back over the row's indent) takes
    line one, and the mark and the meta share line two under the name, so the
@@ -180,14 +203,14 @@ code { font: .88em var(--kit-mono); }
 }
 
 /* the ? overlay */
-.kit-keys { width: min(440px, 92vw); font: 13px var(--kit-mono); }
+.kit-keys { width: min(440px, 92vw); font: var(--kit-size-control) var(--kit-mono); }
 .kit-keys .kit-label { margin: 14px 0 6px; }
 .kit-keys-row { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 3px 0; }
 .kit-keys-k { display: flex; gap: 4px; }
 .kit-keys kbd {
-  font: 12px var(--kit-mono);
+  font: var(--kit-size-meta) var(--kit-mono);
   border: 1px solid var(--kit-line);
-  border-radius: 6px;
+  border-radius: var(--kit-radius-control);
   padding: 0 6px;
   color: var(--kit-fg);
 }
@@ -225,7 +248,7 @@ code { font: .88em var(--kit-mono); }
   display: flex; align-items: center; gap: 10px; flex: none;
   height: 52px; padding: 0 20px;
   border-bottom: 1px solid var(--kit-line);
-  font: 13px var(--kit-mono);
+  font: var(--kit-size-control) var(--kit-mono);
 }
 .kit-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-right: 6px; }
 .kit-brand svg { width: 18px; height: 18px; }
@@ -244,20 +267,20 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-ctl.kit-bar-brand-more { height: 28px; padding: 0 8px; border-radius: 0 6px 6px 0; color: var(--kit-muted); }
 .kit-ctl.kit-bar-brand-more[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
-.kit-bar-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: 6px; padding: 0 6px; }
+.kit-bar-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 0 6px; }
 /* the workspace, its ⌂ and the diazo | cast | galley switch: drawn by cast's
    split page's own bar (splitpage), never by the kit's bar(), whose ▾ holds
    them instead */
-.kit-bar-ws { font-size: 13px; color: var(--kit-muted); text-decoration: none; white-space: nowrap; }
+.kit-bar-ws { font-size: var(--kit-size-control); color: var(--kit-muted); text-decoration: none; white-space: nowrap; }
 .kit-bar-ws::after { content: " ›"; }
-.kit-bar-switch { display: inline-flex; flex: none; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; }
-.kit-bar-switch a { padding: 3px 12px; font-weight: 700; font-size: 14px; color: var(--kit-muted); text-decoration: none; }
+.kit-bar-switch { display: inline-flex; flex: none; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); overflow: hidden; }
+.kit-bar-switch a { padding: 3px 12px; font-weight: 700; font-size: var(--kit-size-body); color: var(--kit-muted); text-decoration: none; }
 .kit-bar-switch a.on { background: var(--kit-signal-soft); color: var(--kit-fg); }
 .kit-ctl.kit-bar-home { flex: none; text-decoration: none; font-size: 16px; line-height: 1; padding: 4px 9px; }
 .kit-ctl.kit-bar-home.on { border-color: var(--kit-line); background: var(--kit-signal-soft); color: var(--kit-fg); }
 .kit-ctl {
-  font: 13px var(--kit-mono); color: var(--kit-fg); background: transparent;
-  border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 14px; cursor: pointer;
+  font: var(--kit-size-control) var(--kit-mono); color: var(--kit-fg); background: transparent;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 14px; cursor: pointer;
 }
 .kit-ctl.on { background: var(--kit-card); border-color: var(--kit-muted); }
 .kit-ctl .kit-n { color: var(--kit-muted); margin-left: 6px; }
@@ -265,7 +288,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-status[data-tone="signal"] { color: var(--kit-signal); }
 .kit-status[data-tone="danger"] { color: var(--kit-danger); }
 .kit-sp { flex: 1; }
-.kit-live { display: flex; align-items: center; gap: 8px; border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 12px; }
+.kit-live { display: flex; align-items: center; gap: 8px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 12px; }
 .kit-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--kit-ok); }
 .kit-live[data-state="polling"] i { background: var(--kit-wait); }
 .kit-live[data-state="down"] i { background: var(--kit-danger); }
@@ -275,17 +298,36 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-live.kit-signedout { color: var(--kit-danger); border-color: var(--kit-danger); }
 .kit-live.kit-signedout i { background: var(--kit-danger); }
 .kit-signin {
-  font: 700 12px var(--kit-mono); background: var(--kit-danger); color: var(--kit-bg);
+  font: 700 var(--kit-size-meta) var(--kit-mono); background: var(--kit-danger); color: var(--kit-bg);
   border: 0; border-radius: 4px; padding: 2px 10px; cursor: pointer;
 }
 .kit-signin:disabled { opacity: .6; cursor: default; }
-.kit-signin-note { color: var(--kit-muted); font-size: 12px; }
+.kit-signin-note { color: var(--kit-muted); font-size: var(--kit-size-meta); }
 .kit-primary {
-  font: 700 13px var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
-  border: 0; border-radius: 6px; padding: 7px 26px; cursor: pointer;
+  font: 700 var(--kit-size-control) var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
+  border: 0; border-radius: var(--kit-radius-control); padding: 7px 26px; cursor: pointer;
+}
+/* a label's short words on a phone (a bar's primary and account) */
+.kit-phone-words { display: none; }
+.kit-bar-account { flex: none; }
+.kit-bar-account .kit-ctl { padding: 4px 10px; white-space: nowrap; }
+@media (width <= 640px) {
+  .kit-wide-words { display: none; }
+  .kit-phone-words { display: inline; }
 }
 /* the section buttons' span: no box of its own above 640px */
 .kit-bar-sections { display: contents; }
+/* where they don't fit even with the status in the ⋯ (dom.js fit sets
+   data-pick), one button naming the section you are on opens them all */
+.kit-bar-section-pick { display: none; flex: 0 1 auto; min-width: 0; }
+.kit-bar-section-pick .kit-ctl { display: flex; max-width: 100%; white-space: pre; }
+.kit-bar-section-pick .kit-ctl > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kit-bar-section-pick .kit-row-pop [aria-current] { background: var(--kit-signal-soft); }
+.kit-bar-section-pick .kit-n { color: var(--kit-muted); margin-left: 6px; }
+.kit-bar[data-pick] > .kit-bar-section-pick:not([hidden]) { display: block; }
+/* a primary too long for a phone ends in an ellipsis (or give it short words:
+   setPrimary's short), so the section keeps its name */
+.kit-bar[data-pick] > .kit-primary { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
    placed under it, holds the live pill, Guide and theme, with the status
    first while the bar is folded. Its dot takes the live pill's tone: green
@@ -301,7 +343,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-tray {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   min-width: 160px; padding: 10px; color: var(--kit-fg);
-  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px;
+  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: var(--kit-radius);
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
 }
 .kit-bar-tray[popover] { position: fixed; inset: auto; margin: 0; overflow: hidden auto; overscroll-behavior: contain; }
@@ -319,8 +361,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    section buttons, the also-open (its dot and number), the ⋯ and the primary
    stay; the status goes into the ⋯ when it doesn't fit (data-fold). The
    section buttons keep their whole labels (tighter padding first); when they
-   still don't fit, their line scrolls sideways, so nothing ends past the
-   window's right edge. */
+   still don't fit they become one button with a menu (data-pick). Without
+   the bar's script (a mockup) their line scrolls sideways. */
 @media (width <= 640px) {
   .kit-bar { gap: 6px; padding: 0 12px; }
   .kit-bar .kit-ctl { padding: 4px 8px; }
@@ -347,6 +389,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-bar .kit-also-text { display: none; }
   .kit-bar .kit-also-btn::after { content: attr(data-n); }
 }
+.kit-bar[data-pick]:has(> .kit-bar-section-pick:not([hidden])) > .kit-bar-sections { display: none; }
 /* the bar's "also open" area: other work a click away, before the ⋯, on
    the bar at every width. The dot says who it waits on: you (signal), the
    agent (agent), nobody. */
@@ -355,7 +398,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-also-btn {
   display: inline-flex; align-items: center; gap: 7px; width: 22ch; white-space: nowrap; overflow: hidden;
   font: 12.5px var(--kit-mono); color: var(--kit-muted); background: transparent;
-  border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 10px; cursor: pointer;
 }
 .kit-also-btn[data-tone="you"] { color: var(--kit-fg); border-color: var(--kit-signal); }
 .kit-also-btn[aria-expanded="true"] { background: var(--kit-card); }
@@ -366,13 +409,13 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-also-menu { display: flex; flex-direction: column; gap: 2px; padding: 6px; width: min(460px, 92vw); }
 .kit-also-row {
   display: grid; grid-template-columns: 8px 1fr; column-gap: 9px; row-gap: 2px; align-items: center; text-align: left;
-  font: 13px var(--kit-sans); color: var(--kit-fg); background: transparent; border: 0; border-radius: 6px; padding: 7px 9px; cursor: pointer;
+  font: var(--kit-size-control) var(--kit-sans); color: var(--kit-fg); background: transparent; border: 0; border-radius: var(--kit-radius-control); padding: 7px 9px; cursor: pointer;
 }
 .kit-also-row:hover, .kit-also-row:focus-visible { background: var(--kit-card); }
 .kit-also-name { grid-column: 2; font-weight: 600; overflow-wrap: anywhere; }
 .kit-also-row[aria-current="page"] { background: var(--kit-card); cursor: default; }
-.kit-also-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: 6px; padding: 0 6px; }
-.kit-also-detail { grid-column: 2; font: 12px var(--kit-mono); color: var(--kit-muted); }
+.kit-also-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 0 6px; }
+.kit-also-detail { grid-column: 2; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 
 /* the band (dom.js band): the strip under the bar with the page's title.
    Measured from diazo's: 16px 24px padding on the panel ground over a
@@ -397,7 +440,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-band-line { display: flex; align-items: center; gap: 12px; height: 28px; min-width: 0; }
 .kit-band-title {
   flex: 0 1 auto; min-width: 0; margin: 0;
-  font: 700 18px/1.3 var(--kit-sans); letter-spacing: -.01em;
+  font: 700 var(--kit-size-title)/1.3 var(--kit-sans); letter-spacing: -.01em;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .kit-band-line > :not(.kit-band-title) { flex: none; }
@@ -430,6 +473,15 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   flex: 0 100000 auto; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* what is beside the title, on a small line under it where the title's own
+   line would cut it (dom.js tuck) */
+.kit-band-sub {
+  display: flex; align-items: center; gap: var(--kit-gap-tight); flex: none; height: 16px; margin-top: 2px;
+  min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--kit-size-meta); line-height: 16px; color: var(--kit-muted);
+}
+.kit-band-sub > * { flex: none; }
+.kit-band-sub > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kit-band .kit-band-sub > .kit-pill { display: block; height: 16px; line-height: 16px; padding: 0; background: none; border: 0; }
 .kit-band-under-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .kit-band-end { display: contents; }
 .kit-band-end > * { flex: none; margin-left: -4px; }
@@ -440,12 +492,15 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-band .kit-band-search {
   flex: 0 1000000 240px; width: 240px; min-width: 96px; height: 28px; padding-block: 0;
-  font: 13px var(--kit-mono);
+  font: var(--kit-size-control) var(--kit-mono);
 }
+.kit-band .kit-band-search:placeholder-shown { text-overflow: ellipsis; }
 /* the band's ⋯ has the kit's bordered control look (.kit-ctl) */
 .kit-band-more .kit-row-more {
-  min-width: 28px; height: 28px; padding: 0 4px; border: 1px solid var(--kit-line); border-radius: 6px;
+  min-width: 28px; height: 28px; padding: 0 4px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control);
 }
+/* each of its lines on one line, the menu as wide as the longest */
+.kit-band-more .kit-row-pop > [role="menuitem"] { white-space: nowrap; }
 .kit-band-line, .kit-band-under { flex: none; }
 .kit-band-under { display: flex; align-items: center; gap: var(--kit-gap-tight); height: 28px; min-width: 0; margin-top: var(--kit-gap); }
 .kit-band-under > .kit-band-under-end { flex: none; }
@@ -489,6 +544,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-band.kit-band-folded .kit-band-more.kit-band-lone-more .kit-row-pop .kit-band-fold-item { display: block; }
 /* the ⋯'s forms in one box (band draws it when there are two) */
 .kit-band-mores { display: flex; align-items: center; }
+/* on a wide page with only a phone's forms in it nothing shows, so it takes no room */
+@media (width > 640px) {
+  .kit-band:not(.kit-band-folded) .kit-band-mores:not(:has(> .kit-band-more:not(.kit-band-phone, .kit-band-lone, .kit-band-lone-more))) { display: none; }
+}
 .kit-band.kit-band-folded .kit-band-more .kit-row-pop .kit-band-fold-item { display: block; }
 .kit-band.kit-band-folded .kit-band-end > .kit-band-fold:first-child + * { margin-left: auto; }
 @media (width <= 640px) {
@@ -508,26 +567,26 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-lh { padding: 18px 20px 10px; }
 .kit-eyebrow, .kit-label {
-  font: 10.5px var(--kit-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--kit-muted);
+  font: var(--kit-size-label) var(--kit-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--kit-muted);
 }
 .kit-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .kit-chips:empty { display: none; }
 .kit-chip {
   font: 12.5px var(--kit-mono); color: var(--kit-muted); background: transparent;
-  border: 1px solid var(--kit-line); border-radius: 6px; padding: 2px 9px; cursor: pointer;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 2px 9px; cursor: pointer;
 }
 .kit-chip.on { color: var(--kit-fg); background: var(--kit-signal-soft); border-color: transparent; }
 .kit-chip .kit-n { margin-left: 5px; opacity: .8; }
 .kit-search {
   display: block; width: 100%; margin-top: 10px;
   font: 12.5px var(--kit-mono); color: var(--kit-fg); background: var(--kit-card);
-  border: 1px solid var(--kit-line); border-radius: 6px; padding: 5px 10px;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 5px 10px;
 }
 .kit-search::placeholder { color: var(--kit-muted); }
 .kit-rows { overflow: auto; flex: 1; min-height: 0; padding: 4px 12px 12px; }
 .kit-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
-  padding: 10px; border-radius: 8px; margin-bottom: 2px; cursor: pointer;
+  padding: 10px; border-radius: var(--kit-radius); margin-bottom: 2px; cursor: pointer;
 }
 .kit-row.has-box { grid-template-columns: 16px minmax(0, 1fr) auto; }
 .kit-row:hover, .kit-row.cur { background: var(--kit-card); }
@@ -535,7 +594,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-box { width: 14px; height: 14px; border: 1.5px solid var(--kit-muted); border-radius: 4px; margin-top: 5px; }
 .kit-row.sel .kit-box { background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-kicker { font: 11.5px var(--kit-mono); color: var(--kit-muted); }
-.kit-title { font-size: 14.5px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-title { font-size: 14.5px; line-height: var(--kit-leading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-sub { font-size: 12.5px; color: var(--kit-agent); margin-top: 2px; }
 .kit-meta { font: 11.5px var(--kit-mono); color: var(--kit-muted); padding-top: 2px; }
 .kit-foot {
@@ -548,14 +607,14 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-read { flex: 1; overflow: auto; min-width: 0; }
 .kit-doc { max-width: 640px; margin: 0 auto; padding: 44px 32px 60px; }
 .kit-doc p { margin: 0 0 16px; }
-.kit-kick { font: 12px var(--kit-mono); color: var(--kit-muted); }
+.kit-kick { font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 .kit-h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; font-weight: 700; margin: 10px 0 18px; }
-.kit-facts { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--kit-muted); margin-bottom: 26px; }
+.kit-facts { display: flex; gap: 18px; flex-wrap: wrap; font-size: var(--kit-size-body); color: var(--kit-muted); margin-bottom: 26px; }
 .kit-facts b { color: var(--kit-fg); font-weight: 600; }
 .kit-doc .kit-label { margin: 30px 0 10px; }
 
 /* hairline tables */
-.kit-table { background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px; overflow: hidden; margin: 0 0 8px; }
+.kit-table { background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: var(--kit-radius); overflow: hidden; margin: 0 0 8px; }
 .kit-tr {
   display: grid; grid-template-columns: 120px 70px 1fr; gap: 10px; align-items: center;
   padding: 9px 14px; border-top: 1px solid var(--kit-line); font-size: 14.5px;
@@ -564,7 +623,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 
 /* cards with a coloured edge; the card holds its own actions */
 .kit-card {
-  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px;
+  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: var(--kit-radius);
   padding: var(--kit-pad-y) var(--kit-pad-x); margin: 0 0 14px;
 }
 .kit-card.edge-signal { border-left: 3px solid var(--kit-signal); }
@@ -574,7 +633,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    sit centred on it and nothing wraps. The key (pushed right) gives way first,
    then the crumb, each with an ellipsis; a pill never shrinks. */
 .kit-card-head {
-  font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase;
+  font: var(--kit-size-label) var(--kit-mono); letter-spacing: .06em; text-transform: uppercase;
   color: var(--kit-muted); margin-bottom: var(--kit-gap-tight);
   display: flex; align-items: center; height: 18px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -584,6 +643,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .kit-card-head > .kit-card-crumb { flex-shrink: 1; }
+/* a small control at the head's right end (card's end) */
+.kit-card-head:has(> .kit-card-end) { height: 24px; overflow: visible; }
+.kit-card-end { margin-left: auto; flex: none; }
 .kit-card-head > .kit-card-key { margin-left: auto; flex-shrink: 1000; }
 .kit-card-head .kit-pill { line-height: 14px; padding-top: 1px; padding-bottom: 1px; }
 .kit-card.edge-signal .kit-card-head { color: var(--kit-signal); }
@@ -602,7 +664,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    A hidden part leaves no gap. A lone button keeps its own width. */
 .kit-stack { display: flex; flex-direction: column; gap: var(--kit-gap); }
 .kit-stack > :nth-child(n) { margin-block: 0; }
-.kit-stack > :is(button, a, .kit-btn, .kit-ctl, .kit-chip) { align-self: flex-start; }
+.kit-stack > :is(button, a, .kit-btn, .kit-ctl, .kit-chip, .kit-switch, .kit-badge) { align-self: flex-start; }
 .kit-stack > .kit-card-line { padding-block: 0; border-top: 0; position: relative; }
 .kit-stack > .kit-card-line:not(:first-child)::before {
   content: ""; position: absolute; left: 0; right: 0; top: calc(var(--kit-gap) / -2 - .5px);
@@ -613,9 +675,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* buttons: lowercase mono, outlined; one fill per card; red text destroys */
 .kit-btns { display: flex; gap: var(--kit-gap-tight); flex-wrap: wrap; }
 .kit-btn {
-  font: 13px var(--kit-mono); color: var(--kit-fg); background: transparent;
-  border: 1px solid var(--kit-line); border-radius: 6px; padding: 4px 12px; cursor: pointer;
+  font: var(--kit-size-control) var(--kit-mono); color: var(--kit-fg); background: transparent;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 12px; cursor: pointer;
 }
+.kit-btn:is(a) { text-decoration: none; }
 .kit-btn.fill { background: var(--kit-signal); border-color: var(--kit-signal); color: var(--kit-signal-ink); font-weight: 700; }
 .kit-btn.danger { color: var(--kit-danger); }
 .kit-btn:disabled { opacity: .45; cursor: default; }
@@ -637,10 +700,18 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 @media (width <= 640px) {
   .kit-card-line:has(.kit-row-slots) > .kit-card-line-main { flex-basis: 100%; }
 }
-.kit-card-line-side { font: 12px var(--kit-mono); color: var(--kit-muted); }
+/* a side that keeps its place at the right (cardLine's keep), and lines
+   beneath, one step in (its under) */
+.kit-card-line.keep > .kit-card-line-main { flex: 1 1 0; }
+@media (width <= 640px) {
+  .kit-card-line.keep > .kit-card-line-main { flex: 0 1 auto; }
+}
+.kit-card-line-under { flex: 1 0 100%; min-width: 0; padding-left: var(--kit-pad-x); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--kit-gap-tight); }
+.kit-card-line-under > * { margin-block: 0; }
+.kit-card-line-side { font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 .kit-card-line-meta { font: inherit; white-space: nowrap; }
 .kit-card-line:not(.kit-setting-line) > .kit-card-line-side > .kit-card-line-meta { white-space: normal; }
-.kit-card-line-act { font: 12px var(--kit-mono); }
+.kit-card-line-act { font: var(--kit-size-meta) var(--kit-mono); }
 .kit-card-line-act.danger { color: var(--kit-danger); }
 .kit-card-line-act:disabled { opacity: .45; cursor: default; }
 
@@ -660,7 +731,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   grid-template-columns: var(--kit-setting-name, 200px) minmax(0, var(--kit-setting-control, 320px)) minmax(min-content, 1fr);
 }
 .kit-setting-line-name { flex: 0 1 auto; grid-area: name; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kit-setting-line-hint { font-size: 13px; color: var(--kit-muted); }
+.kit-setting-line-hint { font-size: var(--kit-size-control); color: var(--kit-muted); }
 .kit-setting-line-control { grid-area: control; min-width: 0; }
 .kit-setting-line-control > .kit-field, .kit-setting-line-control > .kit-chip-pick { margin-top: 0; }
 .kit-setting-line-side { flex: 1 1 0; grid-area: side; display: flex; align-items: baseline; justify-content: flex-end; }
@@ -689,6 +760,56 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   }
 }
 
+/* a muted sentence (what a thing is, what a press did): words, where .kit-meta
+   is for counts, versions and keys in the mono face. A long path in it breaks. */
+.kit-say { margin: 0; font: var(--kit-size-control)/1.5 var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
+/* a card that stays in view (card's sticky and stickyActions) */
+.kit-card.kit-sticky-top { position: sticky; top: 0; z-index: 2; max-height: 45vh; overflow-y: auto; flex-shrink: 0; }
+.kit-card.kit-sticky-acts > .kit-btns { position: sticky; bottom: 0; z-index: 1; margin-bottom: calc(-1 * var(--kit-pad-y)); padding-block: var(--kit-gap-tight) var(--kit-pad-y); background: var(--kit-card); border-top: 1px solid var(--kit-line); }
+
+/* a long value shown as text (a path, a command): it keeps its spaces and
+   wraps anywhere */
+.kit-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* a field's line (fields.js fieldRow): inputs that grow beside menus, buttons
+   and units that keep their width, centred on one line that wraps only when
+   they don't fit, its help and its problem under it */
+.kit-field-lines { min-width: 0; }
+.kit-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight); min-width: 0; }
+.kit-field-row.start { align-items: flex-start; }
+.kit-field-part { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.kit-field-part.kit-field-part.grow { flex: 1 1 160px; }
+.kit-field-part.kit-meta { padding-top: 0; }
+.kit-field-part > .kit-field, .kit-field-part > .kit-chip-pick { margin: 0; }
+.kit-field-part > .kit-btn { white-space: nowrap; }
+:is(.kit-field-part, .kit-field-cell) > .kit-label-link { font: var(--kit-size-meta) var(--kit-mono); }
+/* a switch wider than a field's room wraps its choices */
+:is(.kit-setting-line-control, .kit-field-part, .kit-ver-head) > .kit-switch { max-width: 100%; flex-wrap: wrap; gap: 1px; background: var(--kit-line); }
+:is(.kit-setting-line-control, .kit-field-part, .kit-ver-head) > .kit-switch > button { flex: 1 1 auto; border-left: 0; background-color: var(--kit-card); }
+:is(.kit-setting-line-control, .kit-field-part, .kit-ver-head) > .kit-switch > button[aria-pressed="true"] { background-color: var(--kit-signal); }
+.kit-field-help, .kit-field-problem { margin: 4px 0 0; font: var(--kit-size-meta)/var(--kit-leading) var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
+.kit-field-problem { color: var(--kit-danger); }
+/* rows whose parts line up (fields.js fieldGrid): the columns are the tool's
+   (--field-cols); in less than 360px of its own width each row stacks, its
+   last part beside the one before it */
+.kit-field-grid { container-type: inline-size; display: flex; flex-direction: column; gap: var(--kit-gap); min-width: 0; }
+.kit-field-cells { display: grid; grid-template-columns: var(--field-cols); gap: 4px var(--kit-gap-tight); align-items: center; }
+.kit-field-cells:has(details, textarea) { align-items: start; }
+.kit-field-cell { min-width: 0; }
+.kit-field-cell > .kit-field { margin: 0; }
+@container (width < 360px) {
+  .kit-field-cells { grid-template-columns: minmax(0, 1fr) auto; }
+  .kit-field-cells > .kit-field-cell { grid-column: 1 / -1; }
+  .kit-field-cells > .kit-field-cell:nth-last-child(2):not(:first-child) { grid-column: 1; }
+  .kit-field-cells > .kit-field-cell:last-child:not(:first-child) { grid-column: 2; }
+}
+/* a list typed one item a row (fields.js rowsField), its adder under it */
+.kit-typed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--kit-gap-tight); min-width: 0; }
+.kit-typed-list { display: flex; flex-direction: column; gap: var(--kit-gap-tight); width: 100%; min-width: 0; }
+.kit-typed-list:empty { display: none; }
+.kit-typed .kit-field-row { flex-wrap: nowrap; }
+.kit-typed .kit-field-part.kit-field-part.grow { flex-basis: 0; }
+
 /* an opened row's inline detail (dom.js inlineDetail), under a tree row or a
    list row: a stack with the container padding on every side, so its last
    line has the room below it its first has above. Its setting lines share
@@ -702,22 +823,39 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto);
   }
 }
-.kit-detail-actions > .kit-row-slots { flex: 1 1 auto; }
+/* a fold among a detail's lines (fold's plain): its label as written, its own
+   lines a stack on the detail's columns */
+.kit-fold.plain { margin: 0; }
+.kit-fold.plain > summary { margin: 0; font: var(--kit-size-body) var(--kit-sans); letter-spacing: 0; text-transform: none; color: var(--kit-fg); }
+.kit-fold.plain > .kit-fold-body { display: flex; flex-direction: column; gap: var(--kit-gap); margin-top: var(--kit-gap); }
+.kit-fold.plain > .kit-fold-body > * { margin-block: 0; }
+.kit-fold.plain > .kit-fold-body > .kit-card-line { padding-block: 0; border-top: 0; }
+@media (width > 640px) {
+  .kit-detail .kit-fold.plain > .kit-fold-body { padding-left: 0; margin-left: 0; }
+  .kit-detail .kit-fold.plain > .kit-fold-body > .kit-setting-line.with-control { grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto); }
+}
+/* on a picked row's tint a detail's plain buttons and chips keep the card's
+   surface, and a chosen chip has the signal's edge */
+.kit-tree-node.sel > .kit-tree-under :is(.kit-btn:not(.fill), .kit-chip) { background-color: var(--kit-card); }
+.kit-tree-node.sel > .kit-tree-under .kit-chip { border-color: color-mix(in srgb, var(--kit-muted) 45%, transparent); }
+.kit-tree-node.sel > .kit-tree-under .kit-chip.on { background: linear-gradient(var(--kit-signal-soft), var(--kit-signal-soft)), var(--kit-card); border-color: var(--kit-signal); }
+.kit-detail .kit-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-detail-actions > .kit-row-slots { flex: 1 1 auto; justify-content: start; }
 
 /* a labelled text field (dom.js textField) */
 .kit-field { margin-top: 10px; }
 .kit-field:first-child { margin-top: 0; }
-.kit-field-label { display: block; margin: 0 0 4px; font: 12px var(--kit-mono); color: var(--kit-muted); }
+.kit-field-label { display: block; margin: 0 0 4px; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 .kit-input {
   display: block; box-sizing: border-box; width: 100%; font: 14.5px var(--kit-sans); color: var(--kit-fg);
-  background: var(--kit-bg); border: 1px solid var(--kit-line); border-radius: 6px; padding: 6px 10px;
+  background: var(--kit-bg); border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 6px 10px;
 }
 .kit-input.mono { font-family: var(--kit-mono); }
 /* textField with lines: a pasted config keeps its lines and scrolls sideways */
-textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; overflow-x: auto; }
+textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-space: pre; overflow-x: auto; }
 .kit-input::placeholder { color: var(--kit-muted); }
 .kit-input:focus-visible { outline: 1px solid var(--kit-signal); outline-offset: 0; }
-.kit-field-hint { font-size: 13px; color: var(--kit-muted); margin: 6px 0 0; }
+.kit-field-hint { font-size: var(--kit-size-control); color: var(--kit-muted); margin: 6px 0 0; }
 
 /* the add-workspace form (dom.js addWorkspaceForm), inset under the field
    that opens it: a rule down its left edge */
@@ -731,6 +869,8 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-tick-list > .kit-tick { max-width: 100%; }
 .kit-tick-list > .kit-tick > span { min-width: 0; overflow-wrap: anywhere; }
 .kit-tick-list .kit-meta { display: block; padding-top: 2px; }
+/* with a detail the box is level with the words, not with both lines */
+.kit-tick-list > .kit-tick:has(> span > .kit-meta) { align-items: baseline; }
 /* a fixed tick (tickList's disabled item): its words muted, no pointer */
 .kit-tick:has(input:disabled) { color: var(--kit-muted); cursor: default; }
 
@@ -748,13 +888,22 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-pick-btn.blank .kit-pick-label { color: var(--kit-muted); }
 /* pickField's size compact, for a bar or a band: the button 28px high with
    12px words, centred with no padding above or below; the menu as ever */
-.kit-pick-compact .kit-pick-btn { height: 28px; padding-block: 0; font-size: 12px; }
+.kit-pick-compact .kit-pick-btn { height: 28px; padding-block: 0; font-size: var(--kit-size-meta); }
 .kit-pick-pop.kit-row-pop {
   width: max-content; max-width: min(340px, calc(100vw - 16px)); box-sizing: border-box;
 }
 .kit-pick-pop .kit-pick-opt.on { background: var(--kit-signal-soft); }
 .kit-pick-name { display: block; }
-.kit-pick-detail { display: block; margin-top: 2px; font-size: 12px; color: var(--kit-muted); white-space: normal; }
+.kit-pick-pop > .kit-pick-find { position: sticky; top: 0; z-index: 1; margin: 0 0 4px; font-size: var(--kit-size-control); }
+/* a long menu with a detail on each choice (pickField's menu: 'list'): wide
+   enough for each detail on one line, its rows close together so about twenty
+   show at once */
+.kit-pick-pop.kit-row-pop.kit-pick-list { max-width: min(560px, calc(100vw - 12px)); padding: 4px; }
+.kit-pick-list .kit-pick-opt { padding: 1px 9px; }
+.kit-pick-list .kit-row-head { padding: 2px 9px 0; line-height: 14px; }
+.kit-pick-list .kit-pick-name { line-height: 15.5px; }
+.kit-pick-list .kit-pick-opt > .kit-pick-detail { margin-top: 0; font-size: 11.5px; line-height: 13px; }
+.kit-pick-detail { display: block; margin-top: 2px; font-size: var(--kit-size-meta); color: var(--kit-muted); white-space: normal; }
 /* a label kept for a screen reader and not drawn (pickField and chipPick's
    labelHidden): in the page, taking no room */
 .kit-label-hidden {
@@ -789,7 +938,7 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-tag-field > .kit-chip-pick, .kit-tag-adder > .kit-chip-pick { margin-top: 0; }
 
 /* a confirm box inside a card (dom.js confirmBox): a signal or danger tint */
-.kit-confirm { margin-top: 10px; padding: 12px 14px; border-radius: 6px; font-size: 14.5px; }
+.kit-confirm { margin-top: 10px; padding: 12px 14px; border-radius: var(--kit-radius-control); font-size: 14.5px; }
 .kit-confirm.signal { background: var(--kit-signal-soft); }
 .kit-confirm.danger { background: color-mix(in srgb, var(--kit-danger) 6%, transparent); }
 .kit-confirm-body p { margin: 0 0 8px; }
@@ -805,8 +954,10 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-empty-card-text:last-child { margin-bottom: 0; }
 
 /* pills */
-.kit-pill { font: 11px var(--kit-mono); border-radius: 6px; padding: 1px 7px; }
+.kit-pill { font: 11px var(--kit-mono); border-radius: var(--kit-radius-control); padding: 1px 7px; white-space: nowrap; }
 .kit-pill.wait { color: var(--kit-wait); background: color-mix(in srgb, var(--kit-wait) 10%, transparent); }
+.kit-pill.danger { color: var(--kit-danger); background: color-mix(in srgb, var(--kit-danger) 10%, transparent); }
+.kit-pill.muted { color: var(--kit-muted); }
 .kit-pill.ok { color: var(--kit-ok); background: color-mix(in srgb, var(--kit-ok) 10%, transparent); }
 
 /* a message's state (tools-common/msgstate; messagePill). Waiting is the wait
@@ -828,7 +979,7 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 /* code: a gutter and the source, side by side; scrolls, never wraps */
 .kit-code {
   display: grid; grid-template-columns: auto 1fr; overflow-x: auto;
-  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px;
+  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: var(--kit-radius);
   margin: 0 0 16px;
 }
 .kit-code pre { margin: 0; padding: 10px 14px; font: 12.5px/1.6 var(--kit-mono); white-space: pre; tab-size: 4; }
@@ -844,7 +995,7 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 /* the inline note */
 .kit-note {
   width: 100%; font: 14.5px var(--kit-sans); color: var(--kit-fg); background: var(--kit-card);
-  border: 1px solid var(--kit-line); border-radius: 6px; padding: 6px 10px;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 6px 10px;
 }
 .kit-note:focus-visible { outline: 1px solid var(--kit-signal); outline-offset: 0; }
 
@@ -866,7 +1017,7 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
    column up to 1100px, left-aligned: one cap for every page, a tool's card
    class included (an empty card keeps its own roomier padding). A list's cards (sortedList, groups) keep the cap outside
    the frame too. The wide view (frame's wide) lifts the cap. */
-.kit-mid .kit-card:not(.kit-empty-card) { padding: 14px 16px; border-radius: 8px; }
+.kit-mid .kit-card:not(.kit-empty-card) { padding: 14px 16px; border-radius: var(--kit-radius); }
 .kit-mid .kit-card, .kit-sorted > .kit-card, .kit-group.kit-card { max-width: 1100px; }
 /* a front page has no right column: the empty track is 0 wide, so the middle
    runs to the window's edge. The wide view (frame's wide) runs the middle
@@ -881,9 +1032,9 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-col-toggle {
   position: sticky; top: 8px; z-index: 3; display: block;
   margin: 8px 12px 0 auto; width: 25px; min-height: 25px; padding: 0;
-  border: 1px solid var(--kit-line); border-radius: 6px;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control);
   background: var(--kit-card); color: var(--kit-muted);
-  font: 14px/1 var(--kit-mono); cursor: pointer;
+  font: var(--kit-size-body)/1 var(--kit-mono); cursor: pointer;
 }
 .kit-left-col > .kit-col-body, .kit-right-col > .kit-col-body { margin-top: -33px; }
 .kit-col-toggle:hover { color: var(--kit-signal); border-color: var(--kit-signal); }
@@ -999,15 +1150,15 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-tip {
   display: none; position: fixed; z-index: 40; pointer-events: none;
   width: max-content; max-width: min(420px, calc(100vw - 16px));
-  padding: 8px 12px; border-radius: 8px;
+  padding: 8px 12px; border-radius: var(--kit-radius);
   background: var(--kit-panel); color: var(--kit-fg); border: 1px solid var(--kit-line);
   box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
-  font: 13px/1.5 var(--kit-sans); white-space: normal;
+  font: var(--kit-size-control)/1.5 var(--kit-sans); white-space: normal;
 }
 .kit-tip-at:hover > .kit-tip, .kit-tip-at.show > .kit-tip { display: block; }
 
 /* words where something has nothing to show yet */
-.kit-empty { color: var(--kit-muted); font-size: 13px; margin: 4px 0 8px; }
+.kit-empty { color: var(--kit-muted); font-size: var(--kit-size-control); margin: 4px 0 8px; }
 /* a label, or a key, that does something when pressed */
 .kit-label-link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--kit-signal); }
 
@@ -1028,7 +1179,7 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
 .kit-index-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .kit-index-row {
   display: flex; align-items: flex-start; gap: 4px;
-  border-radius: 6px; border-left: 3px solid transparent;
+  border-radius: var(--kit-radius-control); border-left: 3px solid transparent;
 }
 .kit-index-row.on { background: color-mix(in srgb, var(--kit-signal) 14%, var(--kit-card)); }
 .kit-index-row.on .kit-index-title { color: var(--kit-signal); }
@@ -1037,14 +1188,14 @@ textarea.kit-input { resize: vertical; line-height: 1.45; white-space: pre; over
   flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr; text-align: left;
   background: none; border: 0; padding: 8px; cursor: pointer; color: var(--kit-fg); font: inherit;
 }
-.kit-index-main:hover { background: var(--kit-card); border-radius: 6px; }
+.kit-index-main:hover { background: var(--kit-card); border-radius: var(--kit-radius-control); }
 /* the left column's foot (frame.js settings): the ⚙ Settings row under a
    rule, after everything the page draws in the column; a link row reads as
    the button rows above it */
 .kit-settings-foot { margin: 24px 12px 0; padding: 12px 0 8px; border-top: 1px solid var(--kit-line); }
 a.kit-index-main { text-decoration: none; }
 .kit-index-title {
-  font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;
+  font-size: var(--kit-size-body); line-height: 1.4; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
 .kit-index-row .kit-meta { grid-column: 1; font: 11.5px var(--kit-mono); color: var(--kit-muted); }
@@ -1052,7 +1203,7 @@ a.kit-index-main { text-decoration: none; }
    state's colour; the meta lines up under the title */
 .kit-index-main.has-mark { grid-template-columns: 18px minmax(0, 1fr); column-gap: 6px; align-items: baseline; }
 .kit-index-main.has-mark > :not(.kit-index-mark) { grid-column: 2; }
-.kit-index-mark { grid-column: 1; font: 12px var(--kit-mono); color: var(--kit-muted); text-align: center; }
+.kit-index-mark { grid-column: 1; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); text-align: center; }
 .kit-index-mark.done { color: var(--kit-ok); }
 .kit-index-mark.now { color: var(--kit-signal); }
 .kit-index-mark.later { color: var(--kit-muted); }
@@ -1065,7 +1216,7 @@ a.kit-index-main { text-decoration: none; }
 .kit-index-row .kit-meta.kit-place { color: var(--kit-muted); font-weight: 400; }
 /* a row's search match (indexRow's found): its own line under the meta, the
    matched words marked */
-.kit-index-row .kit-found { grid-column: 1; margin-top: 2px; font-size: 12px; color: var(--kit-muted); overflow-wrap: anywhere; }
+.kit-index-row .kit-found { grid-column: 1; margin-top: 2px; font-size: var(--kit-size-meta); color: var(--kit-muted); overflow-wrap: anywhere; }
 .kit-found mark { background: var(--kit-signal-soft); color: inherit; padding: 0 1px; border-radius: 2px; }
 .kit-attn-at { flex: none; align-self: center; }
 .kit-attn-dot {
@@ -1082,6 +1233,10 @@ a.kit-index-main { text-decoration: none; }
 /* a note box and its button */
 .kit-note-line { display: flex; gap: var(--kit-gap-tight); align-items: flex-start; margin-top: var(--kit-gap); }
 .kit-note-line .kit-btns { flex: none; }
+/* on a phone the buttons go under the box, which keeps the whole width */
+@media (width <= 640px) {
+  .kit-note-line { flex-direction: column; align-items: stretch; }
+}
 
 /* the thread column (thread.js): each message edged by who wrote it */
 .kit-thread { padding: 16px; }
@@ -1096,11 +1251,15 @@ a.kit-index-main { text-decoration: none; }
   font-weight: 600; margin: 0 0 var(--kit-gap);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
+/* the thread's name with its actions (thread's actions) at the right end */
+.kit-thread-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kit-gap-tight); }
+.kit-thread-top > .kit-thread-name { flex: 1 1 0; min-width: 0; }
+.kit-thread-top > .kit-label-link { flex: none; }
 .kit-thread-key { margin: -8px 0 12px; }
 .kit-thread-key .kit-label-link { font: inherit; color: inherit; text-align: left; }
 .kit-thread-key .kit-label-link:hover { color: var(--kit-signal); }
 .kit-thread-msgs { list-style: none; margin: 0 0 var(--kit-gap); padding: 0; display: flex; flex-direction: column; gap: var(--kit-gap-tight); }
-.kit-thread-msg { border: 1px solid var(--kit-line); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.kit-thread-msg { border: 1px solid var(--kit-line); border-radius: var(--kit-radius); padding: 8px 12px; font-size: var(--kit-size-body); }
 .kit-thread-msg.agent { border-left: 3px solid var(--kit-agent); }
 .kit-thread-msg.user { border-left: 3px solid var(--kit-signal); }
 .kit-thread-msg-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
@@ -1108,7 +1267,7 @@ a.kit-index-main { text-decoration: none; }
 .kit-thread-msg-text { margin: 4px 0 0; white-space: pre-wrap; }
 /* a caller's rendered text (thread's render) lays out its own blocks */
 .kit-thread-msg-md { white-space: normal; }
-.kit-thread-ref { font-family: var(--kit-mono); font-size: 13px; }
+.kit-thread-ref { font-family: var(--kit-mono); font-size: var(--kit-size-control); }
 .kit-thread .kit-note-line { flex-direction: column; align-items: stretch; }
 
 /* tabs in the right column (tabs.js): the row sits under the fold toggle's line */
@@ -1132,19 +1291,19 @@ a.kit-index-main { text-decoration: none; }
 .kit-draft-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .kit-draft-row {
   display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; cursor: pointer;
-  border: 1px solid var(--kit-line); border-left: 3px solid var(--kit-wait); border-radius: 8px;
+  border: 1px solid var(--kit-line); border-left: 3px solid var(--kit-wait); border-radius: var(--kit-radius);
 }
 .kit-draft-row.on { border-color: var(--kit-signal); }
 .kit-draft-quote {
   background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--kit-fg);
-  font: 600 14px var(--kit-sans); overflow-wrap: anywhere;
+  font: 600 var(--kit-size-body) var(--kit-sans); overflow-wrap: anywhere;
 }
 .kit-draft-quote:hover { color: var(--kit-signal); }
 .kit-draft-words {
   box-sizing: border-box; resize: none; field-sizing: content; max-height: 360px;
   margin: 0 -5px; width: calc(100% + 10px); padding: 2px 4px;
   background: none; border: 1px solid transparent; border-radius: 4px; color: var(--kit-fg);
-  font: 14px var(--kit-sans);
+  font: var(--kit-size-body) var(--kit-sans);
 }
 .kit-draft-words:hover { border-color: var(--kit-line); }
 .kit-draft-words:focus { border-color: var(--kit-signal); background: var(--kit-card); outline: none; }
@@ -1154,11 +1313,11 @@ a.kit-index-main { text-decoration: none; }
 @keyframes kit-pulse { 50% { opacity: .25; } }
 .kit-stages {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin-top: 12px; font: 12px var(--kit-mono);
+  margin-top: 12px; font: var(--kit-size-meta) var(--kit-mono);
 }
 .kit-stage {
   box-sizing: border-box; display: inline-block; height: 20px; white-space: nowrap;
-  font: 12px/18px var(--kit-mono); padding: 0 8px; border-radius: 999px; cursor: pointer;
+  font: var(--kit-size-meta)/18px var(--kit-mono); padding: 0 8px; border-radius: 999px; cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--kit-muted) 70%, var(--kit-card));
   background: transparent; color: var(--kit-muted);
 }
@@ -1202,8 +1361,10 @@ a.kit-index-main { text-decoration: none; }
 }
 .kit-stages-bar > .kit-stage:first-child, .kit-stages-bar > :first-child > .kit-stage { border-radius: 6px 0 0 6px; }
 .kit-stages-bar > .kit-stage:last-child, .kit-stages-bar > :last-child > .kit-stage { border-radius: 0 6px 6px 0; }
-.kit-stages-bar > .kit-stage:only-child, .kit-stages-bar > :only-child > .kit-stage { border-radius: 6px; }
+.kit-stages-bar > .kit-stage:only-child, .kit-stages-bar > :only-child > .kit-stage { border-radius: var(--kit-radius-control); }
 .kit-stage.done { color: var(--kit-ok); border-color: var(--kit-ok); background: transparent; }
+.kit-stage.failed { color: var(--kit-danger); border-color: var(--kit-danger); background: color-mix(in srgb, var(--kit-danger) 8%, transparent); }
+.kit-stages-bar .kit-stage.failed { z-index: 1; }
 .kit-stages-bar .kit-stage.done { border-color: color-mix(in srgb, var(--kit-muted) 45%, var(--kit-card)); }
 .kit-stage.now { color: var(--kit-signal-ink); background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-stage.flagged {
@@ -1232,6 +1393,19 @@ a.kit-index-main { text-decoration: none; }
 }
 .kit-stages-bar .kit-stage.needs:not(.now) { z-index: 1; }
 .kit-stage.plain { cursor: default; }
+/* a track nobody presses (stageTrack's plain): progress, so words with an
+   arrow between them and nothing that looks like a button or a filter */
+.kit-steps .kit-stages-bar { padding: 0; gap: 0; }
+.kit-steps .kit-stages-bar .kit-stage,
+.kit-band .kit-steps .kit-stages-bar .kit-stage {
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--kit-muted); cursor: default;
+}
+.kit-steps .kit-stages-bar > :not(:first-child)::before { content: "→"; margin: 0 8px; color: var(--kit-muted); font-weight: 400; }
+.kit-steps .kit-stages-bar > .kit-stage.live:not(:first-child)::before { width: auto; height: auto; background: none; animation: none; }
+.kit-steps .kit-stages-bar .kit-stage.done { color: var(--kit-ok); }
+.kit-steps .kit-stages-bar .kit-stage.failed { color: var(--kit-danger); font-weight: 700; }
+.kit-steps .kit-stages-bar .kit-stage.now { color: var(--kit-fg); font-weight: 700; }
+.kit-steps .kit-stages-bar .kit-stage:is(.flagged, .needs) { color: var(--kit-wait); }
 /* a caller's own separator in after (no longer drawn by stageTrack) */
 .kit-arrow { color: var(--kit-muted); }
 .kit-stages.parked .kit-stage { opacity: .55; filter: grayscale(1); }
@@ -1253,12 +1427,19 @@ a.kit-index-main { text-decoration: none; }
 .kit-pill.kit-badge {
   box-sizing: border-box; display: inline-block; vertical-align: middle; height: 20px;
   padding: 0 8px; border: 1px solid transparent; border-radius: 999px;
-  font-size: 12px; line-height: 18px; white-space: nowrap;
+  font-size: var(--kit-size-meta); line-height: 18px; white-space: nowrap;
   background: var(--kit-line); color: var(--kit-muted);
 }
+/* whole in a card's 18px head, and a pill's height in the band */
+.kit-card-head > .kit-pill.kit-badge { height: 18px; line-height: 16px; }
+.kit-band .kit-pill.kit-badge { height: 24px; line-height: 22px; }
 .kit-pill.kit-badge.t-you {
   background: color-mix(in srgb, var(--kit-signal) 14%, transparent); color: var(--kit-signal); font-weight: 600;
 }
+.kit-pill.kit-badge.t-agent { background: var(--kit-agent-soft); color: var(--kit-agent); font-weight: 600; }
+.kit-pill.kit-badge.t-ok { background: color-mix(in srgb, var(--kit-ok) 12%, transparent); color: var(--kit-ok); font-weight: 600; }
+.kit-pill.kit-badge.t-danger { background: color-mix(in srgb, var(--kit-danger) 10%, transparent); color: var(--kit-danger); font-weight: 600; }
+.kit-pill.kit-badge.t-planned { background: none; border: 1px dashed var(--kit-muted); }
 .kit-pill.kit-badge.t-wait {
   background: color-mix(in srgb, var(--kit-wait) 14%, transparent); color: var(--kit-wait); font-weight: 600;
 }
@@ -1267,13 +1448,96 @@ a.kit-index-main { text-decoration: none; }
 .kit-waits-at { margin-left: 8px; }
 .kit-more-waits { color: var(--kit-muted); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 
+/* a row's state as a dot (marks.js statusDot), one tone per meaning */
+.kit-dot { display: inline-block; flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--kit-muted); vertical-align: middle; }
+.kit-dot.t-ok { background: var(--kit-ok); }
+.kit-dot.t-you { background: var(--kit-signal); }
+.kit-dot.t-agent { background: var(--kit-agent); }
+.kit-dot.t-wait { background: var(--kit-wait); }
+.kit-dot.t-danger { background: var(--kit-danger); }
+.kit-dot.t-stopped { background: none; border: 1.5px solid var(--kit-muted); }
+
+/* a strip that says one thing and what to do about it (marks.js notice): a
+   tinted box in a card, or with page a strip across the top of the middle column,
+   taking back the column's own padding */
+.kit-notice {
+  --tone: var(--kit-muted); margin: 0 0 14px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap);
+  padding: 10px 14px; border-radius: var(--kit-radius-control); background: color-mix(in srgb, var(--tone) 9%, transparent); box-shadow: inset 3px 0 0 var(--tone);
+  font: var(--kit-size-body)/1.5 var(--kit-sans); color: var(--kit-fg);
+}
+.kit-notice.t-you { --tone: var(--kit-signal); }
+.kit-notice.t-agent { --tone: var(--kit-agent); }
+.kit-notice.t-wait { --tone: var(--kit-wait); }
+.kit-notice.t-ok { --tone: var(--kit-ok); }
+.kit-notice.t-danger { --tone: var(--kit-danger); }
+.kit-notice-body { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.kit-notice-body > p { margin: 0; }
+.kit-notice > .kit-btns { flex: none; max-width: 100%; }
+.kit-notice .kit-btn:not(.fill) { background: var(--kit-card); }
+.kit-notice.page { margin: 0; border-radius: 0; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
+.kit-mid > .kit-notice.page { margin: -24px -24px 24px; }
+@media (width <= 640px) { .kit-notice.page { padding-inline: 12px; } }
+
+/* how far a thing is (marks.js progressBar): one fill, or a segment per part */
+.kit-bar-progress { --tone: var(--kit-ok); display: flex; width: 100%; height: 6px; border-radius: 3px; overflow: hidden; background: var(--kit-line); }
+.kit-bar-progress.compact { width: 72px; flex: none; }
+.kit-bar-progress.t-you { --tone: var(--kit-signal); }
+.kit-bar-progress.t-agent { --tone: var(--kit-agent); }
+.kit-bar-progress.t-wait { --tone: var(--kit-wait); }
+.kit-bar-progress.t-danger { --tone: var(--kit-danger); }
+.kit-bar-progress { position: relative; }
+.kit-bar-progress > b { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--kit-fg); opacity: .5; }
+.kit-bar-progress > i { display: block; height: 100%; background: var(--tone); }
+.kit-bar-progress.segments { gap: 2px; background: none; }
+.kit-bar-progress.segments > i { flex: 1 1 0; min-width: 2px; background: var(--kit-line); }
+.kit-bar-progress.segments > i[data-state="done"] { background: var(--tone); }
+.kit-bar-progress.segments > i[data-state="now"] { background: var(--kit-signal); }
+.kit-bar-progress.segments > i[data-state="waiting"] { background: var(--kit-wait); }
+
+/* a run's steps in a card, nothing to press (marks.js stepList) */
+.kit-step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--kit-gap-tight); font-size: var(--kit-size-body); }
+.kit-step-list > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 var(--kit-gap-tight); align-items: baseline; }
+.kit-step-mark { color: var(--kit-muted); text-align: center; font: var(--kit-size-control) var(--kit-mono); }
+.kit-step-list > .done > .kit-step-mark { color: var(--kit-ok); }
+.kit-step-list > .now > .kit-step-mark { color: var(--kit-signal); animation: kit-pulse 1.2s infinite; }
+.kit-step-list > .failed > .kit-step-mark { color: var(--kit-danger); }
+.kit-step-list > .todo > .kit-step-text { color: var(--kit-muted); }
+.kit-step-list > .now > .kit-step-text { font-weight: 600; }
+.kit-step-text { overflow-wrap: anywhere; }
+.kit-step-text > .kit-say { display: block; font-weight: 400; }
+
+/* labels beside values (marks.js factList) */
+.kit-fact-list { margin: 0; display: flex; flex-direction: column; gap: var(--kit-gap-tight); font-size: var(--kit-size-body); }
+.kit-fact-list > div { display: grid; grid-template-columns: var(--fact-label, 160px) minmax(0, 1fr); gap: 0 var(--kit-gap); align-items: baseline; }
+.kit-fact-list dt { color: var(--kit-muted); }
+.kit-fact-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (width <= 640px) { .kit-fact-list > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* the bar over a walk through several pages (marks.js walkBar) */
+.kit-walk-bar {
+  display: flex; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap); min-height: 40px; padding: 4px 20px; box-sizing: border-box;
+  background: var(--kit-panel); border-bottom: 1px solid var(--kit-line); font: var(--kit-size-control) var(--kit-sans); color: var(--kit-fg);
+}
+.kit-walk-bar-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-walk-bar-dots { display: inline-flex; gap: 5px; flex: none; }
+.kit-walk-bar-dots > i { width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--kit-muted); }
+.kit-walk-bar-dots > i.done { background: var(--kit-ok); border-color: var(--kit-ok); }
+.kit-walk-bar-dots > i.now { background: var(--kit-signal); border-color: var(--kit-signal); }
+.kit-walk-bar > .kit-meta { flex: none; padding: 0; }
+.kit-walk-bar > .kit-ctl { flex: none; padding: 3px 10px; background: var(--kit-card); }
+.kit-walk-bar > .kit-ctl:disabled { opacity: .45; cursor: default; }
+@media (width <= 640px) {
+  .kit-walk-bar { padding-inline: 12px; }
+  .kit-walk-bar-dots { display: none; }
+}
+
 /* the agent's one line; in a slot it holds its height with or without one */
 .kit-working {
   box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; vertical-align: middle;
   max-width: 100%; min-width: 0; height: 20px; margin: 8px 0 0; padding: 0 8px;
   border: 1px solid transparent; border-radius: 999px; white-space: nowrap;
   background: color-mix(in srgb, var(--kit-signal) 14%, transparent); color: var(--kit-wait);
-  font: 12px var(--kit-mono);
+  font: var(--kit-size-meta) var(--kit-mono);
 }
 .kit-working i {
   width: 8px; height: 8px; border-radius: 50%; background: var(--kit-wait);
@@ -1286,7 +1550,7 @@ a.kit-index-main { text-decoration: none; }
 .kit-agent-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* a draft's box (drafts.js): it grows with its text */
-.kit-draft { width: 100%; resize: vertical; font: 14px var(--kit-sans); }
+.kit-draft { width: 100%; resize: vertical; font: var(--kit-size-body) var(--kit-sans); }
 textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px; }
 .kit-draft.attn { border-color: var(--kit-signal); outline: 1px solid var(--kit-signal); }
 .kit-draft-box { flex: 1; min-width: 0; width: 100%; }
@@ -1304,21 +1568,21 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 .kit-attach-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .kit-attach-chip {
   width: auto; height: auto; display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 28px 4px 8px; font: 12px var(--kit-mono); color: var(--kit-fg);
+  padding: 4px 28px 4px 8px; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-fg);
 }
 .kit-attach-x {
   position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0;
   border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.6); color: #fff; line-height: 20px; cursor: pointer;
 }
-.kit-attach-why { margin: 4px 0 0; color: var(--kit-danger); font: 12px var(--kit-mono); }
+.kit-attach-why { margin: 4px 0 0; color: var(--kit-danger); font: var(--kit-size-meta) var(--kit-mono); }
 
 /* the bar at the foot of a page of drafts */
 .kit-sendbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px;
-  border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-card);
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-card);
 }
-.kit-sendbar-count { font: 12px var(--kit-mono); white-space: nowrap; margin-right: auto; }
-.kit-sendbar-hint { color: var(--kit-muted); font-size: 13px; flex: 1 1 100%; order: 3; }
+.kit-sendbar-count { font: var(--kit-size-meta) var(--kit-mono); white-space: nowrap; margin-right: auto; }
+.kit-sendbar-hint { color: var(--kit-muted); font-size: var(--kit-size-control); flex: 1 1 100%; order: 3; }
 .kit-sendbar .kit-btns { flex: 0 1 auto; gap: 8px; }
 
 /* locked to the centre's foot (frame.js foot): the centre lays out as a column
@@ -1351,7 +1615,8 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
    shares list()'s .kit-sub name, whose type and colour it takes none of. */
 .kit-index-row.kit-sub { font-size: inherit; color: inherit; margin-top: 0; }
 .kit-index-row.kit-sub .kit-index-main { padding-left: 26px; }
-.kit-pill-n { opacity: .75; }
+/* its leading space kept in the band, where a pill is a flex box */
+.kit-pill-n { opacity: .75; white-space: pre; }
 /* the sorted list (frontpage.js sortedList): the sort switch over one card of rows */
 .kit-sorted > .kit-card { margin: 0 0 24px; }
 /* its title heads the card like a group's, but it doesn't fold */
@@ -1361,7 +1626,7 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
 /* the sort switch (frontpage.js sortSwitch): one line over the list it orders,
    the muted label then a chip per order; lifted from cast's Saved view. */
 .kit-sort { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
-.kit-sort-label { color: var(--kit-muted); font-size: 13px; }
+.kit-sort-label { color: var(--kit-muted); font-size: var(--kit-size-control); }
 .kit-sort .kit-chip { margin: 0; }
 .kit-group.kit-card { margin: 0 0 24px; }
 .kit-group-head {
@@ -1388,7 +1653,7 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
    pressed it opens the group's Move menu (frontpage.js sortedGroups) */
 button.kit-group-grip { font: inherit; background: transparent; border: 0; border-radius: 4px; padding: 0 4px 0 2px; }
 button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-group-grip[aria-expanded="true"] { color: var(--kit-fg); background: var(--kit-card); }
-.kit-group-line > .kit-row-menu { flex: none; }
+.kit-group-line > .kit-row-menu, .kit-group-act { flex: none; }
 .kit-group-line > .kit-row-menu:last-child:not(:first-child) { margin-left: auto; }
 /* a sorted list's tick boxes (sortedList's pick): one at the start of each
    row and on each group's head (or the card's, with no groups); a ticked
@@ -1440,7 +1705,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-group-rows.kit-cols > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .kit-cols-head { position: relative; padding: 0 0 6px; }
 .kit-sorted:not(.kit-pick-ondemand) .kit-cols-head.kit-cols-pick { padding-left: 26px; }
-.kit-col-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); text-align: left; }
+.kit-col-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--kit-size-label) var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); text-align: left; }
 .kit-col-sort { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .kit-col-sort:hover { color: var(--kit-signal); }
 .kit-col-sort.on { color: var(--kit-fg); }
@@ -1452,9 +1717,10 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 @media (width <= 640px) {
   .kit-sorted.kit-cols-list { grid-template-columns: minmax(0, 1fr); }
   .kit-group-rows.kit-cols > .kit-cols-head { display: none; }
+  .kit-cols-row > [role="cell"]:empty { display: none; }
   .kit-group-rows.kit-cols > .kit-cols-row { row-gap: 4px; }
   .kit-cols-row > .kit-cols-box { top: 11px; margin-top: 0; }
-  .kit-cols-row > [data-label]::before { content: attr(data-label); margin-right: 6px; color: var(--kit-muted); font-size: 12px; }
+  .kit-cols-row > [data-label]::before { content: attr(data-label); margin-right: 6px; color: var(--kit-muted); font-size: var(--kit-size-meta); }
 }
 /* the box grid (boxes.js boxGrid): each group's boxes as many to a line as
    fit, 240px at the least (one to a line on a phone), each a bordered box of
@@ -1463,7 +1729,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    are the group drag's, a line before or after the box, and the group the
    box would land in is outlined. */
 .kit-boxes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
-.kit-tile { border: 1px solid var(--kit-line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.kit-tile { border: 1px solid var(--kit-line); border-radius: var(--kit-radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .kit-tile > .kit-sub { flex: 1; margin: 0; }
 .kit-tile-head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
 .kit-tile-foot { display: flex; gap: 8px; align-items: center; }
@@ -1472,7 +1738,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tile.kit-dragging { opacity: .45; border-style: dashed; }
 .kit-tile.kit-drop-before { box-shadow: -3px 0 0 var(--kit-signal); }
 .kit-tile.kit-drop-after { box-shadow: 3px 0 0 var(--kit-signal); }
-.kit-boxes.kit-drop-zone { outline: 2px dashed var(--kit-signal); outline-offset: 4px; border-radius: 8px; }
+.kit-boxes.kit-drop-zone { outline: 2px dashed var(--kit-signal); outline-offset: 4px; border-radius: var(--kit-radius); }
 /* the tree (tree.js): an outline, each node one line of its ▸ or ▾, its kind
    (muted mono), its label (a branch's bold, a leaf's an entry in the mono
    face), its badges and its meta, which takes the room left and is cut with
@@ -1482,13 +1748,13 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    draft) carries the wait colour's edge. Keyboard focus rings the line, not
    the branch under it. On a phone the indent narrows and the kind hides. */
 .kit-tree, .kit-tree-group { list-style: none; margin: 0; padding: 0; }
-.kit-tree-group { margin-left: 11px; padding-left: 14px; border-left: 1px solid var(--kit-line); }
+.kit-tree-group { margin-left: 11px; padding-left: calc(var(--kit-indent) - 12px); border-left: 1px solid var(--kit-line); }
 .kit-tree-item { position: relative; }
 .kit-tree-item:focus { outline: none; }
 .kit-tree-group > li::before { content: ''; position: absolute; left: -14px; top: 15px; width: 12px; border-top: 1px solid var(--kit-line); }
 .kit-tree-node {
   display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 8px 2px 0; box-sizing: border-box;
-  border-radius: 6px; font-size: 13.5px; white-space: nowrap; cursor: pointer; min-width: 0;
+  border-radius: var(--kit-radius-control); font-size: 13.5px; white-space: nowrap; cursor: pointer; min-width: 0;
 }
 .kit-tree-node > * { flex: none; }
 .kit-tree-node:hover { background: var(--kit-bg); }
@@ -1497,7 +1763,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-node.changed { box-shadow: inset 3px 0 0 var(--kit-wait); }
 .kit-tree-tw {
   position: relative; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px;
-  border-radius: 6px; color: var(--kit-muted); font-size: 14px; line-height: 1; user-select: none;
+  border-radius: var(--kit-radius-control); color: var(--kit-muted); font-size: var(--kit-size-body); line-height: 1; user-select: none;
 }
 /* A branch's toggle is a 24px square drawn, with a press 32px across and down
    (a ::before larger than the square; touch widens it below). A leaf's is empty
@@ -1522,6 +1788,31 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-node > .kit-tree-under { flex: 1 0 100%; min-width: 0; padding-left: 32px; box-sizing: border-box; white-space: normal; }
 .kit-tree-control, .kit-tree-under { cursor: auto; }
 .kit-tree-control > *, .kit-tree-under > * { max-width: 100%; box-sizing: border-box; }
+/* a node that is never cut (tree's wrap): its label, then its meta, wrap */
+.kit-tree-node.kit-tree-wrap { flex-wrap: wrap; align-items: flex-start; padding-block: 3px; row-gap: 2px; white-space: normal; }
+.kit-tree-wrap > .kit-tree-label { max-width: calc(100% - 32px); overflow: visible; overflow-wrap: anywhere; }
+.kit-tree-wrap > .kit-tree-meta { flex: 0 1 auto; overflow: visible; overflow-wrap: anywhere; }
+.kit-tree-wrap > .kit-tree-ver { white-space: nowrap; }
+/* one line of it is a plain row's: each part centred on its first line */
+.kit-tree-wrap > .kit-tree-label { line-height: 24px; }
+.kit-tree-wrap > .kit-tree-meta { line-height: 1.5; padding-top: 2.5px; }
+.kit-tree-wrap > :is(.kit-pill, .kit-tree-ver) { line-height: 18px; margin-top: 2px; }
+.kit-tree-wrap > .kit-pill { max-width: 100%; }
+@media (width <= 640px) {
+  .kit-tree-wrap > .kit-tree-meta { flex: 1 1 100%; order: 1; padding-left: 32px; box-sizing: border-box; }
+  .kit-tree-wrap > .kit-pill { white-space: normal; }
+  .kit-tree-wrap > .kit-tree-control { order: 2; }
+  .kit-tree-wrap > .kit-tree-under { order: 3; }
+  /* open, its under has the tree's whole width: the line starts at the tree's
+     left edge (18px a level, --tree-depth), its label staying where it was */
+  .kit-tree-wrap:has(> .kit-tree-under) {
+    --tree-out: calc(var(--tree-depth, 0) * 18px);
+    margin-left: calc(-1 * var(--tree-out)); padding-left: var(--tree-out); background: var(--kit-card);
+  }
+  .kit-tree-wrap.sel:has(> .kit-tree-under) { background: linear-gradient(var(--kit-signal-soft), var(--kit-signal-soft)), var(--kit-card); }
+  .kit-tree-node.kit-tree-wrap > .kit-tree-under { margin-left: calc(-1 * var(--tree-out)); padding-left: 0; }
+  .kit-tree-group > li:has(> .kit-tree-wrap > .kit-tree-under)::before { content: none; }
+}
 @media (width <= 640px) {
   .kit-tree-group { margin-left: 7px; padding-left: 10px; }
   .kit-tree-group > li::before { left: -10px; width: 8px; }
@@ -1532,11 +1823,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    border, 28px high, a line between each, the current one filled in the
    signal colour. The keyboard's ring is drawn inside the button, since the
    group clips it, and in the fill's ink on the current one. */
-.kit-switch { display: inline-flex; border: 1px solid var(--kit-line); border-radius: 6px; overflow: hidden; background: var(--kit-card); }
+.kit-switch { display: inline-flex; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); overflow: hidden; background: var(--kit-card); }
 .kit-switch > button {
   height: 28px; padding: 0 12px; border: 0; background: none; color: var(--kit-muted);
   font: 12.5px var(--kit-mono); white-space: nowrap; cursor: pointer;
 }
+.kit-switch > button .kit-n { margin-left: 6px; opacity: .75; }
+.kit-switch > button:disabled { opacity: .5; cursor: default; }
+.kit-switch.compact > button { height: 20px; padding: 0 8px; font-size: 11.5px; letter-spacing: 0; text-transform: none; }
 .kit-switch > button + button { border-left: 1px solid var(--kit-line); }
 .kit-switch > button[aria-pressed="true"] { background: var(--kit-signal); color: var(--kit-signal-ink); }
 .kit-switch > button:focus-visible { outline-offset: -3px; }
@@ -1556,10 +1850,10 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    date and marks muted at the right, the chosen one tinted with the signal),
    the listbox's options, then under them Type a version…; then a muted line of installed and newest,
    the newest in the signal colour when the installed one is behind. */
-.kit-ver-field { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; font-size: 13px; }
+.kit-ver-field { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; font-size: var(--kit-size-control); }
 .kit-ver-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.kit-ver-label { color: var(--kit-muted); font-size: 12px; }
-.kit-ver-pick { border: 1px solid var(--kit-line); border-radius: 8px; padding: 4px 0; }
+.kit-ver-label { color: var(--kit-muted); font-size: var(--kit-size-meta); }
+.kit-ver-pick { border: 1px solid var(--kit-line); border-radius: var(--kit-radius); padding: 4px 0; }
 .kit-ver-pick[hidden] { display: none; }
 .kit-ver-list { display: flex; flex-direction: column; }
 .kit-ver-opt {
@@ -1569,7 +1863,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-ver-opt:hover { background: var(--kit-bg); }
 .kit-ver-opt[aria-selected="true"], .kit-ver-type[aria-pressed="true"] { background: var(--kit-signal-soft); }
 .kit-ver-v { font: 12.5px var(--kit-mono); }
-.kit-ver-sub { margin-left: auto; color: var(--kit-muted); font-size: 12px; white-space: nowrap; }
+.kit-ver-sub { margin-left: auto; color: var(--kit-muted); font-size: var(--kit-size-meta); white-space: nowrap; }
 .kit-ver-type:not([aria-pressed="true"]) { color: var(--kit-muted); font: 12.5px var(--kit-mono); }
 .kit-ver-type-slot > .kit-input { display: block; width: calc(100% - 16px); margin: 2px 8px; box-sizing: border-box; }
 .kit-ver-now { margin: 0; color: var(--kit-muted); font-size: 12.5px; }
@@ -1610,13 +1904,13 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-combo > .kit-row-pop { min-width: 190px; }
 .kit-row-more {
   box-sizing: border-box; min-height: 25px; padding: 3px 8px;
-  font: 18px/1 var(--kit-sans); color: var(--kit-muted);
-  background: none; border: 0; border-radius: 6px; cursor: pointer;
+  font: var(--kit-size-title)/1 var(--kit-sans); color: var(--kit-muted);
+  background: none; border: 0; border-radius: var(--kit-radius-control); cursor: pointer;
 }
 .kit-row-more:hover, .kit-row-more[aria-expanded="true"] { background: var(--kit-bg); color: var(--kit-fg); }
 .kit-row-pop {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 140px; padding: 6px;
-  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px;
+  background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: var(--kit-radius);
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
 }
 /* in the top layer (rowMenu's and pickField's): placed from its button by
@@ -1625,8 +1919,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   position: fixed; inset: auto; margin: 0; overflow: hidden auto; overscroll-behavior: contain; color: var(--kit-fg);
 }
 .kit-row-pop a, .kit-row-pop button {
-  display: block; width: 100%; text-align: left; font: 13px var(--kit-sans); color: var(--kit-fg);
-  background: none; border: 0; border-radius: 6px; padding: 7px 9px; cursor: pointer;
+  display: block; width: 100%; text-align: left; font: var(--kit-size-control) var(--kit-sans); color: var(--kit-fg);
+  background: none; border: 0; border-radius: var(--kit-radius-control); padding: 7px 9px; cursor: pointer;
 }
 .kit-row-pop a { box-sizing: border-box; text-decoration: none; }
 .kit-row-pop a:hover, .kit-row-pop a:focus-visible,
@@ -1634,7 +1928,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-row-pop .danger { color: var(--kit-danger); }
 .kit-row-pop button:disabled { color: var(--kit-muted); background: none; cursor: default; }
 .kit-row-pop hr { border: 0; border-top: 1px solid var(--kit-line); margin: 4px 0; }
-.kit-row-pop .kit-row-detail { display: block; margin-top: 2px; font-size: 12px; color: var(--kit-muted); white-space: normal; }
+.kit-row-pop .kit-row-detail { display: block; margin-top: 2px; font-size: var(--kit-size-meta); color: var(--kit-muted); white-space: normal; }
 .kit-row-pop:has(.kit-row-detail) { width: max-content; max-width: min(340px, calc(100vw - 16px)); box-sizing: border-box; }
 .kit-row-pop .kit-row-head {
   padding: 7px 9px 2px; font: 11px var(--kit-mono); text-transform: uppercase; letter-spacing: 0.05em;
@@ -1642,20 +1936,21 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 }
 @media (width <= 640px) {
   .kit-filter-row { padding: 0 12px; }
+  .kit-filter-row:first-child { padding-top: 16px; } /* the first label where it is at every width */
   .kit-filter-row > .kit-label { margin: 0 0 4px; }
   .kit-filter-row .kit-index-rows { flex-direction: row; flex-wrap: wrap; gap: 4px; }
   .kit-filter-row .kit-index-row { border: 1px solid var(--kit-line); background: var(--kit-card); }
   .kit-filter-row .kit-index-row.on { background: color-mix(in srgb, var(--kit-signal) 14%, var(--kit-card)); }
   .kit-filter { grid-template-columns: auto auto; padding: 2px 8px; }
   .kit-index-row.kit-sub .kit-index-main { padding-left: 8px; }
-  .kit-filter > .kit-index-title { font-size: 13px; }
+  .kit-filter > .kit-index-title { font-size: var(--kit-size-control); }
 }
 
 /* getting to what needs the reader (needs.js): the count as a button, the same
    button on the line after an answer. */
 .kit-needs {
   box-sizing: border-box; height: 22px; padding: 0 10px; border: 0; border-radius: 999px;
-  font: 600 12px var(--kit-mono); white-space: nowrap; cursor: pointer;
+  font: 600 var(--kit-size-meta) var(--kit-mono); white-space: nowrap; cursor: pointer;
   background: var(--kit-signal); color: var(--kit-signal-ink);
 }
 .kit-needs:hover { filter: brightness(1.08); }
@@ -1663,7 +1958,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-needs-row { grid-template-columns: 1fr; }
 .kit-needs-row > * { grid-column: 1; }
 .kit-next { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.kit-next-words { font: 12px var(--kit-mono); color: var(--kit-muted); }
+.kit-next-words { font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 /* a field in a kit-next row (a search beside a count and a button) grows into
    the room the rest leave, down to 220px, then the row wraps */
 .kit-next > .kit-input { flex: 1 1 220px; width: auto; min-width: 0; }
@@ -1673,14 +1968,14 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-prose > :first-child { margin-top: 0; }
 .kit-prose > :last-child { margin-bottom: 0; }
 .kit-prose h1 { font-size: 24px; margin: 0 0 16px; }
-.kit-prose h2 { font-size: 18px; margin: 32px 0 4px; }
+.kit-prose h2 { font-size: var(--kit-size-title); margin: 32px 0 4px; }
 .kit-prose h3 { font-size: 15px; margin: 24px 0 4px; }
-.kit-prose pre:not(.mermaid) { font: 12px var(--kit-mono); overflow: auto; background: var(--kit-card); padding: 8px; border-radius: 6px; }
+.kit-prose pre:not(.mermaid) { font: var(--kit-size-meta) var(--kit-mono); overflow: auto; background: var(--kit-card); padding: 8px; border-radius: var(--kit-radius-control); }
 
 /* a card's markdown (decision.js): its paragraphs sit in the card's flow */
 .kit-md > :first-child { margin-top: 0; }
 .kit-md > :last-child { margin-bottom: 0; }
-.kit-md pre:not(.mermaid) { font: 12px var(--kit-mono); overflow: auto; background: var(--kit-bg); padding: 8px; border-radius: 6px; }
+.kit-md pre:not(.mermaid) { font: var(--kit-size-meta) var(--kit-mono); overflow: auto; background: var(--kit-bg); padding: 8px; border-radius: var(--kit-radius-control); }
 
 /* a file in a card (fileeditor.js): the head line with the Preview | Edit
    switch at its right, the path with its copy button, the read-only line, the
@@ -1689,12 +1984,12 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-file-ed-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .kit-file-ed-head .kit-card-line-main { flex: 1 1 auto; min-width: 0; }
 .kit-file-ed-head .kit-sort { margin: 0; }
-.kit-file-ed-path { display: flex; align-items: center; gap: 6px; font: 12px var(--kit-mono); color: var(--kit-muted); margin: 2px 0 10px; overflow-wrap: anywhere; }
-.kit-file-ed-front { border: 1px solid var(--kit-line); border-radius: 6px; margin: 0 0 14px; font-size: 13px; border-collapse: separate; border-spacing: 0; width: 100%; }
+.kit-file-ed-path { display: flex; align-items: center; gap: 6px; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); margin: 2px 0 10px; overflow-wrap: anywhere; }
+.kit-file-ed-front { border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); margin: 0 0 14px; font-size: var(--kit-size-control); border-collapse: separate; border-spacing: 0; width: 100%; }
 .kit-file-ed-front th { text-align: left; color: var(--kit-muted); font-weight: 500; padding: 6px 10px; width: 1%; white-space: nowrap; vertical-align: top; }
 .kit-file-ed-front td { padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kit-file-ed-front caption { text-align: left; font-size: 11.5px; color: var(--kit-muted); padding: 0 0 4px; }
-.kit-file-ed-readonly { background: var(--kit-signal-soft); border-radius: 6px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
+.kit-file-ed-readonly { background: var(--kit-signal-soft); border-radius: var(--kit-radius-control); padding: 8px 12px; font-size: var(--kit-size-control); margin: 0 0 12px; }
 .kit-file-ed textarea[readonly] { background: var(--kit-bg); }
 @media (width <= 640px) {
   .kit-file-ed-front, .kit-file-ed-front tbody, .kit-file-ed-front tr, .kit-file-ed-front th, .kit-file-ed-front td { display: block; width: auto; }
@@ -1704,29 +1999,29 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 
 /* a decision card (decision.js): the question, the problem, options side by
    side (stacked on a phone), the recommendation, calls, evidence folded last */
-.kit-decision-title { margin: 0 0 12px; font-size: 18px; }
+.kit-decision-title { margin: 0 0 12px; font-size: var(--kit-size-title); }
 .kit-decision-example { color: var(--kit-muted); margin: 0 0 12px; }
 .kit-options { display: grid; grid-template-columns: repeat(var(--option-count, 1), minmax(0, 1fr)); gap: 16px; align-items: start; }
 @media (max-width: 600px) { .kit-options { grid-template-columns: minmax(0, 1fr); } }
 .kit-option {
-  border: 1px solid var(--kit-line); border-radius: 8px; padding: 12px; min-width: 0;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius); padding: 12px; min-width: 0;
   display: flex; flex-direction: column; gap: 8px;
 }
 .kit-option.chosen { border-color: var(--kit-ok); }
 .kit-option.picked { border-color: var(--kit-signal); background: var(--kit-signal-soft); }
 .kit-option-head { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 8px; row-gap: 4px; }
 .kit-option-head .kit-pill { grid-column: 2; justify-self: start; }
-.kit-option-id { font: 700 12px var(--kit-mono); }
+.kit-option-id { font: 700 var(--kit-size-meta) var(--kit-mono); }
 .kit-option-title { font-weight: 600; }
 .kit-option .kit-btns { flex-wrap: wrap; gap: 8px; }
 .kit-pill.kit-was { font-family: var(--kit-mono); }
 .kit-option-facts .kit-label, .kit-call-facts .kit-label, .kit-next-step .kit-label { margin: 8px 0 2px; }
-.kit-option-facts p, .kit-call-facts p, .kit-next-step p { margin: 0; font-size: 14px; }
+.kit-option-facts p, .kit-call-facts p, .kit-next-step p { margin: 0; font-size: var(--kit-size-body); }
 .kit-option-facts .kit-md > p + p, .kit-call-facts .kit-md > p + p { margin-top: 8px; }
-.kit-option-facts details { margin-top: 8px; font-size: 14px; }
-.kit-since { margin-top: 16px; font-size: 14px; }
+.kit-option-facts details { margin-top: 8px; font-size: var(--kit-size-body); }
+.kit-since { margin-top: 16px; font-size: var(--kit-size-body); }
 .kit-since ul { margin: 4px 0; padding-left: 16px; }
-.kit-since .kit-meta { font: 12px var(--kit-mono); color: var(--kit-muted); }
+.kit-since .kit-meta { font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 .kit-rec { margin-top: 16px; }
 .kit-rec p { margin: 4px 0; }
 .kit-next-step { margin-top: 8px; }
@@ -1734,11 +2029,11 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-calls > .kit-label { margin-bottom: -4px; }
 .kit-calls .kit-call { border-left: 2px solid var(--kit-agent); padding-left: 12px; }
 .kit-call.reversed .kit-call-facts { color: var(--kit-muted); }
-.kit-call-name { font-size: 14px; }
+.kit-call-name { font-size: var(--kit-size-body); }
 /* a lone call (a call's own card) has no rule, and its buttons sit as a card's */
 .kit-call > .kit-btns { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
 .kit-calls .kit-call > .kit-btns { margin-top: 8px; }
-.kit-evidence { margin: 4px 0; padding-left: 16px; font-size: 14px; }
+.kit-evidence { margin: 4px 0; padding-left: 16px; font-size: var(--kit-size-body); }
 /* a source line (sourceLine): under its text, tags first, then short links and words */
 .kit-source-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 3px; font: 11.5px var(--kit-mono); color: var(--kit-muted); overflow-wrap: anywhere; min-width: 0; }
 .kit-source-line .kit-tag { border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; line-height: 16px; }
@@ -1746,7 +2041,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-source-line .kit-tag.signal { color: var(--kit-signal); }
 .kit-source-line a { color: var(--kit-signal); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
 .kit-source-line a::before { content: "\2197\00a0"; opacity: .6; }
-.kit-output { font: 12px var(--kit-mono); white-space: pre-wrap; margin: 4px 0; }
+.kit-output { font: var(--kit-size-meta) var(--kit-mono); white-space: pre-wrap; margin: 4px 0; }
 .kit-evidence-fold { margin-top: 16px; }
 .kit-decision .kit-card-body > .kit-btns { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
 
@@ -1760,17 +2055,17 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-rec-find { position: relative; flex: 0 0 240px; margin-left: auto; }
 @media (max-width: 600px) { .kit-rec-band-line { padding: 8px 12px; } .kit-rec-find { flex: 1 1 100%; } .kit-rec-hits { width: 100%; } }
 .kit-rec-search {
-  box-sizing: border-box; width: 100%; margin: 0; padding: 4px 8px; border: 1px solid var(--kit-line); border-radius: 6px;
+  box-sizing: border-box; width: 100%; margin: 0; padding: 4px 8px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control);
   background: var(--kit-card); color: var(--kit-fg); font: 12.5px var(--kit-mono);
 }
 .kit-rec-hits {
   position: absolute; top: 100%; right: 0; z-index: 30; width: 360px; max-height: 60vh; overflow-y: auto;
-  list-style: none; margin: 4px 0 0; padding: 0 12px; background: var(--kit-card); border-radius: 8px;
+  list-style: none; margin: 4px 0 0; padding: 0 12px; background: var(--kit-card); border-radius: var(--kit-radius);
   box-shadow: var(--kit-lift); font: 12.5px var(--kit-mono);
 }
 .kit-rec-hits a { display: block; padding: 4px 0; color: var(--kit-fg); text-decoration: none; border-bottom: 1px solid var(--kit-line); }
 .kit-rec-hits a b { display: block; font-weight: 600; color: var(--kit-signal); }
-.kit-rec-hits a span { font: 12px var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
+.kit-rec-hits a span { font: var(--kit-size-meta) var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
 .kit-rec-hits:empty { display: none; }
 .kit-rec-main { position: relative; overflow-wrap: anywhere; }
 .kit-rec-tab.off { position: absolute; top: 0; left: -100000px; width: 100%; height: 0; overflow: hidden; visibility: hidden; }
@@ -1779,11 +2074,11 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-rec-thread { border-left: 2px solid var(--kit-line); margin: 12px 0 0 4px; padding-left: 12px; }
 .kit-rec-index { padding: 14px 16px 8px; }
 .kit-rec-index > .kit-label { margin-bottom: 8px; }
-.kit-rec-index ul { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.kit-rec-index ul { list-style: none; margin: 0; padding: 0; font-size: var(--kit-size-body); }
 .kit-rec-index li.depth-3 { padding-left: 12px; }
 .kit-rec-index a { color: var(--kit-fg); text-decoration: none; }
 .kit-rec-index a:hover { color: var(--kit-signal); }
-.kit-ref { font: 13px var(--kit-mono); }
+.kit-ref { font: var(--kit-size-control) var(--kit-mono); }
 /* ---- Show me around (tour.js) -------------------------------------------- */
 /* The overlay takes every click; the page shows through, dimmed, except the
  * control the step outlines, its ring drawn just outside it; the note sits
@@ -1795,7 +2090,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tour-ring {
   position: fixed;
   pointer-events: none;
-  border-radius: 6px;
+  border-radius: var(--kit-radius-control);
   outline: 2px solid var(--kit-signal);
   outline-offset: 2px;
   box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--kit-bg) 72%, transparent);
@@ -1808,11 +2103,11 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   background: var(--kit-card);
   color: var(--kit-fg);
   border: 1px solid var(--kit-line);
-  border-radius: 8px;
+  border-radius: var(--kit-radius);
   box-shadow: var(--kit-lift);
 }
-.kit-tour-count { margin: 0 0 4px; font: 10.5px var(--kit-mono); letter-spacing: 0.06em; color: var(--kit-muted); }
-.kit-tour-note { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.kit-tour-count { margin: 0 0 4px; font: var(--kit-size-label) var(--kit-mono); letter-spacing: 0.06em; color: var(--kit-muted); }
+.kit-tour-note { margin: 0 0 12px; font-size: var(--kit-size-body); line-height: 1.5; }
 .kit-tour-acts { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ---- the walk's spotlight (spotlight.js) -------------------------------- */
@@ -1827,7 +2122,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   position: fixed;
   z-index: 190;
   pointer-events: none;
-  border-radius: 6px;
+  border-radius: var(--kit-radius-control);
   outline: 2.5px solid var(--kit-signal);
   outline-offset: 3px;
 }
@@ -1840,10 +2135,10 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   background: var(--kit-card);
   color: var(--kit-fg);
   border: 1px solid var(--kit-signal);
-  border-radius: 8px;
+  border-radius: var(--kit-radius);
   box-shadow: var(--kit-lift);
   font-size: 13.5px;
-  line-height: 1.45;
+  line-height: var(--kit-leading);
 }
 /* A long note scrolls inside itself rather than covering the page. */
 .kit-spot-card { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
@@ -1854,10 +2149,11 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-spot-card.kit-spot-end { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 16px)); max-height: 80vh; }
 .kit-spot-learned { margin: 6px 0 8px; padding-left: 18px; }
 .kit-spot-learned li { margin: 2px 0; }
-.kit-spot-count { font: 10.5px var(--kit-mono); letter-spacing: 0.06em; color: var(--kit-muted); margin-bottom: 3px !important; }
+.kit-spot-count { font: var(--kit-size-label) var(--kit-mono); letter-spacing: 0.06em; color: var(--kit-muted); margin-bottom: 3px !important; }
 .kit-spot-title { font-weight: 600; }
 .kit-spot-wait { margin-top: 6px !important; color: var(--kit-muted); font-size: 12.5px; }
-.kit-spot-acts { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* the buttons stay in sight at the card's foot while a long note scrolls */
+.kit-spot-acts { display: flex; justify-content: flex-end; margin-top: 8px; position: sticky; bottom: -10px; margin-bottom: -10px; padding-block: 4px 10px; background: var(--kit-card); }
 
 /* ---- the Guide (guide.js) ------------------------------------------------ */
 /* A wide sheet: the installed tools down the side, the one picked in the
@@ -1866,43 +2162,43 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-guide-sheet > .kit-sheet-head { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--kit-line); }
 .kit-guide-sheet > .kit-sheet-body { margin: 0; }
 .kit-guide { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; }
-.kit-guide-side { border-right: 1px solid var(--kit-line); padding: 14px 12px; font-size: 14px; }
+.kit-guide-side { border-right: 1px solid var(--kit-line); padding: 14px 12px; font-size: var(--kit-size-body); }
 .kit-guide-side ul { list-style: none; margin: 0 0 10px; padding: 0; }
 .kit-guide-side .kit-label { margin: 0 0 6px; }
 .kit-guide-pick {
   display: block; width: 100%; text-align: left; font: inherit; color: var(--kit-fg);
-  background: none; border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer;
+  background: none; border: 0; border-radius: var(--kit-radius-control); padding: 4px 8px; cursor: pointer;
 }
 .kit-guide-pick:hover { background: var(--kit-signal-soft); }
 .kit-guide-pick.on { background: var(--kit-signal-soft); color: var(--kit-signal); font-weight: 600; }
 .kit-guide-also { margin: 0 0 10px; }
 .kit-guide-also > summary { cursor: pointer; }
-.kit-guide-family { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--kit-muted); }
+.kit-guide-family { display: inline-block; margin-top: 8px; font-size: var(--kit-size-control); color: var(--kit-muted); }
 .kit-guide-main { padding: 18px 24px 22px; overflow-wrap: anywhere; }
 .kit-guide-main h2 { margin: 0 0 4px; font-size: 20px; }
-.kit-guide-main h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--kit-muted); }
+.kit-guide-main h3 { margin: 18px 0 6px; font-size: var(--kit-size-control); text-transform: uppercase; letter-spacing: 0.06em; color: var(--kit-muted); }
 .kit-guide-summary { margin: 0 0 6px; font-size: 15px; }
 .kit-guide-asks { list-style: none; margin: 0; padding: 0; }
 .kit-guide-ask {
   display: flex; align-items: flex-start; gap: 10px; margin: 0 0 6px; padding: 8px 10px;
-  border: 1px solid var(--kit-line); border-radius: 6px; background: var(--kit-card);
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); background: var(--kit-card);
 }
-.kit-guide-ask-text { flex: 1; font-size: 14px; }
+.kit-guide-ask-text { flex: 1; font-size: var(--kit-size-body); }
 .kit-guide-ask .kit-btn { flex: none; }
 .kit-guide-more { margin-top: 16px; }
 .kit-guide-more > summary { cursor: pointer; }
 .kit-guide-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 /* guideAsks: an empty front page's summary and asks, and a link to the Guide */
-.kit-guide-asks-box { max-width: 640px; margin: 24px auto; padding: 18px 20px; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-panel); overflow-wrap: anywhere; }
+.kit-guide-asks-box { max-width: 640px; margin: 24px auto; padding: 18px 20px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-panel); overflow-wrap: anywhere; }
 .kit-guide-asks-box .kit-guide-summary { margin: 0 0 14px; }
 .kit-guide-asks-box .kit-label { margin: 0 0 6px; }
 .kit-guide-asks-more {
-  margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px;
+  margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kit-size-body);
   color: var(--kit-signal); cursor: pointer;
 }
 .kit-guide-asks-more:hover { text-decoration: underline; }
 .kit-guide-page { max-width: 1040px; margin: 0 auto; padding: 16px; }
-.kit-guide-page .kit-guide { border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-panel); }
+.kit-guide-page .kit-guide { border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-panel); }
 @media (max-width: 640px) {
   .kit-guide { grid-template-columns: minmax(0, 1fr); }
   .kit-guide-side { border-right: 0; border-bottom: 1px solid var(--kit-line); }
@@ -1929,19 +2225,19 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-zoom-click { cursor: zoom-in; }
 .kit-grow {
   position: absolute; top: 6px; right: 6px; z-index: 1; padding: 1px 6px;
-  border: 1px solid var(--kit-line); border-radius: 6px; background: var(--kit-card); color: var(--kit-fg);
-  font-size: 13px; line-height: 1.2; cursor: zoom-in; opacity: .92;
+  border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); background: var(--kit-card); color: var(--kit-fg);
+  font-size: var(--kit-size-control); line-height: 1.2; cursor: zoom-in; opacity: .92;
 }
 .kit-grow:hover, .kit-grow:focus-visible { opacity: 1; border-color: var(--kit-signal); }
 .kit-viewer {
   position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column;
   padding: 12px 32px 32px; background: rgb(17 24 39);
 }
-.kit-viewer-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; color: #fff; font: 13px var(--kit-mono); }
+.kit-viewer-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; color: #fff; font: var(--kit-size-control) var(--kit-mono); }
 .kit-viewer-head b { flex: 1; font-weight: 500; }
 .kit-viewer-head .kit-viewer-close { background: #fff; border-color: #fff; color: #111; }
 .kit-viewer-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.kit-viewer-pic { flex: none; background: #fff; border-radius: 6px; }
+.kit-viewer-pic { flex: none; background: #fff; border-radius: var(--kit-radius-control); }
 .kit-viewer-svg { width: 100%; height: 100%; }
 .kit-viewer-img { object-fit: contain; }
 /* any other element: its copy at its own width, at most the stage's, from the
@@ -1962,8 +2258,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 0 0 14px; }
 .kit-live-start, .kit-live-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; }
 .kit-live-end { margin-left: auto; }
-.kit-live-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px var(--kit-mono); }
-.kit-live-head > .kit-grow { position: static; width: 34px; height: 30px; padding: 0; font-size: 18px; line-height: 1; opacity: 1; cursor: pointer; }
+.kit-live-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--kit-size-control) var(--kit-mono); }
+.kit-live-head > .kit-grow { position: static; width: 34px; height: 30px; padding: 0; font-size: var(--kit-size-title); line-height: 1; opacity: 1; cursor: pointer; }
 .kit-live-head > .kit-live-close { height: 30px; padding-block: 0; background: #fff; border-color: #fff; color: #111; }
 .kit-live-stage {
   position: relative; height: calc(100vh - 326px); min-height: 380px; overflow: auto;
@@ -1974,7 +2270,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   padding: 12px 32px 32px; border: 0; border-radius: 0; background: rgb(17 24 39);
 }
 .kit-live-full > .kit-live-head { flex: none; padding-bottom: 10px; color: #fff; }
-.kit-live-full > .kit-live-stage { flex: 1; height: auto; min-height: 0; border: 0; border-radius: 6px; }
+.kit-live-full > .kit-live-stage { flex: 1; height: auto; min-height: 0; border: 0; border-radius: var(--kit-radius-control); }
 @media (width <= 640px) {
   /* two lines: the title and start on the first, end and ⤢ (or Close) on the
      second. A switch gives way inside itself, so nothing passes the edge. */
@@ -2001,7 +2297,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-pin {
   position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; pointer-events: auto; cursor: pointer;
   border: 2px solid #fff; border-radius: 50%; background: var(--kit-signal); color: var(--kit-signal-ink);
-  font: 600 13px/24px var(--kit-mono); box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
+  font: 600 var(--kit-size-control)/24px var(--kit-mono); box-shadow: 0 1px 5px rgba(0, 0, 0, .4);
 }
 .kit-pin.on { box-shadow: 0 0 0 4px var(--kit-signal-soft), 0 1px 5px rgba(0, 0, 0, .4); }
 .kit-pin.faded { opacity: .3; }
@@ -2018,7 +2314,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-note-at[aria-busy] > .kit-draft { opacity: .45; }
 /* the line under its buttons (say, hold, a send's answer): muted, red for a
    refusal; a long one scrolls. Put aside, the box is that line alone. */
-.kit-note-said { max-height: 8em; overflow: auto; color: var(--kit-muted); font: 12px var(--kit-mono); overflow-wrap: anywhere; }
+.kit-note-said { max-height: 8em; overflow: auto; color: var(--kit-muted); font: var(--kit-size-meta) var(--kit-mono); overflow-wrap: anywhere; }
 .kit-note-said[data-failed] { color: var(--kit-danger); }
 .kit-note-said:empty { display: none; }
 .kit-note-at[data-aside] { pointer-events: none; }
@@ -2030,9 +2326,9 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    wrapping in its column. Tints are mixed from the kit's own colours, so they
    follow the theme: removed lines struck on red, added on green, a marked
    line darker with ! for its sign. */
-.kit-diff { border: 1px solid var(--kit-line); border-radius: 8px; overflow: hidden; margin: 0 0 14px; background: var(--kit-card); }
+.kit-diff { border: 1px solid var(--kit-line); border-radius: var(--kit-radius); overflow: hidden; margin: 0 0 14px; background: var(--kit-card); }
 .kit-diff-head { padding: 8px 12px; background: var(--kit-signal-soft); font-weight: 600; font-size: 13.5px; }
-.kit-diff-why { padding: 0 12px 8px; background: var(--kit-signal-soft); font-size: 13px; color: var(--kit-muted); }
+.kit-diff-why { padding: 0 12px 8px; background: var(--kit-signal-soft); font-size: var(--kit-size-control); color: var(--kit-muted); }
 .kit-diff-why:first-child { padding-top: 8px; }
 .kit-diff-lines { font: 12.5px/1.6 var(--kit-mono); padding: 4px 0; }
 .kit-diff-section { color: var(--kit-muted); font-size: 11.5px; padding: 6px 12px 2px; border-top: 1px solid var(--kit-line); }
@@ -2052,47 +2348,47 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-dl.edit .kit-sign { color: var(--kit-signal); }
 .kit-dl.edit del { background: color-mix(in srgb, var(--kit-danger) 16%, transparent); color: var(--kit-danger); text-decoration: line-through; }
 .kit-dl.edit ins { background: color-mix(in srgb, var(--kit-ok) 20%, transparent); text-decoration: none; }
-.kit-fold { color: var(--kit-muted); font-style: italic; padding: 0 12px 0 1.6em; font-size: 12px; }
-.kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: 13px; }
+.kit-fold { color: var(--kit-muted); font-style: italic; padding: 0 12px 0 1.6em; font-size: var(--kit-size-meta); }
+.kit-diff-none { padding: 8px 12px; color: var(--kit-muted); font-size: var(--kit-size-control); }
 @media (max-width: 520px) { .kit-diff.numbered .kit-dl { grid-template-columns: 2.4em 2.4em 1.4em minmax(0, 1fr); } }
 
 /* the wizard (wizard.js): one card in the middle under the band's title,
    "step N of M" and track; the step's label, the question, the why, tiles or
    a body, then the foot (Next, Back or Cancel, Skip, a hint). The card has
    the middle column's one cap, as every card there. */
-.kit-wiz-step { font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); margin: 0 0 10px; }
+.kit-wiz-step { font: var(--kit-size-label) var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-muted); margin: 0 0 10px; }
 .kit-wiz-q { font-size: 22px; font-weight: 650; line-height: 1.3; margin: 0 0 6px; color: var(--kit-fg); }
 .kit-wiz-q:focus { outline: none; }
 .kit-wiz-why { color: var(--kit-muted); margin: 0 0 18px; }
 .kit-wiz-body > * + * { margin-top: 14px; }
 .kit-wiz-foot { margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.kit-wiz-hint { color: var(--kit-muted); font-size: 13px; }
+.kit-wiz-hint { color: var(--kit-muted); font-size: var(--kit-size-control); }
 
 /* choice tiles (tiles.js choiceTiles): a pick among a few options, as many to
    a row as fit at 220px or more, one column on a phone. A tile is a button
    (role radio, or checkbox for several): its tag, title and line; on, it has
    the signal's border and ground and a ✓ at its top right. */
 .kit-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; margin: 0 0 18px; }
-.kit-choice { position: relative; text-align: left; font: inherit; color: inherit; background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: 8px; padding: 14px 16px; cursor: pointer; display: grid; gap: 4px; align-content: start; }
+.kit-choice { position: relative; text-align: left; font: inherit; color: inherit; background: var(--kit-card); border: 1px solid var(--kit-line); border-radius: var(--kit-radius); padding: 14px 16px; cursor: pointer; display: grid; gap: 4px; align-content: start; }
 .kit-choice:hover { border-color: var(--kit-signal); }
 .kit-choice b { font-size: 15px; }
-.kit-choice span { font-size: 13px; color: var(--kit-muted); line-height: 1.4; }
-.kit-choice small { font: 10.5px var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-signal); }
+.kit-choice span { font-size: var(--kit-size-control); color: var(--kit-muted); line-height: 1.4; }
+.kit-choice small { font: var(--kit-size-label) var(--kit-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--kit-signal); }
 .kit-choice.on { border: 2px solid var(--kit-signal); padding: 13px 15px; background: var(--kit-signal-soft); }
 .kit-choice.on::after { content: "✓"; position: absolute; top: 10px; right: 12px; color: var(--kit-signal); font-weight: 700; }
 
 /* the copy box (dom.js copyBox): a command to run, whole in the mono face,
    wrapping rather than hidden and keeping its line breaks, with its Copy
    button at the right; done while the button reads ✓ Copied. */
-.kit-copy { display: flex; align-items: center; gap: 10px; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-panel); padding: 6px 6px 6px 14px; }
-.kit-copy code { flex: 1 1 auto; min-width: 0; font: 14px var(--kit-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.kit-copy { display: flex; align-items: center; gap: 10px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-panel); padding: 6px 6px 6px 14px; }
+.kit-copy code { flex: 1 1 auto; min-width: 0; font: var(--kit-size-body) var(--kit-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .kit-copy .kit-btn { flex: 0 0 auto; }
 .kit-copy.done .kit-btn { background: var(--kit-card); color: var(--kit-ok); border-color: var(--kit-ok); }
 
 /* the copy icon (dom.js copyButton): a 24px square button with two
    overlapping squares and no words, muted at rest, darker with a border on
    hover and keyboard focus; done while it shows the check. */
-.kit-copy-btn { flex: 0 0 auto; align-self: center; display: inline-grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--kit-muted); cursor: pointer; }
+.kit-copy-btn { flex: 0 0 auto; align-self: center; display: inline-grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: var(--kit-radius-control); background: none; color: var(--kit-muted); cursor: pointer; }
 .kit-copy-btn:hover, .kit-copy-btn:focus-visible { color: var(--kit-fg); border-color: var(--kit-line); }
 .kit-copy-btn.done { color: var(--kit-ok); }
 
@@ -2110,17 +2406,17 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-walk {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; box-sizing: border-box;
   display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 14px;
-  background: #1f2937; color: #f3f4f6; font: 13px/1.4 var(--kit-mono);
+  background: #1f2937; color: #f3f4f6; font: var(--kit-size-control)/1.4 var(--kit-mono);
   box-shadow: 0 -4px 16px rgb(0 0 0 / 15%);
 }
 .kit-walk button, .kit-walk select {
-  font: inherit; color: #f3f4f6; background: #374151; border: 1px solid #4b5563; border-radius: 6px;
+  font: inherit; color: #f3f4f6; background: #374151; border: 1px solid #4b5563; border-radius: var(--kit-radius-control);
 }
 .kit-walk button { padding: 3px 10px; cursor: pointer; }
 .kit-walk button:disabled { opacity: .4; cursor: default; }
 .kit-walk select { padding: 2px 4px; min-width: 0; max-width: 46vw; }
 .kit-walk-tag { color: #9ca3af; }
-.kit-walk-where { background: #3b6aa8; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.kit-walk-where { background: #3b6aa8; border-radius: var(--kit-radius-control); padding: 2px 8px; white-space: nowrap; }
 .kit-walk-say { flex: 1 1 100%; min-width: 0; color: #d1d5db; font-family: var(--kit-sans); overflow-wrap: anywhere; }
 .kit-walk [hidden] { display: none; }
 @media (max-width: 640px) {

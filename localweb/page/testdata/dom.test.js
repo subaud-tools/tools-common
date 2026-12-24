@@ -1,6 +1,7 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
-import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
+import { h, bar, band, list, facts, card, button as kitButton, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
 import { rowSlots } from '/_kit/frontpage.js';
+import { joinedSwitch } from '/_kit/switch.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
@@ -90,7 +91,7 @@ test('dom: bar setSections redraws the sections in place', () => {
   eq(el.querySelectorAll('.kit-ctl[data-id]').length, 2);
   // the shown parts: a bar with no lists and no place draws no ▾
   const ids = [...el.children].filter(n => !n.hidden).map(n => n.dataset.id || n.className);
-  eq(ids.slice(0, 3), ['kit-brand', 'kit-bar-sections', 'kit-status']);
+  eq(ids.slice(0, 4), ['kit-brand', 'kit-bar-sections', 'kit-bar-section-pick', 'kit-status']);
   eq([...el.querySelector('.kit-bar-sections').children].map(n => n.dataset.id), ['plan', 'record'], 'the sections, in the place they had');
   const rec = el.querySelector('.kit-ctl[data-id="record"]');
   eq(rec.textContent, 'Record2');
@@ -609,11 +610,11 @@ test('dom: bar also-open is one button that counts the work and who it waits on'
     b.setElsewhere(plans(3));
     const btn = button(area);
     assert(btn, 'one button');
-    eq(norm(btn.textContent), '1 plan needs you');
+    eq(norm(btn.textContent), '1 needs you');
     eq(btn.dataset.tone, 'you', 'its dot is the signal when any needs you');
     eq(btn.dataset.n, '1', 'on a phone, the number of those that need you');
     b.setElsewhere(plans(12).map((p, i) => ({ ...p, tone: i < 2 ? 'you' : 'idle' })));
-    eq(norm(btn.textContent), '2 plans need you');
+    eq(norm(btn.textContent), '2 need you');
     eq(btn.dataset.n, '2');
     b.setElsewhere(plans(3).map(p => ({ ...p, tone: 'idle' })));
     eq(norm(btn.textContent), '3 open', 'none needs you: how many are open');
@@ -639,14 +640,14 @@ test('dom: bar also-open button keeps one width, so the bar never moves', () => 
   } finally { fx.style.width = ''; }
 });
 
-test('dom: bar also-open marks the page you are on, counts it, and its row only closes the list', () => {
+test('dom: bar also-open marks the page you are on, counts it as open alone, and its row only closes the list', () => {
   const clicked = [];
   const { fx, b, area } = alsoBar(1600);
   try {
     const items = plans(3, clicked);
     items[1].current = true;
     b.setElsewhere(items);
-    eq(norm(button(area).textContent), '1 plan needs you', 'the page you are on counts');
+    eq(norm(button(area).textContent), '1 needs you', 'the page you are on is not one of them');
     b.setElsewhere(items.map(it => ({ ...it, tone: 'idle' })));
     eq(norm(button(area).textContent), '3 open', 'the page you are on counts as open');
     b.setElsewhere(items);
@@ -1220,7 +1221,7 @@ for (const w of [1280, 390]) {
         eq(doc.defaultView.getComputedStyle(btn, '::after').content, '"2"', 'leaving its dot and number');
         assert(btn.getBoundingClientRect().width < 60, `a narrow button (${btn.getBoundingClientRect().width}px)`);
       } else {
-        eq(norm(btn.querySelector('.kit-also-text').textContent), '2 plans need you');
+        eq(norm(btn.querySelector('.kit-also-text').textContent), '2 need you');
         assert(shown(btn.querySelector('.kit-also-text')), 'its words show');
       }
       assert(b.moreControl.compareDocumentPosition(b.el.querySelector('.kit-primary')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the ⋯ is before the primary');
@@ -1384,7 +1385,7 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in 
     eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
     insideWindow(doc, b.el, 'closed');
     const also = b.el.querySelector('.kit-also'), pill = b.el.querySelector('.kit-live');
-    for (const n of [b.el.querySelector('.kit-brand'), b.el.querySelector('.kit-bar-brand-more'), ...b.el.querySelectorAll('.kit-ctl[data-id]'), also, b.el.querySelector('.kit-primary'), b.moreControl]) {
+    for (const n of [b.el.querySelector('.kit-brand'), b.el.querySelector('.kit-bar-brand-more'), b.el.querySelector('.kit-bar-section-pick > .kit-row-menu > button'), also, b.el.querySelector('.kit-primary'), b.moreControl]) {
       assert(shown(n), `${n.className} stays on the bar`);
       assert(n.getBoundingClientRect().height <= 40, `${n.className} is one line`);
     }
@@ -3336,3 +3337,96 @@ for (const w of [1280, 390]) {
     fixture().replaceChildren();
   });
 }
+
+test('dom: tickList puts the box level with the words when a detail is under them', () => {
+  const { el } = tickList({ items: [{ value: 'a', label: 'go', detail: 'Go, its cache and its tools' }] });
+  fixture().append(el);
+  const input = el.querySelector('input').getBoundingClientRect();
+  const meta = el.querySelector('.kit-meta').getBoundingClientRect();
+  assert(input.bottom <= meta.top + 1, `the box ends (${input.bottom}) over the detail (${meta.top})`);
+});
+
+test('dom: button carries a title, data and its form\'s submit', () => {
+  const b = kitButton({ label: 'Remove', danger: true, title: 'Remove alice', data: { action: 'remove', walk: 'x' }, submit: true });
+  eq([b.className, b.type, b.getAttribute('aria-label'), b.title, b.dataset.action, b.dataset.walk], ['kit-btn danger', 'submit', 'Remove alice', 'Remove alice', 'remove', 'x']);
+  eq(buttons([{ label: 'a' }]).firstChild.hasAttribute('aria-label'), false);
+});
+
+test('dom: cardLine keep holds its side at the right of long words, and under goes beneath', () => {
+  const line = cardLine({ main: 'words that go on '.repeat(20), meta: 'npm 1.2.0', keep: true, under: [h('p', null, 'more')] });
+  fixture().append(h('div', { style: 'width: 500px' }, line));
+  const at = c => line.querySelector(`.kit-card-line-${c}`).getBoundingClientRect();
+  assert(at('side').left >= at('main').right && Math.abs(at('side').right - line.getBoundingClientRect().right) < 1, 'beside, at the right');
+  assert(at('under').top >= at('main').bottom, 'beneath');
+});
+
+test('dom: a card\'s sticky buttons stay in view while it runs past the window', () => {
+  const c = card({ body: h('div', { style: 'height: 900px' }), actions: [{ label: 'Add' }], stickyActions: true });
+  const col = h('div', { style: 'height: 300px; overflow-y: auto' }, c);
+  fixture().append(col);
+  assert(Math.abs(c.querySelector('.kit-btns').getBoundingClientRect().bottom - col.getBoundingClientRect().bottom) <= 1, 'at the foot of what shows');
+});
+
+test('dom: textField takes a type, a hidden label and what it offers', () => {
+  const { el, input } = textField({ label: 'By when', type: 'date', labelHidden: true, required: true });
+  eq([input.type, input.required, el.querySelector('label').classList.contains('kit-label-hidden')], ['date', true, true]);
+  const s = textField({ label: 'needs', suggest: ['go', 'node'] });
+  fixture().append(s.el);
+  eq([...s.input.list.options].map(o => o.value), ['go', 'node']);
+});
+
+test('dom: pickField search narrows the choices, Enter picks the first left, and the field is empty again next time', () => {
+  const picked = [];
+  const p = pickField({ label: 'Kind', search: 'Find a kind', value: '', onPick: v => picked.push(v),
+    choices: [{ value: '', label: 'Any' }, { heading: 'Software' }, { value: 'go', label: 'Go' }, { value: 'npm', label: 'npm', detail: 'a JavaScript package' }] });
+  fixture().append(p.el);
+  p.button.click();
+  const find = p.el.querySelector('.kit-pick-find');
+  assert(document.activeElement === find, 'the field has the focus');
+  find.value = 'java';
+  find.dispatchEvent(new Event('input'));
+  eq([...p.el.querySelectorAll('[role="option"]')].filter(b => !b.hidden).map(b => b.dataset.value), ['npm']);
+  assert(p.el.querySelector('.kit-row-head').hidden, 'no heading over nothing');
+  find.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  eq([picked, p.value], [['npm'], 'npm']);
+  p.button.click();
+  eq([find.value, [...p.el.querySelectorAll('[role="option"]')].filter(b => b.hidden).length], ['', 0]);
+  p.button.click();
+});
+
+test('dom: the bar counts other work that needs you, never the page you are on', () => {
+  const b = bar({ brand: { name: 'galley' }, theme: false });
+  fixture().append(b.el);
+  const words = () => b.el.querySelector('.kit-also-text').textContent;
+  b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }]);
+  eq([words(), b.el.querySelector('.kit-also-btn').dataset.tone], ['1 open', 'idle']);
+  b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }, { label: 'post', tone: 'you', onClick() {} }]);
+  eq([words(), b.themeControl.hidden], ['1 needs you', true]);
+});
+
+test('dom: the bar\'s account is a menu before the primary, and both take their short words on a phone', async () => {
+  const doc = await bandWindow(390);
+  const heard = [];
+  const b = bar({ brand: { name: 'billet' }, primary: { label: 'New workspace', short: 'New', run() {} },
+    account: { label: 'court@example.com', short: 'you', items: [{ label: 'Sign out', run: () => heard.push('out') }] } });
+  doc.body.append(b.el);
+  await settle();
+  const primary = b.el.querySelector('.kit-primary');
+  eq([primary.innerText, primary.getAttribute('aria-label')], ['New', 'New workspace']);
+  const acct = b.el.querySelector('.kit-bar-account button');
+  eq([acct.innerText.trim(), acct.getAttribute('aria-label')], ['you ▾', 'court@example.com']);
+  acct.click();
+  b.el.querySelector('.kit-bar-account [role="menuitem"]').click();
+  eq(heard, ['out']);
+  b.setAccount({ label: 'court@example.com' });
+  eq(b.el.querySelectorAll('.kit-bar-account button').length, 0, 'plain words with nothing to press');
+  fixture().replaceChildren();
+});
+
+test('dom: a card\'s end sits whole at the right of its head', () => {
+  const sw = joinedSwitch({ label: 'range', size: 'compact', choices: [{ value: 'a', label: '3h' }, { value: 'b', label: '1d' }] });
+  const c = card({ head: 'Health', end: sw.el, body: 'x' });
+  fixture().append(h('div', { style: 'width: 400px' }, c));
+  const head = c.querySelector('.kit-card-head').getBoundingClientRect(), s = sw.el.getBoundingClientRect();
+  assert(s.top >= head.top - 0.5 && s.bottom <= head.bottom + 0.5 && Math.abs(s.right - head.right) < 1, `${s.top}-${s.bottom} in ${head.top}-${head.bottom}`);
+});

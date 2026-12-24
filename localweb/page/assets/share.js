@@ -69,11 +69,14 @@ export function shareMenu(button, items, onPick) {
     el.hidden = false;
     // The menu's own measured height decides, so a menu with more items
     // flips at the right point.
-    const high = el.getBoundingClientRect().height;
+    const { height: high, width: wide } = el.getBoundingClientRect();
     const below = window.innerHeight - at.bottom;
     const up = below < high + 4 && at.top > below;
     el.style.top = `${(up ? at.top - high - 4 : at.bottom + 4) + window.scrollY}px`;
-    el.style.right = `${Math.max(4, right - window.scrollX)}px`;
+    // On the button's right edge, or further right when the menu would run past
+    // the window's left edge from there.
+    const most = document.documentElement.clientWidth - wide - 4;
+    el.style.right = `${Math.max(4, Math.min(right, most) - window.scrollX)}px`;
     el.style.left = 'auto';
     button.setAttribute('aria-expanded', 'true');
   }

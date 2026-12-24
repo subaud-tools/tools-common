@@ -29,7 +29,7 @@ test('version: draws the switch, the releases with their dates, the major mark, 
   const p = parts(el);
   assert(el.matches('div.kit-ver-field'), 'div.kit-ver-field');
   eq(el.querySelector('.kit-ver-label').textContent, 'version in kempt.toml');
-  eq([p.pinned.textContent, p.pinned.getAttribute('aria-pressed'), p.rolling.textContent, p.rolling.getAttribute('aria-pressed')], ['Pinned', 'true', 'Rolling', 'false']);
+  eq([p.pinned.textContent, p.pinned.getAttribute('aria-pressed'), p.rolling.textContent, p.rolling.getAttribute('aria-pressed')], ['Stays at a version', 'true', 'Follows new versions', 'false']);
   eq(p.list.getAttribute('role'), 'listbox');
   assert(!p.pick.hidden, 'pinned: the releases show');
   assert(!p.list.contains(p.type) && p.pick.contains(p.type), 'Type a version… sits beside the listbox, not in it');
@@ -39,7 +39,7 @@ test('version: draws the switch, the releases with their dates, the major mark, 
   eq(p.opts.map(b => !!b.querySelector('.kit-pill.kit-ver-major')), [false, false, false, true], 'a major release is marked');
   eq(chosen(el), ['0.8.0']);
   eq(p.type.textContent, 'Type a version…');
-  eq(p.now.textContent, 'installed 0.8.0 · newest 0.8.3 (newer than installed)');
+  eq(p.now.textContent, 'newest 0.8.3 · here 0.8.0 (there is a newer one)');
 });
 
 test('versionField: Pinned and Rolling are a kit-switch named by the visible label', () => {
@@ -47,7 +47,7 @@ test('versionField: Pinned and Rolling are a kit-switch named by the visible lab
   fixture().append(el);
   const sw = el.querySelector('.kit-ver-head > .kit-switch');
   assert(sw, 'a kit-switch');
-  eq([...sw.querySelectorAll('button')].map(b => b.textContent), ['Pinned', 'Rolling']);
+  eq([...sw.querySelectorAll('button')].map(b => b.textContent), ['Stays at a version', 'Follows new versions']);
   eq(sw.getAttribute('aria-labelledby'), el.querySelector('.kit-ver-label').id);
 });
 
@@ -58,7 +58,7 @@ test('version: a newest the installed one is behind is marked, and not otherwise
   eq(n.textContent, '0.8.3');
   const current = field([], { installed: '0.8.3' }).el.querySelector('.kit-ver-newest');
   assert(!current.classList.contains('behind'), 'current: not marked');
-  eq(field([], { installed: '0.8.3' }).el.querySelector('.kit-ver-now').textContent, 'installed 0.8.3 · newest 0.8.3');
+  eq(field([], { installed: '0.8.3' }).el.querySelector('.kit-ver-now').textContent, 'newest 0.8.3 · here 0.8.3');
   const tens = versionField({ pinned: false, releases: [{ version: '0.10.0' }], installed: '0.9.9', onChange() {} }).el;
   assert(tens.querySelector('.kit-ver-newest').classList.contains('behind'), '0.9.9 is behind 0.10.0: compared by number');
   const ahead = versionField({ pinned: false, releases: [{ version: '0.9.0' }], installed: '0.10.0', onChange() {} }).el;
@@ -167,4 +167,14 @@ test('version: the releases are one Tab stop; ↑ ↓ Home End move, Enter and S
   eq(heard.length, 2);
   const none = field([], { version: '0.7.0' }).el;
   eq([...none.querySelectorAll('.kit-ver-list [role="option"]')].map(b => b.tabIndex), [0, -1, -1, -1], 'no release chosen: the first is the stop');
+});
+
+test('versionField: in a phone\'s detail both choices of the switch read whole', () => {
+  const { el } = versionField({ pinned: true, version: '1.0.0', releases: [], onChange() {} });
+  const at = document.createElement('div');
+  at.style.width = '230px';
+  at.append(el);
+  fixture().append(at);
+  const right = at.getBoundingClientRect().right;
+  for (const b of el.querySelectorAll('.kit-switch button')) assert(b.getBoundingClientRect().right <= right + 0.5 && b.scrollWidth <= b.clientWidth, `${b.textContent} is whole`);
 });

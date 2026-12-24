@@ -705,6 +705,30 @@ if (phone) {
     await until(() => split().canSend(), 'the new connection has its replay');
   });
 
+  test('a server that went away and came back is connected to again, with no reload', async () => {
+    await until(() => split().canSend(), 'the replay is written');
+    const before = split().socket;
+    const real = win().fetch;
+    win().fetch = () => Promise.reject(new TypeError('gone'));
+    try {
+      await post('/api/test/drop');
+      const notice = doc().getElementById('stopped');
+      await until(() => !notice.hidden, 'the page says the server has stopped');
+      assert(notice.textContent.includes('has stopped'), notice.textContent);
+      // billet's proxy answers for a server that is still away
+      let asked = 0;
+      win().fetch = () => { asked++; return Promise.resolve(new win().Response('', { status: 502 })); };
+      await until(() => asked > 0, 'it asks again');
+      await sleep(100);
+      assert(!notice.hidden && split().socket === before, 'a 502 is no server');
+      win().fetch = real;
+      await until(() => notice.hidden && split().socket !== before, 'the page reconnects by itself');
+      await until(() => split().canSend(), 'the new connection has its replay');
+    } finally {
+      win().fetch = real;
+    }
+  });
+
   test('a page opened with ?session= and ?socket= connects with both', async () => {
     let res = await post('/api/split/open', { session: 'x', address: one, title: 'X one' });
     assert(res.ok, `open in session x: ${res.status}`);
@@ -1090,7 +1114,7 @@ if (phone) {
     await sleep(200);
     assert(win().scriptSaw === undefined, 'a script ran');
     const scripts = win().performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.js'));
-    assert(scripts.every((e) => e.name.endsWith('/split.js')), `loaded ${scripts.map((e) => e.name)}`);
+    assert(scripts.every((e) => /\/(split|_kit\/boot)\.js$/.test(e.name)), `loaded ${scripts.map((e) => e.name)}`);
   });
 
   test('a place with no launcher has no ⌂ in the ▾', async () => {

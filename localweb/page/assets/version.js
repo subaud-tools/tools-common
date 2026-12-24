@@ -1,5 +1,6 @@
 // versionField: one entry's version, as kempt's right column edits a pin.
-// Pinned or Rolling as a two-way switch; while pinned, the releases to pick
+// Stays at a version or Follows new versions as a two-way switch (pinned or
+// not, in what onChange hears); while it stays, the releases to pick
 // from (newest first, each with its date and a mark on a major release) and
 // Type a version… for one the list doesn't name; then what is installed and
 // the newest release, the newest marked when the installed one is behind.
@@ -46,7 +47,7 @@ export function versionField(o) {
   const labelId = `kit-ver-label-${++ids}`;
   const label = h('span', { class: 'kit-ver-label', id: labelId }, o.label || 'version');
   const sw = joinedSwitch({
-    label: o.label || 'version', choices: [{ value: 'pinned', label: 'Pinned' }, { value: 'rolling', label: 'Rolling' }],
+    label: o.label || 'version', choices: [{ value: 'pinned', label: 'Stays at a version' }, { value: 'rolling', label: 'Follows new versions' }],
     value: pinned ? 'pinned' : 'rolling', onPick: v => setPinned(v === 'pinned'),
   });
   // Named by the label the reader sees.
@@ -87,10 +88,10 @@ export function versionField(o) {
   if (installed || newest) {
     const behind = !!(installed && newest && compareVersions(installed, newest) < 0);
     now = h('p', { class: 'kit-ver-now' },
-      installed ? `installed ${installed}` : null,
-      installed && newest ? ' · ' : null,
       newest ? ['newest ', h('span', { class: `kit-ver-newest${behind ? ' behind' : ''}` }, newest)] : null,
-      behind ? h('span', { class: 'kit-label-hidden' }, ' (newer than installed)') : null);
+      installed && newest ? ' · ' : null,
+      installed ? `here ${installed}` : null,
+      behind ? h('span', { class: 'kit-label-hidden' }, ' (there is a newer one)') : null);
   }
 
   const el = h('div', { class: 'kit-ver-field' }, h('div', { class: 'kit-ver-head' }, label, sw.el), pickBox, now);

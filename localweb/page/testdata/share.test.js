@@ -193,3 +193,16 @@ test('share: sendFile throws any other refusal', async () => {
     assert(caught && caught.name === 'NotAllowedError', `caught ${caught}`);
   });
 });
+
+test('share: from a button at the window\'s left the menu stays inside the window', () => {
+  const button = document.createElement('button');
+  button.textContent = '⋯';
+  button.style.cssText = 'position: fixed; left: 40px; top: 20px';
+  document.body.append(button);
+  const menu = shareMenu(button, [{ act: 'x', label: 'Remove this review from the list, its file stays where it is' }], () => {});
+  try {
+    button.click();
+    const r = menu.el.getBoundingClientRect();
+    assert(r.left >= 0 && r.right <= document.documentElement.clientWidth, `${r.left} to ${r.right}`);
+  } finally { menu.destroy(); button.remove(); }
+});

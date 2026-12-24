@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { bar } from '/_kit/dom.js';
+import { band, bar } from '/_kit/dom.js';
 
 // The bar folds whenever its parts don't fit its line: the layout starter's
 // item page (served with the kit at /_kit/layout/) in a window of each width,
@@ -196,5 +196,81 @@ test('bar fold: a part a narrow window draws narrower is measured again when the
     eq(laidOut(doc, b, wide), true, `folded at ${wide}, where the status is whole and the parts no longer fit (need ${need})`);
     await resize(doc, narrowW);
     eq(laidOut(doc, b, narrowW), false, `unfolded again at ${narrowW}`);
+  } finally { fixture().replaceChildren(); }
+});
+
+test('bar fold: sections that don\'t fit become one button that lists them all, back once they fit', async () => {
+  const { doc, b: old } = await itemPage(390);
+  try {
+    const went = [];
+    const names = ['Layers', 'Workspaces', 'Versions', 'Update', 'Doctor'];
+    const b = bar({ brand: { name: 'kempt', href: '/' }, active: 'layers', onSection: id => went.push(id),
+      sections: names.map(label => ({ id: label.toLowerCase(), label })), primary: { label: 'Update 4', run() {} } });
+    old.el.replaceWith(b.el);
+    await sleep(50);
+    const pick = b.el.querySelector('.kit-bar-section-pick');
+    const buttons = b.el.querySelector('.kit-bar-sections');
+    assert(!shown(buttons.firstChild) && shown(pick), 'one button');
+    const btn = pick.querySelector('button');
+    eq(btn.textContent, 'Layers ▾');
+    for (const n of [btn, b.moreControl, b.el.querySelector('.kit-primary')]) assert(n.getBoundingClientRect().right <= 390, `${n.textContent} is in the window`);
+    b.setCount('doctor', 2);
+    pick.querySelector('button').click();
+    const items = [...pick.querySelectorAll('[role="menuitem"]')];
+    eq(items.map(i => i.textContent), ['Layers', 'Workspaces', 'Versions', 'Update', 'Doctor2']);
+    eq(items[0].getAttribute('aria-current'), 'page');
+    items[3].click();
+    eq(went, ['update']);
+    b.setSection('update');
+    eq(pick.querySelector('button').textContent, 'Update ▾');
+    await resize(doc, 1280);
+    assert(shown(buttons.firstChild) && !shown(pick), 'all of them again');
+  } finally { fixture().replaceChildren(); }
+});
+
+test('band: what is beside the title goes on a line of its own where the line would cut it to a few letters', async () => {
+  const { doc } = await itemPage(390);
+  try {
+    const sub = Object.assign(doc.createElement('span'), { className: 'kit-pill', textContent: 'this device · 6 layers in all' });
+    const btn = t => Object.assign(doc.createElement('button'), { className: 'kit-btn', textContent: t });
+    const b = band({ title: 'Layers', beside: [sub], end: [btn('Ask an agent')], search: { placeholder: 'Find' }, under: [btn('All')] });
+    doc.querySelector('.kit-band').replaceWith(b.el);
+    await sleep(50);
+    const title = b.el.querySelector('.kit-band-title');
+    assert(sub.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1, 'under the title');
+    assert(sub.scrollWidth <= sub.clientWidth + 1, 'whole');
+    const r = b.el.getBoundingClientRect();
+    eq(r.height, 104);
+    for (const n of b.el.querySelectorAll('button')) assert(n.getBoundingClientRect().bottom <= r.bottom, 'inside the band');
+    await resize(doc, 1280);
+    assert(sub.parentNode === title.parentNode && title.nextElementSibling === sub, 'back beside it');
+  } finally { fixture().replaceChildren(); }
+});
+
+test('bar fold: a long primary on a phone leaves the section its name, or shows its short words', async () => {
+  const { doc, b: old } = await itemPage(390);
+  try {
+    const b = bar({ brand: { name: 'kempt', href: '/' }, active: 'layers', sections: ['Layers', 'Workspaces', 'Versions', 'Update'].map(label => ({ id: label.toLowerCase(), label })),
+      primary: { label: 'Save 4 changes to your layer', run() {} } });
+    old.el.replaceWith(b.el);
+    await sleep(50);
+    const pick = b.el.querySelector('.kit-bar-section-pick'), primary = b.el.querySelector('.kit-primary');
+    assert(pick.getBoundingClientRect().width >= 56 && primary.getBoundingClientRect().right <= 390, `${pick.getBoundingClientRect().width}, ${primary.getBoundingClientRect().right}`);
+    b.setPrimary({ label: 'Save 4 changes to your layer', short: 'Save 4', run() {} });
+    await sleep(50);
+    const name = pick.querySelector('.kit-ctl > span');
+    assert(name.scrollWidth <= name.clientWidth, 'the whole name');
+    eq(primary.innerText, 'Save 4');
+  } finally { fixture().replaceChildren(); }
+});
+
+test('band: one fold entry and no menu ends the line at the band\'s own edge', async () => {
+  const { doc } = await itemPage(1280);
+  try {
+    const btn = Object.assign(doc.createElement('button'), { className: 'kit-btn', textContent: 'History' });
+    const b = band({ title: 'Doc', fold: [{ node: btn, at: 'end', item: { label: 'History', run() {} } }] });
+    doc.querySelector('.kit-band').replaceWith(b.el);
+    await sleep(50);
+    eq(Math.round(b.el.getBoundingClientRect().right - btn.getBoundingClientRect().right), 24);
   } finally { fixture().replaceChildren(); }
 });

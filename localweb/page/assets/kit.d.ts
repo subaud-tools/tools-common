@@ -214,6 +214,8 @@ export interface SheetHandle {
   close(): void;
   /** Shows msg in the error spot at the end of the button row (a sheet with actions); empty or missing clears it. */
   error(msg?: string): void;
+  /** Changes its i-th action's button in place: its words, off or on, hidden or shown. */
+  setAction(i: number, next: { label?: string; disabled?: boolean; hidden?: boolean }): void;
 }
 
 /** A small modal sheet over a backdrop: Esc or a backdrop click closes it, focus stays inside, page keys wait. */
@@ -300,6 +302,8 @@ export interface Section {
 
 export interface Primary {
   label: string;
+  /** Its words on a phone (640px or less), where the label is too long for the bar; the label stays its name for a screen reader. */
+  short?: string;
   run(): void;
 }
 
@@ -317,7 +321,7 @@ export interface BarHandle {
   themeControl: HTMLElement;
   /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
-  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) in the live pill's tone, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
+  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) in the live pill's tone, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); where they don't fit even with the status in the ⋯ (header.kit-bar[data-pick], measured as data-fold is) they are one button naming the section you are on, whose menu lists them all (span.kit-bar-section-pick). */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -331,9 +335,12 @@ export interface BarHandle {
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
-  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you; "1 plan needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
+  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 need you" (counting items with tone you but the page you are on; "1 needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
 }
+
+/** The signed-in person on the bar (span.kit-bar-account): with items a menu, else plain words. short is its words on a phone. */
+export interface BarAccount { label: string; short?: string; items?: RowMenuItem[] }
 
 /** An item in the bar's "also open" list: other work a click away. The bar shows one fixed-width button that counts the items that need you (else those open) and opens the list. */
 export interface ElsewhereItem {
@@ -342,7 +349,7 @@ export interface ElsewhereItem {
   detail?: string;
   /** Who it waits on: you (signal dot and edge), working (the agent's dot), idle (muted, the default). */
   tone?: 'you' | 'working' | 'idle';
-  /** The page you are on: listed in its place and counted, marked "you are here"; its row only closes the list. */
+  /** The page you are on: listed in its place, not counted as needing you, marked "you are here"; its row only closes the list. */
   current?: boolean;
   onClick(): void;
 }
@@ -364,7 +371,11 @@ export function bar(o: {
   onSection?(id: string): void;
   status?: string;
   primary?: Primary | null;
-  theme?: HTMLElement;
+  account?: BarAccount | null;
+  /** The page's own tool, for the beta mark, where the guide opens at another one. */
+  tool?: string;
+  /** The theme control; false leaves it out, on a page whose look isn't its own to set. */
+  theme?: HTMLElement | false;
   /** No longer shown: a 401 shows the kit's "signed out" pill, and the newer-build notice passes its own text. Kept so tools that set it still type-check. */
   staleText?: string;
   /** Swaps what Sign in again uses after its press (tests): the requests, the one-second checks, and closing or reloading the tab. */
@@ -373,7 +384,10 @@ export function bar(o: {
   guideUrl?: string;
   /** Swaps the ask listener's requests and timers (tests): listenForAsks' fetch, setTimeout and clearTimeout. */
   asks?: { fetch?: typeof fetch; setTimeout?: (f: () => void, ms: number) => unknown; clearTimeout?: (id: unknown) => void };
-}): BarHandle;
+}): BarHandle & {
+  /** Whoever is signed in, right before the primary; null hides it. Apart from BarHandle, which a tool may build itself (one bar passed between pages). */
+  setAccount(a: BarAccount | null): void;
+};
 
 export interface BandHandle {
   /** header.kit-band: on the app grid it spans every column in row 2, between the bar and the columns, wherever it is appended. */
@@ -541,12 +555,24 @@ export interface Button {
   /** A destructive verb: red text. */
   danger?: boolean;
   disabled?: boolean;
+  /** Its aria-label and its words on hover, when the label alone doesn't say what it acts on ("Remove alice@example.com"). */
+  title?: string;
+  /** Set as data-* attributes on it ({ action: 'add', walk: 'reply' }), so a page can find it. */
+  data?: Record<string, string>;
+  /** It submits the form it is in. */
+  submit?: boolean;
 }
+
+/** One kit button (button.kit-btn). */
+export function button(b: Button): HTMLButtonElement;
 
 export function buttons(bs: Button[]): HTMLElement;
 
-/** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. */
-export function card(o: { edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;
+/** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. end is a small control at the right of the head (a compact joinedSwitch). sticky 'top' keeps the card in view while a long page scrolls under it, at most 45% of the window high; stickyActions keeps its buttons in view at the foot of a card longer than the window. */
+export function card(o: { end?: Node; sticky?: 'top'; stickyActions?: boolean; edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;
+
+/** An action drawn as a link (button.kit-label-link.kit-card-line-act), as cardLine and a thread's name draw theirs. */
+export function linkButton(a: CardLineAction): HTMLButtonElement;
 
 export interface CardLineAction {
   label: string;
@@ -560,8 +586,8 @@ export interface CardLineAction {
   data?: Record<string, string>;
 }
 
-/** One line in a card: its words on the left, its small mono meta and link-buttons on the right with a dot between each, a rule between lines. No meta and no actions, no right side. */
-export function cardLine(o: { main: Node | string | Array<Node | string>; meta?: Node | string; actions?: CardLineAction[] }): HTMLElement;
+/** One line in a card: its words on the left, its small mono meta and link-buttons on the right with a dot between each, a rule between lines. No meta and no actions, no right side. keep holds that side at the right however long the words are, which wrap beside it (on a phone it goes under them). under is nodes on lines of their own beneath, one step in. */
+export function cardLine(o: { keep?: boolean; under?: Node | Array<Node | null>; main: Node | string | Array<Node | string>; meta?: Node | string; actions?: CardLineAction[] }): HTMLElement;
 
 /**
  * One setting in a card: a card line (`div.kit-card-line.kit-setting-line`, the same rule, paddings and type as cardLine) whose height never depends on whether it has a meta or actions.
@@ -610,6 +636,13 @@ export interface TextFieldOptions {
   /** A masked field for a secret's value: type password, autocomplete off, no spellcheck or autocapitalize, and the attributes password managers skip a field by (data-1p-ignore, data-op-ignore, data-lpignore="true", data-bwignore, data-form-type="other"). Ignored with lines. */
   secret?: boolean;
   onInput?(value: string): void;
+  /** The input's own type; text when left out. Ignored with secret or lines. */
+  type?: 'text' | 'date' | 'url' | 'number' | 'email';
+  /** Keeps the label for a screen reader and does not draw it. */
+  labelHidden?: boolean;
+  required?: boolean;
+  /** What it offers as you type; anything else may still be typed. */
+  suggest?: string[];
 }
 
 /** A label over a text input (its id, given or made, ties them), with an optional hint line; onInput gets the value on every input. mono sets the input in the mono face. */
@@ -690,8 +723,11 @@ export interface PickMore {
  * reads is what the button shows instead of the current choice's label: a string (the same words whatever is chosen), or a function given the current choice (undefined when the value is none of the choices) that returns the words. It is asked at the start and again on every pick and every set(value), so set(field.value) reads again when what it depends on changed; arrows in the menu move the focus only and change no words. With reads the button's title is always those words in full (for when its width cuts them), kept by the kit on every pick and set, and the button is named for a screen reader by its label then those words (aria-labelledby the label and span.kit-pick-label). The menu still reads each choice's own label, and a blank choice still reads muted. Left out, the button reads the choice's label and has no title or aria-labelledby, as before.
  * onCurrent hears a press, Enter or Space on the choice that is already the current one, with its value, once, after the menu has closed and the button has the focus back; onPick does not hear that press. Left out, that press only closes the menu, as before.
  * choices may hold headings ({ heading }) and lines ({ separator: true }) among the choices, drawn where they stand as rowMenu draws them (div.kit-row-head and hr, both role presentation): neither is an option, takes the focus, is reached by the arrows or is ever picked, and value left out is the first choice that is neither. more.choices are choices only.
+ * menu 'list' is for a long menu whose choices each have a detail (what a new step does): its rows are close together and up to 560px wide, it always opens under the button, and the page scrolls up to make the room, so about twenty show at once; on a phone it is the window's width.
+ * search, the words in an empty field (Find a kind), puts a field over the choices that narrows them to those whose label or detail holds what is typed: it has the focus when the menu opens, ↓ goes to the first choice left and Enter picks it (with nothing typed it closes the menu and changes nothing).
+ * disabled turns the button off; data is its data-* attributes.
  */
-export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
+export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; menu?: 'list'; search?: string; disabled?: boolean; data?: Record<string, string>; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
 
 /** A workspace addWorkspaceForm knows: its name and, when given, the folders it has, which the name's hint lists. */
 export interface KnownWorkspace { name: string; folders?: string[] }
@@ -833,7 +869,7 @@ export interface GridGroup { key: string; label: string; boxes: GridBox[] }
 export function boxGrid(o: { groups: GridGroup[]; onMove(key: string, group: string, index: number): void }): HTMLElement;
 
 /** A version badge on a tree node (span.kit-tree-ver, data-mark): pinned reads with a pin before it, rolling with ↻; aria-label `<mark> <label>`. No mark, the plain bordered badge (a git ref, a Node major, brew's own). */
-export interface TreeBadge { label: string; mark?: 'pinned' | 'rolling' }
+export interface TreeBadge { label: string; mark?: 'pinned' | 'rolling'; /** Its words on hover. */ title?: string; /** A kit-pill in that tone instead: { label: 'Read-only', tone: 'muted' }. */ tone?: 'muted' | 'wait' | 'ok' }
 
 /** One node of a tree. */
 export interface TreeNode {
@@ -854,7 +890,12 @@ export interface TreeNode {
   /** Starts open, until the reader opens or closes it. */
   open?: boolean;
   /** Marked changed: the line carries the wait colour's edge (an edit not saved yet), and "changed" for a screen reader. */
-  changed?: boolean;  /** A control at the line's end (span.kit-tree-control), as it is: a text field, a picker, On and Off. On a phone it goes under the label. A press or a key inside it is its own: it never picks or moves in the tree. */
+  changed?: boolean;
+  /** Its label bold in the sans face, as a branch's, though it is a leaf. */
+  strong?: boolean;
+  /** Never cut (.kit-tree-wrap): its label and meta wrap; on a phone the meta takes a line of its own and an open under the tree's whole width. */
+  wrap?: boolean;
+  /** A control at the line's end (span.kit-tree-control), as it is: a text field, a picker, On and Off. On a phone it goes under the label. A press or a key inside it is its own: it never picks or moves in the tree. */
   control?: Node;
   /** A node on a line of its own beneath the line (span.kit-tree-under), the row's width, starting under the label: a list's lines. A press or a key inside it is its own, as control's. */
   under?: Node;
@@ -869,6 +910,12 @@ export interface TreeHandle {
   pick(id: string | null): void;
   /** Open or close a branch (toggle with open left out), as a press on its ▸ does, onToggle hearing it. */
   toggle(id: string, open?: boolean): void;
+  /** Opens or closes every branch whose children are here, drawn once; onToggle hears each that changed (parents first opening, children first closing), onPick nothing. */
+  openAll(open: boolean): void;
+  /** Opens every branch above id so its line shows, onToggle hearing each; false when id isn't in the tree. It moves no focus and picks nothing. */
+  reveal(id: string): boolean;
+  /** The kit's button for it (button.kit-btn, data-action expand-all): Collapse all while every branch is open, else Expand all, kept true by the tree and hidden with no branch. Put it where the tree's own actions go. */
+  readonly expandAll: HTMLButtonElement;
 }
 
 /**
@@ -892,10 +939,10 @@ export interface VersionRelease {
 export interface VersionState { pinned: boolean; version: string | null }
 
 /**
- * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and a joinedSwitch (named by the label) of Pinned and Rolling (data-value pinned, rolling).
+ * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and a joinedSwitch (named by the label) of Stays at a version and Follows new versions (data-value pinned, rolling).
  * While pinned, div.kit-ver-pick holds div.kit-ver-list (role listbox, aria-label Releases) with one button.kit-ver-opt (role option, aria-selected on the pinned one, data-version) per release in the order given (newest first), each its span.kit-ver-v, the major mark, and span.kit-ver-sub joining newest (on the newest), its date and installed (on the installed one) with ·. The listbox is one Tab stop (roving tabindex: the chosen release, else the first): ↑ ↓ Home End move the focus and the stop, Enter and Space pick the release with the focus. Beside it, under the listbox and not one of its options, button.kit-ver-type reads Type a version…; a press turns it into a mono text field (aria-label Type a version, focused): Enter takes the trimmed text (blank takes nothing), Esc puts the button back. A pinned version no release names is that button, aria-pressed true, reading the version and typed. Rolling hides div.kit-ver-pick.
- * Then p.kit-ver-now: `installed <v> · newest <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (newer than installed)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
- * newest is releases[0]'s version when left out. A press on Rolling calls onChange({ pinned: false, version: null }); on Pinned, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
+ * Then p.kit-ver-now: `newest <v> · here <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (there is a newer one)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
+ * newest is releases[0]'s version when left out. A press on Follows new versions calls onChange({ pinned: false, version: null }); on Stays at a version, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
  */
 export function versionField(o: { label?: string; pinned: boolean; version?: string | null; releases: VersionRelease[]; installed?: string | null; newest?: string | null; onChange?(state: VersionState): void }): { el: HTMLElement; set(state: VersionState): void };
 
@@ -940,7 +987,8 @@ export function keyedRows<T>(container: HTMLElement, o: {
 /** Line-numbered source: two <pre>s, scrolls sideways; highlight returns the source's content. */
 export function codeBlock(src: string, o?: { start?: number; highlight?(src: string): Node }): HTMLElement;
 
-export function fold(label: string, content: Node | string, o?: { open?: boolean }): HTMLDetailsElement;
+/** plain writes the label as it is given and stacks the content, for a fold among a detail's lines (More options): its setting lines keep the detail's two columns. */
+export function fold(label: string, content: Node | string | Array<Node | string | null>, o?: { open?: boolean; plain?: boolean }): HTMLDetailsElement;
 
 /** ↵ or blur commits a changed value; Esc reverts and leaves. Page keys don't fire while it has focus. */
 export function noteField(o: { value?: string; placeholder?: string; onCommit(v: string): void }): HTMLInputElement;
@@ -949,13 +997,13 @@ export function noteField(o: { value?: string; placeholder?: string; onCommit(v:
 export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'declined' | 'failed' | 'no_reply';
 
 /** A message's state pill (its label from msgstate.js) with the line under it; no line, no line element. */
-export function messagePill(state: MessageState, line?: string): HTMLSpanElement;
+export function messagePill(state: MessageState, line?: string, label?: string): HTMLSpanElement;
 
 /**
  * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
  * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
- */
-export function copyBox(o: { text: string; label?: string }): HTMLDivElement;
+ quiet draws its Copy as a plain button, where the screen's one filled button is another. */
+export function copyBox(o: { text: string; label?: string; quiet?: boolean }): HTMLDivElement;
 
 /**
  * An icon-only copy button (button.kit-copy-btn, 24px square): an inline SVG of two overlapping squares and no words, named by label (default Copy) as its aria-label and title.
@@ -1131,8 +1179,8 @@ export interface NarrowMode {
   stop(): void;
 }
 
-/** The kit's two width lines, kept in this one place: at oneAtATime (999) wide or less a page shows one column at a time, up to twoColumns (1319) two, and wider all three. A tool's own width rule is built from these, as `(width <= ${KIT_WIDTHS.oneAtATime}px)`, never a copy. */
-export const KIT_WIDTHS: Readonly<{ oneAtATime: number; twoColumns: number }>;
+/** The kit's width lines, kept in this one place: phone (640) wide or less is a phone, as kit.css has it; at oneAtATime (999) wide or less a page shows one column at a time, up to twoColumns (1319) two, and wider all three. A tool's own width rule is built from these, as `(width <= ${KIT_WIDTHS.oneAtATime}px)`, never a copy; its CSS, which can't read them, asks for the class narrowMode puts on the frame (.kit-narrow, .kit-two). */
+export const KIT_WIDTHS: Readonly<{ phone: number; oneAtATime: number; twoColumns: number }>;
 
 /**
  * Lays the frame out by the window's width, in three layouts.
@@ -1206,6 +1254,8 @@ export interface ThreadMessageValue {
   state?: string;
   /** The line under the state's pill. */
   stateLine?: string;
+  /** The pill's words in place of the state's own (sent, with no agent there yet: waiting for an agent). */
+  stateLabel?: string;
   text?: string;
 }
 
@@ -1246,6 +1296,10 @@ export interface ThreadOptions<M extends ThreadMessageValue> {
   attachments?: ThreadAttachments<M>;
   /** Draws each message's text; none, it is plain. */
   render?: ThreadRender<M>;
+  /** Link-buttons at the name's right end (div.kit-thread-top): Close. */
+  actions?: CardLineAction[];
+  /** Between the messages and the note box: a workingLine, a line saying what went wrong. */
+  status?: Node | Array<Node | null> | null;
 }
 
 /** The thread column's content. */
@@ -1305,7 +1359,8 @@ export interface StageValue {
   /** Drawn after the label: "Findings · 3 of 5". */
   count?: string;
   /** The class it draws in; done adds a tick, now is the aria-current step. */
-  state?: 'done' | 'now' | 'flagged' | '';
+  /** failed: ✕, in the danger colour. */
+  state?: 'done' | 'now' | 'flagged' | 'failed' | '';
   /** A pulsing dot: something runs in it. */
   live?: boolean;
   /** The current stage's move is someone else's: drawn outlined, not filled. */
@@ -1331,6 +1386,8 @@ export interface StageTrackOptions {
   parked?: boolean;
   /** What follows on the line: wait badges, counts. */
   after?: (Node | null)[];
+  /** Progress nobody presses (.kit-steps, a group and not a nav): words with an arrow between them, done ✓, the current one bold, one that needs something in the wait colour; no borders and no fill, so nothing reads as a button or a filter. opens and open are then ignored. */
+  plain?: boolean;
 }
 
 /** The stages as one joined bar (nav.kit-stages holding span.kit-stages-bar): no arrows and no gaps, one border and radius round the segments, a hairline between them; it wraps onto a second line on a narrow page. A caller's element in stages takes its place in the bar; after follows the bar on the line, after a gap. */
@@ -1490,7 +1547,10 @@ export function keepElsewhere(bar: Pick<BarHandle, 'setElsewhere'>, read: () => 
 export interface FilterItem {
   value: string;
   label: string;
-  count: number;
+  /** How many it holds; left out, no number is drawn (and filterRow's All has one only when an item does). */
+  count?: number;
+  /** statusPills: shown though it has no count (Turned on), where a pill with none is hidden unless chosen. */
+  always?: boolean;
   /** filterRow: rows nested under this one (a repo's folders), each drawn indented (li.kit-sub) right after it, only while it or one of them is chosen. A press on one calls onToggle with its value. Not counted in All. One level only: a sub-item's own subs are ignored. */
   subs?: FilterItem[];
 }
@@ -1498,11 +1558,11 @@ export interface FilterItem {
 /** A section of the left column: All with the total of the top items, then one row per item with its count, each followed by its subs while it or one of them is chosen. Several can be chosen; All is on when none is. onToggle hears the value pressed, '' for All. */
 export function filterRow(o: { label: string; items: FilterItem[]; chosen: string[]; onToggle(value: string): void }): HTMLElement;
 
-/** The status pills, drawn in the stage track's joined bar (nav.kit-stages holding span.kit-stages-bar), each count after a dot in its span.kit-pill-n: Open · 8. A pill with no count is hidden unless chosen. The value '' is the tool's All, on when none is chosen. onToggle hears the value pressed. */
+/** The status pills, drawn in the stage track's joined bar (nav.kit-stages holding span.kit-stages-bar), each count after a dot in its span.kit-pill-n: Open · 8. A pill with no count is hidden unless chosen or always is set. The value '' is the tool's All, on when none is chosen. onToggle hears the value pressed. */
 export function statusPills(o: { pills: FilterItem[]; chosen: string[]; onToggle(value: string): void; label?: string }): HTMLElement;
 
 /** Appends a compact filter menu to a statusPills row in the band's under. Include a choice with value '' for no filter (the default): the button reads label alone. A nonempty value fills the button and reads “label: choice”. Returns the mounted pickField; set updates it quietly. */
-export function statusPick(row: HTMLElement, o: { label: string; choices: PickChoice[]; value?: string; onPick?(value: string): void }): PickField;
+export function statusPick(row: HTMLElement, o: { label: string; choices: PickChoice[]; value?: string; onPick?(value: string): void; search?: string }): PickField;
 
 /** An order a sort switch offers. */
 export interface SortOrder {
@@ -1553,6 +1613,8 @@ export interface SortedGroups<T> {
   folded?: string[];
   /** The page's own items for a group, given its key and the items in it (rows in the chosen order). With it, each heading's ⠿ is only dragged and a ⋯ at the heading's end holds Move up, Move down, Move to top and Reset order, a line, then these items in order; without it, the ⠿ opens the Move items and there is no ⋯. Called on every draw. */
   menu?(key: string, rows: T[]): RowMenuItem[];
+  /** One button at a group's heading's end, before its ⋯ (New work): a Button, or a node of the page's (a comboButton); null for none. */
+  action?(key: string, rows: T[]): Button | Node | null;
 }
 
 /**
@@ -1680,7 +1742,7 @@ export interface RowMenuHeading {
 export type RowMenuItem = RowMenuButton | RowMenuLink | RowMenuSeparator | RowMenuHeading;
 
 /** A row's ⋯ button and its menu (.kit-row-menu): a press opens it, and a press on an item, outside it or Esc closes it; a press on a disabled item or a heading leaves it open. An item's detail is a muted line under its label, and a menu holding any caps its width (min(340px, 100vw - 16px)) so the lines wrap. The menu (.kit-row-pop, hidden while closed) stays inside the wrapper in the page's markup and shows in the top layer (the popover attribute), placed from the ⋯ button by placePop: on the button's right edge 4px below it, on its left edge when the right would run past the window, above it when there is more room above, never taller than the room (it scrolls inside itself), and kept at the button while the page scrolls or the window is resized. Opening or closing it moves nothing: the page grows no longer and does not scroll. It draws above everything in the page, a sheet included; a walk's ring and note (spotlight) and the tour stay above it. Its width is what it had inside the wrapper (140px at least, no wider than the wrapper unless a word needs it). rowMenu sets top, left, right, bottom, width, max-width and max-height on the menu's own style, so a page's CSS for those on .kit-row-pop no longer places or sizes it; min-width still applies. One is open on the page at a time: opening another closes it. label is the button's aria-label; onMenu hears it open and close. open draws it already open, as the one open menu on the page (closing any other), without scrolling it into view or taking focus, for a caller that redraws its rows and keeps which menu is open from onMenu; onMenu does not hear that opening, only the closing. A menu drawn open before it is in the page has hidden off at once and shows at its button once it is in the page, before the page is next drawn; a focus the caller gives one of its items as soon as the row is in (a queued microtask) lands. An open menu taken off the page and not put back in the same change closes without telling onMenu. buttonClass replaces kit-row-more on the ⋯ button (kit-ctl for a header's bordered look). With one item (headings and lines aside) a ⋯ would hide a single thing, so rowMenu draws that item as its button instead: div.kit-row-menu holding button.kit-btn (danger and disabled as the item is, data-action and data-walk kept; a.kit-btn for an item with href) whose press runs it, with no ⋯ and no menu (label, onMenu, open and buttonClass then do nothing); its detail becomes the button's title and its accessible description (aria-describedby names a hidden span.kit-row-detail after it). keepMenu draws the ⋯ even for one item. */
-export function rowMenu(o: { label: string; items: RowMenuItem[]; onMenu?(open: boolean): void; open?: boolean; buttonClass?: string; keepMenu?: boolean }): HTMLElement;
+export function rowMenu(o: { label: string; items: RowMenuItem[]; onMenu?(open: boolean): void; open?: boolean; buttonClass?: string; keepMenu?: boolean; align?: 'left' }): HTMLElement;
 
 /** A row's actions in fixed columns (div.kit-row-slots): one span.kit-slot per slot, in order, each widths[i] wide (a number is px, a string any CSS width; 96px when left out), 8px apart, what it holds filling it (a kit-btn, a comboButton, a pickField). A slot given null stays empty and keeps its width, so the buttons line up across rows and don't move when a row's state changes. On a phone (640px or less) the first slot takes its own line and the rest share the next while their buttons fit whole, each at least its button's width, wrapping onto more lines when they don't; an empty slot takes no room. The widths ride on the element as --row-slots (and --row-slots-rest, the slots after the first). Put the main action first and filled, the danger action last. */
 export function rowSlots(slots: Array<Node | null>, widths?: Array<number | string>): HTMLElement;
@@ -1688,8 +1750,8 @@ export function rowSlots(slots: Array<Node | null>, widths?: Array<number | stri
 /** One way of a comboButton: a rowMenu item, usually { label, run, danger? }. */
 export type ComboWay = RowMenuItem;
 
-/** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. */
-export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[] }): HTMLElement;
+/** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. title and data are the main button's (Button's); disabled turns off both. */
+export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[]; title?: string; data?: Record<string, string>; disabled?: boolean }): HTMLElement;
 
 // ---- approve.js
 
@@ -2218,7 +2280,11 @@ export function zoomable(holder: HTMLElement, pic: () => Element | null, caption
 export interface JoinedSwitchOptions {
   /** The group's name, read by a screen reader and not drawn (aria-label). */
   label: string;
-  choices: { value: string; label: string }[];
+  choices: { value: string; label: string; /** A muted number after its words. */ count?: number }[];
+  /** compact is 22px high, for a card's head (card's end). */
+  size?: 'compact';
+  /** Locks it as it stands. */
+  disabled?: boolean;
   /** The current choice at first; the first choice when left out. */
   value?: string;
   /** Hears a press on a choice that isn't the current one. */
@@ -2231,6 +2297,7 @@ export interface JoinedSwitch {
   readonly value: string;
   /** Changes the current choice without calling onPick. */
   set(value: string): void;
+  setDisabled(on: boolean): void;
 }
 
 /**
@@ -2622,3 +2689,76 @@ export interface Wizard {
  * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after; or each step's own state, when any step carries one). A card whose at names no step has no "step N of M", no stage now by position, and its label as the top line. The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
  */
 export function wizard(o: WizardStep & { title: string; steps: WizardStepKey[] }): Wizard;
+
+// ---- fields.js
+
+/** One of a fieldRow's parts: a string is a muted unit, an input or a textarea grows, any other node keeps its width; { node, grow, width } says otherwise. */
+export type FieldPart = Node | string | { node: Node; grow?: boolean; width?: number | string } | null | undefined | false;
+/** Words for a line under a field; none, or empty, and the line is not drawn. */
+export type FieldWords = string | Node | Array<string | Node> | null | undefined;
+
+/** One line of a field, inside a settingLine's control: its parts centred on one line (div.kit-field-row; align 'start' at its top), 8px apart, wrapping only when they don't fit; under it a muted help line (p.kit-field-help) and a red problem line (p.kit-field-problem, role alert), each drawn only while it has words. help and problem on the handle change them in place. */
+export function fieldRow(parts: FieldPart | FieldPart[], o?: { help?: FieldWords; problem?: FieldWords; align?: 'start' }): { el: HTMLElement; help(words: FieldWords): void; problem(words: FieldWords): void };
+
+/** Rows whose parts are in the same places on every row (div.kit-field-grid): a setting's name, kind, value and Remove. widths is each column's (a number is px; 'auto', '1fr' or any grid width), a row its nodes in order, null for an empty place. Narrower than 360px of its own width, each row stacks, its last part beside the one before it. */
+export function fieldGrid(o: { widths: Array<number | string>; rows: Array<Array<Node | null>> }): HTMLElement;
+
+/** One input of a rowsField's rows. mono false draws it in the sans face. */
+export interface RowsInput { label: string; placeholder?: string; mono?: boolean }
+
+export interface RowsField {
+  /** div.kit-typed, a group named label. */
+  el: HTMLElement;
+  /** Every row with words, in order, a new one not yet whole too. */
+  values(): string[][];
+  /** Other rows in place of these; onAdd, onChange and onRemove hear nothing. */
+  set(rows: Array<string | string[]>): void;
+  /** The adder's press: an empty row, focused. */
+  add(): void;
+}
+
+/**
+ * A list typed one item a row, each with Remove, and a button under them that adds an empty one. inputs names a row's inputs (default one, named label): one for a list, two for names and values; rows holds each row's words in the same order.
+ * A row's change counts when it is left or on Enter: onChange(i, values) for a row that was there, onAdd(values) for a new one once every input has words, onRemove(i) for Remove, or for a one-input row emptied. A row of several keeps its first words when they are emptied.
+ * required: the last row has no Remove and can't be emptied. max: no adder at that many rows. blank: with no rows it starts with an empty one (a form that reads values() on its own button).
+ */
+export function rowsField(o: { label: string; rows?: Array<string | string[]>; inputs?: RowsInput[]; adder?: string; required?: boolean; max?: number; blank?: boolean; onAdd?(values: string[]): void; onChange?(i: number, values: string[]): void; onRemove?(i: number): void }): RowsField;
+
+// ---- time.js
+
+/** A moment as every page writes it: "4:05 PM" today, "Dec 3, 4:05 PM" this year, "Dec 3, 2025" before that, in the reader's own locale. day leaves the clock out: "Today", "Dec 3". now is the moment it is read from (default this one). What isn't a date is given back as it is. A thread's messages use it, their title the whole moment. */
+export function timeText(at: string | number | Date | null | undefined, o?: { day?: boolean; now?: Date }): string;
+
+/** How long ago a moment was: "just now", "12 min ago", "3 h ago", "5 days ago", and from 30 days on the day itself ("Nov 3"). What isn't a date is given back as it is. */
+export function agoText(at: string | number | Date | null | undefined, o?: { now?: Date }): string;
+
+// ---- marks.js
+
+/** What a colour means wherever it is drawn: you, it needs the reader; agent, an agent has it; wait, it is waiting; ok; danger; muted. */
+export type Tone = 'you' | 'agent' | 'wait' | 'ok' | 'danger' | 'muted';
+
+/** A word or two on a row or in a card's head (span.kit-pill.kit-badge), muted with no tone; planned is a dashed outline for what isn't there yet. title says more on hover. */
+export function badge(label: string, tone?: Tone | 'planned', o?: { title?: string }): HTMLSpanElement;
+
+/** A row's state as a dot (i.kit-dot): a tone's colour, idle grey, stopped hollow. label says it to a screen reader and on hover; with none it is a mark beside words that say it. */
+export function statusDot(tone: Tone | 'idle' | 'stopped', label?: string): HTMLElement;
+
+/** A strip that says one thing and what to do about it (div.kit-notice): its words, then its actions at the right end, under them when there is no room. at 'page' is about the whole page: put it first in the middle column, where it sits flush under the band, as wide as the column (never between the band and the columns); else it is a tinted box in a card. tone's default is you; danger is an alert, any other a status. */
+export function notice(o: { tone?: Tone; body: Node | string | Array<Node | string>; actions?: Array<Button | Node>; at?: 'card' | 'page' }): HTMLElement;
+
+/** One part of a progressBar: done, being done, waiting for someone, or to do. */
+export interface ProgressSegment { state: 'done' | 'now' | 'waiting' | 'todo'; label?: string }
+export interface ProgressOptions { label?: string; value?: number; segments?: ProgressSegment[]; /** Limits drawn as thin lines over a fill, each 0 to 1. */ marks?: number[] }
+/** How far a thing is, as wide as its place (compact, 72px, for a row): one fill for value (0 to 1) in its tone (default ok), or a segment per part. label names it for a screen reader. */
+export function progressBar(o: ProgressOptions & { tone?: Tone; compact?: boolean }): { el: HTMLElement; set(next: ProgressOptions): void };
+
+/** One step of a stepList. under is a line beneath its words, meta a time at the right end. */
+export interface ListStep { text: Node | string; state?: 'done' | 'now' | 'failed' | 'todo'; meta?: string; under?: Node | string }
+/** A run's steps in a card, one per line and nothing to press (ol.kit-step-list): ✓ done, a pulsing dot now, ✕ failed, ○ to do. */
+export function stepList(steps: ListStep[]): HTMLElement;
+
+/** Labels beside their values (dl.kit-fact-list), one label column (labelWidth, default 160px), each value wrapping whole; on a phone the label sits over its value. A row with no value isn't drawn. */
+export function factList(o: { rows: Array<[string, Node | string | Array<Node | string> | null | undefined] | null>; labelWidth?: number | string }): HTMLElement;
+
+/** The thin bar over a walk through several pages (div.kit-walk-bar): its title, a dot per step (done, now, to come), "n of N", then Back (off on the first step), Skip and Stop, each drawn when its press is given (data-action walk-back, walk-skip, walk-stop). */
+export function walkBar(o: { title: string; n?: number; of: number; onBack?(): void; onSkip?(): void; onStop?(): void }): { el: HTMLElement; set(next: { title?: string; n?: number }): void };

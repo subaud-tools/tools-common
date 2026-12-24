@@ -112,11 +112,12 @@ function settingsFoot(body, o) {
   return [box, set];
 }
 
-// KIT_WIDTHS are the kit's two width lines, the one place they are kept: at
-// oneAtATime wide or less a page shows one column at a time, up to twoColumns
+// KIT_WIDTHS are the kit's width lines, the one place they are kept: at phone
+// wide or less a page is on a phone (kit.css's own 640px), at oneAtATime wide or less a page shows one column at a time, up to twoColumns
 // it shows two, and wider all three. A tool with a width rule of its own
-// builds it from these, as (width <= ${KIT_WIDTHS.oneAtATime}px).
-export const KIT_WIDTHS = Object.freeze({ oneAtATime: 999, twoColumns: 1319 });
+// builds it from these, as (width <= ${KIT_WIDTHS.oneAtATime}px); in its CSS it
+// asks for the class narrowMode puts on the frame instead (.kit-narrow, .kit-two).
+export const KIT_WIDTHS = Object.freeze({ phone: 640, oneAtATime: 999, twoColumns: 1319 });
 
 // narrowMode lays the frame out by the window's width, in three layouts. At
 // KIT_WIDTHS.oneAtATime or less (kit-narrow) it shows one thing at a time: the

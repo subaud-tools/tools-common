@@ -1,12 +1,14 @@
 // thread.js: the right column, the messages of what is in front of the reader
 // and a box for one more. What a message says and links to, and what the note
 // box holds, are the caller's.
-import { buttons, h, messagePill } from './dom.js';
+import { buttons, h, linkButton, messagePill } from './dom.js';
 import { submitOnEnter } from './enter.js';
+import { timeText } from './time.js';
 
-function when(at) {
+// fullTime is the whole moment, for a title over timeText's short words.
+function fullTime(at) {
   const d = new Date(at);
-  return Number.isNaN(d.getTime()) ? at : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleString([], { dateStyle: 'full', timeStyle: 'short' });
 }
 
 function linkTo(l) {
@@ -31,8 +33,8 @@ export function threadMessage(m, attachments, render) {
       m.words || m.link
         ? h('span', null, m.words, m.link ? [m.words ? ' · ' : '', linkTo(m.link)] : null)
         : null,
-      h('span', { class: 'kit-meta' }, when(m.at)),
-      user && m.state ? messagePill(m.state, m.stateLine) : null),
+      h('span', { class: 'kit-meta', title: fullTime(m.at) }, timeText(m.at)),
+      user && m.state ? messagePill(m.state, m.stateLine, m.stateLabel) : null),
     m.text
       ? render
         ? h('div', { class: 'kit-thread-msg-text kit-thread-msg-md' }, render(m))
@@ -59,20 +61,25 @@ function copyLink(key, target) {
 // plain text and draws no note box. note is { el, box, send, label }: el goes in
 // the column, and Enter in box or the note's button (labelled label, default
 // Send note) calls send. attachments and
-// render reach each message, as threadMessage takes them.
+// render reach each message, as threadMessage takes them. actions are
+// link-buttons at the name's right end (Close), and status, a node or several (a
+// workingLine, an error's line), sits between the messages and the note box.
 export function thread(o) {
   if (!o.id) return h('div', { class: 'kit-thread' }, h('p', { class: 'kit-empty' }, o.empty));
   const note = o.readOnly ? null : o.note;
   if (note?.send) submitOnEnter(note.box, note.send);
   return h('div', { class: 'kit-thread', 'data-thread': o.id },
     h('div', { class: 'kit-label' }, 'Thread'),
-    h('p', { class: 'kit-thread-name' }, o.name),
+    o.actions?.length
+      ? h('div', { class: 'kit-thread-top' }, h('p', { class: 'kit-thread-name' }, o.name), o.actions.map(linkButton))
+      : h('p', { class: 'kit-thread-name' }, o.name),
     o.key
       ? h('p', { class: 'kit-key kit-thread-key' }, o.readOnly ? o.key : copyLink(o.key, o.link ?? o.id))
       : null,
     o.messages?.length
       ? h('ul', { class: 'kit-thread-msgs' }, o.messages.map(m => threadMessage(m, o.attachments, o.render)))
       : h('p', { class: 'kit-empty' }, 'No messages yet.'),
+    o.status ?? null,
     note
       ? h('div', { class: 'kit-note-line' }, note.el, buttons([{ label: note.label || 'Send note', run: note.send }]))
       : null);
