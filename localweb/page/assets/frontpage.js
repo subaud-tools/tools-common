@@ -39,10 +39,11 @@ export function filterRow({ label, items, chosen, onToggle }) {
 // statusPills draws the pills in the stage track's joined bar, each count
 // after a dot (Open · 8). A pill with no count is hidden unless chosen, or always
 // is set: a filter that has nothing to count (Turned on), drawn with no number
-// when count is left out. The value '' is the tool's All, on when none is chosen.
+// when count is left out. A chosen one is tinted with the signal's edge, never
+// filled: a fill is a page's one main button, or the stage you are at. The value '' is the tool's All, on when none is chosen.
 export function statusPills({ pills, chosen, onToggle, label = 'Filter by status' }) {
   const on = value => (value ? chosen.includes(value) : !chosen.length);
-  return h('nav', { class: 'kit-stages', 'aria-label': label },
+  return h('nav', { class: 'kit-stages', 'aria-label': label, 'data-filters': '' },
     h('span', { class: 'kit-stages-bar' },
       pills.filter(p => on(p.value) || p.count || p.always).map(p =>
         h('button', {

@@ -1367,6 +1367,12 @@ a.kit-index-main { text-decoration: none; }
 .kit-stages-bar .kit-stage.failed { z-index: 1; }
 .kit-stages-bar .kit-stage.done { border-color: color-mix(in srgb, var(--kit-muted) 45%, var(--kit-card)); }
 .kit-stage.now { color: var(--kit-signal-ink); background: var(--kit-signal); border-color: var(--kit-signal); }
+/* a chosen filter (statusPills, statusPick): tinted with the signal's edge, as a
+   chosen chip is. Only a track's current stage and the main button are filled. */
+.kit-stages[data-filters] .kit-stage.now, .kit-band .kit-stages[data-filters] .kit-pick-compact.now .kit-pick-btn {
+  color: var(--kit-fg); background-color: color-mix(in srgb, var(--kit-signal) 18%, var(--kit-card));
+  border-color: var(--kit-signal); box-shadow: inset 0 0 0 1px var(--kit-signal);
+}
 .kit-stage.flagged {
   color: var(--kit-agent); border-color: var(--kit-agent);
   background: color-mix(in srgb, var(--kit-agent) 14%, transparent);

@@ -1558,10 +1558,10 @@ export interface FilterItem {
 /** A section of the left column: All with the total of the top items, then one row per item with its count, each followed by its subs while it or one of them is chosen. Several can be chosen; All is on when none is. onToggle hears the value pressed, '' for All. */
 export function filterRow(o: { label: string; items: FilterItem[]; chosen: string[]; onToggle(value: string): void }): HTMLElement;
 
-/** The status pills, drawn in the stage track's joined bar (nav.kit-stages holding span.kit-stages-bar), each count after a dot in its span.kit-pill-n: Open · 8. A pill with no count is hidden unless chosen or always is set. The value '' is the tool's All, on when none is chosen. onToggle hears the value pressed. */
+/** The status pills, drawn in the stage track's joined bar (nav.kit-stages holding span.kit-stages-bar), each count after a dot in its span.kit-pill-n: Open · 8. A pill with no count is hidden unless chosen or always is set. A chosen one is tinted with the signal's edge (nav.kit-stages[data-filters]), not filled as a track's current stage is. The value '' is the tool's All, on when none is chosen. onToggle hears the value pressed. */
 export function statusPills(o: { pills: FilterItem[]; chosen: string[]; onToggle(value: string): void; label?: string }): HTMLElement;
 
-/** Appends a compact filter menu to a statusPills row in the band's under. Include a choice with value '' for no filter (the default): the button reads label alone. A nonempty value fills the button and reads “label: choice”. Returns the mounted pickField; set updates it quietly. */
+/** Appends a compact filter menu to a statusPills row in the band's under. Include a choice with value '' for no filter (the default): the button reads label alone. A nonempty value tints the button as a chosen pill and reads “label: choice”. Returns the mounted pickField; set updates it quietly. */
 export function statusPick(row: HTMLElement, o: { label: string; choices: PickChoice[]; value?: string; onPick?(value: string): void; search?: string }): PickField;
 
 /** An order a sort switch offers. */
