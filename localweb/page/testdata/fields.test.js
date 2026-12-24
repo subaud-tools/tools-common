@@ -28,8 +28,8 @@ test('fieldRow: an input takes the room its button and menu leave, on one line, 
   const r = fieldRow([menu, input, 'seconds', btn, null], { help: 'Where it goes.' });
   const at = h('div', { style: 'width: 600px' }, r.el);
   fixture().append(at);
-  const mid = e => Math.round(box(e).top + box(e).height / 2);
-  eq([mid(menu), mid(btn)], [mid(input), mid(input)], 'centred on one line');
+  const mid = e => box(e).top + box(e).height / 2;
+  assert([menu, btn].every(e => Math.abs(mid(e) - mid(input)) <= 1), `centred on one line: ${[menu, btn, input].map(mid)}`);
   assert(box(input).width >= 100, `the input grows: ${box(input).width}`);
   const help = r.el.querySelector('.kit-field-help');
   const problem = r.el.querySelector('.kit-field-problem');
