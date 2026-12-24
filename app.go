@@ -145,6 +145,7 @@ func New(cfg Config) *App {
 	a.Register(Command{
 		Name:    "update",
 		Summary: "update " + a.name + " to the latest release",
+		Help:    "Download and install the latest release over this one.",
 		Run: func(args []string, out, errw io.Writer) error {
 			updated, newVersion, err := a.SelfUpdate(out, errw)
 			if err != nil {
