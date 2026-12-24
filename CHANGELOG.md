@@ -13,6 +13,8 @@ tags and PRs.
 ### Fixed
 - `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every built-in command, and for a tool's own in its place, whether or not it declares help text. A tool's other commands are as before: one that declares no help text answers `-h` in its own `Run`.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
+- The guide says what diazo does today: each check of a verification has its own two answers, a kind is a package kempt installs, research can end in a feature map only for an app in a repo, and the record is published only to a private home repo.
+- `auth`: the sign-in messages name the account page's **Connect and set up** (it was Set up a machine, a choice the page no longer has).
 - `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
 
 ## store 0.26.3

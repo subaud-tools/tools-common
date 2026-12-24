@@ -26,7 +26,7 @@ agent: Nothing: cast opens its own page on the right of this split page when the
 prepare: Your agent is opening cast's own page on the right. When it's there, you'll press OK.
 
 Press OK.
-The right side holds the pages your agent opens for this session, one tab each: a plan, a document, this list. Terminal on the left, pages on the right, in one Chrome window: that's the split page. Every session can have one.
+The right side holds the pages your agent opens for this session, one tab each: a plan, a document, this list. Terminal on the left, pages on the right, in one Chrome window: that's the split page.
 
 ## 3
 tool: cast
@@ -36,7 +36,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press sessions.
-These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. A session waiting on you is marked needs you, so you can see where you're wanted. After a restart, Restore brings a stopped one back in its folder, and its agent picks up the conversation where it left off.
+These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. A session waiting on you is marked needs you, so you can see where you're wanted. After a restart, Restore brings a stopped one back in its folder, and its agent picks up the conversation if one was saved.
 
 ## 4
 tool: cast
@@ -47,7 +47,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press OK; no need to open it in Ghostty now.
-Every session can be shown two ways, listed under Open ▾. Chrome, this window, puts the terminal beside its pages. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. A session shows in one place at a time: opening it in Ghostty moves it there, and Chrome brings it back with its pages where you left them.
+On macOS a session can be shown two ways, listed under Open ▾. Chrome, this window, puts the terminal beside its pages. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. A session shows in one place at a time: opening it in Ghostty moves it there, and Chrome brings it back with its pages where you left them.
 
 ## 5
 tool: cast
@@ -61,9 +61,9 @@ These are the folders cast knows. A folder of workspaces, like your GitHub folde
 
 ## end
 learned: A session is a terminal for one piece of work in one workspace, and it keeps running when you close its window.
-learned: In Chrome a session has its pages beside it; in Ghostty it's a plain terminal. It shows in one at a time.
+learned: In Chrome a session has its pages beside it; on macOS, Ghostty shows it as a plain terminal. It shows in one at a time.
 learned: cast's page lists your workspaces and your sessions, running or stopped.
-learned: After a restart, Restore brings a stopped session back with its conversation.
+learned: After a restart, Restore brings a stopped session back, with its conversation if one was saved.
 learned: A workspace is one folder that can hold several repos, so one session can work across them.
 next: Plan a small change on diazo's page.
 next_tool: diazo
