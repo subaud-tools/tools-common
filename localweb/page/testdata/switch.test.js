@@ -29,3 +29,14 @@ test('joinedSwitch: set changes the current choice without reporting', () => {
   sw.set('use');
   eq([sw.value, pressed(sw), heard], ['use', ['true', 'false'], []]);
 });
+
+test('joinedSwitch: locked, it keeps its choice and hears nothing', () => {
+  const heard = [];
+  const s = joinedSwitch({ label: 'on', disabled: true, choices: [{ value: 'on', label: 'On', count: 2 }, { value: 'off', label: 'Off' }], onPick: v => heard.push(v) });
+  fixture().append(s.el);
+  s.el.lastChild.click();
+  eq([s.value, heard, s.el.firstChild.textContent], ['on', [], 'On2']);
+  s.setDisabled(false);
+  s.el.lastChild.click();
+  eq(heard, ['off']);
+});

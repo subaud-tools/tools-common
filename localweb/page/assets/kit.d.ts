@@ -214,6 +214,8 @@ export interface SheetHandle {
   close(): void;
   /** Shows msg in the error spot at the end of the button row (a sheet with actions); empty or missing clears it. */
   error(msg?: string): void;
+  /** Changes its i-th action's button in place: its words, off or on, hidden or shown. */
+  setAction(i: number, next: { label?: string; disabled?: boolean; hidden?: boolean }): void;
 }
 
 /** A small modal sheet over a backdrop: Esc or a backdrop click closes it, focus stays inside, page keys wait. */
@@ -541,12 +543,21 @@ export interface Button {
   /** A destructive verb: red text. */
   danger?: boolean;
   disabled?: boolean;
+  /** Its aria-label and its words on hover, when the label alone doesn't say what it acts on ("Remove alice@example.com"). */
+  title?: string;
+  /** Set as data-* attributes on it ({ action: 'add', walk: 'reply' }), so a page can find it. */
+  data?: Record<string, string>;
+  /** It submits the form it is in. */
+  submit?: boolean;
 }
+
+/** One kit button (button.kit-btn). */
+export function button(b: Button): HTMLButtonElement;
 
 export function buttons(bs: Button[]): HTMLElement;
 
-/** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. */
-export function card(o: { edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;
+/** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. sticky 'top' keeps the card in view while a long page scrolls under it, at most 45% of the window high; stickyActions keeps its buttons in view at the foot of a card longer than the window. */
+export function card(o: { sticky?: 'top'; stickyActions?: boolean; edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;
 
 /** An action drawn as a link (button.kit-label-link.kit-card-line-act), as cardLine and a thread's name draw theirs. */
 export function linkButton(a: CardLineAction): HTMLButtonElement;
@@ -563,8 +574,8 @@ export interface CardLineAction {
   data?: Record<string, string>;
 }
 
-/** One line in a card: its words on the left, its small mono meta and link-buttons on the right with a dot between each, a rule between lines. No meta and no actions, no right side. */
-export function cardLine(o: { main: Node | string | Array<Node | string>; meta?: Node | string; actions?: CardLineAction[] }): HTMLElement;
+/** One line in a card: its words on the left, its small mono meta and link-buttons on the right with a dot between each, a rule between lines. No meta and no actions, no right side. keep holds that side at the right however long the words are, which wrap beside it (on a phone it goes under them). under is nodes on lines of their own beneath, one step in. */
+export function cardLine(o: { keep?: boolean; under?: Node | Array<Node | null>; main: Node | string | Array<Node | string>; meta?: Node | string; actions?: CardLineAction[] }): HTMLElement;
 
 /**
  * One setting in a card: a card line (`div.kit-card-line.kit-setting-line`, the same rule, paddings and type as cardLine) whose height never depends on whether it has a meta or actions.
@@ -613,6 +624,13 @@ export interface TextFieldOptions {
   /** A masked field for a secret's value: type password, autocomplete off, no spellcheck or autocapitalize, and the attributes password managers skip a field by (data-1p-ignore, data-op-ignore, data-lpignore="true", data-bwignore, data-form-type="other"). Ignored with lines. */
   secret?: boolean;
   onInput?(value: string): void;
+  /** The input's own type; text when left out. Ignored with secret or lines. */
+  type?: 'text' | 'date' | 'url' | 'number' | 'email';
+  /** Keeps the label for a screen reader and does not draw it. */
+  labelHidden?: boolean;
+  required?: boolean;
+  /** What it offers as you type; anything else may still be typed. */
+  suggest?: string[];
 }
 
 /** A label over a text input (its id, given or made, ties them), with an optional hint line; onInput gets the value on every input. mono sets the input in the mono face. */
@@ -694,8 +712,10 @@ export interface PickMore {
  * onCurrent hears a press, Enter or Space on the choice that is already the current one, with its value, once, after the menu has closed and the button has the focus back; onPick does not hear that press. Left out, that press only closes the menu, as before.
  * choices may hold headings ({ heading }) and lines ({ separator: true }) among the choices, drawn where they stand as rowMenu draws them (div.kit-row-head and hr, both role presentation): neither is an option, takes the focus, is reached by the arrows or is ever picked, and value left out is the first choice that is neither. more.choices are choices only.
  * menu 'list' is for a long menu whose choices each have a detail (what a new step does): its rows are close together and up to 560px wide, it always opens under the button, and the page scrolls up to make the room, so about twenty show at once; on a phone it is the window's width.
+ * search, the words in an empty field (Find a kind), puts a field over the choices that narrows them to those whose label or detail holds what is typed: it has the focus when the menu opens, ↓ goes to the first choice left and Enter picks it.
+ * disabled turns the button off; data is its data-* attributes.
  */
-export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; menu?: 'list'; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
+export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; menu?: 'list'; search?: string; disabled?: boolean; data?: Record<string, string>; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
 
 /** A workspace addWorkspaceForm knows: its name and, when given, the folders it has, which the name's hint lists. */
 export interface KnownWorkspace { name: string; folders?: string[] }
@@ -837,7 +857,7 @@ export interface GridGroup { key: string; label: string; boxes: GridBox[] }
 export function boxGrid(o: { groups: GridGroup[]; onMove(key: string, group: string, index: number): void }): HTMLElement;
 
 /** A version badge on a tree node (span.kit-tree-ver, data-mark): pinned reads with a pin before it, rolling with ↻; aria-label `<mark> <label>`. No mark, the plain bordered badge (a git ref, a Node major, brew's own). */
-export interface TreeBadge { label: string; mark?: 'pinned' | 'rolling'; /** A kit-pill in that tone instead: { label: 'Read-only', tone: 'muted' }. */ tone?: 'muted' | 'wait' | 'ok' }
+export interface TreeBadge { label: string; mark?: 'pinned' | 'rolling'; /** Its words on hover. */ title?: string; /** A kit-pill in that tone instead: { label: 'Read-only', tone: 'muted' }. */ tone?: 'muted' | 'wait' | 'ok' }
 
 /** One node of a tree. */
 export interface TreeNode {
@@ -880,6 +900,8 @@ export interface TreeHandle {
   toggle(id: string, open?: boolean): void;
   /** Opens or closes every branch whose children are here, drawn once; onToggle hears each that changed (parents first opening, children first closing), onPick nothing. */
   openAll(open: boolean): void;
+  /** Opens every branch above id so its line shows, onToggle hearing each; false when id isn't in the tree. It moves no focus and picks nothing. */
+  reveal(id: string): boolean;
   /** The kit's button for it (button.kit-btn, data-action expand-all): Collapse all while every branch is open, else Expand all, kept true by the tree and hidden with no branch. Put it where the tree's own actions go. */
   readonly expandAll: HTMLButtonElement;
 }
@@ -953,7 +975,8 @@ export function keyedRows<T>(container: HTMLElement, o: {
 /** Line-numbered source: two <pre>s, scrolls sideways; highlight returns the source's content. */
 export function codeBlock(src: string, o?: { start?: number; highlight?(src: string): Node }): HTMLElement;
 
-export function fold(label: string, content: Node | string, o?: { open?: boolean }): HTMLDetailsElement;
+/** plain writes the label as it is given and stacks the content, for a fold among a detail's lines (More options): its setting lines keep the detail's two columns. */
+export function fold(label: string, content: Node | string | Array<Node | string | null>, o?: { open?: boolean; plain?: boolean }): HTMLDetailsElement;
 
 /** ↵ or blur commits a changed value; Esc reverts and leaves. Page keys don't fire while it has focus. */
 export function noteField(o: { value?: string; placeholder?: string; onCommit(v: string): void }): HTMLInputElement;
@@ -968,7 +991,8 @@ export function messagePill(state: MessageState, line?: string): HTMLSpanElement
  * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
  * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
  */
-export function copyBox(o: { text: string; label?: string }): HTMLDivElement;
+/** quiet draws its Copy as a plain button, where the screen's one filled button is another. */
+export function copyBox(o: { text: string; label?: string; quiet?: boolean }): HTMLDivElement;
 
 /**
  * An icon-only copy button (button.kit-copy-btn, 24px square): an inline SVG of two overlapping squares and no words, named by label (default Copy) as its aria-label and title.
@@ -1265,9 +1289,6 @@ export interface ThreadOptions<M extends ThreadMessageValue> {
   status?: Node | Array<Node | null> | null;
 }
 
-/** A moment as every page writes it: "4:05 PM" today, "Dec 3, 4:05 PM" this year, "Dec 3, 2025" before that, in the reader's own locale. day leaves the clock out: "Today", "Dec 3". now is the moment it is read from (default this one). What isn't a date is given back as it is. A thread's messages use it, their title the whole moment. */
-export function timeText(at: string | number | Date | null | undefined, o?: { day?: boolean; now?: Date }): string;
-
 /** The thread column's content. */
 export function thread<M extends ThreadMessageValue>(o: ThreadOptions<M>): HTMLElement;
 
@@ -1527,7 +1548,7 @@ export function filterRow(o: { label: string; items: FilterItem[]; chosen: strin
 export function statusPills(o: { pills: FilterItem[]; chosen: string[]; onToggle(value: string): void; label?: string }): HTMLElement;
 
 /** Appends a compact filter menu to a statusPills row in the band's under. Include a choice with value '' for no filter (the default): the button reads label alone. A nonempty value fills the button and reads “label: choice”. Returns the mounted pickField; set updates it quietly. */
-export function statusPick(row: HTMLElement, o: { label: string; choices: PickChoice[]; value?: string; onPick?(value: string): void }): PickField;
+export function statusPick(row: HTMLElement, o: { label: string; choices: PickChoice[]; value?: string; onPick?(value: string): void; search?: string }): PickField;
 
 /** An order a sort switch offers. */
 export interface SortOrder {
@@ -1578,6 +1599,8 @@ export interface SortedGroups<T> {
   folded?: string[];
   /** The page's own items for a group, given its key and the items in it (rows in the chosen order). With it, each heading's ⠿ is only dragged and a ⋯ at the heading's end holds Move up, Move down, Move to top and Reset order, a line, then these items in order; without it, the ⠿ opens the Move items and there is no ⋯. Called on every draw. */
   menu?(key: string, rows: T[]): RowMenuItem[];
+  /** One button at a group's heading's end, before its ⋯ (New work): a Button, or a node of the page's (a comboButton); null for none. */
+  action?(key: string, rows: T[]): Button | Node | null;
 }
 
 /**
@@ -1714,7 +1737,8 @@ export function rowSlots(slots: Array<Node | null>, widths?: Array<number | stri
 export type ComboWay = RowMenuItem;
 
 /** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. */
-export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[] }): HTMLElement;
+/** title and data are the main button's (Button's); disabled turns off both. */
+export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[]; title?: string; data?: Record<string, string>; disabled?: boolean }): HTMLElement;
 
 // ---- approve.js
 
@@ -2243,7 +2267,9 @@ export function zoomable(holder: HTMLElement, pic: () => Element | null, caption
 export interface JoinedSwitchOptions {
   /** The group's name, read by a screen reader and not drawn (aria-label). */
   label: string;
-  choices: { value: string; label: string }[];
+  choices: { value: string; label: string; /** A muted number after its words. */ count?: number }[];
+  /** Locks it as it stands. */
+  disabled?: boolean;
   /** The current choice at first; the first choice when left out. */
   value?: string;
   /** Hears a press on a choice that isn't the current one. */
@@ -2256,6 +2282,7 @@ export interface JoinedSwitch {
   readonly value: string;
   /** Changes the current choice without calling onPick. */
   set(value: string): void;
+  setDisabled(on: boolean): void;
 }
 
 /**
@@ -2681,3 +2708,42 @@ export interface RowsField {
  * required: the last row has no Remove and can't be emptied. max: no adder at that many rows. blank: with no rows it starts with an empty one (a form that reads values() on its own button).
  */
 export function rowsField(o: { label: string; rows?: Array<string | string[]>; inputs?: RowsInput[]; adder?: string; required?: boolean; max?: number; blank?: boolean; onAdd?(values: string[]): void; onChange?(i: number, values: string[]): void; onRemove?(i: number): void }): RowsField;
+
+// ---- time.js
+
+/** A moment as every page writes it: "4:05 PM" today, "Dec 3, 4:05 PM" this year, "Dec 3, 2025" before that, in the reader's own locale. day leaves the clock out: "Today", "Dec 3". now is the moment it is read from (default this one). What isn't a date is given back as it is. A thread's messages use it, their title the whole moment. */
+export function timeText(at: string | number | Date | null | undefined, o?: { day?: boolean; now?: Date }): string;
+
+/** How long ago a moment was: "just now", "12 min ago", "3 h ago", "5 days ago", and from 30 days on the day itself ("Nov 3"). What isn't a date is given back as it is. */
+export function agoText(at: string | number | Date | null | undefined, o?: { now?: Date }): string;
+
+// ---- marks.js
+
+/** What a colour means wherever it is drawn: you, it needs the reader; agent, an agent has it; wait, it is waiting; ok; danger; muted. */
+export type Tone = 'you' | 'agent' | 'wait' | 'ok' | 'danger' | 'muted';
+
+/** A word or two on a row or in a card's head (span.kit-pill.kit-badge), muted with no tone; planned is a dashed outline for what isn't there yet. title says more on hover. */
+export function badge(label: string, tone?: Tone | 'planned', o?: { title?: string }): HTMLSpanElement;
+
+/** A row's state as a dot (i.kit-dot): a tone's colour, idle grey, stopped hollow. label says it to a screen reader and on hover; with none it is a mark beside words that say it. */
+export function statusDot(tone: Tone | 'idle' | 'stopped', label?: string): HTMLElement;
+
+/** A strip that says one thing and what to do about it (div.kit-notice): its words, then its actions at the right end, under them when there is no room. at 'page' runs it full width under the band; else it is a tinted box in a card. tone's default is you; danger is an alert, any other a status. */
+export function notice(o: { tone?: Tone; body: Node | string | Array<Node | string>; actions?: Array<Button | Node>; at?: 'card' | 'page' }): HTMLElement;
+
+/** One part of a progressBar: done, being done, waiting for someone, or to do. */
+export interface ProgressSegment { state: 'done' | 'now' | 'waiting' | 'todo'; label?: string }
+export interface ProgressOptions { label?: string; value?: number; segments?: ProgressSegment[] }
+/** How far a thing is, as wide as its place (compact, 72px, for a row): one fill for value (0 to 1) in its tone (default ok), or a segment per part. label names it for a screen reader. */
+export function progressBar(o: ProgressOptions & { tone?: Tone; compact?: boolean }): { el: HTMLElement; set(next: ProgressOptions): void };
+
+/** One step of a stepList. under is a line beneath its words, meta a time at the right end. */
+export interface ListStep { text: Node | string; state?: 'done' | 'now' | 'failed' | 'todo'; meta?: string; under?: Node | string }
+/** A run's steps in a card, one per line and nothing to press (ol.kit-step-list): ✓ done, a pulsing dot now, ✕ failed, ○ to do. */
+export function stepList(steps: ListStep[]): HTMLElement;
+
+/** Labels beside their values (dl.kit-fact-list), one label column (labelWidth, default 160px), each value wrapping whole; on a phone the label sits over its value. A row with no value isn't drawn. */
+export function factList(o: { rows: Array<[string, Node | string | Array<Node | string> | null | undefined] | null>; labelWidth?: number | string }): HTMLElement;
+
+/** The thin bar over a walk through several pages (div.kit-walk-bar): its title, a dot per step (done, now, to come), "n of N", then Back (off on the first step), Skip and Stop, each drawn when its press is given (data-action walk-back, walk-skip, walk-stop). */
+export function walkBar(o: { title: string; n?: number; of: number; onBack?(): void; onSkip?(): void; onStop?(): void }): { el: HTMLElement; set(next: { title?: string; n?: number }): void };

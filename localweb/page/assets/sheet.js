@@ -6,6 +6,7 @@
 // o.canDismiss, when given, is asked before Esc or a backdrop click closes the
 // sheet (a draft to keep); close() always closes. A sheet with actions ends
 // its button row with an error spot that handle.error(msg) fills and clears.
+// setAction(i, { label, disabled, hidden }) changes its i-th action's button.
 // o.wide makes it a wide sheet (kit-sheet-wide, min(720px, 92vw)) for a sheet
 // that holds a list: when its body holds an element marked kit-sheet-scroll,
 // that element is the only part that scrolls, so the head, the rest of the
@@ -69,6 +70,13 @@ export function sheet(o = {}) {
 
   const handle = {
     el,
+    setAction(i, next) {
+      const btn = el.querySelectorAll(':scope > .kit-btns > .kit-btn')[i];
+      if (!btn) return;
+      if (next.label !== undefined) btn.textContent = next.label;
+      if (next.disabled !== undefined) btn.disabled = !!next.disabled;
+      if (next.hidden !== undefined) btn.hidden = !!next.hidden;
+    },
     error(msg) {
       if (errorSpot) errorSpot.textContent = msg || '';
     },

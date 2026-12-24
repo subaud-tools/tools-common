@@ -487,6 +487,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-band-more .kit-row-more {
   min-width: 28px; height: 28px; padding: 0 4px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control);
 }
+/* each of its lines on one line, the menu as wide as the longest */
+.kit-band-more .kit-row-pop > [role="menuitem"] { white-space: nowrap; }
 .kit-band-line, .kit-band-under { flex: none; }
 .kit-band-under { display: flex; align-items: center; gap: var(--kit-gap-tight); height: 28px; min-width: 0; margin-top: var(--kit-gap); }
 .kit-band-under > .kit-band-under-end { flex: none; }
@@ -678,6 +680,14 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 @media (width <= 640px) {
   .kit-card-line:has(.kit-row-slots) > .kit-card-line-main { flex-basis: 100%; }
 }
+/* a side that keeps its place at the right (cardLine's keep), and lines
+   beneath, one step in (its under) */
+.kit-card-line.keep > .kit-card-line-main { flex: 1 1 0; }
+@media (width <= 640px) {
+  .kit-card-line.keep > .kit-card-line-main { flex: 0 1 auto; }
+}
+.kit-card-line-under { flex: 1 0 100%; min-width: 0; padding-left: var(--kit-pad-x); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--kit-gap-tight); }
+.kit-card-line-under > * { margin-block: 0; }
 .kit-card-line-side { font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
 .kit-card-line-meta { font: inherit; white-space: nowrap; }
 .kit-card-line:not(.kit-setting-line) > .kit-card-line-side > .kit-card-line-meta { white-space: normal; }
@@ -729,6 +739,13 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     grid-template-areas: "name" "control"; grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* a muted sentence (what a thing is, what a press did): words, where .kit-meta
+   is for counts, versions and keys in the mono face. A long path in it breaks. */
+.kit-say { margin: 0; font: var(--kit-size-control)/1.5 var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
+/* a card that stays in view (card's sticky and stickyActions) */
+.kit-card.kit-sticky-top { position: sticky; top: 0; z-index: 2; max-height: 45vh; overflow-y: auto; flex-shrink: 0; }
+.kit-card.kit-sticky-acts > .kit-btns { position: sticky; bottom: 0; z-index: 1; margin-bottom: calc(-1 * var(--kit-pad-y)); padding-block: var(--kit-gap-tight) var(--kit-pad-y); background: var(--kit-card); border-top: 1px solid var(--kit-line); }
 
 /* a long value shown as text (a path, a command): it keeps its spaces and
    wraps anywhere */
@@ -782,6 +799,22 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto);
   }
 }
+/* a fold among a detail's lines (fold's plain): its label as written, its own
+   lines a stack on the detail's columns */
+.kit-fold.plain { margin: 0; }
+.kit-fold.plain > summary { margin: 0; font: var(--kit-size-body) var(--kit-sans); letter-spacing: 0; text-transform: none; color: var(--kit-fg); }
+.kit-fold.plain > .kit-fold-body { display: flex; flex-direction: column; gap: var(--kit-gap); margin-top: var(--kit-gap); }
+.kit-fold.plain > .kit-fold-body > * { margin-block: 0; }
+.kit-fold.plain > .kit-fold-body > .kit-card-line { padding-block: 0; border-top: 0; }
+@media (width > 640px) {
+  .kit-detail .kit-fold.plain > .kit-fold-body > .kit-setting-line.with-control { grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto); }
+}
+/* on a picked row's tint a detail's plain buttons and chips keep the card's
+   surface, and a chosen chip has the signal's edge */
+.kit-tree-node.sel > .kit-tree-under :is(.kit-btn:not(.fill), .kit-chip) { background-color: var(--kit-card); }
+.kit-tree-node.sel > .kit-tree-under .kit-chip { border-color: color-mix(in srgb, var(--kit-muted) 45%, transparent); }
+.kit-tree-node.sel > .kit-tree-under .kit-chip.on { background: linear-gradient(var(--kit-signal-soft), var(--kit-signal-soft)), var(--kit-card); border-color: var(--kit-signal); }
+.kit-detail .kit-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-detail-actions > .kit-row-slots { flex: 1 1 auto; justify-content: start; }
 
 /* a labelled text field (dom.js textField) */
@@ -836,6 +869,7 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 }
 .kit-pick-pop .kit-pick-opt.on { background: var(--kit-signal-soft); }
 .kit-pick-name { display: block; }
+.kit-pick-pop > .kit-pick-find { position: sticky; top: 0; z-index: 1; margin: 0 0 4px; font-size: var(--kit-size-control); }
 /* a long menu with a detail on each choice (pickField's menu: 'list'): wide
    enough for each detail on one line, its rows close together so about twenty
    show at once */
@@ -1370,6 +1404,10 @@ a.kit-index-main { text-decoration: none; }
 .kit-pill.kit-badge.t-you {
   background: color-mix(in srgb, var(--kit-signal) 14%, transparent); color: var(--kit-signal); font-weight: 600;
 }
+.kit-pill.kit-badge.t-agent { background: var(--kit-agent-soft); color: var(--kit-agent); font-weight: 600; }
+.kit-pill.kit-badge.t-ok { background: color-mix(in srgb, var(--kit-ok) 12%, transparent); color: var(--kit-ok); font-weight: 600; }
+.kit-pill.kit-badge.t-danger { background: color-mix(in srgb, var(--kit-danger) 10%, transparent); color: var(--kit-danger); font-weight: 600; }
+.kit-pill.kit-badge.t-planned { background: none; border: 1px dashed var(--kit-muted); }
 .kit-pill.kit-badge.t-wait {
   background: color-mix(in srgb, var(--kit-wait) 14%, transparent); color: var(--kit-wait); font-weight: 600;
 }
@@ -1377,6 +1415,85 @@ a.kit-index-main { text-decoration: none; }
 .kit-stages .kit-badge + .kit-badge { margin-left: 0; }
 .kit-waits-at { margin-left: 8px; }
 .kit-more-waits { color: var(--kit-muted); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+/* a row's state as a dot (marks.js statusDot), one tone per meaning */
+.kit-dot { display: inline-block; flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--kit-muted); vertical-align: middle; }
+.kit-dot.t-ok { background: var(--kit-ok); }
+.kit-dot.t-you { background: var(--kit-signal); }
+.kit-dot.t-agent { background: var(--kit-agent); }
+.kit-dot.t-wait { background: var(--kit-wait); }
+.kit-dot.t-danger { background: var(--kit-danger); }
+.kit-dot.t-stopped { background: none; border: 1.5px solid var(--kit-muted); }
+
+/* a strip that says one thing and what to do about it (marks.js notice): a
+   tinted box in a card, or with page a full-width strip under the band */
+.kit-notice {
+  --tone: var(--kit-muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap);
+  padding: 10px 14px; border-radius: var(--kit-radius-control); background: color-mix(in srgb, var(--tone) 9%, transparent);
+  font: var(--kit-size-body)/1.5 var(--kit-sans); color: var(--kit-fg);
+}
+.kit-notice.t-you { --tone: var(--kit-signal); }
+.kit-notice.t-agent { --tone: var(--kit-agent); }
+.kit-notice.t-wait { --tone: var(--kit-wait); }
+.kit-notice.t-ok { --tone: var(--kit-ok); }
+.kit-notice.t-danger { --tone: var(--kit-danger); }
+.kit-notice-body { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.kit-notice-body > p { margin: 0; }
+.kit-notice > .kit-btns { flex: none; max-width: 100%; }
+.kit-notice .kit-btn:not(.fill) { background: var(--kit-card); }
+.kit-notice.page { border-radius: 0; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
+@media (width <= 640px) { .kit-notice.page { padding-inline: 12px; } }
+
+/* how far a thing is (marks.js progressBar): one fill, or a segment per part */
+.kit-bar-progress { --tone: var(--kit-ok); display: flex; width: 100%; height: 6px; border-radius: 3px; overflow: hidden; background: var(--kit-line); }
+.kit-bar-progress.compact { width: 72px; flex: none; }
+.kit-bar-progress.t-you { --tone: var(--kit-signal); }
+.kit-bar-progress.t-agent { --tone: var(--kit-agent); }
+.kit-bar-progress.t-wait { --tone: var(--kit-wait); }
+.kit-bar-progress.t-danger { --tone: var(--kit-danger); }
+.kit-bar-progress > i { display: block; height: 100%; background: var(--tone); }
+.kit-bar-progress.segments { gap: 2px; background: none; }
+.kit-bar-progress.segments > i { flex: 1 1 0; min-width: 2px; background: var(--kit-line); }
+.kit-bar-progress.segments > i[data-state="done"] { background: var(--tone); }
+.kit-bar-progress.segments > i[data-state="now"] { background: var(--kit-signal); }
+.kit-bar-progress.segments > i[data-state="waiting"] { background: var(--kit-wait); }
+
+/* a run's steps in a card, nothing to press (marks.js stepList) */
+.kit-step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--kit-gap-tight); font-size: var(--kit-size-body); }
+.kit-step-list > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 var(--kit-gap-tight); align-items: baseline; }
+.kit-step-mark { color: var(--kit-muted); text-align: center; font: var(--kit-size-control) var(--kit-mono); }
+.kit-step-list > .done > .kit-step-mark { color: var(--kit-ok); }
+.kit-step-list > .now > .kit-step-mark { color: var(--kit-signal); animation: kit-pulse 1.2s infinite; }
+.kit-step-list > .failed > .kit-step-mark { color: var(--kit-danger); }
+.kit-step-list > .todo > .kit-step-text { color: var(--kit-muted); }
+.kit-step-list > .now > .kit-step-text { font-weight: 600; }
+.kit-step-text { overflow-wrap: anywhere; }
+.kit-step-text > .kit-say { display: block; font-weight: 400; }
+
+/* labels beside values (marks.js factList) */
+.kit-fact-list { margin: 0; display: flex; flex-direction: column; gap: var(--kit-gap-tight); font-size: var(--kit-size-body); }
+.kit-fact-list > div { display: grid; grid-template-columns: var(--fact-label, 160px) minmax(0, 1fr); gap: 0 var(--kit-gap); align-items: baseline; }
+.kit-fact-list dt { color: var(--kit-muted); }
+.kit-fact-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (width <= 640px) { .kit-fact-list > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* the bar over a walk through several pages (marks.js walkBar) */
+.kit-walk-bar {
+  display: flex; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap); min-height: 40px; padding: 4px 20px; box-sizing: border-box;
+  background: var(--kit-panel); border-bottom: 1px solid var(--kit-line); font: var(--kit-size-control) var(--kit-sans); color: var(--kit-fg);
+}
+.kit-walk-bar-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-walk-bar-dots { display: inline-flex; gap: 5px; flex: none; }
+.kit-walk-bar-dots > i { width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--kit-muted); }
+.kit-walk-bar-dots > i.done { background: var(--kit-ok); border-color: var(--kit-ok); }
+.kit-walk-bar-dots > i.now { background: var(--kit-signal); border-color: var(--kit-signal); }
+.kit-walk-bar > .kit-meta { flex: none; padding: 0; }
+.kit-walk-bar > .kit-ctl { flex: none; padding: 3px 10px; background: var(--kit-card); }
+.kit-walk-bar > .kit-ctl:disabled { opacity: .45; cursor: default; }
+@media (width <= 640px) {
+  .kit-walk-bar { padding-inline: 12px; }
+  .kit-walk-bar-dots { display: none; }
+}
 
 /* the agent's one line; in a slot it holds its height with or without one */
 .kit-working {
@@ -1500,7 +1617,7 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
    pressed it opens the group's Move menu (frontpage.js sortedGroups) */
 button.kit-group-grip { font: inherit; background: transparent; border: 0; border-radius: 4px; padding: 0 4px 0 2px; }
 button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-group-grip[aria-expanded="true"] { color: var(--kit-fg); background: var(--kit-card); }
-.kit-group-line > .kit-row-menu { flex: none; }
+.kit-group-line > .kit-row-menu, .kit-group-act { flex: none; }
 .kit-group-line > .kit-row-menu:last-child:not(:first-child) { margin-left: auto; }
 /* a sorted list's tick boxes (sortedList's pick): one at the start of each
    row and on each group's head (or the card's, with no groups); a ticked
@@ -1564,6 +1681,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 @media (width <= 640px) {
   .kit-sorted.kit-cols-list { grid-template-columns: minmax(0, 1fr); }
   .kit-group-rows.kit-cols > .kit-cols-head { display: none; }
+  .kit-cols-row > [role="cell"]:empty { display: none; }
   .kit-group-rows.kit-cols > .kit-cols-row { row-gap: 4px; }
   .kit-cols-row > .kit-cols-box { top: 11px; margin-top: 0; }
   .kit-cols-row > [data-label]::before { content: attr(data-label); margin-right: 6px; color: var(--kit-muted); font-size: var(--kit-size-meta); }
@@ -1669,6 +1787,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   height: 28px; padding: 0 12px; border: 0; background: none; color: var(--kit-muted);
   font: 12.5px var(--kit-mono); white-space: nowrap; cursor: pointer;
 }
+.kit-switch > button .kit-n { margin-left: 6px; opacity: .75; }
+.kit-switch > button:disabled { opacity: .5; cursor: default; }
 .kit-switch > button + button { border-left: 1px solid var(--kit-line); }
 .kit-switch > button[aria-pressed="true"] { background: var(--kit-signal); color: var(--kit-signal-ink); }
 .kit-switch > button:focus-visible { outline-offset: -3px; }

@@ -3,19 +3,7 @@
 // box holds, are the caller's.
 import { buttons, h, linkButton, messagePill } from './dom.js';
 import { submitOnEnter } from './enter.js';
-
-// timeText is a moment as every page writes it: 4:05 PM today, Dec 3, 4:05 PM
-// this year, Dec 3, 2025 before that. day leaves the clock out (Today, Dec 3).
-// now is the moment it is read from. What isn't a date is given back as it is.
-export function timeText(at, { day = false, now = new Date() } = {}) {
-  const d = new Date(at);
-  if (at === null || at === undefined || at === '' || Number.isNaN(d.getTime())) return at === null || at === undefined ? '' : String(at);
-  const clock = { hour: 'numeric', minute: '2-digit' };
-  const date = { month: 'short', day: 'numeric' };
-  if (d.toDateString() === now.toDateString()) return day ? 'Today' : d.toLocaleTimeString([], clock);
-  if (d.getFullYear() !== now.getFullYear()) return d.toLocaleDateString([], { ...date, year: 'numeric' });
-  return day ? d.toLocaleDateString([], date) : d.toLocaleString([], { ...date, ...clock });
-}
+import { timeText } from './time.js';
 
 // fullTime is the whole moment, for a title over timeText's short words.
 function fullTime(at) {

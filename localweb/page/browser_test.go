@@ -218,6 +218,7 @@ func TestJSPins(t *testing.T)       { runBrowser(t, "pins") }
 func TestJSNoteAt(t *testing.T)     { runBrowser(t, "noteat", "--window-size=1400,900") }
 func TestJSBarFold(t *testing.T)    { runBrowser(t, "barfold", "--window-size=1700,1000") }
 func TestJSAsks(t *testing.T)       { runBrowser(t, "asks") }
+func TestJSMarks(t *testing.T)      { runBrowser(t, "marks") }
 func TestJSFields(t *testing.T)     { runBrowser(t, "fields", "--window-size=1200,900") }
 func TestJSVault(t *testing.T)      { runBrowser(t, "vault") }
 

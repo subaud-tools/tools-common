@@ -382,3 +382,10 @@ test('tree: a wrapped node is never cut; on a phone its meta has its own line an
   }
   fixture().replaceChildren();
 });
+
+test('tree: reveal opens what is above a node, and says when there is none', () => {
+  const heard = [];
+  const t = tree({ label: 'Layers', nodes: nodes(), onToggle: (id, on) => heard.push([id, on]) });
+  fixture().append(t.el);
+  eq([t.reveal('hail'), t.reveal('nowhere'), heard, shown(t.el).includes('hail')], [true, false, [['pi-personal', true]], true]);
+});

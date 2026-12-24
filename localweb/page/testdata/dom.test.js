@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
-import { h, bar, band, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
+import { h, bar, band, list, facts, card, button as kitButton, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
 import { rowSlots } from '/_kit/frontpage.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
@@ -3343,4 +3343,52 @@ test('dom: tickList puts the box level with the words when a detail is under the
   const input = el.querySelector('input').getBoundingClientRect();
   const meta = el.querySelector('.kit-meta').getBoundingClientRect();
   assert(input.bottom <= meta.top + 1, `the box ends (${input.bottom}) over the detail (${meta.top})`);
+});
+
+test('dom: button carries a title, data and its form\'s submit', () => {
+  const b = kitButton({ label: 'Remove', danger: true, title: 'Remove alice', data: { action: 'remove', walk: 'x' }, submit: true });
+  eq([b.className, b.type, b.getAttribute('aria-label'), b.title, b.dataset.action, b.dataset.walk], ['kit-btn danger', 'submit', 'Remove alice', 'Remove alice', 'remove', 'x']);
+  eq(buttons([{ label: 'a' }]).firstChild.hasAttribute('aria-label'), false);
+});
+
+test('dom: cardLine keep holds its side at the right of long words, and under goes beneath', () => {
+  const line = cardLine({ main: 'words that go on '.repeat(20), meta: 'npm 1.2.0', keep: true, under: [h('p', null, 'more')] });
+  fixture().append(h('div', { style: 'width: 500px' }, line));
+  const at = c => line.querySelector(`.kit-card-line-${c}`).getBoundingClientRect();
+  assert(at('side').left >= at('main').right && Math.abs(at('side').right - line.getBoundingClientRect().right) < 1, 'beside, at the right');
+  assert(at('under').top >= at('main').bottom, 'beneath');
+});
+
+test('dom: a card\'s sticky buttons stay in view while it runs past the window', () => {
+  const c = card({ body: h('div', { style: 'height: 900px' }), actions: [{ label: 'Add' }], stickyActions: true });
+  const col = h('div', { style: 'height: 300px; overflow-y: auto' }, c);
+  fixture().append(col);
+  assert(Math.abs(c.querySelector('.kit-btns').getBoundingClientRect().bottom - col.getBoundingClientRect().bottom) <= 1, 'at the foot of what shows');
+});
+
+test('dom: textField takes a type, a hidden label and what it offers', () => {
+  const { el, input } = textField({ label: 'By when', type: 'date', labelHidden: true, required: true });
+  eq([input.type, input.required, el.querySelector('label').classList.contains('kit-label-hidden')], ['date', true, true]);
+  const s = textField({ label: 'needs', suggest: ['go', 'node'] });
+  fixture().append(s.el);
+  eq([...s.input.list.options].map(o => o.value), ['go', 'node']);
+});
+
+test('dom: pickField search narrows the choices, Enter picks the first left, and the field is empty again next time', () => {
+  const picked = [];
+  const p = pickField({ label: 'Kind', search: 'Find a kind', value: '', onPick: v => picked.push(v),
+    choices: [{ value: '', label: 'Any' }, { heading: 'Software' }, { value: 'go', label: 'Go' }, { value: 'npm', label: 'npm', detail: 'a JavaScript package' }] });
+  fixture().append(p.el);
+  p.button.click();
+  const find = p.el.querySelector('.kit-pick-find');
+  assert(document.activeElement === find, 'the field has the focus');
+  find.value = 'java';
+  find.dispatchEvent(new Event('input'));
+  eq([...p.el.querySelectorAll('[role="option"]')].filter(b => !b.hidden).map(b => b.dataset.value), ['npm']);
+  assert(p.el.querySelector('.kit-row-head').hidden, 'no heading over nothing');
+  find.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  eq([picked, p.value], [['npm'], 'npm']);
+  p.button.click();
+  eq([find.value, [...p.el.querySelectorAll('[role="option"]')].filter(b => b.hidden).length], ['', 0]);
+  p.button.click();
 });

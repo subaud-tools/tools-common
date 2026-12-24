@@ -28,12 +28,12 @@ const INNER = 'a[href], button, input, select, textarea, [contenteditable="true"
 function badge(b) {
   if (b instanceof Node) return b;
   if (typeof b === 'string') return h('span', { class: 'kit-pill' }, b);
-  if (b.tone) return h('span', { class: `kit-pill ${b.tone}` }, b.label);
-  return h('span', { class: 'kit-tree-ver', dataset: b.mark ? { mark: b.mark } : undefined, 'aria-label': b.mark ? `${b.mark} ${b.label}` : null }, b.label);
+  if (b.tone) return h('span', { class: `kit-pill ${b.tone}`, title: b.title || null }, b.label);
+  return h('span', { class: 'kit-tree-ver', dataset: b.mark ? { mark: b.mark } : undefined, 'aria-label': b.mark ? `${b.mark} ${b.label}` : null, title: b.title || null }, b.label);
 }
 
 // tree draws o.nodes as ul.kit-tree (role tree, aria-label o.label). It
-// returns { el, set(nodes), pick(id), toggle(id, open), openAll(open), expandAll }.
+// returns { el, set(nodes), pick(id), toggle(id, open), openAll(open), reveal(id), expandAll }.
 export function tree(o) {
   let nodes = o.nodes;
   let picked = o.picked ?? null;
@@ -194,6 +194,19 @@ export function tree(o) {
     o.onPick?.(id, it.n);
   };
 
+  // reveal opens every branch above id, so its line shows, and says whether id
+  // is in the tree; it moves no focus and picks nothing.
+  const reveal = id => {
+    const path = [];
+    const find = (list, trail) => list.some(n => (n.id === id ? (path.push(...trail), true) : find(kids(n) || [], [...trail, n])));
+    if (!find(nodes, [])) return false;
+    const closed = path.filter(n => !isOpen(n));
+    for (const n of closed) opened.set(n.id, true);
+    if (closed.length) draw();
+    for (const n of closed) o.onToggle?.(n.id, true);
+    return true;
+  };
+
   // act does one key's move from the cursor; false when there was nothing to do it on.
   const act = name => {
     if (!el.isConnected || !byId.has(cursor)) return false;
@@ -249,6 +262,7 @@ export function tree(o) {
     pick,
     toggle,
     openAll,
+    reveal,
     get expandAll() {
       if (!expand) {
         expand = h('button', { class: 'kit-btn', type: 'button', 'data-action': 'expand-all', onclick: () => openAll(!branches().every(isOpen)) });

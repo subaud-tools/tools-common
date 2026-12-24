@@ -921,25 +921,37 @@ export function facts(pairs) {
     h('span', null, label, ' ', value instanceof Node && value.tagName === 'B' ? value : h('b', null, value))));
 }
 
-// buttons is a row of lowercase mono buttons: fill marks the one primary,
-// danger is a destructive verb (red text).
+// button is one kit button: fill marks the one primary, danger is a destructive
+// verb (red text). title is its aria-label and its words on hover, when the
+// label alone doesn't say what it acts on; data its data-* attributes; submit
+// makes it its form's.
+export function button(b) {
+  return h('button', {
+    class: 'kit-btn' + (b.fill ? ' fill' : '') + (b.danger ? ' danger' : ''),
+    type: b.submit ? 'submit' : 'button',
+    disabled: !!b.disabled,
+    'aria-label': b.title || null,
+    title: b.title || null,
+    dataset: b.data,
+    onclick: () => b.run && b.run(),
+  }, b.label);
+}
+
+// buttons is a row of lowercase mono buttons, each as button draws it.
 export function buttons(bs) {
-  return h('div', { class: 'kit-btns' }, bs.map(b =>
-    h('button', {
-      class: 'kit-btn' + (b.fill ? ' fill' : '') + (b.danger ? ' danger' : ''),
-      type: 'button',
-      disabled: !!b.disabled,
-      onclick: () => b.run && b.run(),
-    }, b.label)));
+  return h('div', { class: 'kit-btns' }, bs.map(button));
 }
 
 // card is a colour-edged card that holds its own actions. edge: signal (needs
 // you), agent (the agent's), wait (queued / draft). A head that is a string is
 // its crumb, so it gets the header's ellipsis when it doesn't fit. stack puts
 // 12px between the body's parts and takes a paragraph's own margins away.
+// sticky 'top' keeps it in view while a long page scrolls under it, at most 45%
+// of the window high; stickyActions keeps its buttons in view at the foot of a
+// card longer than the window.
 export function card(o) {
   const head = typeof o.head === 'string' ? h('span', { class: 'kit-card-crumb' }, o.head) : o.head;
-  return h('div', { class: 'kit-card' + (o.edge ? ' edge-' + o.edge : '') },
+  return h('div', { class: 'kit-card' + (o.edge ? ' edge-' + o.edge : '') + (o.sticky ? ' kit-sticky-top' : '') + (o.stickyActions ? ' kit-sticky-acts' : '') },
     head ? h('div', { class: 'kit-card-head' }, head) : null,
     o.body !== undefined ? h('div', { class: 'kit-card-body' + (o.stack ? ' kit-stack' : '') }, o.body) : null,
     o.actions && o.actions.length ? buttons(o.actions) : null);
@@ -972,13 +984,16 @@ const dotted = xs => xs.flatMap((x, i) => (i ? [' · ', x] : [x]));
 
 // cardLine is one line in a card: its words on the left, and on the right its
 // small mono meta and link-buttons, a dot between each. Lines in a card have a
-// rule between them.
+// rule between them. keep holds that side at the right however long the words
+// are, which then wrap beside it (on a phone it goes under them); under is
+// nodes on lines of their own beneath, one step in.
 export function cardLine(o) {
   const { meta, acts } = lineSide(o);
   const side = meta ? [meta, ...acts] : acts;
-  return h('div', { class: 'kit-card-line' },
+  return h('div', { class: 'kit-card-line' + (o.keep ? ' keep' : '') },
     h('span', { class: 'kit-card-line-main' }, o.main),
-    side.length ? h('span', { class: 'kit-card-line-side' }, dotted(side)) : null);
+    side.length ? h('span', { class: 'kit-card-line-side' }, dotted(side)) : null,
+    o.under ? h('div', { class: 'kit-card-line-under' }, o.under) : null);
 }
 
 // inlineDetail is an opened row's detail, under a tree row (a tree node's
@@ -1060,22 +1075,27 @@ export function settingLine(o) {
 // capitals, carrying the attributes password managers skip a field by
 // (1Password's data-1p-ignore and data-op-ignore, LastPass's data-lpignore,
 // Bitwarden's data-bwignore, Dashlane's data-form-type="other"), so none
-// offers to save it as a login. It returns { el, input }.
+// offers to save it as a login. type is the input's own (date, url, number,
+// email), labelHidden keeps the label for a screen reader alone, required marks
+// it, and suggest is what it offers as you type. It returns { el, input }.
 export function textField(o) {
   const cls = 'kit-input' + (o.mono ? ' mono' : '');
   const id = o.id || `kit-field-${++fieldIds}`;
   const input = o.lines >= 2
     ? h('textarea', { class: cls, id, rows: o.lines, value: o.value || '', placeholder: o.placeholder || '' })
-    : h('input', { class: cls, type: o.secret ? 'password' : 'text', id, value: o.value || '', placeholder: o.placeholder || '' });
+    : h('input', { class: cls, type: o.secret ? 'password' : o.type || 'text', id, value: o.value || '', placeholder: o.placeholder || '' });
   if (o.secret && input.tagName === 'INPUT') {
     input.spellcheck = false;
     for (const [k, v] of [['autocomplete', 'off'], ['autocapitalize', 'none'], ['data-1p-ignore', ''], ['data-op-ignore', ''],
       ['data-lpignore', 'true'], ['data-bwignore', ''], ['data-form-type', 'other']]) input.setAttribute(k, v);
   }
+  if (o.required) input.required = true;
+  const picks = o.suggest?.length ? h('datalist', { id: `${id}-suggest` }, o.suggest.map(v => h('option', { value: v }))) : null;
+  if (picks) input.setAttribute('list', picks.id);
   if (o.onInput) input.addEventListener('input', () => o.onInput(input.value));
   const el = h('div', { class: 'kit-field' },
-    h('label', { class: 'kit-field-label', for: input.id }, o.label),
-    input,
+    h('label', { class: 'kit-field-label' + (o.labelHidden ? ' kit-label-hidden' : ''), for: input.id }, o.label),
+    input, picks,
     o.hint ? h('p', { class: 'kit-field-hint' }, o.hint) : null);
   return { el, input };
 }
@@ -1350,6 +1370,10 @@ function roomFor(btn, pop) {
 // menu 'list' is for a long menu whose choices each have a detail (what a new
 // step does): its rows close together and up to 560px wide, always under the
 // button, the page scrolled up to make the room, so all of it shows at once.
+// search, the words in an empty field, puts a field over the choices that
+// narrows them to those whose label or detail holds what is typed; it has the
+// focus when the menu opens, ↓ goes to the first choice left and Enter picks it.
+// disabled turns the button off, and data is its data-* attributes.
 export function pickField(o) {
   const rest = o.more?.choices || [];
   const shown = o.choices.filter(c => !c.separator && c.heading === undefined);
@@ -1359,7 +1383,7 @@ export function pickField(o) {
   const says = o.reads !== undefined && o.reads !== null;
   const btn = h('button', {
     class: 'kit-input kit-pick-btn', type: 'button', id: o.id || `kit-field-${++fieldIds}`,
-    'aria-haspopup': 'listbox', 'aria-expanded': 'false',
+    'aria-haspopup': 'listbox', 'aria-expanded': 'false', disabled: !!o.disabled, dataset: o.data,
   }, name);
   const opts = all.map(c => h('button', {
     class: 'kit-pick-opt', type: 'button', role: 'option', dataset: { value: c.value },
@@ -1379,7 +1403,13 @@ export function pickField(o) {
     ? h('button', { class: 'kit-pick-opt kit-pick-more', type: 'button', role: 'option', 'aria-selected': 'false', onclick: () => expand() }, o.more.label)
     : null;
   const rule = moreLine ? h('hr', { role: 'presentation' }) : null;
-  const pop = h('div', { class: 'kit-row-pop kit-pick-pop' + (o.menu === 'list' ? ' kit-pick-list' : ''), role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, menuLines, opts.slice(shown.length), rule, moreLine);
+  const find = o.search ? h('input', { class: 'kit-input kit-pick-find', type: 'search', placeholder: o.search, 'aria-label': o.search, oninput: () => narrow() }) : null;
+  const narrow = () => {
+    const words = find.value.trim().toLowerCase();
+    opts.forEach((b, i) => { b.hidden = (i >= shown.length && !wide) || !!words && !`${all[i].label} ${all[i].detail || ''}`.toLowerCase().includes(words); });
+    for (const n of pop.querySelectorAll(':scope > .kit-row-head, :scope > hr')) n.hidden = !!words;
+  };
+  const pop = h('div', { class: 'kit-row-pop kit-pick-pop' + (o.menu === 'list' ? ' kit-pick-list' : ''), role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, find, menuLines, opts.slice(shown.length), rule, moreLine);
   pop.hidden = true;
   const box = h('div', { class: 'kit-pick' }, btn, pop);
   const label = h('label', { class: 'kit-field-label' + (o.labelHidden ? ' kit-label-hidden' : ''), for: btn.id }, o.label);
@@ -1398,7 +1428,7 @@ export function pickField(o) {
   // Whether the rest shows: the lines the arrows walk are the choices shown,
   // then the more line while it is there.
   let wide = false;
-  const walk = () => (moreLine && !wide ? [...opts.slice(0, shown.length), moreLine] : opts);
+  const walk = () => (moreLine && !wide ? [...opts.slice(0, shown.length), moreLine] : opts).filter(b => !find || !b.hidden);
   const onlyInRest = () => !shown.some(c => c.value === value) && rest.some(c => c.value === value);
   function widen(on) {
     wide = on;
@@ -1449,6 +1479,10 @@ export function pickField(o) {
   let win = null;
   function open() {
     widen(onlyInRest());
+    if (find) {
+      find.value = '';
+      narrow();
+    }
     p.show();
     if (o.menu === 'list') {
       roomBack = roomFor(btn, pop);
@@ -1456,7 +1490,8 @@ export function pickField(o) {
     }
     win = box.ownerDocument.defaultView;
     win.addEventListener('keydown', esc, true);
-    show(opts[at()]);
+    if (find) find.focus({ preventScroll: true });
+    else show(opts[at()]);
   }
   function closed() {
     win?.removeEventListener('keydown', esc, true);
@@ -1482,6 +1517,14 @@ export function pickField(o) {
   });
   pop.addEventListener('keydown', e => {
     const lines = walk();
+    if (e.target === find) {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault();
+        if (e.key === 'ArrowDown') show(lines[0]);
+        else if (lines.length && !e.isComposing) pick(all[opts.indexOf(lines[0])].value);
+      } else if (e.key === 'Tab') p.close();
+      return;
+    }
     const i = lines.indexOf(e.target);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -1726,9 +1769,11 @@ export function codeBlock(src, o = {}) {
     h('pre', { class: 'kit-src' }, o.highlight ? o.highlight(text) : text));
 }
 
-// fold is a collapsible section: a small-caps label with a disclosure.
+// fold is a collapsible section: a small-caps label with a disclosure. plain
+// writes the label as it is given, for a fold among a detail's lines (More
+// options), whose setting lines keep the detail's two columns.
 export function fold(label, content, o = {}) {
-  return h('details', { class: 'kit-fold', open: !!o.open },
+  return h('details', { class: 'kit-fold' + (o.plain ? ' plain' : ''), open: !!o.open },
     h('summary', { class: 'kit-label' }, label),
     h('div', { class: 'kit-fold-body' }, content));
 }
@@ -1802,7 +1847,7 @@ export function copyBox(o) {
       timer = setTimeout(reset, 2000);
     }, select);
   };
-  const btn = h('button', { class: 'kit-btn fill', type: 'button', 'aria-describedby': id, onclick: copy }, 'Copy');
+  const btn = h('button', { class: 'kit-btn' + (o.quiet ? '' : ' fill'), type: 'button', 'aria-describedby': id, onclick: copy }, 'Copy');
   const el = h('div', { class: 'kit-copy' }, code, btn, desc, live);
   return el;
 }
