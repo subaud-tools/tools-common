@@ -330,13 +330,17 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar[data-pick] > .kit-primary { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
    placed under it, holds the live pill, Guide and theme, with the status
-   first while the bar is folded. Its dot takes the live pill's tone: green
-   live, amber polling, red down or signed out, muted for the newer-build
-   notice. */
+   first while the bar is folded. Its dot takes the live pill's tone: none
+   while live, amber polling, red down or signed out, muted for the
+   newer-build notice. */
 .kit-bar-more { display: block; flex: none; }
-.kit-bar-more-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
+.kit-bar-more-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
 .kit-bar-more-btn[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
-.kit-bar-more-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--kit-ok); flex: none; }
+/* the dot shows only when something is wrong with the connection: while the
+   page is connected there is none, since a green one beside a failure reads as
+   "all is well". It sits on the button's corner, so it moves nothing. */
+.kit-bar-more-dot { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid var(--kit-bg); border-radius: 50%; }
+.kit-bar-more-dot[data-state="live"] { display: none; }
 .kit-bar-more-dot[data-state="polling"] { background: var(--kit-wait); }
 .kit-bar-more-dot:is([data-state="down"], [data-state="signedout"]) { background: var(--kit-danger); }
 .kit-bar-more-dot[data-state="stale"] { background: var(--kit-muted); }
@@ -1367,6 +1371,12 @@ a.kit-index-main { text-decoration: none; }
 .kit-stages-bar .kit-stage.failed { z-index: 1; }
 .kit-stages-bar .kit-stage.done { border-color: color-mix(in srgb, var(--kit-muted) 45%, var(--kit-card)); }
 .kit-stage.now { color: var(--kit-signal-ink); background: var(--kit-signal); border-color: var(--kit-signal); }
+/* a chosen filter (statusPills, statusPick): tinted with the signal's edge, as a
+   chosen chip is. Only a track's current stage and the main button are filled. */
+.kit-stages[data-filters] .kit-stage.now, .kit-band .kit-stages[data-filters] .kit-pick-compact.now .kit-pick-btn {
+  color: var(--kit-fg); background-color: color-mix(in srgb, var(--kit-signal) 18%, var(--kit-card));
+  border-color: var(--kit-signal); box-shadow: inset 0 0 0 1px var(--kit-signal);
+}
 .kit-stage.flagged {
   color: var(--kit-agent); border-color: var(--kit-agent);
   background: color-mix(in srgb, var(--kit-agent) 14%, transparent);

@@ -2207,3 +2207,15 @@ test('comboButton: disabled turns off both its buttons, and data is the main one
   const c = comboButton({ label: 'New work', run() {}, more: [{ label: 'Here', run() {} }], disabled: true, data: { action: 'new' } });
   eq([...c.querySelectorAll(':scope > button')].map(b => [b.disabled, b.dataset.action || '']), [[true, 'new'], [true, '']]);
 });
+
+test('statusPills: a chosen filter is tinted with the signal\'s edge, never filled as a main button is', () => {
+  const pills = statusPills({ pills: [{ value: '', label: 'All', count: 4 }], chosen: [], onToggle() {} });
+  statusPick(pills, { label: 'Kind', value: 'a', choices: [{ value: '', label: 'Any' }, { value: 'a', label: 'A' }] });
+  const main = h('button', { class: 'kit-primary' }, 'Approve');
+  fixture().append(h('div', { class: 'kit-band' }, h('div', { class: 'kit-band-under' }, pills)), main);
+  const cs = el => getComputedStyle(el);
+  for (const el of [pills.querySelector('.now'), pills.querySelector('.kit-pick-btn')]) {
+    assert(cs(el).backgroundColor !== cs(main).backgroundColor, 'not filled');
+    eq(cs(el).borderTopColor, cs(main).backgroundColor, 'the signal\'s edge');
+  }
+});
