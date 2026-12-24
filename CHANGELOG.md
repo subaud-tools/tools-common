@@ -6,6 +6,9 @@ tags and PRs.
 
 ## Unreleased
 
+### Added
+- `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
+
 ### Fixed
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 
