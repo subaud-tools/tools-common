@@ -29,6 +29,12 @@ tags and PRs.
 - Page kit: a pill never breaks over two lines, and a button that is a link has no underline.
 - Page kit: a badge is whole in a card's head and as high as a pill in the band, and the Share menu stays inside the window from a button at its left.
 - Page kit: a count's dot in the band's pills has its space back (`Behind · 4`), a detail's last buttons are as wide as their words, and a band's ⋯ keeps each item on one line.
+- `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
+
+## store 0.26.3
+
+### Fixed
+- `store/billet`: a refresh whose caller gives up (a closed page, a deadline) is finished and its new refresh token stored. Before, the token was lost after Cognito had spent the old one, and a refresh more than 60 seconds later was refused with `RefreshTokenReuseException`, which signed the machine out (billet #212).
 
 ## 0.211.0
 

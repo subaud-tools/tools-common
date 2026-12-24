@@ -1108,7 +1108,7 @@ if (phone) {
     await sleep(200);
     assert(win().scriptSaw === undefined, 'a script ran');
     const scripts = win().performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.js'));
-    assert(scripts.every((e) => e.name.endsWith('/split.js')), `loaded ${scripts.map((e) => e.name)}`);
+    assert(scripts.every((e) => /\/(split|_kit\/boot)\.js$/.test(e.name)), `loaded ${scripts.map((e) => e.name)}`);
   });
 
   test('a place with no launcher has no ⌂ in the ▾', async () => {

@@ -181,13 +181,48 @@ func TestIsSessionAlive(t *testing.T) {
 }
 
 func TestSessionLabelManualVsAuto(t *testing.T) {
-	withRun(t, func(_ ...string) (string, error) { return "frontend\x1f1", nil })
+	withRun(t, func(_ ...string) (string, error) { return "1:frontend", nil })
 	if l, m := SessionLabel(ctx, "/s", "$1"); l != "frontend" || !m {
 		t.Fatalf("manual: got (%q,%v)", l, m)
 	}
-	withRun(t, func(_ ...string) (string, error) { return "some auto topic\x1f", nil })
+	withRun(t, func(_ ...string) (string, error) { return ":some auto topic", nil })
 	if l, m := SessionLabel(ctx, "/s", "$1"); l != "some auto topic" || m {
 		t.Fatalf("auto: got (%q,%v)", l, m)
+	}
+}
+
+// tmux 3.4 and 3.5a print a control byte in a format as text (\037), so the
+// label and its flag are told apart on the tmux that is installed, for labels
+// holding the separator itself too.
+func TestSessionLabelOnRealTmux(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux unavailable")
+	}
+	dir, err := os.MkdirTemp("", "tmuxenv-label-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	sock := filepath.Join(dir, "s")
+	defer func() { _, _ = Run(ctx, sock, "kill-server") }()
+	target, err := Run(ctx, sock, "new-session", "-d", "-P", "-F", "#{session_id}", "-c", dir, "sleep", "60")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, m := SessionLabel(ctx, sock, target); l != "" || m {
+		t.Errorf("no label: got (%q,%v)", l, m)
+	}
+	for _, label := range []string{"api", "1:api: v2", `a\037b`} {
+		for flag, manual := range map[string]bool{"1": true, "": false} {
+			for name, v := range map[string]string{LabelOption(): label, LabelOption() + "_manual": flag} {
+				if _, err := Run(ctx, sock, "set-option", "-t", target, name, v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if l, m := SessionLabel(ctx, sock, target); l != label || m != manual {
+				t.Errorf("label %q flag %q: got (%q,%v)", label, flag, l, m)
+			}
+		}
 	}
 }
 
