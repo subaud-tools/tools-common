@@ -124,7 +124,7 @@ export function bar(o) {
     const had = sectionPick.contains(document.activeElement);
     sectionPick.hidden = !sectionsShown || sections.length < 2;
     sectionPick.replaceChildren(sections.length < 2 ? '' : rowMenu({
-      label: on ? `Sections: ${on.label}` : 'Sections', buttonClass: `kit-ctl${on ? ' on' : ''}`,
+      label: on ? `Sections: ${on.label}` : 'Sections', buttonClass: `kit-ctl${on ? ' on' : ''}`, align: 'left',
       glyph: `${on ? on.label : 'Go to'} ▾`,
       items: sections.map(s => ({ label: name(s), action: `section-${s.id}`, current: s === on, run: () => o.onSection && o.onSection(s.id) })),
     }));
@@ -1286,13 +1286,12 @@ function scrollerOf(btn) {
 // phone it is the window's width.
 function placeList(btn, pop) {
   const win = btn.ownerDocument.defaultView;
-  placePop(btn, pop);
   const b = btn.getBoundingClientRect();
-  Object.assign(pop.style, { top: `${b.bottom + 4}px`, maxHeight: `${Math.max(120, win.innerHeight - b.bottom - 12)}px` });
-  if (win.matchMedia('(width <= 640px)').matches) {
-    const wide = `${btn.ownerDocument.documentElement.clientWidth - 12}px`;
-    Object.assign(pop.style, { left: '6px', minWidth: wide, maxWidth: wide });
-  }
+  const wide = btn.ownerDocument.documentElement.clientWidth - 12;
+  const phone = win.matchMedia('(width <= 640px)').matches;
+  Object.assign(pop.style, { top: `${b.bottom + 4}px`, left: '6px', right: 'auto', bottom: 'auto', minWidth: `${phone ? wide : b.width}px`, maxWidth: phone ? `${wide}px` : '',
+    maxHeight: `${Math.max(120, win.innerHeight - b.bottom - 12)}px` });
+  if (!phone) pop.style.left = `${Math.max(6, Math.min(b.left, 6 + wide - pop.offsetWidth))}px`;
 }
 
 // roomFor scrolls btn's row up until pop, open under it, shows whole, never

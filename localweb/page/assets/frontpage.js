@@ -712,7 +712,8 @@ export function groupList({ groups, folded, onFold }) {
 // danger and disabled as the item is, its href a link) in the same
 // div.kit-row-menu, with no ⋯; its detail becomes the button's title and its
 // accessible description. keepMenu draws the ⋯ even for one item (the band's
-// lone entry once the band has folded for room).
+// lone entry once the band has folded for room). align 'left' puts the menu on
+// the button's left edge first (the bar's sections).
 export function rowMenu(o) {
   const real = o.items.filter(it => !it.separator && it.heading === undefined);
   if (real.length === 1 && !o.keepMenu) return h('div', { class: 'kit-row-menu' }, itemButton(real[0]));
@@ -737,7 +738,7 @@ function itemButton(it) {
 // menuButton is rowMenu's ⋯ and its menu, whatever it holds. glyph replaces
 // the ⋯, lead goes before the button in the wrapper and wrapClass is added to
 // it (comboButton's ▾).
-function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row-more', glyph = '⋯', lead = [], wrapClass = '' }) {
+function menuButton({ label, items, onMenu, open = false, align, buttonClass = 'kit-row-more', glyph = '⋯', lead = [], wrapClass = '' }) {
   const btn = h('button', {
     class: buttonClass,
     type: 'button',
@@ -764,7 +765,7 @@ function menuButton({ label, items, onMenu, open = false, buttonClass = 'kit-row
   };
   const place = e => {
     if (e?.type !== 'scroll') fit();
-    placePop(btn, pop, { right: true });
+    placePop(btn, pop, { right: align !== 'left' });
   };
   const { show, close } = popOut({ wrap, btn, pop, onToggle: onMenu, place });
   btn.addEventListener('click', () => {

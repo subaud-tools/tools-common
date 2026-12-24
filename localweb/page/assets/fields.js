@@ -76,9 +76,9 @@ export function rowsField(o) {
   const inputs = o.inputs || [{ label: o.label }];
   const several = inputs.length > 1;
   let lines = [];
-  const body = h('div', { class: 'kit-rows-list' });
+  const body = h('div', { class: 'kit-typed-list' });
   const adder = h('button', { class: 'kit-btn', type: 'button', 'data-action': 'add-row', onclick: () => add() }, o.adder || '+ item');
-  const el = h('div', { class: 'kit-rows', role: 'group', 'aria-label': o.label }, body, adder);
+  const el = h('div', { class: 'kit-typed', role: 'group', 'aria-label': o.label }, body, adder);
   const kept = () => lines.filter(l => l.was);
   const face = () => {
     adder.hidden = o.max !== undefined && lines.length >= o.max;

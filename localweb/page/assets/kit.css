@@ -482,6 +482,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   flex: 0 1000000 240px; width: 240px; min-width: 96px; height: 28px; padding-block: 0;
   font: var(--kit-size-control) var(--kit-mono);
 }
+.kit-band .kit-band-search:placeholder-shown { text-overflow: ellipsis; }
 /* the band's ⋯ has the kit's bordered control look (.kit-ctl) */
 .kit-band-more .kit-row-more {
   min-width: 28px; height: 28px; padding: 0 4px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control);
@@ -744,6 +745,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-field-part.kit-meta { padding-top: 0; }
 .kit-field-part > .kit-field, .kit-field-part > .kit-chip-pick { margin: 0; }
 .kit-field-part > .kit-btn { white-space: nowrap; }
+:is(.kit-field-part, .kit-field-cell) > .kit-label-link { font: var(--kit-size-meta) var(--kit-mono); }
 .kit-field-help, .kit-field-problem { margin: 4px 0 0; font: var(--kit-size-meta)/var(--kit-leading) var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
 .kit-field-problem { color: var(--kit-danger); }
 /* rows whose parts line up (fields.js fieldGrid): the columns are the tool's
@@ -761,9 +763,11 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-field-cells > .kit-field-cell:last-child:not(:first-child) { grid-column: 2; }
 }
 /* a list typed one item a row (fields.js rowsField), its adder under it */
-.kit-rows { display: flex; flex-direction: column; align-items: flex-start; gap: var(--kit-gap-tight); min-width: 0; }
-.kit-rows-list { display: flex; flex-direction: column; gap: var(--kit-gap-tight); width: 100%; min-width: 0; }
-.kit-rows-list:empty { display: none; }
+.kit-typed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--kit-gap-tight); min-width: 0; }
+.kit-typed-list { display: flex; flex-direction: column; gap: var(--kit-gap-tight); width: 100%; min-width: 0; }
+.kit-typed-list:empty { display: none; }
+.kit-typed .kit-field-row { flex-wrap: nowrap; }
+.kit-typed .kit-field-part.kit-field-part.grow { flex-basis: 0; }
 
 /* an opened row's inline detail (dom.js inlineDetail), under a tree row or a
    list row: a stack with the container padding on every side, so its last
@@ -778,7 +782,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto);
   }
 }
-.kit-detail-actions > .kit-row-slots { flex: 1 1 auto; }
+.kit-detail-actions > .kit-row-slots { flex: 1 1 auto; justify-content: start; }
 
 /* a labelled text field (dom.js textField) */
 .kit-field { margin-top: 10px; }
@@ -1458,7 +1462,8 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
    shares list()'s .kit-sub name, whose type and colour it takes none of. */
 .kit-index-row.kit-sub { font-size: inherit; color: inherit; margin-top: 0; }
 .kit-index-row.kit-sub .kit-index-main { padding-left: 26px; }
-.kit-pill-n { opacity: .75; }
+/* its leading space kept in the band, where a pill is a flex box */
+.kit-pill-n { opacity: .75; white-space: pre; }
 /* the sorted list (frontpage.js sortedList): the sort switch over one card of rows */
 .kit-sorted > .kit-card { margin: 0 0 24px; }
 /* its title heads the card like a group's, but it doesn't fold */
