@@ -307,6 +307,14 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   font: 700 var(--kit-size-control) var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
   border: 0; border-radius: var(--kit-radius-control); padding: 7px 26px; cursor: pointer;
 }
+/* a label's short words on a phone (a bar's primary and account) */
+.kit-phone-words { display: none; }
+.kit-bar-account { flex: none; }
+.kit-bar-account .kit-ctl { padding: 4px 10px; white-space: nowrap; }
+@media (width <= 640px) {
+  .kit-wide-words { display: none; }
+  .kit-phone-words { display: inline; }
+}
 /* the section buttons' span: no box of its own above 640px */
 .kit-bar-sections { display: contents; }
 /* where they don't fit even with the status in the ⋯ (dom.js fit sets
@@ -627,6 +635,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .kit-card-head > .kit-card-crumb { flex-shrink: 1; }
+/* a small control at the head's right end (card's end) */
+.kit-card-head:has(> .kit-card-end) { height: 24px; overflow: visible; }
+.kit-card-end { margin-left: auto; flex: none; }
 .kit-card-head > .kit-card-key { margin-left: auto; flex-shrink: 1000; }
 .kit-card-head .kit-pill { line-height: 14px; padding-top: 1px; padding-bottom: 1px; }
 .kit-card.edge-signal .kit-card-head { color: var(--kit-signal); }
@@ -645,7 +656,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    A hidden part leaves no gap. A lone button keeps its own width. */
 .kit-stack { display: flex; flex-direction: column; gap: var(--kit-gap); }
 .kit-stack > :nth-child(n) { margin-block: 0; }
-.kit-stack > :is(button, a, .kit-btn, .kit-ctl, .kit-chip) { align-self: flex-start; }
+.kit-stack > :is(button, a, .kit-btn, .kit-ctl, .kit-chip, .kit-switch, .kit-badge) { align-self: flex-start; }
 .kit-stack > .kit-card-line { padding-block: 0; border-top: 0; position: relative; }
 .kit-stack > .kit-card-line:not(:first-child)::before {
   content: ""; position: absolute; left: 0; right: 0; top: calc(var(--kit-gap) / -2 - .5px);
@@ -807,6 +818,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-fold.plain > .kit-fold-body > * { margin-block: 0; }
 .kit-fold.plain > .kit-fold-body > .kit-card-line { padding-block: 0; border-top: 0; }
 @media (width > 640px) {
+  .kit-detail .kit-fold.plain > .kit-fold-body { padding-left: 0; margin-left: 0; }
   .kit-detail .kit-fold.plain > .kit-fold-body > .kit-setting-line.with-control { grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto); }
 }
 /* on a picked row's tint a detail's plain buttons and chips keep the card's
@@ -1429,7 +1441,7 @@ a.kit-index-main { text-decoration: none; }
    tinted box in a card, or with page a full-width strip under the band */
 .kit-notice {
   --tone: var(--kit-muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap);
-  padding: 10px 14px; border-radius: var(--kit-radius-control); background: color-mix(in srgb, var(--tone) 9%, transparent);
+  padding: 10px 14px; border-radius: var(--kit-radius-control); background: color-mix(in srgb, var(--tone) 9%, transparent); box-shadow: inset 3px 0 0 var(--tone);
   font: var(--kit-size-body)/1.5 var(--kit-sans); color: var(--kit-fg);
 }
 .kit-notice.t-you { --tone: var(--kit-signal); }
@@ -1451,6 +1463,8 @@ a.kit-index-main { text-decoration: none; }
 .kit-bar-progress.t-agent { --tone: var(--kit-agent); }
 .kit-bar-progress.t-wait { --tone: var(--kit-wait); }
 .kit-bar-progress.t-danger { --tone: var(--kit-danger); }
+.kit-bar-progress { position: relative; }
+.kit-bar-progress > b { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--kit-fg); opacity: .5; }
 .kit-bar-progress > i { display: block; height: 100%; background: var(--tone); }
 .kit-bar-progress.segments { gap: 2px; background: none; }
 .kit-bar-progress.segments > i { flex: 1 1 0; min-width: 2px; background: var(--kit-line); }
@@ -1789,6 +1803,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 }
 .kit-switch > button .kit-n { margin-left: 6px; opacity: .75; }
 .kit-switch > button:disabled { opacity: .5; cursor: default; }
+.kit-switch.compact > button { height: 20px; padding: 0 8px; font-size: 11.5px; letter-spacing: 0; text-transform: none; }
 .kit-switch > button + button { border-left: 1px solid var(--kit-line); }
 .kit-switch > button[aria-pressed="true"] { background: var(--kit-signal); color: var(--kit-signal-ink); }
 .kit-switch > button:focus-visible { outline-offset: -3px; }

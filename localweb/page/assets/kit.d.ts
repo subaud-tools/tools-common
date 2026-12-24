@@ -302,6 +302,8 @@ export interface Section {
 
 export interface Primary {
   label: string;
+  /** Its words on a phone (640px or less), where the label is too long for the bar; the label stays its name for a screen reader. */
+  short?: string;
   run(): void;
 }
 
@@ -319,7 +321,7 @@ export interface BarHandle {
   themeControl: HTMLElement;
   /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
-  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) in the live pill's tone, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); on a phone they keep their whole labels and that span scrolls sideways when they don't fit. */
+  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) in the live pill's tone, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); where they don't fit even with the status in the ⋯ (header.kit-bar[data-pick], measured as data-fold is) they are one button naming the section you are on, whose menu lists them all (span.kit-bar-section-pick). */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -333,9 +335,14 @@ export interface BarHandle {
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
-  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you; "1 plan needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
+  /** Whoever is signed in, right before the primary; null hides it. */
+  setAccount(a: BarAccount | null): void;
+  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you but the page you are on; "1 plan needs you"; alsoNoun for another word), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
 }
+
+/** The signed-in person on the bar (span.kit-bar-account): with items a menu, else plain words. short is its words on a phone. */
+export interface BarAccount { label: string; short?: string; items?: RowMenuItem[] }
 
 /** An item in the bar's "also open" list: other work a click away. The bar shows one fixed-width button that counts the items that need you (else those open) and opens the list. */
 export interface ElsewhereItem {
@@ -344,7 +351,7 @@ export interface ElsewhereItem {
   detail?: string;
   /** Who it waits on: you (signal dot and edge), working (the agent's dot), idle (muted, the default). */
   tone?: 'you' | 'working' | 'idle';
-  /** The page you are on: listed in its place and counted, marked "you are here"; its row only closes the list. */
+  /** The page you are on: listed in its place, not counted as needing you, marked "you are here"; its row only closes the list. */
   current?: boolean;
   onClick(): void;
 }
@@ -366,7 +373,13 @@ export function bar(o: {
   onSection?(id: string): void;
   status?: string;
   primary?: Primary | null;
-  theme?: HTMLElement;
+  account?: BarAccount | null;
+  /** What the "also open" button counts, [one, many]; ['plan', 'plans'] when left out. */
+  alsoNoun?: [string, string];
+  /** The page's own tool, for the beta mark, where the guide opens at another one. */
+  tool?: string;
+  /** The theme control; false leaves it out, on a page whose look isn't its own to set. */
+  theme?: HTMLElement | false;
   /** No longer shown: a 401 shows the kit's "signed out" pill, and the newer-build notice passes its own text. Kept so tools that set it still type-check. */
   staleText?: string;
   /** Swaps what Sign in again uses after its press (tests): the requests, the one-second checks, and closing or reloading the tab. */
@@ -556,8 +569,8 @@ export function button(b: Button): HTMLButtonElement;
 
 export function buttons(bs: Button[]): HTMLElement;
 
-/** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. sticky 'top' keeps the card in view while a long page scrolls under it, at most 45% of the window high; stickyActions keeps its buttons in view at the foot of a card longer than the window. */
-export function card(o: { sticky?: 'top'; stickyActions?: boolean; edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;
+/** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. end is a small control at the right of the head (a compact joinedSwitch). sticky 'top' keeps the card in view while a long page scrolls under it, at most 45% of the window high; stickyActions keeps its buttons in view at the foot of a card longer than the window. */
+export function card(o: { end?: Node; sticky?: 'top'; stickyActions?: boolean; edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;
 
 /** An action drawn as a link (button.kit-label-link.kit-card-line-act), as cardLine and a thread's name draw theirs. */
 export function linkButton(a: CardLineAction): HTMLButtonElement;
@@ -2268,6 +2281,8 @@ export interface JoinedSwitchOptions {
   /** The group's name, read by a screen reader and not drawn (aria-label). */
   label: string;
   choices: { value: string; label: string; /** A muted number after its words. */ count?: number }[];
+  /** compact is 22px high, for a card's head (card's end). */
+  size?: 'compact';
   /** Locks it as it stands. */
   disabled?: boolean;
   /** The current choice at first; the first choice when left out. */
@@ -2733,7 +2748,7 @@ export function notice(o: { tone?: Tone; body: Node | string | Array<Node | stri
 
 /** One part of a progressBar: done, being done, waiting for someone, or to do. */
 export interface ProgressSegment { state: 'done' | 'now' | 'waiting' | 'todo'; label?: string }
-export interface ProgressOptions { label?: string; value?: number; segments?: ProgressSegment[] }
+export interface ProgressOptions { label?: string; value?: number; segments?: ProgressSegment[]; /** Limits drawn as thin lines over a fill, each 0 to 1. */ marks?: number[] }
 /** How far a thing is, as wide as its place (compact, 72px, for a row): one fill for value (0 to 1) in its tone (default ok), or a segment per part. label names it for a screen reader. */
 export function progressBar(o: ProgressOptions & { tone?: Tone; compact?: boolean }): { el: HTMLElement; set(next: ProgressOptions): void };
 

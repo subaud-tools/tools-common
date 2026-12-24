@@ -41,8 +41,9 @@ const LIVE_TEXT = { live: 'live', polling: 'polling', down: 'offline' };
 // the work changes: it says how many plans need the user ("2 plans need you"),
 // else how many are open ("3 open"), and opens a floating list with every item
 // in full. On a phone it shows its dot and that number alone (data-n, drawn
-// by kit.css).
-function alsoOpen() {
+// by kit.css). The page you are on is in the list but isn't counted as needing
+// you: you are looking at it. noun is what the tool's pages are, [one, many].
+function alsoOpen([one, many] = ['plan', 'plans']) {
   const dot = h('i');
   const text = h('span', { class: 'kit-also-text' });
   const btn = h('button', { class: 'kit-also-btn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, dot, text);
@@ -86,10 +87,10 @@ function alsoOpen() {
     set(next) {
       closeMenu();
       items = next.slice();
-      const you = items.filter(it => it.tone === 'you').length;
+      const you = items.filter(it => it.tone === 'you' && !it.current).length;
       btn.dataset.tone = you ? 'you' : 'idle';
       btn.dataset.n = String(you || items.length);
-      text.textContent = you ? `${you} ${you === 1 ? 'plan needs' : 'plans need'} you` : `${items.length} open`;
+      text.textContent = you ? `${you} ${you === 1 ? `${one} needs` : `${many} need`} you` : `${items.length} open`;
       el.hidden = !items.length;
     },
   };
@@ -131,13 +132,15 @@ export function bar(o) {
     if (had) sectionPick.querySelector('button')?.focus();
   };
   const status = h('span', { class: 'kit-status' }, o.status || '');
-  const also = alsoOpen();
+  const also = alsoOpen(o.alsoNoun);
   const pill = h('span', { class: 'kit-live', hidden: true, role: 'status' });
+  // theme false leaves the control out: a page whose look is not its own to set
   const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' });
   // marks it as one of the parts the bar's ⋯ holds (kit.css); a plain
   // button's label reads Light / dark, whatever the tool wrote on it
   themeControl.classList.add('kit-bar-theme');
   if (!themeControl.children.length) themeControl.textContent = 'Light / dark';
+  if (o.theme === false) themeControl.hidden = true;
   // Guide is on every page, left of the theme control (guide.js).
   const guideControl = h('button', { class: 'kit-ctl kit-guide-btn', type: 'button', onclick: () => void openGuide() }, 'Guide');
   // Sign in again asks the server (localweb's POST /signin) to open a
@@ -204,6 +207,10 @@ export function bar(o) {
     setT(check, 1000);
   }
   const primary = h('button', { class: 'kit-primary', type: 'button', hidden: true });
+  // words puts a label, and the short one a phone shows instead of it.
+  const words = (label, short) => (short ? [h('span', { class: 'kit-wide-words' }, label), h('span', { class: 'kit-phone-words', 'aria-hidden': 'true' }, short)] : [label]);
+  // Whoever is signed in, before the primary: a menu, or plain words with no items.
+  const account = h('span', { class: 'kit-bar-account' });
   let run = null;
   primary.addEventListener('click', () => run && run());
 
@@ -229,7 +236,8 @@ export function bar(o) {
   // bar carries them) they are left out; a guide that doesn't load adds none.
   // Their links open in the top window.
   const guide = guideForBar({ url: o.guideUrl });
-  const beta = guide.then(d => markIfBeta(brand, d));
+  // o.tool is the page's own tool, where the guide opens at another one
+  const beta = guide.then(d => markIfBeta(brand, d && o.tool ? { ...d, tool: o.tool } : d));
   const here = name => h('span', null, name, h('span', { class: 'kit-bar-here' }, 'here'));
   const place = guide.then(d => {
     const p = d && d.place;
@@ -434,14 +442,23 @@ export function bar(o) {
     setPrimary(p) {
       run = p ? p.run : null;
       primary.hidden = !p;
-      primary.textContent = p ? p.label : '';
+      primary.replaceChildren(...(p ? words(p.label, p.short) : []));
+      if (p?.short) primary.setAttribute('aria-label', p.label);
+      else primary.removeAttribute('aria-label');
+    },
+    setAccount(a) {
+      if (a) primary.before(account);
+      else account.remove();
+      account.replaceChildren(...(!a ? [] : a.items?.length
+        ? [rowMenu({ label: a.label, items: a.items, keepMenu: true, buttonClass: 'kit-ctl', glyph: h('span', null, words(a.label, a.short), ' ▾') })]
+        : [h('span', { class: 'kit-meta' }, words(a.label, a.short))]));
     },
     setElsewhere(items) {
       also.set(items || []);
     },
   };
   // a bar put on the page after its first microtask watches from its next setter
-  for (const k of ['setSectionsShown', 'setSections', 'setCount', 'setStatus', 'setLive', 'setPrimary', 'setElsewhere']) {
+  for (const k of ['setSectionsShown', 'setSections', 'setCount', 'setStatus', 'setLive', 'setPrimary', 'setAccount', 'setElsewhere']) {
     const set = handle[k];
     handle[k] = (...a) => {
       set(...a);
@@ -450,6 +467,7 @@ export function bar(o) {
   }
   handle.setSection(o.active);
   handle.setPrimary(o.primary || null);
+  handle.setAccount(o.account || null);
   // A page's sign-in ending shows on its bar, whichever request heard it;
   // a page in a frame draws nothing (its parent, cast's split page, does).
   onSignInEnded(st => {
@@ -947,12 +965,13 @@ export function buttons(bs) {
 // its crumb, so it gets the header's ellipsis when it doesn't fit. stack puts
 // 12px between the body's parts and takes a paragraph's own margins away.
 // sticky 'top' keeps it in view while a long page scrolls under it, at most 45%
-// of the window high; stickyActions keeps its buttons in view at the foot of a
+// of the window high; end is a small control at the right of the head (a compact
+// switch); stickyActions keeps its buttons in view at the foot of a
 // card longer than the window.
 export function card(o) {
   const head = typeof o.head === 'string' ? h('span', { class: 'kit-card-crumb' }, o.head) : o.head;
   return h('div', { class: 'kit-card' + (o.edge ? ' edge-' + o.edge : '') + (o.sticky ? ' kit-sticky-top' : '') + (o.stickyActions ? ' kit-sticky-acts' : '') },
-    head ? h('div', { class: 'kit-card-head' }, head) : null,
+    head || o.end ? h('div', { class: 'kit-card-head' }, head, o.end ? h('span', { class: 'kit-card-end' }, o.end) : null) : null,
     o.body !== undefined ? h('div', { class: 'kit-card-body' + (o.stack ? ' kit-stack' : '') }, o.body) : null,
     o.actions && o.actions.length ? buttons(o.actions) : null);
 }

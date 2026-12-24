@@ -33,7 +33,8 @@ export function notice({ tone = 'you', body, actions = [], at = 'card' }) {
 // progressBar is how far a thing is, over the width it is given (compact, 72px,
 // for a row): one fill for value, 0 to 1, in its tone (ok with none); or
 // segments, one per part, [{ state: 'done' | 'now' | 'waiting' | 'todo', label }].
-// label names it. It returns { el, set({ value, segments, label }) }.
+// marks are limits drawn as thin lines over a fill, each 0 to 1 (a disk's 0.7 and
+// 0.9). label names it. It returns { el, set({ value, segments, label }) }.
 export function progressBar(o) {
   const el = h('div', { class: `kit-bar-progress${o.compact ? ' compact' : ''}${o.tone ? ` t-${o.tone}` : ''}`, role: 'progressbar', 'aria-valuemin': '0' });
   const set = next => {
@@ -51,7 +52,11 @@ export function progressBar(o) {
     el.setAttribute('aria-valuenow', String(Math.round(part)));
     const fill = h('i');
     fill.style.width = `${part}%`;
-    el.replaceChildren(fill);
+    el.replaceChildren(fill, ...(o.marks || []).map(m => {
+      const line = h('b');
+      line.style.left = `${m * 100}%`;
+      return line;
+    }));
   };
   set({});
   return { el, set };

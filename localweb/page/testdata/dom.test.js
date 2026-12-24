@@ -1,6 +1,7 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
 import { h, bar, band, list, facts, card, button as kitButton, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
 import { rowSlots } from '/_kit/frontpage.js';
+import { joinedSwitch } from '/_kit/switch.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
@@ -3391,4 +3392,41 @@ test('dom: pickField search narrows the choices, Enter picks the first left, and
   p.button.click();
   eq([find.value, [...p.el.querySelectorAll('[role="option"]')].filter(b => b.hidden).length], ['', 0]);
   p.button.click();
+});
+
+test('dom: the bar counts other work in the tool\'s own word, never the page you are on', () => {
+  const b = bar({ brand: { name: 'galley' }, alsoNoun: ['review', 'reviews'], theme: false });
+  fixture().append(b.el);
+  const words = () => b.el.querySelector('.kit-also-text').textContent;
+  b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }]);
+  eq([words(), b.el.querySelector('.kit-also-btn').dataset.tone], ['1 open', 'idle']);
+  b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }, { label: 'post', tone: 'you', onClick() {} }]);
+  eq([words(), b.themeControl.hidden], ['1 review needs you', true]);
+});
+
+test('dom: the bar\'s account is a menu before the primary, and both take their short words on a phone', async () => {
+  const doc = await bandWindow(390);
+  const heard = [];
+  const b = bar({ brand: { name: 'billet' }, primary: { label: 'New workspace', short: 'New', run() {} },
+    account: { label: 'court@example.com', short: 'you', items: [{ label: 'Sign out', run: () => heard.push('out') }] } });
+  doc.body.append(b.el);
+  await settle();
+  const primary = b.el.querySelector('.kit-primary');
+  eq([primary.innerText, primary.getAttribute('aria-label')], ['New', 'New workspace']);
+  const acct = b.el.querySelector('.kit-bar-account button');
+  eq([acct.innerText.trim(), acct.getAttribute('aria-label')], ['you ▾', 'court@example.com']);
+  acct.click();
+  b.el.querySelector('.kit-bar-account [role="menuitem"]').click();
+  eq(heard, ['out']);
+  b.setAccount({ label: 'court@example.com' });
+  eq(b.el.querySelectorAll('.kit-bar-account button').length, 0, 'plain words with nothing to press');
+  fixture().replaceChildren();
+});
+
+test('dom: a card\'s end sits whole at the right of its head', () => {
+  const sw = joinedSwitch({ label: 'range', size: 'compact', choices: [{ value: 'a', label: '3h' }, { value: 'b', label: '1d' }] });
+  const c = card({ head: 'Health', end: sw.el, body: 'x' });
+  fixture().append(h('div', { style: 'width: 400px' }, c));
+  const head = c.querySelector('.kit-card-head').getBoundingClientRect(), s = sw.el.getBoundingClientRect();
+  assert(s.top >= head.top - 0.5 && s.bottom <= head.bottom + 0.5 && Math.abs(s.right - head.right) < 1, `${s.top}-${s.bottom} in ${head.top}-${head.bottom}`);
 });
