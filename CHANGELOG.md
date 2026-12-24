@@ -8,6 +8,8 @@ tags and PRs.
 
 ### Fixed
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
+- The guide says what diazo does today: each check of a verification has its own two answers, a kind is a package kempt installs, research can end in a feature map only for an app in a repo, and the record is published only to a private home repo.
+- `auth`: the sign-in messages name the account page's **Connect and set up** (it was Set up a machine, a choice the page no longer has).
 
 ## 0.211.0
 
