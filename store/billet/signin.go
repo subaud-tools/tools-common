@@ -240,7 +240,7 @@ func (a *Auth) refresh(ctx context.Context, key string) (string, Session, error)
 		return key, Session{}, err // the caller gave up while this one waited: nothing is spent
 	}
 	// Once asked, Cognito may have spent the refresh token whether or not the
-	// answer is read. So a caller giving up (a closed page, Ctrl-C) doesn't
+	// answer is read. So a caller giving up (a closed page, a deadline) doesn't
 	// stop the call: its answer is stored, or the next refresh would use the
 	// spent token and end the sign-in.
 	spend, done := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)

@@ -7,7 +7,7 @@ tags and PRs.
 ## Unreleased
 
 ### Fixed
-- `store/billet`: a refresh whose caller gives up (a closed page, Ctrl-C) is finished and its new refresh token stored. Before, the token was lost after Cognito had spent the old one, and a refresh more than 60 seconds later was refused with `RefreshTokenReuseException`, which signed the machine out (billet #212).
+- `store/billet`: a refresh whose caller gives up (a closed page, a deadline) is finished and its new refresh token stored. Before, the token was lost after Cognito had spent the old one, and a refresh more than 60 seconds later was refused with `RefreshTokenReuseException`, which signed the machine out (billet #212).
 
 ## 0.211.0
 

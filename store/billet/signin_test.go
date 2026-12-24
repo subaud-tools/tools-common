@@ -272,7 +272,7 @@ func TestRefreshesAtOnceSpendTheRefreshTokenOnce(t *testing.T) {
 	}
 }
 
-// A caller that gives up during a refresh (a closed page, Ctrl-C) doesn't
+// A caller that gives up during a refresh (a closed page, a deadline) doesn't
 // lose the new refresh token: Cognito has already spent the old one, so the
 // refresh is finished and stored, and the next one isn't refused as a reuse.
 func TestARefreshItsCallerGaveUpOnIsStillStored(t *testing.T) {
