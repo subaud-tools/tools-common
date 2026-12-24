@@ -6,10 +6,19 @@ tags and PRs.
 
 ## Unreleased
 
+### Added
+- `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
+
 ### Fixed
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 - The guide says what diazo does today: each check of a verification has its own two answers, a kind is a package kempt installs, research can end in a feature map only for an app in a repo, and the record is published only to a private home repo.
 - `auth`: the sign-in messages name the account page's **Connect and set up** (it was Set up a machine, a choice the page no longer has).
+- `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
+
+## store 0.26.3
+
+### Fixed
+- `store/billet`: a refresh whose caller gives up (a closed page, a deadline) is finished and its new refresh token stored. Before, the token was lost after Cognito had spent the old one, and a refresh more than 60 seconds later was refused with `RefreshTokenReuseException`, which signed the machine out (billet #212).
 
 ## 0.211.0
 

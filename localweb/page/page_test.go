@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -37,6 +38,14 @@ func TestVendoredMarkedVersion(t *testing.T) {
 	}
 	if want := " * marked v" + markedVersion + " - a markdown parser\n"; !strings.Contains(string(b), want) {
 		t.Errorf("vendor/marked.esm.js is not marked %s (want the header line %q)", markedVersion, want)
+	}
+	// A tool's release writes its third-party notices from this list.
+	list, err := os.ReadFile("../../third-party.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"name": "marked", "version": "` + markedVersion + `"`; !strings.Contains(string(list), want) {
+		t.Errorf("third-party.json doesn't name marked %s (want %s)", markedVersion, want)
 	}
 }
 
