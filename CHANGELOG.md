@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.212.2
+
+### Changed
+- The guide no longer marks billet as beta: its pages' bar drops " · beta", and so does its entry in the Guide and the using-the-tools skill.
+
 ## 0.212.1
 
 ### Fixed
