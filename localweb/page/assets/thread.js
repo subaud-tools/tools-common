@@ -34,7 +34,7 @@ export function threadMessage(m, attachments, render) {
         ? h('span', null, m.words, m.link ? [m.words ? ' · ' : '', linkTo(m.link)] : null)
         : null,
       h('span', { class: 'kit-meta', title: fullTime(m.at) }, timeText(m.at)),
-      user && m.state ? messagePill(m.state, m.stateLine) : null),
+      user && m.state ? messagePill(m.state, m.stateLine, m.stateLabel) : null),
     m.text
       ? render
         ? h('div', { class: 'kit-thread-msg-text kit-thread-msg-md' }, render(m))

@@ -14494,9 +14494,26 @@ function leave(href) {
   else location.assign(href);
 }
 var serverGone = false;
+var reconnect = () => {
+};
 function sayServerGone() {
+  if (serverGone) return;
   serverGone = true;
-  showNotice("The page’s server has stopped.");
+  showNotice("The page’s server has stopped. Waiting for it to come back…");
+  const ask = async () => {
+    let res;
+    try {
+      res = await fetch(withSession("/api/split/tabs"));
+    } catch {
+      setTimeout(() => void ask(), 2e3);
+      return;
+    }
+    serverGone = false;
+    if (signedOut(res)) return;
+    notice.hidden = true;
+    reconnect();
+  };
+  setTimeout(() => void ask(), 2e3);
 }
 function stored(storage, key) {
   try {
@@ -14672,11 +14689,13 @@ function startTerminal() {
       term.focus();
     }
   });
+  let since = 0;
   const connect = (take = false) => {
     const socket = new WebSocket(socketURL(take));
     socket.binaryType = "arraybuffer";
     ws3 = socket;
     replayed = false;
+    since = Date.now();
     socket.onopen = sendSize;
     socket.onmessage = (ev) => {
       term.write(new Uint8Array(ev.data), () => {
@@ -14703,7 +14722,9 @@ function startTerminal() {
     try {
       const res = await fetch(withSession("/api/split/tabs"));
       if (signedOut(res)) return;
-      term.write(ev.reason === "session ended" ? "\r\n[session ended]\r\n" : `\r
+      if (ev.reason === "session ended") term.write("\r\n[session ended]\r\n");
+      else if (Date.now() - since > 5e3) connect();
+      else term.write(`\r
 [${ev.reason || "connection lost"}: reload to reconnect]\r
 `);
     } catch {
@@ -14735,6 +14756,7 @@ function startTerminal() {
     term.focus();
     connect(true);
   });
+  reconnect = connect;
   connect(takeOnLoad);
 }
 function startDivider() {

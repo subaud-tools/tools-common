@@ -544,6 +544,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-band.kit-band-folded .kit-band-more.kit-band-lone-more .kit-row-pop .kit-band-fold-item { display: block; }
 /* the ⋯'s forms in one box (band draws it when there are two) */
 .kit-band-mores { display: flex; align-items: center; }
+/* on a wide page with only a phone's forms in it nothing shows, so it takes no room */
+@media (width > 640px) {
+  .kit-band:not(.kit-band-folded) .kit-band-mores:not(:has(> .kit-band-more:not(.kit-band-phone, .kit-band-lone, .kit-band-lone-more))) { display: none; }
+}
 .kit-band.kit-band-folded .kit-band-more .kit-row-pop .kit-band-fold-item { display: block; }
 .kit-band.kit-band-folded .kit-band-end > .kit-band-fold:first-child + * { margin-left: auto; }
 @media (width <= 640px) {
@@ -951,6 +955,7 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 /* pills */
 .kit-pill { font: 11px var(--kit-mono); border-radius: var(--kit-radius-control); padding: 1px 7px; }
 .kit-pill.wait { color: var(--kit-wait); background: color-mix(in srgb, var(--kit-wait) 10%, transparent); }
+.kit-pill.danger { color: var(--kit-danger); background: color-mix(in srgb, var(--kit-danger) 10%, transparent); }
 .kit-pill.muted { color: var(--kit-muted); }
 .kit-pill.ok { color: var(--kit-ok); background: color-mix(in srgb, var(--kit-ok) 10%, transparent); }
 
@@ -1357,6 +1362,8 @@ a.kit-index-main { text-decoration: none; }
 .kit-stages-bar > .kit-stage:last-child, .kit-stages-bar > :last-child > .kit-stage { border-radius: 0 6px 6px 0; }
 .kit-stages-bar > .kit-stage:only-child, .kit-stages-bar > :only-child > .kit-stage { border-radius: var(--kit-radius-control); }
 .kit-stage.done { color: var(--kit-ok); border-color: var(--kit-ok); background: transparent; }
+.kit-stage.failed { color: var(--kit-danger); border-color: var(--kit-danger); background: color-mix(in srgb, var(--kit-danger) 8%, transparent); }
+.kit-stages-bar .kit-stage.failed { z-index: 1; }
 .kit-stages-bar .kit-stage.done { border-color: color-mix(in srgb, var(--kit-muted) 45%, var(--kit-card)); }
 .kit-stage.now { color: var(--kit-signal-ink); background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-stage.flagged {
@@ -1395,6 +1402,7 @@ a.kit-index-main { text-decoration: none; }
 .kit-steps .kit-stages-bar > :not(:first-child)::before { content: "→"; margin: 0 8px; color: var(--kit-muted); font-weight: 400; }
 .kit-steps .kit-stages-bar > .kit-stage.live:not(:first-child)::before { width: auto; height: auto; background: none; animation: none; }
 .kit-steps .kit-stages-bar .kit-stage.done { color: var(--kit-ok); }
+.kit-steps .kit-stages-bar .kit-stage.failed { color: var(--kit-danger); font-weight: 700; }
 .kit-steps .kit-stages-bar .kit-stage.now { color: var(--kit-fg); font-weight: 700; }
 .kit-steps .kit-stages-bar .kit-stage:is(.flagged, .needs) { color: var(--kit-wait); }
 /* a caller's own separator in after (no longer drawn by stageTrack) */
@@ -1449,7 +1457,7 @@ a.kit-index-main { text-decoration: none; }
    tinted box in a card, or with page a strip across the top of the middle column,
    taking back the column's own padding */
 .kit-notice {
-  --tone: var(--kit-muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap);
+  --tone: var(--kit-muted); margin: 0 0 14px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--kit-gap-tight) var(--kit-gap);
   padding: 10px 14px; border-radius: var(--kit-radius-control); background: color-mix(in srgb, var(--tone) 9%, transparent); box-shadow: inset 3px 0 0 var(--tone);
   font: var(--kit-size-body)/1.5 var(--kit-sans); color: var(--kit-fg);
 }
@@ -1462,7 +1470,7 @@ a.kit-index-main { text-decoration: none; }
 .kit-notice-body > p { margin: 0; }
 .kit-notice > .kit-btns { flex: none; max-width: 100%; }
 .kit-notice .kit-btn:not(.fill) { background: var(--kit-card); }
-.kit-notice.page { border-radius: 0; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
+.kit-notice.page { margin: 0; border-radius: 0; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
 .kit-mid > .kit-notice.page { margin: -24px -24px 24px; }
 @media (width <= 640px) { .kit-notice.page { padding-inline: 12px; } }
 
@@ -2139,7 +2147,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-spot-count { font: var(--kit-size-label) var(--kit-mono); letter-spacing: 0.06em; color: var(--kit-muted); margin-bottom: 3px !important; }
 .kit-spot-title { font-weight: 600; }
 .kit-spot-wait { margin-top: 6px !important; color: var(--kit-muted); font-size: 12.5px; }
-.kit-spot-acts { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* the buttons stay in sight at the card's foot while a long note scrolls */
+.kit-spot-acts { display: flex; justify-content: flex-end; margin-top: 8px; position: sticky; bottom: -10px; margin-bottom: -10px; padding-block: 4px 10px; background: var(--kit-card); }
 
 /* ---- the Guide (guide.js) ------------------------------------------------ */
 /* A wide sheet: the installed tools down the side, the one picked in the

@@ -23,7 +23,7 @@ function stageTip(s) {
 
 // stagePill is one stage: its label and count, ✓ once done, a pulsing dot while
 // something runs in it, and an ⓘ when it has more to say. state is the class it
-// draws in (done, now, flagged or none); other marks a current stage whose move
+// draws in (done, now, flagged, failed with a ✕, or none); other marks a current stage whose move
 // is someone else's; needs outlines a stage, other than the one you are at,
 // that waits on you. open, when given, is what a press on it does.
 export function stagePill(s, open) {
@@ -38,7 +38,7 @@ export function stagePill(s, open) {
     'data-stage': s.key,
     'aria-current': s.state === 'now' ? 'step' : null,
     onclick: open,
-  }, s.state === 'done' ? `✓ ${label}` : label, more);
+  }, s.state === 'done' ? `✓ ${label}` : s.state === 'failed' ? `✕ ${label}` : label, more);
   if (!tip) return pill;
   const box = h('span', { class: 'kit-tip-at' }, pill, tip);
   wireTip(box, more, tip);

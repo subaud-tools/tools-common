@@ -182,3 +182,7 @@ test('thread: an action sits at the name\'s right end, and a status over the not
   const [name, act] = t.querySelector('.kit-thread-top').children;
   assert(act.getBoundingClientRect().left > name.getBoundingClientRect().left && act.getBoundingClientRect().top < name.getBoundingClientRect().bottom, 'on the name\'s line');
 });
+
+test('threadMessage: a state\'s own words can be replaced', () => {
+  eq(threadMessage({ id: 1, from: 'user', at: 'x', text: 'y', state: 'sent', stateLabel: 'waiting for an agent' }).querySelector('.kit-pill').textContent, 'waiting for an agent');
+});

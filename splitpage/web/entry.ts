@@ -147,12 +147,29 @@ function leave(href: string): void {
   else location.assign(href);
 }
 
-// Reloading can't help once the server has gone, so this is the page's last
-// word: nothing replaces this notice.
+// Once the server has gone nothing replaces this notice until it answers again
+// (an update restarts it): the page asks every two seconds, and then the
+// terminal connects where it was, with the frames' pages left as they are.
 let serverGone = false;
+let reconnect = (): void => {}; // set by startTerminal
 function sayServerGone(): void {
+  if (serverGone) return;
   serverGone = true;
-  showNotice('The page’s server has stopped.');
+  showNotice('The page’s server has stopped. Waiting for it to come back…');
+  const ask = async (): Promise<void> => {
+    let res: Response;
+    try {
+      res = await fetch(withSession('/api/split/tabs'));
+    } catch {
+      setTimeout(() => void ask(), 2000);
+      return;
+    }
+    serverGone = false;
+    if (signedOut(res)) return;
+    notice.hidden = true;
+    reconnect();
+  };
+  setTimeout(() => void ask(), 2000);
 }
 
 // A browser that keeps no storage (or refuses it) still shows the page.
@@ -368,11 +385,13 @@ function startTerminal(): void {
     }
   });
 
+  let since = 0; // when it last connected
   const connect = (take = false): void => {
     const socket = new WebSocket(socketURL(take));
     socket.binaryType = 'arraybuffer';
     ws = socket;
     replayed = false;
+    since = Date.now();
     socket.onopen = sendSize;
     socket.onmessage = (ev) => {
       term.write(new Uint8Array(ev.data as ArrayBuffer), () => {
@@ -406,8 +425,11 @@ function startTerminal(): void {
     try {
       const res = await fetch(withSession('/api/split/tabs'));
       if (signedOut(res)) return;
-      // An ended session has nothing to reconnect to.
-      term.write(ev.reason === 'session ended' ? '\r\n[session ended]\r\n' : `\r\n[${ev.reason || 'connection lost'}: reload to reconnect]\r\n`);
+      // An ended session has nothing to reconnect to. Any other close with the
+      // server there (it restarted) connects again, unless it only just did.
+      if (ev.reason === 'session ended') term.write('\r\n[session ended]\r\n');
+      else if (Date.now() - since > 5000) connect();
+      else term.write(`\r\n[${ev.reason || 'connection lost'}: reload to reconnect]\r\n`);
     } catch {
       sayServerGone();
     }
@@ -440,6 +462,7 @@ function startTerminal(): void {
     connect(true);
   });
 
+  reconnect = connect;
   connect(takeOnLoad);
 }
 

@@ -939,10 +939,10 @@ export interface VersionRelease {
 export interface VersionState { pinned: boolean; version: string | null }
 
 /**
- * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and a joinedSwitch (named by the label) of Pinned and Rolling (data-value pinned, rolling).
+ * One entry's version (div.kit-ver-field), as kempt's right column edits a pin: span.kit-ver-label reading label (default version) and a joinedSwitch (named by the label) of Stays at a version and Follows new versions (data-value pinned, rolling).
  * While pinned, div.kit-ver-pick holds div.kit-ver-list (role listbox, aria-label Releases) with one button.kit-ver-opt (role option, aria-selected on the pinned one, data-version) per release in the order given (newest first), each its span.kit-ver-v, the major mark, and span.kit-ver-sub joining newest (on the newest), its date and installed (on the installed one) with ·. The listbox is one Tab stop (roving tabindex: the chosen release, else the first): ↑ ↓ Home End move the focus and the stop, Enter and Space pick the release with the focus. Beside it, under the listbox and not one of its options, button.kit-ver-type reads Type a version…; a press turns it into a mono text field (aria-label Type a version, focused): Enter takes the trimmed text (blank takes nothing), Esc puts the button back. A pinned version no release names is that button, aria-pressed true, reading the version and typed. Rolling hides div.kit-ver-pick.
- * Then p.kit-ver-now: `installed <v> · newest <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (newer than installed)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
- * newest is releases[0]'s version when left out. A press on Rolling calls onChange({ pinned: false, version: null }); on Pinned, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
+ * Then p.kit-ver-now: `newest <v> · here <v>` (either alone when only one is known; no line with neither), the newest in span.kit-ver-newest, with class behind (the signal colour) and " (there is a newer one)" for a screen reader when the installed version is behind it, compared by number (0.9.9 is behind 0.10.0; a pre-release is behind its release).
+ * newest is releases[0]'s version when left out. A press on Follows new versions calls onChange({ pinned: false, version: null }); on Stays at a version, onChange({ pinned: true, version }) with the version it had, else installed, else newest; on a release or Enter in the field, onChange({ pinned: true, version }). A press on what already holds calls nothing. The field shows each press at once; set redraws it from the page's state and calls nothing.
  */
 export function versionField(o: { label?: string; pinned: boolean; version?: string | null; releases: VersionRelease[]; installed?: string | null; newest?: string | null; onChange?(state: VersionState): void }): { el: HTMLElement; set(state: VersionState): void };
 
@@ -997,7 +997,7 @@ export function noteField(o: { value?: string; placeholder?: string; onCommit(v:
 export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'declined' | 'failed' | 'no_reply';
 
 /** A message's state pill (its label from msgstate.js) with the line under it; no line, no line element. */
-export function messagePill(state: MessageState, line?: string): HTMLSpanElement;
+export function messagePill(state: MessageState, line?: string, label?: string): HTMLSpanElement;
 
 /**
  * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
@@ -1254,6 +1254,8 @@ export interface ThreadMessageValue {
   state?: string;
   /** The line under the state's pill. */
   stateLine?: string;
+  /** The pill's words in place of the state's own (sent, with no agent there yet: waiting for an agent). */
+  stateLabel?: string;
   text?: string;
 }
 
@@ -1357,7 +1359,8 @@ export interface StageValue {
   /** Drawn after the label: "Findings · 3 of 5". */
   count?: string;
   /** The class it draws in; done adds a tick, now is the aria-current step. */
-  state?: 'done' | 'now' | 'flagged' | '';
+  /** failed: ✕, in the danger colour. */
+  state?: 'done' | 'now' | 'flagged' | 'failed' | '';
   /** A pulsing dot: something runs in it. */
   live?: boolean;
   /** The current stage's move is someone else's: drawn outlined, not filled. */

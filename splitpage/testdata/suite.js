@@ -705,6 +705,24 @@ if (phone) {
     await until(() => split().canSend(), 'the new connection has its replay');
   });
 
+  test('a server that went away and came back is connected to again, with no reload', async () => {
+    await until(() => split().canSend(), 'the replay is written');
+    const before = split().socket;
+    const real = win().fetch;
+    win().fetch = () => Promise.reject(new TypeError('gone'));
+    try {
+      await post('/api/test/drop');
+      const notice = doc().getElementById('stopped');
+      await until(() => !notice.hidden, 'the page says the server has stopped');
+      assert(notice.textContent.includes('has stopped'), notice.textContent);
+      win().fetch = real;
+      await until(() => notice.hidden && split().socket !== before, 'the page reconnects by itself');
+      await until(() => split().canSend(), 'the new connection has its replay');
+    } finally {
+      win().fetch = real;
+    }
+  });
+
   test('a page opened with ?session= and ?socket= connects with both', async () => {
     let res = await post('/api/split/open', { session: 'x', address: one, title: 'X one' });
     assert(res.ok, `open in session x: ${res.status}`);

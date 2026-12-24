@@ -1833,9 +1833,9 @@ const stateLabel = new Map(MESSAGE_STATES.map(s => [s.state, s.label]));
 // messagePill is where one message the user sent stands: the state's pill, its
 // label from tools-common/msgstate's list (msgstate.js), and the line under it
 // (who has it, or what the agent is doing). An unknown state shows as itself.
-export function messagePill(state, line) {
+export function messagePill(state, line, label) {
   return h('span', { class: 'kit-msg' },
-    h('span', { class: 'kit-pill', dataset: { state } }, stateLabel.get(state) ?? state),
+    h('span', { class: 'kit-pill', dataset: { state } }, label || (stateLabel.get(state) ?? state)),
     line ? h('span', { class: 'kit-msg-line' }, line) : null);
 }
 

@@ -263,3 +263,14 @@ test('bar fold: a long primary on a phone leaves the section its name, or shows 
     eq(primary.innerText, 'Save 4');
   } finally { fixture().replaceChildren(); }
 });
+
+test('band: one fold entry and no menu ends the line at the band\'s own edge', async () => {
+  const { doc } = await itemPage(1280);
+  try {
+    const btn = Object.assign(doc.createElement('button'), { className: 'kit-btn', textContent: 'History' });
+    const b = band({ title: 'Doc', fold: [{ node: btn, at: 'end', item: { label: 'History', run() {} } }] });
+    doc.querySelector('.kit-band').replaceWith(b.el);
+    await sleep(50);
+    eq(Math.round(b.el.getBoundingClientRect().right - btn.getBoundingClientRect().right), 24);
+  } finally { fixture().replaceChildren(); }
+});

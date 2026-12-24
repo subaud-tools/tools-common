@@ -264,3 +264,13 @@ test('stageTrack: plain reads as progress, with nothing to press', () => {
   eq(getComputedStyle(now, '::before').content, '"→"');
   eq(now.getAttribute('aria-current'), 'step');
 });
+
+test('stageTrack: a failed stage reads with a cross in the danger colour, plain or not', () => {
+  for (const plain of [false, true]) {
+    const t = stageTrack({ plain, stages: [{ key: 'a', label: 'Update', state: 'failed' }] });
+    const danger = h('span', { style: 'color: var(--kit-danger)' });
+    fixture().append(t, danger);
+    const s = t.querySelector('.kit-stage');
+    eq([s.textContent, getComputedStyle(s).color], ['✕ Update', getComputedStyle(danger).color]);
+  }
+});
