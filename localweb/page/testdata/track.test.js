@@ -274,3 +274,15 @@ test('stageTrack: a failed stage reads with a cross in the danger colour, plain 
     eq([s.textContent, getComputedStyle(s).color], ['✕ Update', getComputedStyle(danger).color]);
   }
 });
+
+test('track: a pop-out opened from the band\'s stages shows: the row\'s fade is off while it is open', () => {
+  const t = stageTrack({ label: 'Where it stands', stages: [{ key: 'a', label: 'Start', state: 'now' }],
+    after: waitBadges([{ text: 'waiting on you', who: 'you' }, { text: 'waiting on CI', who: 'agent' }]) });
+  fixture().append(h('div', { class: 'kit-band' }, h('div', { class: 'kit-band-under' }, t)));
+  const mask = () => getComputedStyle(t).maskImage;
+  assert(mask() !== 'none', 'the fade is on');
+  t.querySelector('.kit-more-waits').click();
+  eq(mask(), 'none', 'off while the pop-out shows');
+  document.body.click();
+  assert(mask() !== 'none', 'on again');
+});

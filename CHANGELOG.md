@@ -7,6 +7,7 @@ tags and PRs.
 ## Unreleased
 
 ### Fixed
+- Page kit: a pop-out opened from the band's stages (a stage's ⓘ, "and 2 more") shows again; since 0.212.0 the row's fade hid it.
 - Page kit: on a phone, a badge or a coloured pill under the band's title keeps its colour and the room round its words.
 - Page kit: the Share menu is never wider than the window, and its heading wraps.
 - Page kit: the Guide has a Close button, and opens with the focus on the tool it shows.
