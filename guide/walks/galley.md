@@ -22,7 +22,7 @@ tool: galley
 target: revise
 look: Revise at the top of the page
 agent: Nothing: wait for the learner's click.
-prepare: Nothing to prepare.
+prepare: Write what you'd change, then press Add instruction. Revise comes next.
 
 Press Revise.
 Your instructions go to your agent together, as one round. It rewrites just those passages, and the new words stream into the page as you watch.
