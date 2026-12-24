@@ -8,8 +8,10 @@ tags and PRs.
 
 ### Added
 - `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
+- `App.HasBuiltin(word)`: whether a word is a command every tool gets from this module (version, help, update, login, logout, man, commands) or a flag spelling of one, so a tool that reads bare words as something else needs no list of its own.
 
 ### Fixed
+- `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every built-in command, and for a tool's own in its place, whether or not it declares help text. A tool's other commands are as before: one that declares no help text answers `-h` in its own `Run`.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 - `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
 

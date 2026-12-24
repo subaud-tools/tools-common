@@ -109,6 +109,10 @@ func main() {
 - `man` — prints a roff man page.
 - `commands` — lists commands; `commands --json` is the machine-readable index.
 
+`Dispatch` answers `<command> -h` and `--help` itself for every command with a
+`Run`, with or without help text, so asking for help never runs it.
+`app.HasBuiltin(word)` says whether a word is one of these seven.
+
 A tool can override any built-in by registering a command with the same `Name`
 (e.g. wrap `update` with domain-specific convergence).
 
