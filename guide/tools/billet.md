@@ -18,7 +18,7 @@ asks:
 ## When to skip it
 
 - All your work happens on one device: the suite there is enough.
-- You don't have an AWS account you can deploy into, with a Route 53 domain for the start page.
+- You don't have an AWS account you can deploy into, or a domain for the start page.
 
 ## Where it sits
 
@@ -31,6 +31,6 @@ Under everything else. billet gives a project its machine; cast, diazo, galley a
 - **Repos once, when you make it.** New workspace takes the name, the size, the repos with a ★ on the home repo diazo publishes to, and which of your AWS sign-ins it gets, if any.
 - **Sign-ins while it's made.** Its setup page asks for subaud.tools, GitHub, a code per AWS portal you chose and your model accounts (Claude or OpenAI); the AWS and model sign-ins can wait.
 - **A workspace opens on its launcher,** a box per tool: diazo, cast and galley at first, with kempt's page and the others under Add to this workspace. Your repos are cloned and the suite is kept current by kempt.
-- **Your settings live on Settings,** at the foot of the start page's left column: your passkeys, your defaults (agent, model, Yolo mode, dotfiles), your AWS and your workspaces. A workspace's Workspace settings changes one for that workspace alone.
+- **Your settings live on Settings,** at the foot of the start page's left column: your passkeys, your defaults (model accounts and dotfiles), your AWS, your secrets and your workspaces. A workspace's Workspace settings changes what it gets for that workspace alone. Your agent, model and Yolo mode are set on kempt's page.
 - **A machine costs only while it runs; its disks cost until you delete it.** Stop a workspace from the start page when you're done with it.
 - **Each person on a workspace needs their own suite,** as on any shared machine.

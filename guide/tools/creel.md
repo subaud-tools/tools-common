@@ -26,4 +26,4 @@ Whenever a step needs a secret. A small masked box opens for you to type or past
 - **Type it in the box, not the chat.** If you've already pasted a secret into the chat, change the secret.
 - **The key stays where it was saved.** When a command needs it, your agent runs the command with the key handed straight to it, never reading it back. On your device, a key missing from the .env comes from your billet vault when you're signed in to billet.
 - **It changes one line.** The rest of your project's .env is left as it was.
-- **Manage your vault on billet.** Your Account page lists your secrets by name, and there you replace, delete or share one with a workspace.
+- **Manage your vault on billet.** Your secrets, on billet's Settings page, lists them by name, and there you replace, delete or share one with a workspace.
