@@ -27,7 +27,7 @@ Between sessions. When the agent hands a plan's tasks to worker sessions, they r
 ## Pointers
 
 - **Sessions are addressed by name,** usually the session's ‹workspace›/‹work› name, so give work a name that says what it is.
-- **A message wakes the other session** in Claude Code, even if you're looking at a different terminal. In pi, a session reads its mail when it finishes a turn; an idle one wakes only once muster's channel is added to pi.
+- **A message wakes the other session,** even if you're looking at a different terminal.
 - **A message is for telling, a task is for doing.** Tasks track who claimed them and whether they're done.
 - **Mail survives restarts.** A resumed session keeps its name and its unread messages.
 - **To see activity across sessions,** ask your agent to open muster's station view in a new window.
