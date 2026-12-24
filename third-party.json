@@ -1,0 +1,6 @@
+{
+  "embedded": [
+    { "package": "localweb/page", "name": "marked", "version": "18.1.1", "license": "localweb/page/assets/vendor/LICENSE.marked" },
+    { "package": "splitpage", "npm": "splitpage/web/package-lock.json" }
+  ]
+}

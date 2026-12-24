@@ -6,6 +6,14 @@ tags and PRs.
 
 ## Unreleased
 
+### Added
+- `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
+
+### Fixed
+- `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
+
+## store 0.26.3
+
 ### Fixed
 - `store/billet`: a refresh whose caller gives up (a closed page, a deadline) is finished and its new refresh token stored. Before, the token was lost after Cognito had spent the old one, and a refresh more than 60 seconds later was refused with `RefreshTokenReuseException`, which signed the machine out (billet #212).
 
