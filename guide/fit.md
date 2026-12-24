@@ -9,10 +9,10 @@ So when a page is waiting on you, answer it there, not in the terminal. And when
 ## Which tool for which job
 
 - **cast, for a session per piece of work.** Each piece of work gets its own terminal session with the agent in it, and you open each one from cast's page. Start here whenever you sit down to work on something.
-- **diazo, for anything you want to see before it's built.** The agent lays out the choices on diazo's page, you decide, and nothing is built until you approve a plan. A one-line fix with one obvious answer doesn't need it: just ask.
+- **diazo, for anything you want to see before it's built.** The agent lays out the choices on diazo's page, you decide, and nothing is built until you approve a plan. It can also research a question and show its sources. A one-line fix with one obvious answer doesn't need it: just ask.
 - **billet, for work off your laptop.** billet gives a project a workspace, a machine in your own AWS account with your repos and the suite on it, which you open from a browser or your phone. Reach for it when work should keep running while your laptop sleeps, or when several people share a project.
 - **galley, for writing people will read.** A README, a page or a spec goes to galley, where you mark it up and the agent revises it in rounds.
-- **kempt, to keep your machine current.** It installs each new release of the tools.
+- **kempt, to keep your device current.** Ask which tools are behind, and ask for the update. A new major version of a tool waits until you ask for it.
 
 ## Which kind of diazo work
 
@@ -21,9 +21,10 @@ Work in diazo has a kind, which sets the stages its page walks through. You pick
 - **A feature** is a change you want built: a new page, a button that behaves differently, a redesign. Most work is a feature.
 - **An investigation** is for something broken that you can't explain. The agent collects facts and tests one explanation at a time; once the cause is confirmed, the fix goes to a new feature or is planned inside the investigation.
 - **A system design** is for an idea for a system of several parts while its shape is still open. You talk it through, and each part becomes a feature of its own when it's ready.
-- **A verification** checks that something already built works end to end, such as a release on the real machine or a check you put off until later. The agent runs every check it can and asks you to answer the rest with Passes, Fails or Skip; anything that failed gets one fix at the end.
+- **A verification** checks that something already built works end to end, such as a release on a real device or a check you put off until later. The agent runs every check it can and asks you to answer the rest, each with two answers that say what you saw; if anything failed, you choose whether to fix it, and the failed checks are run again after the fix.
+- **Research** answers a question with sources, such as how an app handles refunds, and says what is still open. When you've read the findings, press Go. If the question was about an app in a repo, you can then have a feature map made from them: a guide to what an app does and how to check it.
 
-Each kind is one of diazo's packages: two files inside diazo that add the kind, one that sets its stages and one the agent reads to work it. They are not kempt's packages, which are the programs kempt installs on your machine.
+Each kind is a package that kempt installs beside diazo: two files, one that sets its stages and one the agent reads to work it.
 
 ## How a change usually goes
 
@@ -31,11 +32,13 @@ Each kind is one of diazo's packages: two files inside diazo that add the kind, 
 2. **Polish the writing in galley.** If the plan produced something people will read, you edit it with the agent in rounds.
 3. **Workers build it.** The agent hands the plan's tasks to worker sessions and reviews what they make.
 4. **Sessions talk over muster.** When two sessions work on related things, they send each other notes instead of you carrying messages between them.
-5. **kempt installs the release.** Once it ships, kempt brings the new version to your machine and keeps it current.
+5. **kempt installs the release.** Once it ships, ask your agent to bring your tools up to date.
 
 Most changes don't need every step. A one-line fix needs none of them: just ask for it.
 
 ## Off to the side
+
+The supported tools are kempt, cast, creel, diazo, galley, muster and billet. The rest are extras, and scratch is the only one setup installs.
 
 - **muda** looks at the pipeline itself: slow or wasteful CI, or cloud cost. Reach for it when delivery is the problem, not the change.
 - **scratch** holds quick notes for the session you're in, and **creel** keeps secrets out of the chat.

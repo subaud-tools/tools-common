@@ -8,6 +8,7 @@ tags and PRs.
 
 ### Added
 - `third-party.json`: what this module embeds that someone else wrote (marked in the page kit, xterm in the split page). From tools-actions v0.31.0 a tool's release reads it to write the THIRD-PARTY-NOTICES.txt in its archives, and fails when it is missing.
+- `App.HasBuiltin(word)`: whether a word is a command every tool gets from this module (version, help, update, login, logout, man, commands) or a flag spelling of one, so a tool that reads bare words as something else needs no list of its own.
 - Page kit, for forms: `fieldRow` (one line of inputs, menus and buttons with its help and problem), `fieldGrid` (rows whose parts line up) and `rowsField` (a list typed one item a row); `textField` takes `type`, `labelHidden`, `required` and `suggest`; `pickField` takes `menu: 'list'` (a long menu with a detail on each choice), `search`, `disabled` and `data`.
 - Page kit, for how a thing stands: `badge`, `statusDot`, `notice`, `progressBar`, `stepList`, `factList` and `walkBar`, one set of tones for all of them; `stageTrack`'s `plain`; `timeText` and `agoText`.
 - Page kit, `tree`: `openAll`, `reveal` and the `expandAll` button; a node's `strong` and `wrap`; a badge's `tone` and `title`.
@@ -24,11 +25,14 @@ tags and PRs.
 - Page kit: `versionField` reads Stays at a version / Follows new versions, and `newest 0.6.0 · here 0.5.0`.
 
 ### Fixed
+- `<tool> logout -h` and `<tool> logout --help` print the command's help. They signed the machine out. Dispatch now answers `-h`, `--help` and `-help` itself for every built-in command, and for a tool's own in its place, whether or not it declares help text. A tool's other commands are as before: one that declares no help text answers `-h` in its own `Run`.
 - `<tool> update -h` and `<tool> update --help` print the command's help. They downloaded and installed the latest release.
 - `splitpage`: the page connects again by itself when its server comes back, or after a dropped connection. It follows Light / dark. A session opened somewhere else says so, and an ended one no longer says to reload.
 - Page kit: a pill never breaks over two lines, and a button that is a link has no underline.
 - Page kit: a badge is whole in a card's head and as high as a pill in the band, and the Share menu stays inside the window from a button at its left.
 - Page kit: a count's dot in the band's pills has its space back (`Behind · 4`), a detail's last buttons are as wide as their words, and a band's ⋯ keeps each item on one line.
+- The guide says what diazo does today: each check of a verification has its own two answers, a kind is a package kempt installs, research can end in a feature map only for an app in a repo, and the record is published only to a private home repo.
+- `auth`: the sign-in messages name the account page's **Connect and set up** (it was Set up a machine, a choice the page no longer has).
 - `tmuxenv.SessionLabel` reads a session's label on tmux 3.4 and 3.5a. Those versions print the byte that separated the label from its flag as the text `\037`, so every label came back with it on the end.
 
 ## store 0.26.3

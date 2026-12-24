@@ -19,7 +19,7 @@ asks:
 
 ## Where it sits
 
-Beside the terminal, in each session's sidebar. Each session has its own pad, so notes from one piece of work don't spill into another.
+Beside the terminal, in cast's sidebar if you turn it on. Each session has its own pad, so notes from one piece of work don't spill into another.
 
 ## Pointers
 

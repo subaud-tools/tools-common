@@ -18,7 +18,7 @@
 
 2. **Send a note**
 
-   A message goes to a session by name, and wakes it at its next turn.
+   A message goes to a session by name. If that session is idle, the message starts it working. If it's busy, it reads the message when it finishes.
 
    ```
    Ask the ‹other session› session what it's working on, and tell me when it answers.
@@ -28,7 +28,7 @@
 
 3. **Read the answer**
 
-   The answer comes back on the same thread when the other session is free; if it's busy, give it a minute.
+   The answer comes back on the same thread. If the other session is busy, give it a minute.
 
    ```
    Has it answered? Read me the thread.
