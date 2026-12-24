@@ -133,3 +133,44 @@ test('fieldRow: a switch wider than its room wraps inside it', () => {
   assert(box(s.el).right <= box(at).right + 0.5 && s.el.scrollWidth <= s.el.clientWidth, 'inside');
   assert(box(s.el.children[1]).top > box(s.el.children[0]).top, 'on two lines');
 });
+
+test('rowsField: rows added out of order keep the numbers the page has for them', () => {
+  const page = ['x'];
+  const r = rowsField({ label: 'a', rows: page, onAdd: ([v]) => page.push(v), onChange: (i, [v]) => { page[i] = v; }, onRemove: i => page.splice(i, 1) });
+  fixture().append(r.el);
+  r.add();
+  r.add();
+  const first = inputs(r)[1];
+  type(inputs(r)[2], 'b');
+  type(first, 'a');
+  eq([page, r.values().flat()], [['x', 'b', 'a'], ['x', 'b', 'a']]);
+  removes(r)[1].click();
+  eq([page, r.values().flat()], [['x', 'a'], ['x', 'a']]);
+});
+
+test('rowsField: a row emptied as you leave it does not take the focus from where you went', () => {
+  const r = rowsField({ label: 'a', rows: ['x', 'y'] });
+  fixture().append(r.el);
+  const [one, two] = inputs(r);
+  two.focus();
+  type(one, '');
+  assert(document.activeElement === two, 'still in the next row');
+});
+
+test('pickField: search with nothing typed changes nothing on Enter, and finds what is behind the more line', () => {
+  const picked = [];
+  const p = pickField({ label: 'k', search: 'Find', value: 'b', choices: [{ value: 'a', label: 'aa' }, { value: 'b', label: 'bb' }],
+    more: { label: 'All…', choices: [{ value: 'z', label: 'zebra' }] }, onPick: v => picked.push(v) });
+  fixture().append(p.el);
+  const enter = () => p.el.querySelector('.kit-pick-find').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  p.button.click();
+  enter();
+  eq([picked, p.value, p.button.getAttribute('aria-expanded')], [[], 'b', 'false']);
+  p.button.click();
+  const find = p.el.querySelector('.kit-pick-find');
+  find.value = 'zeb';
+  find.dispatchEvent(new Event('input'));
+  assert(p.el.querySelector('.kit-pick-more').hidden, 'the line goes while you type');
+  enter();
+  eq(picked, ['z']);
+});

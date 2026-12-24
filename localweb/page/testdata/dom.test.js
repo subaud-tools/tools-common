@@ -610,11 +610,11 @@ test('dom: bar also-open is one button that counts the work and who it waits on'
     b.setElsewhere(plans(3));
     const btn = button(area);
     assert(btn, 'one button');
-    eq(norm(btn.textContent), '1 plan needs you');
+    eq(norm(btn.textContent), '1 needs you');
     eq(btn.dataset.tone, 'you', 'its dot is the signal when any needs you');
     eq(btn.dataset.n, '1', 'on a phone, the number of those that need you');
     b.setElsewhere(plans(12).map((p, i) => ({ ...p, tone: i < 2 ? 'you' : 'idle' })));
-    eq(norm(btn.textContent), '2 plans need you');
+    eq(norm(btn.textContent), '2 need you');
     eq(btn.dataset.n, '2');
     b.setElsewhere(plans(3).map(p => ({ ...p, tone: 'idle' })));
     eq(norm(btn.textContent), '3 open', 'none needs you: how many are open');
@@ -640,14 +640,14 @@ test('dom: bar also-open button keeps one width, so the bar never moves', () => 
   } finally { fx.style.width = ''; }
 });
 
-test('dom: bar also-open marks the page you are on, counts it, and its row only closes the list', () => {
+test('dom: bar also-open marks the page you are on, counts it as open alone, and its row only closes the list', () => {
   const clicked = [];
   const { fx, b, area } = alsoBar(1600);
   try {
     const items = plans(3, clicked);
     items[1].current = true;
     b.setElsewhere(items);
-    eq(norm(button(area).textContent), '1 plan needs you', 'the page you are on counts');
+    eq(norm(button(area).textContent), '1 needs you', 'the page you are on is not one of them');
     b.setElsewhere(items.map(it => ({ ...it, tone: 'idle' })));
     eq(norm(button(area).textContent), '3 open', 'the page you are on counts as open');
     b.setElsewhere(items);
@@ -1221,7 +1221,7 @@ for (const w of [1280, 390]) {
         eq(doc.defaultView.getComputedStyle(btn, '::after').content, '"2"', 'leaving its dot and number');
         assert(btn.getBoundingClientRect().width < 60, `a narrow button (${btn.getBoundingClientRect().width}px)`);
       } else {
-        eq(norm(btn.querySelector('.kit-also-text').textContent), '2 plans need you');
+        eq(norm(btn.querySelector('.kit-also-text').textContent), '2 need you');
         assert(shown(btn.querySelector('.kit-also-text')), 'its words show');
       }
       assert(b.moreControl.compareDocumentPosition(b.el.querySelector('.kit-primary')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the ⋯ is before the primary');
@@ -3394,14 +3394,14 @@ test('dom: pickField search narrows the choices, Enter picks the first left, and
   p.button.click();
 });
 
-test('dom: the bar counts other work in the tool\'s own word, never the page you are on', () => {
-  const b = bar({ brand: { name: 'galley' }, alsoNoun: ['review', 'reviews'], theme: false });
+test('dom: the bar counts other work that needs you, never the page you are on', () => {
+  const b = bar({ brand: { name: 'galley' }, theme: false });
   fixture().append(b.el);
   const words = () => b.el.querySelector('.kit-also-text').textContent;
   b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }]);
   eq([words(), b.el.querySelector('.kit-also-btn').dataset.tone], ['1 open', 'idle']);
   b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }, { label: 'post', tone: 'you', onClick() {} }]);
-  eq([words(), b.themeControl.hidden], ['1 review needs you', true]);
+  eq([words(), b.themeControl.hidden], ['1 needs you', true]);
 });
 
 test('dom: the bar\'s account is a menu before the primary, and both take their short words on a phone', async () => {

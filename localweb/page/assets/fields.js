@@ -93,7 +93,6 @@ export function rowsField(o) {
     l.el.remove();
     if (!lines.length && o.blank) make(null);
     face();
-    adder.focus();
     if (l.was) o.onRemove?.(i);
   };
   const commit = l => {
@@ -108,6 +107,14 @@ export function rowsField(o) {
     if (!l.was) {
       if (!now.every(v => v.trim())) return;
       l.was = now;
+      // It joins the end of the page's list, so it goes after every row
+      // already there: a row's number is its place in both.
+      const after = lines.filter(x => x.was && x !== l).at(-1);
+      if (after && lines.indexOf(after) > lines.indexOf(l)) {
+        lines = lines.filter(x => x !== l);
+        lines.splice(lines.indexOf(after) + 1, 0, l);
+        after.el.after(l.el);
+      }
       face();
       o.onAdd?.(now);
     } else if (now.some((v, i) => v !== l.was[i])) {
@@ -128,7 +135,10 @@ export function rowsField(o) {
       });
       return input;
     });
-    l.remove = linkButton({ label: 'Remove', run: () => drop(l) });
+    l.remove = linkButton({ label: 'Remove', run: () => {
+      drop(l);
+      adder.focus();
+    } });
     l.el = fieldRow([...l.inputs, l.remove]).el;
     lines.push(l);
     body.append(l.el);

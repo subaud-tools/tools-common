@@ -38,12 +38,12 @@ const LIVE_TEXT = { live: 'live', polling: 'polling', down: 'offline' };
 
 // alsoOpen is the bar's "also open" area: other work a click away (diazo's
 // other plans). It is one button of fixed width, so the bar never moves as
-// the work changes: it says how many plans need the user ("2 plans need you"),
+// the work changes: it says how many need the user ("2 need you"),
 // else how many are open ("3 open"), and opens a floating list with every item
 // in full. On a phone it shows its dot and that number alone (data-n, drawn
 // by kit.css). The page you are on is in the list but isn't counted as needing
-// you: you are looking at it. noun is what the tool's pages are, [one, many].
-function alsoOpen([one, many] = ['plan', 'plans']) {
+// you: you are looking at it.
+function alsoOpen() {
   const dot = h('i');
   const text = h('span', { class: 'kit-also-text' });
   const btn = h('button', { class: 'kit-also-btn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, dot, text);
@@ -90,7 +90,7 @@ function alsoOpen([one, many] = ['plan', 'plans']) {
       const you = items.filter(it => it.tone === 'you' && !it.current).length;
       btn.dataset.tone = you ? 'you' : 'idle';
       btn.dataset.n = String(you || items.length);
-      text.textContent = you ? `${you} ${you === 1 ? `${one} needs` : `${many} need`} you` : `${items.length} open`;
+      text.textContent = you ? `${you} ${you === 1 ? 'needs' : 'need'} you` : `${items.length} open`;
       el.hidden = !items.length;
     },
   };
@@ -132,7 +132,7 @@ export function bar(o) {
     if (had) sectionPick.querySelector('button')?.focus();
   };
   const status = h('span', { class: 'kit-status' }, o.status || '');
-  const also = alsoOpen(o.alsoNoun);
+  const also = alsoOpen();
   const pill = h('span', { class: 'kit-live', hidden: true, role: 'status' });
   // theme false leaves the control out: a page whose look is not its own to set
   const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' });
@@ -1343,6 +1343,8 @@ function roomFor(btn, pop) {
   const tall = pop.offsetHeight;
   const at = btn.getBoundingClientRect();
   const box = scrollerOf(btn);
+  // A sheet is no taller than it needs: room added in it would show as a gap.
+  if (box.closest('.kit-sheet')) return () => {};
   const top = Math.max(box === doc.scrollingElement ? 0 : box.getBoundingClientRect().top, doc.querySelector('.kit-band')?.getBoundingClientRect().bottom ?? 0);
   const by = Math.min(tall - (win.innerHeight - at.bottom - 12), at.top - top - 8);
   if (by <= 0) return () => {};
@@ -1391,7 +1393,8 @@ function roomFor(btn, pop) {
 // button, the page scrolled up to make the room, so all of it shows at once.
 // search, the words in an empty field, puts a field over the choices that
 // narrows them to those whose label or detail holds what is typed; it has the
-// focus when the menu opens, ↓ goes to the first choice left and Enter picks it.
+// focus when the menu opens, ↓ goes to the first choice left and Enter picks it
+// (with nothing typed it closes the menu and changes nothing).
 // disabled turns the button off, and data is its data-* attributes.
 export function pickField(o) {
   const rest = o.more?.choices || [];
@@ -1423,10 +1426,15 @@ export function pickField(o) {
     : null;
   const rule = moreLine ? h('hr', { role: 'presentation' }) : null;
   const find = o.search ? h('input', { class: 'kit-input kit-pick-find', type: 'search', placeholder: o.search, 'aria-label': o.search, oninput: () => narrow() }) : null;
+  // While there are words every choice is looked through, the rest behind the
+  // more line too, which goes meanwhile; the menu moves back to its button as
+  // it shrinks.
   const narrow = () => {
     const words = find.value.trim().toLowerCase();
-    opts.forEach((b, i) => { b.hidden = (i >= shown.length && !wide) || !!words && !`${all[i].label} ${all[i].detail || ''}`.toLowerCase().includes(words); });
-    for (const n of pop.querySelectorAll(':scope > .kit-row-head, :scope > hr')) n.hidden = !!words;
+    if (moreLine) moreLine.hidden = !!words || wide;
+    opts.forEach((b, i) => { b.hidden = words ? !`${all[i].label} ${all[i].detail || ''}`.toLowerCase().includes(words) : i >= shown.length && !wide; });
+    for (const n of pop.querySelectorAll(':scope > .kit-row-head, :scope > hr')) n.hidden = !!words || (n === rule && wide);
+    if (p.open) place();
   };
   const pop = h('div', { class: 'kit-row-pop kit-pick-pop' + (o.menu === 'list' ? ' kit-pick-list' : ''), role: 'listbox', 'aria-labelledby': btn.id, popover: 'manual' }, find, menuLines, opts.slice(shown.length), rule, moreLine);
   pop.hidden = true;
@@ -1447,7 +1455,7 @@ export function pickField(o) {
   // Whether the rest shows: the lines the arrows walk are the choices shown,
   // then the more line while it is there.
   let wide = false;
-  const walk = () => (moreLine && !wide ? [...opts.slice(0, shown.length), moreLine] : opts).filter(b => !find || !b.hidden);
+  const walk = () => (moreLine && !wide && !find?.value.trim() ? [...opts.slice(0, shown.length), moreLine] : opts).filter(b => !find || !b.hidden);
   const onlyInRest = () => !shown.some(c => c.value === value) && rest.some(c => c.value === value);
   function widen(on) {
     wide = on;
@@ -1540,7 +1548,9 @@ export function pickField(o) {
       if (e.key === 'ArrowDown' || e.key === 'Enter') {
         e.preventDefault();
         if (e.key === 'ArrowDown') show(lines[0]);
-        else if (lines.length && !e.isComposing) pick(all[opts.indexOf(lines[0])].value);
+        else if (e.isComposing) return;
+        else if (!find.value.trim()) close();
+        else if (lines.length) pick(all[opts.indexOf(lines[0])].value);
       } else if (e.key === 'Tab') p.close();
       return;
     }

@@ -1923,6 +1923,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 }
 @media (width <= 640px) {
   .kit-filter-row { padding: 0 12px; }
+  .kit-filter-row:first-child { padding-top: 16px; } /* the first label where it is at every width */
   .kit-filter-row > .kit-label { margin: 0 0 4px; }
   .kit-filter-row .kit-index-rows { flex-direction: row; flex-wrap: wrap; gap: 4px; }
   .kit-filter-row .kit-index-row { border: 1px solid var(--kit-line); background: var(--kit-card); }

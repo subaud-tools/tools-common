@@ -335,7 +335,7 @@ export interface BarHandle {
   setLive(s: LiveStatus, text?: string): void;
   /** The one filled button; null hides it. */
   setPrimary(p: Primary | null): void;
-  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 plans need you" (counting items with tone you but the page you are on; "1 plan needs you"; alsoNoun for another word), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
+  /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 need you" (counting items with tone you but the page you are on; "1 needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
 }
 
@@ -372,8 +372,6 @@ export function bar(o: {
   status?: string;
   primary?: Primary | null;
   account?: BarAccount | null;
-  /** What the "also open" button counts, [one, many]; ['plan', 'plans'] when left out. */
-  alsoNoun?: [string, string];
   /** The page's own tool, for the beta mark, where the guide opens at another one. */
   tool?: string;
   /** The theme control; false leaves it out, on a page whose look isn't its own to set. */
@@ -726,7 +724,7 @@ export interface PickMore {
  * onCurrent hears a press, Enter or Space on the choice that is already the current one, with its value, once, after the menu has closed and the button has the focus back; onPick does not hear that press. Left out, that press only closes the menu, as before.
  * choices may hold headings ({ heading }) and lines ({ separator: true }) among the choices, drawn where they stand as rowMenu draws them (div.kit-row-head and hr, both role presentation): neither is an option, takes the focus, is reached by the arrows or is ever picked, and value left out is the first choice that is neither. more.choices are choices only.
  * menu 'list' is for a long menu whose choices each have a detail (what a new step does): its rows are close together and up to 560px wide, it always opens under the button, and the page scrolls up to make the room, so about twenty show at once; on a phone it is the window's width.
- * search, the words in an empty field (Find a kind), puts a field over the choices that narrows them to those whose label or detail holds what is typed: it has the focus when the menu opens, ↓ goes to the first choice left and Enter picks it.
+ * search, the words in an empty field (Find a kind), puts a field over the choices that narrows them to those whose label or detail holds what is typed: it has the focus when the menu opens, ↓ goes to the first choice left and Enter picks it (with nothing typed it closes the menu and changes nothing).
  * disabled turns the button off; data is its data-* attributes.
  */
 export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; menu?: 'list'; search?: string; disabled?: boolean; data?: Record<string, string>; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
@@ -1004,8 +1002,7 @@ export function messagePill(state: MessageState, line?: string): HTMLSpanElement
 /**
  * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
  * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
- */
-/** quiet draws its Copy as a plain button, where the screen's one filled button is another. */
+ quiet draws its Copy as a plain button, where the screen's one filled button is another. */
 export function copyBox(o: { text: string; label?: string; quiet?: boolean }): HTMLDivElement;
 
 /**
@@ -1750,8 +1747,7 @@ export function rowSlots(slots: Array<Node | null>, widths?: Array<number | stri
 /** One way of a comboButton: a rowMenu item, usually { label, run, danger? }. */
 export type ComboWay = RowMenuItem;
 
-/** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. */
-/** title and data are the main button's (Button's); disabled turns off both. */
+/** One action done in more than one way (div.kit-combo): the main button.kit-btn reading label (fill or danger), whose press runs run, joined to a button.kit-btn.kit-combo-more reading ▾ (aria-label `More ways: <label>`) that opens the kit's row menu (.kit-row-pop, as rowMenu's: placed by placePop so it stays on screen, closed by a press on an entry, outside it or Esc) listing more, whatever its length; a press on an entry closes the menu, then runs it. The wrapper is also .kit-row-menu. With more empty it is the main button alone, with no ▾. title and data are the main button's (Button's); disabled turns off both. */
 export function comboButton(o: { label: string; fill?: boolean; danger?: boolean; run(): void; more?: ComboWay[]; title?: string; data?: Record<string, string>; disabled?: boolean }): HTMLElement;
 
 // ---- approve.js
