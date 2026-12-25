@@ -11,7 +11,8 @@
 // strong has a branch's bold label though it is a leaf; one with wrap is never
 // cut: its label and meta wrap, and on a phone the meta takes its own line and
 // an open under the tree's whole width. openAll opens or closes every branch at
-// once, and expandAll is the kit's button for it.
+// once, and expandAll is the kit's button for it: Collapse all while every
+// branch is open or, with folds, while any branch it picks is.
 import { h } from './dom.js';
 
 // The keys a tree answers while one of its nodes has the focus, by the
@@ -97,13 +98,19 @@ export function tree(o) {
     return out;
   };
 
+  // Whether the button collapses: with folds, while any branch it picks is open;
+  // else only while every branch is. Its words and its press both ask here.
+  const collapses = () => {
+    const all = branches();
+    return o.folds ? all.some(n => o.folds(n) && isOpen(n)) : all.length > 0 && all.every(isOpen);
+  };
+
   // The kit's Expand all button, made when it is first asked for.
   let expand = null;
   const drawExpand = () => {
     if (!expand) return;
-    const all = branches();
-    expand.hidden = !all.length;
-    expand.textContent = all.length && all.every(isOpen) ? 'Collapse all' : 'Expand all';
+    expand.hidden = !branches().length;
+    expand.textContent = collapses() ? 'Collapse all' : 'Expand all';
   };
 
   const items = () => [...el.querySelectorAll('[role="treeitem"]')];
@@ -265,7 +272,7 @@ export function tree(o) {
     reveal,
     get expandAll() {
       if (!expand) {
-        expand = h('button', { class: 'kit-btn', type: 'button', 'data-action': 'expand-all', onclick: () => openAll(!branches().every(isOpen)) });
+        expand = h('button', { class: 'kit-btn', type: 'button', 'data-action': 'expand-all', onclick: () => openAll(!collapses()) });
         drawExpand();
       }
       return expand;

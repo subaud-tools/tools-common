@@ -4,7 +4,10 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.214.0
+
+### Added
+- Page kit, `tree`: `folds`, which branches the `expandAll` button speaks for. It reads Collapse all, and closes everything, while any of them is open. Without it the button works as before.
 
 ### Changed
 - Page kit, `statusPick`: a set filter menu has a × that clears it, the menu drops its `''` (All kinds) choice and reads its name alone when nothing is chosen. A set menu reads its choice alone, Settings, and its accessible name and title say Kind: Settings. The menu keeps the width of the longest of its name and choices, at most 12 characters, so a pick moves nothing beside it; a longer choice ends in an ellipsis. A tool that still passes a `''` choice keeps working.
