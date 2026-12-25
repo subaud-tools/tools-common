@@ -217,6 +217,10 @@ export function bar(o) {
   const primaryWays = h('span', { class: 'kit-primary-ways' });
   let asked = null;
   let drawn = null;
+  // lost is which of the two had the focus when busy took it away (a disabled
+  // button can't hold it): it gets it back once pressable, unless something
+  // else has it by then.
+  let lost = '';
   primary.addEventListener('click', () => asked?.run?.());
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
@@ -451,6 +455,9 @@ export function bar(o) {
       const next = p && { label: p.label, short: p.short, busy: !!p.busy, more: (p.more || []).map(it => ({ ...it })) };
       if (drawn && samePrimary(drawn, next)) return;
       drawn = next;
+      if (next?.busy) lost ||= document.activeElement === primary ? 'main' : primaryWays.contains(document.activeElement) ? 'more' : '';
+      const back = next && !next.busy && document.activeElement === document.body ? lost : '';
+      if (!next?.busy) lost = '';
       primary.hidden = !p;
       primary.disabled = !!p?.busy;
       if (p?.busy) primary.setAttribute('aria-busy', 'true');
@@ -460,6 +467,7 @@ export function bar(o) {
       else primary.removeAttribute('aria-label');
       if (!next?.more.length) {
         primaryWays.remove();
+        if (back) primary.focus({ preventScroll: true });
         return;
       }
       primaryWays.replaceChildren(rowMenu({
@@ -468,6 +476,7 @@ export function bar(o) {
       }));
       primaryWays.querySelector('.kit-primary-more').disabled = next.busy;
       primary.after(primaryWays);
+      if (back) (back === 'main' ? primary : primaryWays.querySelector('.kit-primary-more')).focus({ preventScroll: true });
     },
     setAccount(a) {
       if (a) primary.before(account);

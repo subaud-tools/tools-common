@@ -307,7 +307,7 @@ export interface Primary {
   run(): void;
   /** Other ways to do it, in a ▾ joined to the button (span.kit-primary-ways, right after button.kit-primary in the bar, holding button.kit-primary-more and its row menu): never the button's own. None, or empty, and there is no ▾. */
   more?: ComboWay[];
-  /** Shown but not pressable, with aria-busy, while what it started runs; its ▾ too, whose open menu closes. */
+  /** Shown but not pressable, with aria-busy, while what it started runs; its ▾ too, whose open menu closes. The focus it held comes back once it is pressable again. */
   busy?: boolean;
 }
 

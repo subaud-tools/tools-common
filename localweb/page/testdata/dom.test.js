@@ -3526,3 +3526,23 @@ test('bar: a press across a repeated call counts once', () => {
   fire('click', MouseEvent);
   eq(ran, ['new']);
 });
+
+test('bar: the focus comes back to the primary, or its ▾, once busy ends', () => {
+  const b = bar({ brand: { name: 'x' } });
+  fixture().append(b.el);
+  const p = { label: 'Save and update · 1', run() {}, more: [{ label: 'Save only', run() {} }] };
+  for (const at of ['.kit-primary', '.kit-primary-more']) {
+    b.setPrimary(p);
+    b.el.querySelector(at).focus();
+    b.setPrimary({ ...p, label: 'Updating…', busy: true });
+    b.setPrimary({ ...p, label: 'Update this device' });
+    assert(document.activeElement === b.el.querySelector(at), `${at} has the focus again`);
+  }
+  const other = document.createElement('input');
+  fixture().append(other);
+  b.el.querySelector('.kit-primary').focus();
+  b.setPrimary({ ...p, busy: true });
+  other.focus();
+  b.setPrimary(p);
+  assert(document.activeElement === other, 'what took the focus meanwhile keeps it');
+});
