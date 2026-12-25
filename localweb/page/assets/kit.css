@@ -1423,6 +1423,22 @@ a.kit-index-main { text-decoration: none; }
   font-family: var(--kit-mono); padding: 0 28px 0 10px; border-radius: 0;
   background-color: transparent; color: var(--kit-muted);
 }
+/* A filter menu (statusPick) keeps one width, its longest reading's up to 12
+   characters (--kit-pick-ch, in monospace characters) with room for its × and
+   chevron, so a pick moves nothing beside it; a longer one ends in an ellipsis. Its × shows only while it is set. */
+.kit-band .kit-stages .kit-pick-compact .kit-pick-btn.kit-pick-fixed {
+  width: calc(var(--kit-pick-ch) * 1ch + 60px); padding-right: 48px; justify-content: flex-start;
+}
+.kit-band .kit-stages .kit-pick-compact .kit-pick-label {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.kit-stages .kit-pick-x {
+  position: absolute; top: 50%; right: 26px; z-index: 2; transform: translateY(-50%);
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--kit-fg); font: 14px/18px var(--kit-mono); cursor: pointer;
+}
+.kit-stages .kit-pick-x:hover { background: color-mix(in srgb, var(--kit-fg) 14%, transparent); }
+.kit-stages .kit-pick-x[hidden] { display: none; }
 .kit-band .kit-stages .kit-pick-compact.now .kit-pick-btn {
   color: var(--kit-signal-ink); background-color: var(--kit-signal); border-color: var(--kit-signal);
   background-image: none; position: relative;

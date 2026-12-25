@@ -114,13 +114,103 @@ test('statusPick: filter menus finish the joined status bar and scroll with it o
   kind.button.click();
   kind.el.querySelector('[data-value="install"]').click();
   eq(picked, ['install']);
-  eq(kind.button.textContent, 'Kind: Install');
+  eq(kind.button.textContent, 'Install');
   eq(getComputedStyle(kind.button).backgroundColor, getComputedStyle(all).backgroundColor);
   const arrow = getComputedStyle(kind.button, '::after');
   eq([arrow.content, arrow.borderRightColor, arrow.borderRightStyle], ['""', getComputedStyle(kind.button).color, 'solid']);
   kind.set('');
   eq(kind.button.textContent, 'Kind');
   eq(getComputedStyle(kind.button).backgroundColor, getComputedStyle(needs).backgroundColor);
+});
+
+const kinds = [{ value: '', label: 'All kinds' }, { value: 'setting', label: 'Settings' }, { value: 'hook', label: 'Hooks' },
+  { value: 'toml-merge', label: 'Settings files · TOML' }];
+
+test('statusPick: the menu has no All item, and nothing chosen reads the name alone', () => {
+  const filters = statusPills({ pills, chosen: [], onToggle() {} });
+  fixture().append(filters);
+  const kind = statusPick(filters, { label: 'Kind', choices: kinds, onPick() {} });
+  eq(kind.button.textContent, 'Kind');
+  eq([...kind.el.querySelectorAll('[role="option"]')].map(o => [o.dataset.value, o.textContent]),
+    [['setting', 'Settings'], ['hook', 'Hooks'], ['toml-merge', 'Settings files · TOML']]);
+  eq(statusPick(filters, { label: 'Platform', choices: kinds, value: null, onPick() {} }).button.textContent, 'Platform', 'a null value is nothing chosen');
+});
+
+test('statusPick: a set filter has a × that clears it', () => {
+  const filters = statusPills({ pills, chosen: [], onToggle() {} });
+  fixture().append(filters);
+  const picked = [];
+  const kind = statusPick(filters, { label: 'Kind', choices: kinds, value: 'setting', onPick: v => picked.push(v) });
+  const x = filters.querySelector('.kit-pick-x');
+  assert(x && !x.hidden, 'a set filter shows its ×');
+  eq([x.tagName, x.getAttribute('aria-label'), x.textContent], ['BUTTON', 'Clear Kind', '×']);
+  x.click();
+  eq(picked, ['']);
+  eq([kind.value, kind.button.textContent, kind.el.classList.contains('now'), x.hidden], ['', 'Kind', false, true]);
+  assert(document.activeElement === kind.button, 'the focus goes back to the menu');
+  kind.set('hook');
+  assert(!x.hidden, 'a quiet set shows it again');
+  kind.set('');
+  assert(x.hidden, 'and a quiet clear hides it');
+});
+
+test('statusPick: its width is the same whatever is chosen, and nothing beside it moves', async () => {
+  const doc = await sortWindow(1180);
+  const filters = statusPills({ pills, chosen: [], onToggle() {} });
+  doc.body.append(band({ title: 'Layers', under: [filters] }).el);
+  const kind = statusPick(filters, { label: 'Kind', choices: kinds, onPick() {} });
+  const platform = statusPick(filters, { label: 'Platform', choices: kinds, onPick() {} });
+  const at = () => [kind.button.getBoundingClientRect().width, platform.button.getBoundingClientRect().left];
+  const clear = at();
+  for (const v of ['setting', 'hook', 'toml-merge']) {
+    kind.set(v);
+    eq(at(), clear, `the same with ${v}`);
+  }
+  const words = kind.button.querySelector('.kit-pick-label');
+  assert(words.scrollWidth > words.clientWidth && getComputedStyle(words).textOverflow === 'ellipsis', 'a reading over 12 characters ends in an ellipsis');
+  kind.set('hook');
+  assert(words.scrollWidth <= words.clientWidth, 'a shorter one reads whole');
+  const x = filters.querySelector('.kit-pick-x').getBoundingClientRect();
+  assert(x.left >= words.getBoundingClientRect().right && x.right <= kind.button.getBoundingClientRect().right, 'the × sits inside the menu, after its words');
+});
+
+test('statusPick: a set filter reads its choice alone, and is named and titled with its label', () => {
+  const filters = statusPills({ pills, chosen: [], onToggle() {} });
+  fixture().append(filters);
+  const kind = statusPick(filters, { label: 'Kind', choices: kinds, value: 'setting', onPick() {} });
+  const reads = () => [kind.button.textContent, kind.button.getAttribute('aria-label'), kind.button.hasAttribute('aria-labelledby'), kind.button.title];
+  eq(reads(), ['Settings', 'Kind: Settings', false, 'Kind: Settings']);
+  kind.el.querySelector('[data-value="hook"]').click();
+  eq(reads(), ['Hooks', 'Kind: Hooks', false, 'Kind: Hooks'], 'after a pick');
+  filters.querySelector('.kit-pick-x').click();
+  eq(reads(), ['Kind', 'Kind', false, 'Kind'], 'after a clear');
+});
+
+// Kempt's Layers: six pills, and its FACETS (internal/serve/assets/filters.js).
+const kemptStrip = () => {
+  const filters = statusPills({ chosen: [], onToggle() {}, pills: [{ value: '', label: 'All' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' },
+    { value: 'behind', label: 'New versions', count: 4 }, { value: 'overlaps', label: 'In two layers', count: 2 }, { value: 'key', label: 'Waiting for a key', count: 1 }].map(p => ({ ...p, always: true })) });
+  const menus = Object.entries({
+    Kind: ['Settings', 'Plugins', 'MCP servers', 'Permissions', 'Hooks', 'Rules', 'Skills', 'Subagents', 'Additions', 'pi channels', 'Installed programs', 'Downloaded programs',
+      'Programs kept running', 'Git repositories', 'Settings files · JSON', 'Settings files · TOML', 'Files', 'Lines in files', 'Checks'],
+    Platform: ['This device', 'macOS', 'Linux', 'Windows'],
+    Installer: ['Homebrew', 'apt', 'npm', 'pi', 'Node'],
+  }).map(([label, choices]) => [label, choices.map(c => ({ value: c, label: c }))]);
+  return { filters, menus };
+};
+
+test('statusPick: Kempt\'s six pills and three menus, each set to its longest choice, fit a 1180 window', async () => {
+  const doc = await sortWindow(1180);
+  const { filters, menus } = kemptStrip();
+  doc.body.append(band({ title: 'Layers', under: [filters] }).el);
+  const fields = menus.map(([label, choices]) => {
+    const field = statusPick(filters, { label, choices, onPick() {} });
+    field.set(choices.reduce((a, b) => (b.label.length > a.label.length ? b : a)).value);
+    return field;
+  });
+  const wide = el => el.getBoundingClientRect().width;
+  const needs = fields.at(-1).button.getBoundingClientRect().right - filters.getBoundingClientRect().left;
+  assert(needs <= 985, `the strip needs ${needs}px: pills ${wide(filters.querySelector('.kit-stages-bar'))}, menus ${fields.map(f => wide(f.button))}`);
 });
 
 test('statusPills: one joined bar, the count after a dot, the segments touching', () => {
