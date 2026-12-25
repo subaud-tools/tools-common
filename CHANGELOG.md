@@ -4,6 +4,21 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.213.0
+
+### Added
+- Page kit, `bar`: a primary's `more`, its other ways in a ▾ joined to the button (never the button's own), and `busy`, shown but not pressable while what it started runs. `setPrimary` given the same words, ways and `busy` again keeps the button, the focus and an open menu, so a redraw never loses a press.
+- Page kit: `binButton`, a Remove drawn as a bin.
+- Page kit, `inlineDetail`: `corner` (nodes at its top right, such as + Add and a bin) and `lines` (each action on a line of its own).
+- Page kit, `settingLine`: `top`, the name level with the first row of a control that has several.
+- Page kit: `formActions`, a form's buttons in the value column, right under its last field, with no rule above them.
+
+### Changed
+- Page kit: on a phone, what a wrapped tree row holds under it starts 12px from the row's left edge, clear of the coloured edge of a changed or picked row. An inline detail there stays where it was.
+
+### Fixed
+- The page standard and the laying-out-a-page skill say a ▾ lists the other ways, never the button's own. They said it lists every way.
+
 ## 0.212.1
 
 ### Fixed
