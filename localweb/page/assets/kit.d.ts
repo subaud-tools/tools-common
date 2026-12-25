@@ -305,6 +305,10 @@ export interface Primary {
   /** Its words on a phone (640px or less), where the label is too long for the bar; the label stays its name for a screen reader. */
   short?: string;
   run(): void;
+  /** Other ways to do it, in a ▾ joined to the button (span.kit-primary-ways, right after button.kit-primary in the bar, holding button.kit-primary-more and its row menu): never the button's own. None, or empty, and there is no ▾. */
+  more?: ComboWay[];
+  /** Shown but not pressable, with aria-busy, while what it started runs; its ▾ too, whose open menu closes. */
+  busy?: boolean;
 }
 
 export type StatusTone = 'muted' | 'signal' | 'danger';
@@ -333,7 +337,7 @@ export interface BarHandle {
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
   /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or "Your billet sign-in ended: taking you to sign in…" while the page goes by itself; the ⋯'s dot is signedout. */
   setLive(s: LiveStatus, text?: string): void;
-  /** The one filled button; null hides it. */
+  /** The one filled button; null hides it. Given the same words, ways and busy again it keeps its elements, the focus and an open menu, and a press runs the newest run, one begun before the call too: call it on every redraw. */
   setPrimary(p: Primary | null): void;
   /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 need you" (counting items with tone you but the page you are on; "1 needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;

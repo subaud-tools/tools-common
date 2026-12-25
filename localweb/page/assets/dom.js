@@ -211,8 +211,13 @@ export function bar(o) {
   const words = (label, short) => (short ? [h('span', { class: 'kit-wide-words' }, label), h('span', { class: 'kit-phone-words', 'aria-hidden': 'true' }, short)] : [label]);
   // Whoever is signed in, before the primary: a menu, or plain words with no items.
   const account = h('span', { class: 'kit-bar-account' });
-  let run = null;
-  primary.addEventListener('click', () => run && run());
+  // The primary's other ways: right after it in the bar while it has any. asked
+  // is what setPrimary was last given (a press runs its run, however long ago
+  // the press began), drawn what is on the bar.
+  const primaryWays = h('span', { class: 'kit-primary-ways' });
+  let asked = null;
+  let drawn = null;
+  primary.addEventListener('click', () => asked?.run?.());
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
   // The brand's ▾, right after it: a menu of the tool's own lists (o.lists),
@@ -439,12 +444,30 @@ export function bar(o) {
       }
       pill.replaceChildren(h('i'), text ?? (LIVE_TEXT[s] || s));
     },
+    // The same words, ways and busy again draw nothing: a press begun on them,
+    // the focus and an open menu stay, and only what a press runs is new.
     setPrimary(p) {
-      run = p ? p.run : null;
+      asked = p;
+      const next = p && { label: p.label, short: p.short, busy: !!p.busy, more: (p.more || []).map(it => ({ ...it })) };
+      if (drawn && samePrimary(drawn, next)) return;
+      drawn = next;
       primary.hidden = !p;
+      primary.disabled = !!p?.busy;
+      if (p?.busy) primary.setAttribute('aria-busy', 'true');
+      else primary.removeAttribute('aria-busy');
       primary.replaceChildren(...(p ? words(p.label, p.short) : []));
       if (p?.short) primary.setAttribute('aria-label', p.label);
       else primary.removeAttribute('aria-label');
+      if (!next?.more.length) {
+        primaryWays.remove();
+        return;
+      }
+      primaryWays.replaceChildren(rowMenu({
+        label: `More ways: ${p.label}`, keepMenu: true, buttonClass: 'kit-primary-more', glyph: h('span', null, '▾'),
+        items: next.more.map((it, i) => ({ ...it, run: () => asked.more[i].run?.() })),
+      }));
+      primaryWays.querySelector('.kit-primary-more').disabled = next.busy;
+      primary.after(primaryWays);
     },
     setAccount(a) {
       if (a) primary.before(account);
@@ -474,6 +497,13 @@ export function bar(o) {
     if (!st.framed) handle.setLive('signin');
   }, signInWin);
   return handle;
+}
+
+// samePrimary says whether two primaries draw the same: the same words, busy
+// and ways, whatever each runs.
+function samePrimary(a, b) {
+  const same = (x, y) => [...new Set([...Object.keys(x), ...Object.keys(y)])].every(k => k === 'run' || k === 'more' || x[k] === y[k]);
+  return !!b && same(a, b) && a.more.length === b.more.length && a.more.every((it, i) => same(it, b.more[i]));
 }
 
 // barMore is the bar's ⋯, at every width: its tray, a top-layer pop, holds

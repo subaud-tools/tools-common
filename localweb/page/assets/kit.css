@@ -307,6 +307,21 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   font: 700 var(--kit-size-control) var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
   border: 0; border-radius: var(--kit-radius-control); padding: 7px 26px; cursor: pointer;
 }
+.kit-primary:disabled, .kit-primary-more:disabled { cursor: default; }
+/* the primary's other ways (setPrimary's more): a ▾ joined to it as
+   .kit-combo's is, the bar's gap taken back (10px, 6px on a phone), opening
+   the row menu of ways. Its glyph adds nothing to the line, so a fallback
+   font's ▾ leaves it as high as the primary. */
+.kit-primary:has(+ .kit-primary-ways) { white-space: nowrap; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.kit-primary-ways { flex: none; margin-left: -10px; }
+.kit-primary-ways > .kit-row-menu { display: flex; }
+.kit-primary-more {
+  font: 700 var(--kit-size-control) var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
+  border: 0; border-left: 1px solid color-mix(in srgb, var(--kit-signal-ink) 35%, transparent);
+  border-radius: 0 var(--kit-radius-control) var(--kit-radius-control) 0; padding: 7px 9px; cursor: pointer;
+}
+.kit-primary-more > span { line-height: 0; }
+.kit-primary-ways .kit-row-pop { min-width: 190px; }
 /* a label's short words on a phone (a bar's primary and account) */
 .kit-phone-words { display: none; }
 .kit-bar-account { flex: none; }
@@ -328,6 +343,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* a primary too long for a phone ends in an ellipsis (or give it short words:
    setPrimary's short), so the section keeps its name */
 .kit-bar[data-pick] > .kit-primary { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
+.kit-bar[data-pick] > .kit-primary:has(+ .kit-primary-ways) { max-width: calc(45vw - 27px); }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
    placed under it, holds the live pill, Guide and theme, with the status
    first while the bar is folded. Its dot takes the live pill's tone: none
@@ -372,6 +388,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-bar .kit-ctl { padding: 4px 8px; }
   .kit-bar .kit-status:empty { display: none; }
   .kit-primary { flex: none; padding: 7px 12px; white-space: nowrap; }
+  .kit-primary-ways { margin-left: -6px; }
   .kit-bar > .kit-bar-ws { display: none; }
   .kit-bar > .kit-bar-sections {
     display: flex; gap: 4px; flex: 0 1 auto; min-width: 0;
