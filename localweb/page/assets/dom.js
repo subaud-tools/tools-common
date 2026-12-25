@@ -221,6 +221,16 @@ export function bar(o) {
   // button can't hold it): it gets it back once pressable, unless something
   // else has it by then.
   let lost = '';
+  // The width of the button with its ▾ as it was when busy began, 0 while not
+  // busy: a shorter busy label keeps it.
+  let kept = 0;
+  const controlWidth = () => primary.getBoundingClientRect().width + primaryWays.getBoundingClientRect().width;
+  // keep holds the button at what the kept width leaves beside its ▾.
+  const keep = () => {
+    if (!kept) return;
+    primary.dataset.kept = '';
+    primary.style.setProperty('--kit-kept', `${kept - primaryWays.getBoundingClientRect().width}px`);
+  };
   primary.addEventListener('click', () => asked?.run?.());
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
@@ -454,6 +464,10 @@ export function bar(o) {
       asked = p;
       const next = p && { label: p.label, short: p.short, busy: !!p.busy, more: (p.more || []).map(it => ({ ...it })) };
       if (drawn && samePrimary(drawn, next)) return;
+      if (next?.busy && drawn && !drawn.busy) kept = controlWidth();
+      if (!next?.busy) kept = 0;
+      primary.removeAttribute('data-kept');
+      primary.removeAttribute('style');
       drawn = next;
       if (next?.busy) lost ||= document.activeElement === primary ? 'main' : primaryWays.contains(document.activeElement) ? 'more' : '';
       const back = next && !next.busy && document.activeElement === document.body ? lost : '';
@@ -467,6 +481,7 @@ export function bar(o) {
       else primary.removeAttribute('aria-label');
       if (!next?.more.length) {
         primaryWays.remove();
+        keep();
         if (back) primary.focus({ preventScroll: true });
         return;
       }
@@ -476,6 +491,7 @@ export function bar(o) {
       }));
       primaryWays.querySelector('.kit-primary-more').disabled = next.busy;
       primary.after(primaryWays);
+      keep();
       if (back) (back === 'main' ? primary : primaryWays.querySelector('.kit-primary-more')).focus({ preventScroll: true });
     },
     setAccount(a) {

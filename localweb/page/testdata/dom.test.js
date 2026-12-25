@@ -3546,3 +3546,47 @@ test('bar: the focus comes back to the primary, or its ▾, once busy ends', () 
   b.setPrimary(p);
   assert(document.activeElement === other, 'what took the focus meanwhile keeps it');
 });
+
+// The width of the bar's button with its ▾, when it has one.
+const controlWidth = b => [b.el.querySelector('.kit-primary'), b.el.querySelector('.kit-primary-ways')]
+  .reduce((n, part) => n + (part ? part.getBoundingClientRect().width : 0), 0);
+
+test('bar: a busy primary is as wide as it was', async () => {
+  const one = { label: 'Save only', run() {} };
+  for (const w of [1280, 390]) {
+    const doc = await bandWindow(w);
+    const b = bar({ brand: { name: 'kempt' } });
+    doc.body.append(b.el);
+    b.setPrimary({ label: 'Save and update · 1', more: [one], run() {} });
+    const was = controlWidth(b);
+    const primary = b.el.querySelector('.kit-primary');
+    for (const busy of [{ label: 'Updating…' }, { label: 'Updating…', more: [one] }, { label: 'Checking…' }]) {
+      b.setPrimary({ ...busy, busy: true, run() {} });
+      assert(Math.abs(controlWidth(b) - was) <= 1, `${w}, ${busy.label}: ${controlWidth(b)}, was ${was}`);
+    }
+    b.setPrimary({ label: 'OK', run() {} });
+    eq(primary.getAttribute('style') || '', '', `${w}: no width once busy ends`);
+    assert(controlWidth(b) < was - 1, `${w}: its own width again`);
+    b.setPrimary({ label: 'OK', busy: true, run() {} });
+    b.setPrimary(null);
+    eq(primary.getAttribute('style') || '', '', `${w}: none with no primary`);
+  }
+});
+
+test('bar: a kept width never pushes the bar past its edge', async () => {
+  const doc = await bandWindow(1280);
+  const b = bar({ brand: { name: 'kempt' }, sections: [{ id: 'a', label: 'Configured' }, { id: 'b', label: 'Layers' }], active: 'a' });
+  doc.body.append(b.el);
+  b.setLive('live');
+  const p = { label: 'Save and update · 12 changes on this device', more: [{ label: 'Save only', run() {} }], run() {} };
+  b.setPrimary(p);
+  b.setPrimary({ ...p, label: 'Updating…', busy: true });
+  doc.defaultView.frameElement.style.width = '390px';
+  await new Promise(r => setTimeout(r, 50));
+  doc.defaultView.dispatchEvent(new Event('resize'));
+  await new Promise(r => setTimeout(r, 50));
+  for (const part of [b.moreControl, b.el.querySelector('.kit-primary'), b.el.querySelector('.kit-primary-more')]) {
+    const r = part.getBoundingClientRect();
+    assert(r.left >= 0 && r.right <= contentRight(b) + 0.5, `${part.className}: ${r.left}-${r.right} past ${contentRight(b)}`);
+  }
+});
