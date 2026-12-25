@@ -467,7 +467,7 @@ export function bar(o) {
       if (next?.busy && drawn && !drawn.busy) kept = controlWidth();
       if (!next?.busy) kept = 0;
       primary.removeAttribute('data-kept');
-      primary.removeAttribute('style');
+      primary.style.removeProperty('--kit-kept');
       drawn = next;
       if (next?.busy) lost ||= document.activeElement === primary ? 'main' : primaryWays.contains(document.activeElement) ? 'more' : '';
       const back = next && !next.busy && document.activeElement === document.body ? lost : '';
