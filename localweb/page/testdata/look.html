@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/_kit/boot.js"></script>
 <script>window.lookBeforeModules = document.documentElement.dataset.theme || '';</script>
 <link rel="stylesheet" href="/_kit/kit.css">
@@ -22,4 +23,37 @@ const out = document.createElement('pre');
 out.id = 'result';
 out.textContent = JSON.stringify({ before: window.lookBeforeModules, mode: theme.get(), went, stored: Object.keys(localStorage) });
 document.body.append(out);
+</script>
+<script type="module">
+// Parts to look at, light and dark, wide and on a phone: the bar's main button
+// with its ▾, an opened row's detail (a corner, a line whose control has
+// several rows, actions on lines of their own) and a form under a row.
+import { bar, binButton, button, formActions, h, inlineDetail, settingLine } from '/_kit/dom.js';
+import { fieldRow, rowsField } from '/_kit/fields.js';
+import { tree } from '/_kit/tree.js';
+const run = () => {};
+const btn = (label, fill) => button({ label, fill, run });
+const names = rows => ({ node: rowsField({ label: 'names', rows, required: true, adder: '+ another program' }).el, grow: true });
+const top = bar({
+  brand: { name: 'kempt' }, active: 'configured',
+  sections: ['Configured', 'Layers', 'Workspaces', 'Versions', 'Update', 'Doctor'].map(label => ({ id: label.toLowerCase(), label })),
+  primary: { label: 'Save and update · 1', short: 'Update · 1', run, more: [{ label: 'Save only', detail: 'Keep your change in your setup. Update this device later', run }] },
+});
+const detail = inlineDetail({
+  corner: [btn('+ Add to go'), binButton({ label: 'Remove package', run })],
+  body: [
+    settingLine({ name: 'name', control: h('input', { class: 'kit-input', value: 'go' }) }),
+    settingLine({ name: 'names', top: true, control: fieldRow(names(['go', 'gopls', 'golangci-lint']), { help: 'What brew installs.' }).el }),
+  ],
+  actions: [btn('+ tool'), btn('+ note')], lines: true,
+});
+const form = h('div', { class: 'kit-stack' },
+  h('h2', { class: 'kit-wiz-q' }, 'A program'),
+  settingLine({ name: 'name', top: true, control: fieldRow(names(['go']), { help: 'As brew names it.' }).el }),
+  formActions([btn('Add to this device', true), btn('Back'), btn('Cancel')]));
+const rows = tree({ label: 'Configured', picked: 'device', nodes: [
+  { id: 'device', label: 'This device', strong: true, wrap: true, meta: '5 servers · 8 skills', under: form },
+  { id: 'go', label: 'go', strong: true, wrap: true, changed: true, meta: 'not saved yet', under: detail },
+] });
+document.body.prepend(top.el, h('main', { style: 'max-width: 1100px; padding: 24px; box-sizing: border-box' }, h('div', { class: 'kit-card' }, rows.el)));
 </script>

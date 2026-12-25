@@ -1049,12 +1049,16 @@ export function cardLine(o) {
 // under) or a list row: div.kit-detail.kit-stack, the container padding on
 // every side and --kit-gap between its lines, its setting lines on one label
 // column and one value column. body is its lines (settingLine, cardLine, a
-// field); actions and danger, when given, end it with detailActions. A tool
-// appends more lines to it, or replaces them, as to any element; it adds no
-// padding or margins of its own.
+// field); actions and danger, when given, end it with detailActions, each on a
+// line of its own with lines, so none reads as acting on the one beside it.
+// corner is nodes at its top right (+ Add, a binButton), on its first line: a
+// bin alone shares that line with the detail's own, which keep clear of it.
+// A tool appends more lines to it, or replaces them, as to any element; it adds
+// no padding or margins of its own.
 export function inlineDetail(o = {}) {
   const actions = o.actions?.length || o.danger ? detailActions(o.actions || [], o.danger) : null;
-  return h('div', { class: 'kit-detail kit-stack' }, o.body ?? null, actions);
+  if (o.lines) actions?.classList.add('kit-own-lines');
+  return h('div', { class: 'kit-detail kit-stack' }, o.corner?.length ? h('div', { class: 'kit-detail-corner' }, o.corner) : null, o.body ?? null, actions);
 }
 
 // detailActions is an inline detail's last line, under the stack's rule:
@@ -1065,6 +1069,14 @@ export function detailActions(adds = [], danger = null) {
   const slots = danger ? [...adds, null, danger] : adds;
   const widths = danger ? [...adds.map(() => 'auto'), 'minmax(0, 1fr)', 'auto'] : adds.map(() => 'auto');
   return h('div', { class: 'kit-card-line kit-detail-actions' }, rowSlots(slots, widths));
+}
+
+// formActions is a form's buttons, right under its last field: a setting line
+// with no name, so they start in the value column, and no rule above them.
+export function formActions(bs) {
+  const line = settingLine({ name: '', control: h('span', { class: 'kit-btns' }, bs) });
+  line.classList.add('kit-form-actions');
+  return line;
 }
 
 let fieldIds = 0;
@@ -1097,7 +1109,9 @@ function nameless(control) {
 // cut with an ellipsis when it doesn't fit (its title says it whole). With no
 // control it is the name and the side on one row; actions that don't fit
 // beside the name go under it. A control with no name of its own (nameless)
-// is named by the setting's name: id, or one the kit makes, ties them.
+// is named by the setting's name: id, or one the kit makes, ties them. top puts
+// the name level with the first row of a control that has several (a rowsField),
+// so what is under that row reads as under it.
 export function settingLine(o) {
   const { meta, acts } = lineSide(o);
   const has = o.control !== undefined && o.control !== null && o.control !== false && o.control !== '';
@@ -1108,7 +1122,7 @@ export function settingLine(o) {
     target.setAttribute('aria-labelledby', label.id);
   }
   if (meta) meta.title = meta.textContent;
-  return h('div', { class: 'kit-card-line kit-setting-line' + (has ? ' with-control' : '') },
+  return h('div', { class: 'kit-card-line kit-setting-line' + (has ? ' with-control' : '') + (o.top ? ' kit-setting-top' : '') },
     h('span', { class: 'kit-setting-line-name', title: o.name + (o.hint ? ' ' + o.hint : '') }, label,
       o.hint ? h('small', { class: 'kit-setting-line-hint' }, ' ' + o.hint) : null),
     has ? h('span', { class: 'kit-setting-line-control' }, o.control) : null,
@@ -1933,6 +1947,18 @@ const copyIcon = () => icon([
 const checkIcon = () => icon([
   ['path', { d: 'M3 8.5l3.2 3L13 4.5', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
 ]);
+
+const binIcon = () => icon(['M2.5 4h11', 'M6 4V2.5h4V4', 'M3.8 4l.8 9.5h6.8l.8-9.5', 'M6.5 6.5v4.5', 'M9.5 6.5v4.5']
+  .map(d => ['path', { d, 'stroke-width': '1.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]));
+
+// binButton is a Remove drawn as a bin, for a detail's corner: 28px square,
+// label its name and its title, data its data-* attributes.
+export function binButton(o) {
+  return h('button', {
+    class: 'kit-bin', type: 'button', disabled: !!o.disabled, 'aria-label': o.label, title: o.label, dataset: o.data,
+    onclick: () => o.run(),
+  }, binIcon());
+}
 
 // copiedLive is the one polite region every copyButton says Copied in, kept
 // in the body: a button's own children are not read as a live region.

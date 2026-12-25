@@ -619,12 +619,20 @@ export function settingLine(o: {
   actions?: CardLineAction[];
   /** The id of the name's label, when the page wants to choose it; the kit makes one only when it ties the name to the control. */
   id?: string;
+  /** The control has several rows (a rowsField): the name is level with the first of them. Above 640px only; on a phone the name is over its control. */
+  top?: boolean;
 }): HTMLElement;
 
 /**
- * An opened row's detail, under a tree row (a tree node's `under`) or a list row: `div.kit-detail.kit-stack`, padded `--kit-pad-y` by `--kit-pad-x` on every side with `--kit-gap` between its lines, its setting lines on one 160px label column and one value column (wider than 640px). body is its lines (settingLine, cardLine, a field); actions and danger, when given, end it with detailActions. Append or replace its lines as on any element; the tool adds no padding or margins of its own.
+ * An opened row's detail, under a tree row (a tree node's `under`) or a list row: `div.kit-detail.kit-stack`, padded `--kit-pad-y` by `--kit-pad-x` on every side with `--kit-gap` between its lines, its setting lines on one 160px label column and one value column (wider than 640px). body is its lines (settingLine, cardLine, a field); actions and danger, when given, end it with detailActions; lines puts each of actions on a line of its own, the danger action still at the right end. corner is nodes at its top right (`div.kit-detail-corner`), 24px apart, on a first line of their own; a binButton alone takes no line, and every line keeps clear of it. Append or replace its lines as on any element; the tool adds no padding or margins of its own.
  */
-export function inlineDetail(o?: { body?: Node | string | Array<Node | string>; actions?: HTMLElement[]; danger?: HTMLElement | null }): HTMLElement;
+export function inlineDetail(o?: { body?: Node | string | Array<Node | string>; actions?: HTMLElement[]; danger?: HTMLElement | null; corner?: HTMLElement[]; lines?: boolean }): HTMLElement;
+
+/** A Remove drawn as a bin (button.kit-bin), for a detail's corner: 28px square (a 44px press on a touch screen), muted, red on hover and focus. label is its name and its title; data its data-* attributes. */
+export function binButton(o: { label: string; run(): void; data?: Record<string, string>; disabled?: boolean }): HTMLButtonElement;
+
+/** A form's buttons, right under its last field (div.kit-form-actions): a settingLine with no name, so they start in the value column, with no rule above them. */
+export function formActions(bs: HTMLElement[]): HTMLElement;
 
 /** An inline detail's last line (`div.kit-card-line.kit-detail-actions`), under the stack's rule: the adds in slots from the left, each its button's width, the danger action alone at the right end (rowSlots). On a phone the slots wrap rather than cut a button. */
 export function detailActions(adds?: HTMLElement[], danger?: HTMLElement | null): HTMLElement;
