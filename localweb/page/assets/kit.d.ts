@@ -926,7 +926,7 @@ export interface TreeHandle {
   openAll(open: boolean): void;
   /** Opens every branch above id so its line shows, onToggle hearing each; false when id isn't in the tree. It moves no focus and picks nothing. */
   reveal(id: string): boolean;
-  /** The kit's button for it (button.kit-btn, data-action expand-all): Collapse all while every branch is open, else Expand all, kept true by the tree and hidden with no branch. Put it where the tree's own actions go. */
+  /** The kit's button for it (button.kit-btn, data-action expand-all): Collapse all while every branch is open (with folds, while any branch it picks is), else Expand all, kept true by the tree and hidden with no branch. Put it where the tree's own actions go. */
   readonly expandAll: HTMLButtonElement;
 }
 
@@ -936,7 +936,15 @@ export interface TreeHandle {
  * A press on ▸ or ▾ opens or closes the branch in place (onToggle hears it); a press anywhere else on the line (not on a link or button the label or meta holds, nor inside its control or under) picks the node: it is marked (.sel, aria-selected true, one at a time), takes the focus, and onPick hears it.
  * Keys, only while one of its nodes has the focus: ↑ ↓ move through the nodes showing, → opens a closed branch or steps into an open one's first child, ← closes an open branch or steps out to the parent, ↵ picks. They are handled on the tree itself and go no further, so they never reach the page's createKeys (a page with a list keeps its own ↑ ↓ ↵), and a key on a control beside the tree (a versionField in the right column) stays with that control. One node is the tab stop (the picked one, else the first).
  */
-export function tree(o: { label: string; nodes: TreeNode[]; picked?: string | null; onPick?(id: string, node: TreeNode): void; onToggle?(id: string, open: boolean): void }): TreeHandle;
+export function tree(o: {
+  label: string;
+  nodes: TreeNode[];
+  picked?: string | null;
+  onPick?(id: string, node: TreeNode): void;
+  onToggle?(id: string, open: boolean): void;
+  /** Which branches the expandAll button speaks for: it reads Collapse all, and closes everything, while any of them is open. Left out, it reads so only while every branch is open. */
+  folds?(n: TreeNode): boolean;
+}): TreeHandle;
 
 /** One release a versionField offers. */
 export interface VersionRelease {

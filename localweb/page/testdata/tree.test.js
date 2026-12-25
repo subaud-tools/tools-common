@@ -352,6 +352,19 @@ test('tree: openAll opens or closes every branch in one draw, onToggle hearing e
   assert(t.expandAll.hidden, 'nothing to open');
 });
 
+test('tree: with folds, the button reads Collapse all while one of those branches is open', () => {
+  const pkg = id => ({ id, kind: 'package', label: id, children: [{ id: `${id}-step`, label: 'install' }] });
+  const t = tree({ label: 'Layers', nodes: [{ id: 'base', kind: 'layer', label: 'base', open: true, children: [pkg('a'), pkg('b')] }], folds: n => n.kind === 'package' });
+  fixture().append(t.expandAll, t.el);
+  eq(t.expandAll.textContent, 'Expand all', 'an open layer alone doesn\'t count');
+  t.toggle('a', true);
+  eq(t.expandAll.textContent, 'Collapse all', 'one package is open');
+  t.expandAll.click();
+  eq([t.expandAll.textContent, shown(t.el)], ['Expand all', ['base']], 'every branch is closed, the layer too');
+  t.expandAll.click();
+  eq([t.expandAll.textContent, shown(t.el)], ['Collapse all', ['base', 'a', 'a-step', 'b', 'b-step']], 'every branch is open');
+});
+
 test('tree: a strong leaf reads as a branch does, and a toned badge is a pill', () => {
   const t = tree({ label: 'x', nodes: [{ id: 'a', label: 'a', strong: true, badges: [{ label: 'Read-only', tone: 'muted' }] }] });
   fixture().append(t.el);
