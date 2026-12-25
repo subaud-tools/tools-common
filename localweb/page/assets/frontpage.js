@@ -56,20 +56,45 @@ export function statusPills({ pills, chosen, onToggle, label = 'Filter by status
 }
 
 // Append a filter to the joined statusPills row. Keep the fill in step
-// with the words on both a menu pick and a quiet set by the page.
-export function statusPick(row, { label, choices, value = '', onPick, search }) {
-  const fill = v => field.el.classList.toggle('now', Boolean(v));
+// with the words on both a menu pick and a quiet set by the page. The menu
+// lists only real choices: a choice with value '' (a tool's All kinds) is
+// dropped. The button reads the label while nothing is chosen and the choice
+// alone once one is; its name and title then say both ("Kind: Settings"). A
+// set filter shows a × on its right, before the chevron, that clears it
+// (onPick hears ''). The button is as wide as the longest of the label and
+// the choices, up to 12 characters (a longer reading ends in an ellipsis), so
+// a pick moves nothing.
+export function statusPick(row, { label, choices, value, onPick, search }) {
+  const real = choices.filter(c => c.value !== '');
+  const fill = v => {
+    const c = v ? real.find(r => r.value === v) : undefined;
+    const says = c ? `${label}: ${c.label}` : label;
+    field.button.title = says;
+    field.button.setAttribute('aria-label', says);
+    field.el.classList.toggle('now', Boolean(v));
+    x.hidden = !v;
+  };
   const field = pickField({
-    label, choices, value, labelHidden: true, size: 'compact',
+    label, choices: real, value: value ?? '', labelHidden: true, size: 'compact',
     search,
-    reads: c => c?.value ? `${label}: ${c.label}` : label,
+    reads: c => c?.value ? c.label : label,
     onPick(v) { fill(v); onPick?.(v); },
   });
-  fill(value);
+  const x = h('button', {
+    class: 'kit-pick-x', type: 'button', title: 'Clear', 'aria-label': `Clear ${label}`,
+    onclick: () => { field.set(''); field.button.focus(); onPick?.(''); },
+  }, '×');
+  const longest = Math.min(12, Math.max(label.length, ...real.filter(c => c.label !== undefined).map(c => c.label.length)));
+  // Its aria-label names it whole; pickField's own naming would read the
+  // label and then the button's words, "Kind Kind" when nothing is chosen.
+  field.button.removeAttribute('aria-labelledby');
+  field.button.classList.add('kit-pick-fixed');
+  field.button.style.setProperty('--kit-pick-ch', String(longest));
+  fill(field.value);
   const set = field.set;
   field.set = v => { set(v); fill(v); };
-  // Contain the absolutely positioned hidden label in the scroller.
-  row.append(h('div', { style: 'position: relative' }, field.el));
+  // Contain the absolutely positioned hidden label and the × in the scroller.
+  row.append(h('div', { style: 'position: relative' }, field.el, x));
   return field;
 }
 
