@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.215.0
+
+### Changed
+- Page kit, `bar`: a `busy` primary stays as wide as the button and its ▾ were before, so Updating… doesn't shrink it.
+
 ## 0.214.0
 
 ### Added
