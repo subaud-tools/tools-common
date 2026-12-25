@@ -307,6 +307,21 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   font: 700 var(--kit-size-control) var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
   border: 0; border-radius: var(--kit-radius-control); padding: 7px 26px; cursor: pointer;
 }
+.kit-primary:disabled, .kit-primary-more:disabled { cursor: default; }
+/* the primary's other ways (setPrimary's more): a ▾ joined to it as
+   .kit-combo's is, the bar's gap taken back (10px, 6px on a phone), opening
+   the row menu of ways. Its glyph adds nothing to the line, so a fallback
+   font's ▾ leaves it as high as the primary. */
+.kit-primary:has(+ .kit-primary-ways) { white-space: nowrap; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.kit-primary-ways { flex: none; margin-left: -10px; }
+.kit-primary-ways > .kit-row-menu { display: flex; }
+.kit-primary-more {
+  font: 700 var(--kit-size-control) var(--kit-mono); background: var(--kit-signal); color: var(--kit-signal-ink);
+  border: 0; border-left: 1px solid color-mix(in srgb, var(--kit-signal-ink) 35%, transparent);
+  border-radius: 0 var(--kit-radius-control) var(--kit-radius-control) 0; padding: 7px 9px; cursor: pointer;
+}
+.kit-primary-more > span { line-height: 0; }
+.kit-primary-ways .kit-row-pop { min-width: 190px; }
 /* a label's short words on a phone (a bar's primary and account) */
 .kit-phone-words { display: none; }
 .kit-bar-account { flex: none; }
@@ -328,6 +343,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* a primary too long for a phone ends in an ellipsis (or give it short words:
    setPrimary's short), so the section keeps its name */
 .kit-bar[data-pick] > .kit-primary { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
+.kit-bar[data-pick] > .kit-primary:has(+ .kit-primary-ways) { max-width: calc(45vw - 27px); }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
    placed under it, holds the live pill, Guide and theme, with the status
    first while the bar is folded. Its dot takes the live pill's tone: none
@@ -372,6 +388,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-bar .kit-ctl { padding: 4px 8px; }
   .kit-bar .kit-status:empty { display: none; }
   .kit-primary { flex: none; padding: 7px 12px; white-space: nowrap; }
+  .kit-primary-ways { margin-left: -6px; }
   .kit-bar > .kit-bar-ws { display: none; }
   .kit-bar > .kit-bar-sections {
     display: flex; gap: 4px; flex: 0 1 auto; min-width: 0;
@@ -843,6 +860,35 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto);
   }
 }
+/* its corner (inlineDetail's corner): its first line, at the right. A bin
+   alone takes no line: every line keeps clear of it */
+.kit-detail-corner { display: flex; justify-content: flex-end; align-items: center; gap: calc(var(--kit-gap) * 2); }
+.kit-detail:has(> .kit-detail-corner > .kit-bin:only-child) { position: relative; padding-inline-end: calc(var(--kit-pad-x) + 32px); }
+.kit-detail > .kit-detail-corner:has(> .kit-bin:only-child) { position: absolute; top: var(--kit-pad-y); right: var(--kit-pad-x); }
+.kit-stack > .kit-detail-corner:has(> .kit-bin:only-child) + .kit-card-line::before { content: none; }
+/* a Remove drawn as a bin (binButton) */
+.kit-bin {
+  position: relative; display: inline-grid; place-items: center; flex: none; box-sizing: border-box;
+  width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--kit-radius-control);
+  background: none; color: var(--kit-muted); cursor: pointer;
+}
+.kit-bin:hover, .kit-bin:focus-visible { color: var(--kit-danger); border-color: var(--kit-line); }
+.kit-bin:disabled { opacity: .45; color: var(--kit-muted); border-color: transparent; cursor: default; }
+@media (pointer: coarse) {
+  .kit-bin::before { content: ""; position: absolute; inset: -9px; }
+}
+/* a line whose control has several rows (settingLine's top): its name level
+   with the first of them */
+@media (width > 640px) {
+  .kit-setting-line.kit-setting-top { align-items: start; }
+  .kit-setting-line.kit-setting-top > :is(.kit-setting-line-name, .kit-setting-line-side) { line-height: 30px; }
+}
+/* a form's buttons (formActions): in the value column, no rule above them */
+.kit-card-line.kit-form-actions { border-top: 0; }
+.kit-stack > .kit-card-line.kit-form-actions::before { content: none; }
+@media (width <= 640px) {
+  .kit-form-actions { row-gap: 0; }
+}
 /* a fold among a detail's lines (fold's plain): its label as written, its own
    lines a stack on the detail's columns */
 .kit-fold.plain { margin: 0; }
@@ -861,6 +907,12 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-tree-node.sel > .kit-tree-under .kit-chip.on { background: linear-gradient(var(--kit-signal-soft), var(--kit-signal-soft)), var(--kit-card); border-color: var(--kit-signal); }
 .kit-detail .kit-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-detail-actions > .kit-row-slots { flex: 1 1 auto; justify-content: start; }
+/* each on a line of its own (inlineDetail's lines), the danger one still at
+   the right end */
+.kit-detail-actions.kit-own-lines > .kit-row-slots { display: flex; flex-flow: column nowrap; align-items: flex-start; }
+.kit-detail-actions.kit-own-lines > .kit-row-slots > .kit-slot { flex: none; }
+.kit-detail-actions.kit-own-lines > .kit-row-slots > .kit-slot:empty { display: none; }
+.kit-detail-actions.kit-own-lines > .kit-row-slots > .kit-slot:empty + .kit-slot { align-self: flex-end; }
 
 /* a labelled text field (dom.js textField) */
 .kit-field { margin-top: 10px; }
@@ -1837,6 +1889,9 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   }
   .kit-tree-wrap.sel:has(> .kit-tree-under) { background: linear-gradient(var(--kit-signal-soft), var(--kit-signal-soft)), var(--kit-card); }
   .kit-tree-node.kit-tree-wrap > .kit-tree-under { margin-left: calc(-1 * var(--tree-out)); padding-left: 0; }
+  /* 12px clear of the line's coloured edge (picked, changed); a detail has
+     padding of its own */
+  .kit-tree-node.kit-tree-wrap > .kit-tree-under:not(:has(.kit-detail)) { padding-left: 12px; }
   .kit-tree-group > li:has(> .kit-tree-wrap > .kit-tree-under)::before { content: none; }
 }
 @media (width <= 640px) {

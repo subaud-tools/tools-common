@@ -3441,3 +3441,108 @@ test('dom: the ⋯ has a dot only when the connection is not well, and it moves 
   assert(dot(b).getBoundingClientRect().width > 0, 'offline: a dot');
   eq([left(), width()], was);
 });
+
+const WAYS = (run, other) => ({ label: 'Save and update · 1', short: 'Update · 1', run,
+  more: [{ label: 'Save only', detail: 'Keep your change in your setup. Update this device later', run: other }] });
+const barWith = primary => {
+  const b = bar({ brand: { name: 'kempt' }, primary });
+  fixture().append(b.el);
+  return b;
+};
+
+test('bar: a primary with more has a ▾ holding only those ways', () => {
+  const ran = [];
+  const b = barWith(WAYS(() => ran.push('run'), () => ran.push('other')));
+  const primaries = b.el.querySelectorAll('.kit-primary');
+  eq(primaries.length, 1);
+  assert(primaries[0].parentNode === b.el, 'a direct child of the bar');
+  const ways = primaries[0].nextElementSibling;
+  assert(ways?.matches('span.kit-primary-ways'), 'the ▾ is right after it');
+  const more = ways.querySelector('.kit-primary-more');
+  eq([more.textContent, more.getAttribute('aria-label')], ['▾', 'More ways: Save and update · 1']);
+  more.click();
+  const items = ways.querySelectorAll('[role=menuitem]');
+  eq(items.length, 1);
+  assert(items[0].textContent.startsWith('Save only'), items[0].textContent);
+  items[0].click();
+  eq(ran, ['other']);
+});
+
+test('bar: a primary without more has no ▾', () => {
+  const b = barWith({ label: 'Update', run() {} });
+  const ways = () => b.el.querySelectorAll('.kit-primary-ways').length;
+  eq(ways(), 0);
+  b.setPrimary(WAYS(() => {}, () => {}));
+  eq(ways(), 1);
+  b.setPrimary({ label: 'Update', run() {} });
+  eq(ways(), 0, 'gone with the ways');
+  b.setPrimary(WAYS(() => {}, () => {}));
+  b.setPrimary(null);
+  eq(ways(), 0, 'gone with the primary');
+});
+
+test('bar: a busy primary can\'t be pressed', () => {
+  const ran = [];
+  const p = WAYS(() => ran.push('run'), () => ran.push('other'));
+  const b = barWith(p);
+  const primary = b.el.querySelector('.kit-primary');
+  b.el.querySelector('.kit-primary-more').click();
+  assert(b.el.querySelector('.kit-row-pop:popover-open'), 'the menu is open');
+  b.setPrimary({ ...p, busy: true });
+  assert(!b.el.querySelector('.kit-row-pop:popover-open'), 'the menu closed');
+  const more = b.el.querySelector('.kit-primary-more');
+  eq([primary.disabled, more.disabled, primary.getAttribute('aria-busy')], [true, true, 'true']);
+  primary.click();
+  more.click();
+  eq(ran, []);
+  assert(!b.el.querySelector('.kit-row-pop:popover-open'), 'nor opened');
+  b.setPrimary(p);
+  eq([primary.disabled, primary.hasAttribute('aria-busy')], [false, false], 'pressable again');
+});
+
+test('bar: the same primary again keeps its element, focus and open menu', () => {
+  const ran = [];
+  const b = barWith(WAYS(() => ran.push('old'), () => ran.push('old other')));
+  const more = b.el.querySelector('.kit-primary-more');
+  more.focus();
+  more.click();
+  b.setPrimary(WAYS(() => ran.push('new'), () => ran.push('new other')));
+  assert(b.el.querySelector('.kit-row-pop:popover-open'), 'still open');
+  assert(document.activeElement === more && more.isConnected, 'the focus stays');
+  b.el.querySelector('.kit-primary-ways [role=menuitem]').click();
+  b.el.querySelector('.kit-primary').click();
+  eq(ran, ['new other', 'new']);
+});
+
+test('bar: a press across a repeated call counts once', () => {
+  const ran = [];
+  const b = barWith(WAYS(() => ran.push('old'), () => {}));
+  // where the pointer is: on the words, which a redraw would take away
+  const at = b.el.querySelector('.kit-primary .kit-wide-words');
+  const fire = (type, Kind = PointerEvent) => at.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true }));
+  fire('pointerdown');
+  b.setPrimary(WAYS(() => ran.push('new'), () => {}));
+  fire('pointerup');
+  fire('click', MouseEvent);
+  eq(ran, ['new']);
+});
+
+test('bar: the focus comes back to the primary, or its ▾, once busy ends', () => {
+  const b = bar({ brand: { name: 'x' } });
+  fixture().append(b.el);
+  const p = { label: 'Save and update · 1', run() {}, more: [{ label: 'Save only', run() {} }] };
+  for (const at of ['.kit-primary', '.kit-primary-more']) {
+    b.setPrimary(p);
+    b.el.querySelector(at).focus();
+    b.setPrimary({ ...p, label: 'Updating…', busy: true });
+    b.setPrimary({ ...p, label: 'Update this device' });
+    assert(document.activeElement === b.el.querySelector(at), `${at} has the focus again`);
+  }
+  const other = document.createElement('input');
+  fixture().append(other);
+  b.el.querySelector('.kit-primary').focus();
+  b.setPrimary({ ...p, busy: true });
+  other.focus();
+  b.setPrimary(p);
+  assert(document.activeElement === other, 'what took the focus meanwhile keeps it');
+});

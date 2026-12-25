@@ -407,3 +407,23 @@ test('tree: a wrapped row\'s kind is level with its name', () => {
   const mid = s => { const b = t.el.querySelector(s).getBoundingClientRect(); return b.top + b.height / 2; };
   assert(Math.abs(mid('.kit-tree-kind') - mid('.kit-tree-label')) <= 1, `${mid('.kit-tree-kind')} and ${mid('.kit-tree-label')}`);
 });
+
+test('tree: on a phone what is under a row clears its edge', async () => {
+  const doc = await windowOf(390);
+  const left = (depth, state, cls) => {
+    const input = h('input', { class: 'kit-input' });
+    let node = { id: 'x', label: 'x', wrap: true, changed: state === 'changed', under: h('div', { class: cls }, input) };
+    for (let i = 0; i < depth; i++) node = { id: `up${i}`, label: 'up', open: true, children: [node] };
+    const t = tree({ label: 'x', nodes: [node], picked: state === 'picked' ? 'x' : null });
+    doc.body.replaceChildren(t.el);
+    return input.getBoundingClientRect().left - item(t.el, 'x').querySelector('.kit-tree-node').getBoundingClientRect().left;
+  };
+  for (const depth of [0, 2]) {
+    for (const state of ['changed', 'picked']) {
+      const form = left(depth, state, 'kit-stack');
+      assert(form >= 12, `${state} at depth ${depth}: ${form}px from the edge`);
+      eq(left(depth, state, 'kit-detail kit-stack'), 16, `${state} at depth ${depth}: a detail keeps its own padding`);
+    }
+  }
+  fixture().replaceChildren();
+});

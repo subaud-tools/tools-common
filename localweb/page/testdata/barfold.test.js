@@ -274,3 +274,34 @@ test('band: one fold entry and no menu ends the line at the band\'s own edge', a
     eq(Math.round(b.el.getBoundingClientRect().right - btn.getBoundingClientRect().right), 24);
   } finally { fixture().replaceChildren(); }
 });
+
+const withWays = b => b.setPrimary({ label: 'Save and update · 1', short: 'Update · 1', run() {},
+  more: [{ label: 'Save only', detail: 'Keep your change in your setup. Update this device later', run() {} }] });
+
+test('bar fold: the ▾ is joined to the primary at 1280 and 390', async () => {
+  for (const w of [1280, 390]) {
+    const { doc, b } = await itemPage(w);
+    try {
+      withWays(b);
+      await sleep(50);
+      const p = b.el.querySelector('.kit-primary').getBoundingClientRect();
+      const m = b.el.querySelector('.kit-primary-more').getBoundingClientRect();
+      assert(Math.abs(m.left - p.right) <= 0.5, `${w}: no gap (${p.right}, ${m.left})`);
+      eq([m.top, m.height], [p.top, p.height], `${w}: one height`);
+      const edge = b.el.getBoundingClientRect().right;
+      for (const n of b.el.children) assert(n.getBoundingClientRect().right <= edge + 0.5, `${w}: ${n.className} is in the bar`);
+    } finally { fixture().replaceChildren(); }
+  }
+});
+
+test('bar fold: the primary\'s open menu stays in the window at 390', async () => {
+  const { b } = await itemPage(390);
+  try {
+    withWays(b);
+    await sleep(50);
+    b.el.querySelector('.kit-primary-more').click();
+    await sleep(50);
+    const r = b.el.querySelector('.kit-primary-ways .kit-row-pop').getBoundingClientRect();
+    assert(r.width > 0 && r.right <= 382 && r.left >= 8, `${r.left} to ${r.right}`);
+  } finally { fixture().replaceChildren(); }
+});

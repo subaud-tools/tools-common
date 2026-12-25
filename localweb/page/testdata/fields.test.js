@@ -1,5 +1,5 @@
 import { test, eq, assert, fixture } from './harness.js';
-import { h, pickField } from '/_kit/dom.js';
+import { h, pickField, button, binButton, inlineDetail, settingLine, formActions } from '/_kit/dom.js';
 import { fieldGrid, fieldRow, rowsField } from '/_kit/fields.js';
 import { joinedSwitch } from '/_kit/switch.js';
 
@@ -173,4 +173,54 @@ test('pickField: search with nothing typed changes nothing on Enter, and finds w
   assert(p.el.querySelector('.kit-pick-more').hidden, 'the line goes while you type');
   enter();
   eq(picked, ['z']);
+});
+
+test('binButton is named and draws a bin', () => {
+  let ran = 0;
+  const b = binButton({ label: 'Remove tool', run: () => ran++, data: { action: 'remove-tool' } });
+  fixture().append(b);
+  assert(b.matches('button.kit-bin[type="button"]'), b.outerHTML);
+  eq([b.getAttribute('aria-label'), b.title, b.dataset.action, b.textContent], ['Remove tool', 'Remove tool', 'remove-tool', '']);
+  eq(b.querySelectorAll('svg[aria-hidden=true]').length, 1);
+  eq([box(b).width, box(b).height], [28, 28]);
+  b.click();
+  eq(ran, 1);
+});
+
+test('a detail\'s corner is at its top right and its lines keep clear', () => {
+  const add = button({ label: '+ Add to tools', run() {} });
+  const bin = binButton({ label: 'Remove tools', run() {} });
+  const lines = ['name', 'notes'].map(name => settingLine({ name, control: h('input', { class: 'kit-input' }) }));
+  const d = inlineDetail({ corner: [add, bin], body: lines });
+  fixture().append(h('div', { style: 'width: 700px' }, d));
+  eq([box(d).right - box(bin).right, box(bin).left - box(add).right], [16, 24]);
+  assert(box(bin).top - box(d).top <= 16, `on the first line: ${box(bin).top - box(d).top}`);
+  const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  for (const l of lines) for (const c of [add, bin]) assert(!over(box(l), box(c)), `${l.textContent} is clear of ${c.title || c.textContent}`);
+});
+
+test('lines puts each action on its own line', () => {
+  const acts = ['+ tool', '+ note', '+ only on'].map(label => button({ label, run() {} }));
+  fixture().append(h('div', { style: 'width: 700px' }, inlineDetail({ actions: acts, lines: true })));
+  eq(new Set(acts.map(a => box(a).top)).size, 3, 'three lines');
+  eq(new Set(acts.map(a => box(a).left)).size, 1, 'one left');
+});
+
+test('top levels a setting\'s name with its control\'s first row', async () => {
+  const doc = await windowOf(1200);
+  const line = settingLine({ name: 'names', top: true, control: rowsField({ label: 'names', rows: ['go', 'jq', 'tmux'] }).el });
+  doc.body.append(line);
+  const mid = e => box(e).top + box(e).height / 2;
+  const [name, first] = [mid(line.querySelector('.kit-setting-line-label')), mid(line.querySelector('input'))];
+  assert(Math.abs(name - first) <= 2, `${name} and ${first}`);
+  fixture().replaceChildren();
+});
+
+test('formActions is in the value column, with no rule above', () => {
+  const input = h('input', { class: 'kit-input' });
+  const add = button({ label: 'Add to this device', fill: true, run() {} });
+  const foot = formActions([add, button({ label: 'Cancel', run() {} })]);
+  fixture().append(h('div', { class: 'kit-stack', style: 'width: 700px' }, settingLine({ name: 'name', control: input }), foot));
+  eq(box(add).left, box(input).left);
+  eq(getComputedStyle(foot, '::before').content, 'none');
 });
