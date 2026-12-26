@@ -2695,7 +2695,7 @@ export interface WizardStep {
   label?: string;
   /** The one question, in h2.kit-wiz-q. */
   question: string;
-  /** A muted line under the question saying why it is asked. */
+  /** A muted line under the question, for a lesson or a guide; a tool's own screen leaves it out (Words on a screen). */
   why?: string;
   /** Choice tiles under the why: choiceTiles' options, named by the question unless they bring a label. */
   tiles?: Omit<ChoiceTilesOptions, 'label'> & { label?: string };
@@ -2739,7 +2739,7 @@ export type FieldPart = Node | string | { node: Node; grow?: boolean; width?: nu
 /** Words for a line under a field; none, or empty, and the line is not drawn. */
 export type FieldWords = string | Node | Array<string | Node> | null | undefined;
 
-/** One line of a field, inside a settingLine's control: its parts centred on one line (div.kit-field-row; align 'start' at its top), 8px apart, wrapping only when they don't fit; under it a muted help line (p.kit-field-help) and a red problem line (p.kit-field-problem, role alert), each drawn only while it has words. help and problem on the handle change them in place. */
+/** One line of a field, inside a settingLine's control: its parts centred on one line (div.kit-field-row; align 'start' at its top), 8px apart, wrapping only when they don't fit; under it a muted help line (p.kit-field-help: a value or an example, never how it works) and a red problem line (p.kit-field-problem, role alert), each drawn only while it has words. help and problem on the handle change them in place. */
 export function fieldRow(parts: FieldPart | FieldPart[], o?: { help?: FieldWords; problem?: FieldWords; align?: 'start' }): { el: HTMLElement; help(words: FieldWords): void; problem(words: FieldWords): void };
 
 /** Rows whose parts are in the same places on every row (div.kit-field-grid): a setting's name, kind, value and Remove. widths is each column's (a number is px; 'auto', '1fr' or any grid width), a row its nodes in order, null for an empty place. Narrower than 360px of its own width, each row stacks, its last part beside the one before it. */
