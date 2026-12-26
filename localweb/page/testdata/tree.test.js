@@ -325,6 +325,17 @@ test('tree: a branch\'s toggle is drawn 24px with a press of at least 32px, rows
   eq(tw.getBoundingClientRect().width, 24, 'a leaf keeps the toggle\'s column');
 });
 
+test('tree: at 390px a badge that wraps starts where the label does', async () => {
+  const doc = await windowOf(390);
+  const t = tree({ label: 'x', nodes: [{ id: 'a', label: 'systematic-debugging-of-things', strong: true, wrap: true, badges: ['this workspace’s own', 'not saved yet'], meta: 'where it is', under: h('p', null, 'why') }] });
+  doc.body.append(t.el);
+  const at = s => t.el.querySelector(s).getBoundingClientRect();
+  const label = at('.kit-tree-label'), badge = at('.kit-pill');
+  assert(badge.top >= label.bottom, `it wraps: ${badge.top} under ${label.bottom}`);
+  assert(Math.abs(badge.left - label.left) < 1, `the badge at ${badge.left}, the label at ${label.left}`);
+  fixture().replaceChildren();
+});
+
 test('tree: at 390px a node\'s control starts where its under does', async () => {
   const doc = await windowOf(390);
   const t = tree({ label: 'Layers', nodes: [{ id: 'p', kind: 'package', label: 'pi-personal', control: document.createElement('input'), under: 'its detail' }] });
@@ -388,7 +399,7 @@ test('tree: a wrapped node is never cut; on a phone its meta has its own line an
     }
     assert(Math.abs(at('tw').top - at('label').top) < 12, `${w}: the label is on the ▸'s line`);
     if (w === 390) {
-      eq([Math.round(at('under').left), Math.round(at('meta').left) + 32], [0, Math.round(at('label').left)], 'under from the tree\'s edge, meta under the label');
+      eq([Math.round(at('under').left), Math.round(at('meta').left)], [0, Math.round(at('label').left)], 'under from the tree\'s edge, meta under the label');
       assert(at('meta').top >= at('label').bottom, 'on its own line');
     }
     assert(doc.documentElement.scrollWidth <= w, `${w}: nothing past the edge`);
