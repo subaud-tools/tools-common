@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.215.1
+
+### Fixed
+- Page kit, `tree`: on a phone, a badge that wraps under a row's name starts where the name does, not at the row's edge.
+
 ## 0.215.0
 
 ### Changed

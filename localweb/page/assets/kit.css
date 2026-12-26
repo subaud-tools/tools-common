@@ -1898,18 +1898,22 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-tree-wrap > :is(.kit-pill, .kit-tree-ver) { line-height: 18px; margin-top: 2px; }
 .kit-tree-wrap > .kit-pill { max-width: 100%; }
 @media (width <= 640px) {
-  .kit-tree-wrap > .kit-tree-meta { flex: 1 1 100%; order: 1; padding-left: 32px; box-sizing: border-box; }
+  /* every line it wraps to starts at its label; only its ▸ is left of that */
+  .kit-tree-node.kit-tree-wrap { padding-left: 32px; }
+  .kit-tree-wrap > .kit-tree-tw { margin-left: -32px; }
+  .kit-tree-wrap > .kit-tree-label { max-width: 100%; }
+  .kit-tree-wrap > .kit-tree-meta { flex: 1 1 100%; order: 1; box-sizing: border-box; }
   .kit-tree-wrap > .kit-pill { white-space: normal; }
-  .kit-tree-wrap > .kit-tree-control { order: 2; }
+  .kit-tree-node.kit-tree-wrap > .kit-tree-control { order: 2; padding-left: 0; }
   .kit-tree-wrap > .kit-tree-under { order: 3; }
   /* open, its under has the tree's whole width: the line starts at the tree's
      left edge (18px a level, --tree-depth), its label staying where it was */
   .kit-tree-wrap:has(> .kit-tree-under) {
     --tree-out: calc(var(--tree-depth, 0) * 18px);
-    margin-left: calc(-1 * var(--tree-out)); padding-left: var(--tree-out); background: var(--kit-card);
+    margin-left: calc(-1 * var(--tree-out)); padding-left: calc(var(--tree-out) + 32px); background: var(--kit-card);
   }
   .kit-tree-wrap.sel:has(> .kit-tree-under) { background: linear-gradient(var(--kit-signal-soft), var(--kit-signal-soft)), var(--kit-card); }
-  .kit-tree-node.kit-tree-wrap > .kit-tree-under { margin-left: calc(-1 * var(--tree-out)); padding-left: 0; }
+  .kit-tree-node.kit-tree-wrap > .kit-tree-under { flex-basis: calc(100% + var(--tree-out) + 32px); margin-left: calc(-1 * var(--tree-out) - 32px); padding-left: 0; }
   /* 12px clear of the line's coloured edge (picked, changed); a detail has
      padding of its own */
   .kit-tree-node.kit-tree-wrap > .kit-tree-under:not(:has(.kit-detail)) { padding-left: 12px; }
