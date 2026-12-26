@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.215.2
+
+### Fixed
+- Page kit, `inlineDetail`: a form in it has its 160px label column, so its fields start where an opened row's do. They used to start 40px further right.
+
 ## 0.215.1
 
 ### Fixed

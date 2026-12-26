@@ -224,3 +224,13 @@ test('formActions is in the value column, with no rule above', () => {
   eq(box(add).left, box(input).left);
   eq(getComputedStyle(foot, '::before').content, 'none');
 });
+
+test('fields: a form in a detail has the detail\'s 160px label column, its controls as wide as before', () => {
+  const line = () => settingLine({ name: 'program', control: h('input', { style: 'width: 100%' }) });
+  const own = line(), form = line(), alone = line();
+  fixture().append(h('div', { style: 'width: 900px' }, inlineDetail({ body: [own, h('div', { class: 'kit-stack' }, form)] }), h('div', { class: 'kit-stack' }, alone)));
+  const at = l => { const i = l.querySelector('input').getBoundingClientRect(); return [Math.round(i.left - l.getBoundingClientRect().left), Math.round(i.width)]; };
+  eq(at(form)[0], at(own)[0], 'one column with the detail\'s own lines');
+  eq(at(form), [160 + 12, 320]);
+  eq(at(alone), [200 + 12, 320], 'outside a detail nothing changes');
+});
