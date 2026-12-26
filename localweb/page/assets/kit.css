@@ -1851,12 +1851,13 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    draft) carries the wait colour's edge. Keyboard focus rings the line, not
    the branch under it. On a phone the indent narrows and the kind hides. */
 .kit-tree, .kit-tree-group { list-style: none; margin: 0; padding: 0; }
-.kit-tree-group { margin-left: 11px; padding-left: calc(var(--kit-indent) - 11px); }
+.kit-tree-group { margin-left: 11px; padding-left: calc(var(--kit-indent) - 11px); position: relative; z-index: 0; }
 .kit-tree-item { position: relative; }
 .kit-tree-item:focus { outline: none; }
 .kit-tree-group > li::before { content: ''; position: absolute; left: -14px; top: 15px; width: 12px; border-top: 1px solid var(--kit-line); }
-/* The line beside a list ends at its last row, in a corner. */
-.kit-tree-group > li::after { content: ''; position: absolute; left: -15px; top: 0; bottom: 0; border-left: 1px solid var(--kit-line); pointer-events: none; }
+/* The line beside a list ends at its last row, in a corner. It is behind the rows: on a
+   phone an opened one reaches over it. */
+.kit-tree-group > li::after { content: ''; position: absolute; left: -15px; top: 0; bottom: 0; border-left: 1px solid var(--kit-line); z-index: -1; }
 .kit-tree-group > li:last-child::after { bottom: auto; height: 16px; }
 .kit-tree-node {
   display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 8px 2px 0; box-sizing: border-box;
