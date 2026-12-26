@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.216.1
+
+### Changed
+- The laying-out-a-page skill, the page standard and the mockup starter follow *Words on a screen* (the way of working): no part of a page invites a sentence that explains, and `.kit-say` is only for an error or a state that needs words.
+
 ## 0.216.0
 
 ### Added

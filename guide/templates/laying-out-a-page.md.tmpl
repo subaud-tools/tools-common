@@ -49,7 +49,7 @@ Look here before drawing anything of your own. A tone means one thing in every p
 
 | To show | Use |
 |---|---|
-| A line of a form: inputs, menus, buttons, a unit, its help and its problem | `settingLine` with `fieldRow`; rows that compare, `fieldGrid`; a list typed one item a row, `rowsField` |
+| A line of a form: inputs, menus, buttons, a unit and its problem | `settingLine` with `fieldRow`; rows that compare, `fieldGrid`; a list typed one item a row, `rowsField` |
 | A form's buttons | `formActions`, right under its last field, in the value column |
 | An opened row's detail | `inlineDetail`: its Remove a `binButton` at its top right, in `corner` (after + Add, when it has one); `lines` for actions each on a line of its own |
 | A pick | `joinedSwitch` for two or three short ones, `choiceTiles` when the pick is the question, `chipPick` for several, `pickField` for a list (`menu: 'list'` when each choice has a detail, `search` for a long one) |
@@ -59,11 +59,14 @@ Look here before drawing anything of your own. A tone means one thing in every p
 | How far a thing is | `progressBar`; a run's steps in a card, `stepList`; a track whose stages open nothing, `stageTrack`'s `plain` |
 | Labels beside values, only read | `factList` |
 | A time | `timeText`, `agoText` |
-| A muted sentence; a count, version or key; a long path or command | `.kit-say`; `.kit-meta`; `.kit-value`, or `copyBox` to run it |
+| A count, version or key; a long path or command | `.kit-meta`; `.kit-value`, or `copyBox` to run it |
+| An error, or a state that needs words (No matches), where it happens | `.kit-say`; `fieldRow`'s `problem` under a field; never in a row or a form that has neither |
 | An outline | `tree`, with its `expandAll` (`folds` picks the branches it speaks for, when some start open); `wrap` on a row that must be read whole |
 
 ## What never goes where
 
+- No sentence that explains, in any place: *Words on a screen* in the way of working says which words a screen has. The kit's places for a line (`fieldRow`'s `help`, `settingLine`'s and a wizard's `hint`, a wizard's `why`, a tile's or menu item's `detail`) hold a value or an example; left out, they take no room.
+- No sentence under a confirm's question: what would be lost is in the question itself (`confirm`'s `title`: "Delete OPENAI_API_KEY from your vault and timewalk?"), then its button and Cancel.
 - Nothing goes between the band and the columns: no search box, sort line, notice or toolbar over the cards.
 - Search and sort go only through the band: `band`'s `search`, and `sortedList` given the band. A list never draws its own sort over its cards.
 - Actions on picked rows go in the band, never in a toolbar or button row over the list: list them in `sortedList`'s `pick` `actions` and the kit puts each as a fold entry at the title line's end (on a phone they move into the ⋯), each label counting the picked rows showing, a danger one asking first. The band's ⋯ holds the page's other actions.
@@ -75,7 +78,7 @@ Look here before drawing anything of your own. A tone means one thing in every p
 
 ## Mockups
 
-Start a new screen on a kit page from the mockup starter, served with the kit at `/_kit/layout/` on any tool's page server: the bar, the band and the three columns drawn with the kit's own stylesheet and classes, each place labelled, as a front page and an item page, at desktop and phone width. Copy it, replace each labelled place with what the screen holds, and keep the kit's stylesheet: a mockup that sets its own sizes for the band, the columns or the cards has drifted from the page it shows.
+Start a new screen on a kit page from the mockup starter, served with the kit at `/_kit/layout/` on any tool's page server: the bar, the band and the three columns drawn with the kit's own stylesheet and classes, each place labelled, as a front page and an item page, at desktop and phone width. Copy it, replace each labelled place with what the screen holds (its labels say where things go and never stay in a mockup), and keep the kit's stylesheet: a mockup that sets its own sizes for the band, the columns or the cards has drifted from the page it shows.
 
 When the work changes a screen that already exists, start from that screen as it renders today, not from a blank layout or the starter: load the real page in a headless browser, save its markup with its own stylesheet and class names into the mockup, and change only what the work changes. A screen built from a project's own components (a game board, an app's own page) keeps that project's markup and styles, not the kit's. Every part already built (a card, its badges, its buttons, a thread) keeps its real markup and words; never redraw it as a grey box or a placeholder label such as "screen at desktop · 1280".
 

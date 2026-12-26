@@ -802,8 +802,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   }
 }
 
-/* a muted sentence (what a thing is, what a press did): words, where .kit-meta
-   is for counts, versions and keys in the mono face. A long path in it breaks. */
+/* an error, or a state that needs words (No matches), where it happens: never a line that
+   explains (Words on a screen, the way of working). .kit-meta is for counts, versions and keys in the mono face. A long path in it breaks. */
 .kit-say { margin: 0; font: var(--kit-size-control)/1.5 var(--kit-sans); color: var(--kit-muted); overflow-wrap: anywhere; }
 /* a card that stays in view (card's sticky and stickyActions) */
 .kit-card.kit-sticky-top { position: sticky; top: 0; z-index: 2; max-height: 45vh; overflow-y: auto; flex-shrink: 0; }
