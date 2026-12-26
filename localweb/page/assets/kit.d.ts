@@ -1264,8 +1264,10 @@ export function indexSection(o: IndexSectionOptions): HTMLElement;
 export interface ThreadMessageValue {
   id: number | string;
   from: 'user' | 'agent';
-  /** RFC 3339; anything else shows as it came. */
-  at: string;
+  /** An agent's own name (Claude Code, pi); none, the thread's agent's, else Agent. Yours is always You. */
+  name?: string;
+  /** RFC 3339; anything else shows as it came. None, no time. */
+  at?: string;
   /** What the caller says about it, in the head: "your note". */
   words?: string;
   /** A link after the words, opening through the caller. */
@@ -1300,6 +1302,24 @@ export interface ThreadNote {
   label?: string;
 }
 
+/** Where a thread's agent stands. Its words and tone are the kit's: opening, asked (waiting), working, answered, needs you. */
+export type ThreadAgentState = 'opening' | 'asked' | 'working' | 'answered' | 'needs_you';
+
+/**
+ * Who a thread is with and where it stands, on one line: its name, one state word (a badge) and one button at the right end.
+ * The line is the agent's newest message's; while the newest message is yours, or there is none, it stands alone at the end.
+ * It says where the whole thread stands, so leave state off your own messages when you give it.
+ */
+export interface ThreadAgent {
+  /** Claude Code, pi; none, Agent. It names the agent's messages that have no name of their own. */
+  name?: string;
+  state?: ThreadAgentState;
+  /** What it is doing, as a working line under its line: "Reading settings.json". */
+  working?: string;
+  /** Open, say. */
+  button?: Button;
+}
+
 export interface ThreadOptions<M extends ThreadMessageValue> {
   /** What the thread is on; with none it draws only empty. */
   id?: string | null;
@@ -1318,6 +1338,8 @@ export interface ThreadOptions<M extends ThreadMessageValue> {
   render?: ThreadRender<M>;
   /** Link-buttons at the name's right end (div.kit-thread-top): Close. */
   actions?: CardLineAction[];
+  /** Who it is with and where it stands. With it, a thread with no messages has the agent's line in place of "No messages yet." */
+  agent?: ThreadAgent;
   /** Between the messages and the note box: a workingLine, a line saying what went wrong. */
   status?: Node | Array<Node | null> | null;
 }

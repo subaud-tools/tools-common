@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.216.0
+
+### Added
+- Page kit, `thread`: `agent`, who the thread is with and where it stands, on one line: its name, one state (opening, asked, working, answered, needs you), what it is doing, and a button at the right end. It is there before the agent has said anything.
+- Page kit, `threadMessage`: an agent's message takes its own `name` in place of Agent, and `at` may be left out.
+
 ## 0.215.4
 
 ### Fixed

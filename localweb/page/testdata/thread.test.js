@@ -186,3 +186,66 @@ test('thread: an action sits at the name\'s right end, and a status over the not
 test('threadMessage: a state\'s own words can be replaced', () => {
   eq(threadMessage({ id: 1, from: 'user', at: 'x', text: 'y', state: 'sent', stateLabel: 'waiting for an agent' }).querySelector('.kit-pill').textContent, 'waiting for an agent');
 });
+
+// ---- the agent's line: its name, one state and one button
+
+const line = li => {
+  const head = li.querySelector('.kit-thread-msg-head');
+  return [...head.children].filter(c => !c.classList.contains('kit-meta')).map(c => `${c.className || c.tagName} ${c.textContent}`);
+};
+const AGENT = { name: 'Claude Code', state: 'working', button: { label: 'Open' } };
+
+test('threadMessage: an agent\'s message has its own name, and no time when none is given', () => {
+  const m = threadMessage({ id: 1, from: 'agent', name: 'pi', text: 'Hi.' });
+  eq(line(m), ['B pi']);
+  assert(!m.querySelector('.kit-meta'), 'no time');
+  eq(threadMessage({ id: 1, from: 'user', name: 'pi', at: AT }).querySelector('b').textContent, 'You', 'yours is You');
+});
+
+test('thread: the agent has its line before it has said anything', () => {
+  const t = thread({ id: 'a', name: 'n', messages: [], agent: { name: 'Claude Code', state: 'opening' } });
+  assert(!t.querySelector('.kit-empty'), 'no No messages yet');
+  const [li, ...more] = t.querySelectorAll('.kit-thread-msg');
+  eq([more.length, li.className, li.dataset.agent, line(li)], [0, 'kit-thread-msg agent', 'opening', ['B Claude Code', 'kit-pill kit-badge t-wait opening']]);
+  assert(!t.querySelector('.kit-note-line'), 'no note box until it is given');
+});
+
+test('thread: each state has its word and its tone; an unknown one shows as itself', () => {
+  const badge = state => { const b = thread({ id: 'a', agent: { state } }).querySelector('.kit-badge'); return [b.textContent, b.className.split(' ').at(-1)]; };
+  eq(['opening', 'asked', 'working', 'answered', 'needs_you', 'asleep'].map(badge),
+    [['opening', 't-wait'], ['asked', 't-wait'], ['working', 't-agent'], ['answered', 't-ok'], ['needs you', 't-you'], ['asleep', 'kit-badge']]);
+});
+
+test('thread: the state and the button are on the agent\'s newest message, once', () => {
+  let opened = 0;
+  const messages = [{ id: 1, from: 'agent', name: 'pi', at: AT, text: 'x' }, { id: 2, from: 'user', at: AT, text: 'y' }, { id: 3, from: 'agent', text: 'z' }];
+  const t = thread({ id: 'a', name: 'n', messages, agent: { ...AGENT, state: 'answered', button: { label: 'Open', run: () => opened++ } } });
+  const lis = [...t.querySelectorAll('.kit-thread-msg')];
+  eq(lis.map(line), [['B pi'], ['B You'], ['B Claude Code', 'kit-pill kit-badge t-ok answered', 'kit-btn Open']]);
+  lis[2].querySelector('.kit-btn').click();
+  eq(opened, 1);
+});
+
+test('thread: after a message of yours the agent has a line of its own, with what it is doing', () => {
+  const t = thread({ id: 'a', name: 'n', messages: [{ id: 1, from: 'agent', at: AT, text: 'x' }, { id: 2, from: 'user', at: AT, text: 'y' }], agent: { ...AGENT, working: 'Reading settings.json' } });
+  const lis = [...t.querySelectorAll('.kit-thread-msg')];
+  eq(lis.map(l => l.querySelectorAll('.kit-badge').length), [0, 0, 1]);
+  eq(lis[2].querySelector('.kit-working .kit-agent-text').textContent, 'Reading settings.json');
+});
+
+test('thread: the button is at the line\'s right end, level with the name', () => {
+  const t = thread({ id: 'a', name: 'n', messages: [], agent: AGENT });
+  fixture().append(h('div', { style: 'width: 340px' }, t));
+  const li = t.querySelector('.kit-thread-msg'), at = q => li.querySelector(q).getBoundingClientRect();
+  const mid = r => r.top + r.height / 2, box = li.getBoundingClientRect();
+  eq(Math.round(box.right - at('.kit-btn').right), 13, 'the message\'s 12px and its edge');
+  for (const q of ['b', '.kit-badge']) assert(Math.abs(mid(at(q)) - mid(at('.kit-btn'))) <= 1.5, `${q} is level with it`);
+  eq(Math.round(at('.kit-badge').left - at('b').right), 8);
+  fixture().replaceChildren();
+});
+
+test('thread: attachments are asked for by the messages alone, never by the agent\'s own line', () => {
+  const asked = [];
+  const t = thread({ id: 'a', name: 'n', messages: [{ id: 1, from: 'user', at: AT }], agent: AGENT, attachments: m => (asked.push(m.id), null) });
+  eq([asked, t.querySelectorAll('.kit-thread-msg').length], [[1], 2]);
+});

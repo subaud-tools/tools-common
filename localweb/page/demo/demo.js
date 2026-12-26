@@ -203,8 +203,9 @@ function parts(tabbed) {
     key: 'demo/project/F2',
     messages: [
       { id: 1, from: 'agent', at: '2026-10-30T12:00:00Z', text: 'Measured on the last ten builds.' },
-      { id: 2, from: 'user', at: '2026-10-30T12:05:00Z', words: 'your note', text: 'Which ten?', state: 'working', stateLine: 'reading the runs' },
+      { id: 2, from: 'user', at: '2026-10-30T12:05:00Z', words: 'your note', text: 'Which ten?' },
     ],
+    agent: { name: 'Claude Code', state: 'working', working: 'Reading the runs', button: { label: 'Open', title: 'Open Claude Code' } },
     note: { el: note.el, box: note.box, send() {} },
   });
   f.rightBody.append(tabbed ? tabsDemo(f, chat).el : chat);
