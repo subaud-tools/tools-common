@@ -861,6 +861,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    (rowSlots) as wide as the line, its danger action at the right end. */
 .kit-detail { padding: var(--kit-pad-y) var(--kit-pad-x); box-sizing: border-box; min-width: 0; }
 @media (width > 640px) {
+  /* a form in it, its lines in a stack of their own, has the same label column */
+  .kit-detail .kit-setting-line.with-control {
+    grid-template-columns: var(--kit-setting-name, 160px) minmax(0, var(--kit-setting-control, 320px)) minmax(min-content, 1fr);
+  }
   .kit-detail > .kit-setting-line.with-control {
     grid-template-columns: 160px minmax(0, 1fr) minmax(min-content, auto);
   }
