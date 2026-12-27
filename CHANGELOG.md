@@ -4,7 +4,7 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.217.0
 
 ### Added
 - Page kit, the Guide: Close, at its top right and in reach while it scrolls.
@@ -41,7 +41,7 @@ tags and PRs.
 ### Fixed
 - Guide: galley's page says a web page, a picture or a 3D model opens as a design you point at, not as text to edit.
 
-## store unreleased
+## store 0.26.4
 
 ### Changed
 - `store/toolkeys`: its messages say secret and this device (in creel on this device as NAME; a secret is one line, not empty). No exported name, file or format changes.
