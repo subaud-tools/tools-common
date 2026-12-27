@@ -217,7 +217,9 @@ const cancelBtn = c => [...c.el.querySelectorAll('.kit-btns .kit-btn')].find(b =
 test('confirm: opens with the title, body, action and Cancel, focus on the action', () => {
   const c = confirm({ title: 'Delete "a"?', body: 'It leaves the lists.', action: { label: 'Delete', tone: 'danger' }, run: () => Promise.resolve() });
   try {
-    eq(c.el.querySelector('.kit-sheet-head').textContent, 'Delete "a"?');
+    const head = c.el.querySelector('.kit-sheet-head');
+    eq(head.textContent, 'Delete "a"?');
+    eq(getComputedStyle(head).textTransform, 'none'); // a name in the question keeps its case
     eq(c.el.querySelector('.kit-sheet-body').textContent, 'It leaves the lists.');
     const btn = actionBtn(c);
     eq([btn.textContent, btn.classList.contains('danger'), btn.classList.contains('fill')], ['Delete', true, false]);

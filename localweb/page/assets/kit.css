@@ -148,7 +148,11 @@ code { font: .88em var(--kit-mono); }
    head sits a tight gap over the body, the body a gap over the buttons, and
    nothing in the body adds space at its top or foot */
 .kit-sheet > * { flex: none; margin-block: 0; }
-.kit-sheet > .kit-sheet-head { margin-bottom: calc(var(--kit-gap-tight) - var(--kit-gap)); }
+/* A question names what it is about, and a name keeps its case. */
+.kit-sheet > .kit-sheet-head {
+  margin-bottom: calc(var(--kit-gap-tight) - var(--kit-gap)); overflow-wrap: anywhere;
+  font: 650 var(--kit-size-body)/1.4 var(--kit-sans); letter-spacing: 0; text-transform: none; color: var(--kit-fg);
+}
 .kit-sheet-body { font-size: 15px; }
 .kit-sheet-body > :first-child { margin-top: 0; }
 .kit-sheet-body > :last-child { margin-bottom: 0; }
@@ -2301,7 +2305,6 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
   margin: 0; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--kit-line); background: var(--kit-card);
 }
-.kit-guide-close { text-transform: none; letter-spacing: normal; }
 .kit-guide-sheet > .kit-sheet-body { margin: 0; }
 .kit-guide { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; }
 .kit-guide-side { border-right: 1px solid var(--kit-line); padding: 14px 12px; font-size: var(--kit-size-body); }
