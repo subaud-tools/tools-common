@@ -66,7 +66,7 @@
 
 6. **Share the record**
 
-   The Record switch on the work's page shows all of it in one view, and the same record sits in the work's folder as a page you can send, one that opens from disk with no server.
+   The ▾ beside Share… on the work's page opens the whole record, and the same record sits in the work's folder as a page you can send, one that opens from disk with no server.
 
    ```
    Commit the work's folder in my practice repo, and tell me which file to send someone who wants to read it.

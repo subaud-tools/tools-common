@@ -28,7 +28,7 @@ Under everything else. billet gives a project its machine; cast, diazo, galley a
 
 - **One deploy, then the start page.** Your agent deploys billet into the AWS account you're signed in to and opens its start page, where you make each workspace.
 - **Sign in with a passkey,** in any browser or on your phone.
-- **Repos once, when you make it.** Create workspace takes the name, the size, the repos with a ★ on the home repo diazo publishes to, and which of your AWS sign-ins it gets, if any.
+- **Repos once, when you make it.** Create workspace takes the name, the size, the repos with a ★ on the plans repo diazo publishes to, and which of your AWS sign-ins it gets, if any.
 - **Sign-ins while it's made.** Its setup page asks for subaud.tools, GitHub, a code per AWS portal you chose and your model accounts (Claude or OpenAI); the AWS and model sign-ins can wait.
 - **A workspace opens on its launcher,** a box per tool: diazo, cast and galley at first, with kempt's page and the others under Add to this workspace. Your repos are cloned and the suite is kept current by kempt.
 - **Your settings live on Settings,** at the foot of the start page's left column: your passkeys, your defaults (model accounts and dotfiles), your AWS, your secrets and your workspaces. A workspace's Workspace settings changes what it gets for that workspace alone. Your agent, model and Yolo mode are set on kempt's page.
