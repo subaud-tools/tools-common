@@ -7,6 +7,7 @@ tags and PRs.
 ## 0.217.5
 
 ### Changed
+- Guide: diazo's record opens from the ▾ beside Share…, where it named a Record switch, and a home repo is a plans repo, as in billet 0.134.0.
 - Guide, diazo's getting-started walk: its notes name the buttons as diazo 0.299.0 has them (Set direction, Choose A, Approve beside Needs changes) and say to read the spec and the plan before Approve. The agent posts an opening and the Verify call, without which diazo refuses the plan. Needs diazo 0.299.0.
 
 ## 0.217.4
