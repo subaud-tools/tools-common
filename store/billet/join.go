@@ -168,7 +168,7 @@ func LoadJoins() (Joins, error) {
 				return nil, err
 			}
 			if j.Folder == "" {
-				return nil, fmt.Errorf("read %s: the join of workspace %q has no folder: join it again with billet join %s --folder <dir>", joinPath(), j.Workspace, j.Workspace)
+				return nil, fmt.Errorf("read %s: the join of workspace %q has no folder: use it again with billet use %s --folder <dir>", joinPath(), j.Workspace, j.Workspace)
 			}
 		}
 		return f.Joins, nil
@@ -200,7 +200,7 @@ func LoadJoins() (Joins, error) {
 // them.
 func named(address, workspace string) error {
 	if address == "" || workspace == "" {
-		return fmt.Errorf("read %s: a join names no workspace (address %q, workspace %q): join it again with billet join <workspace>", joinPath(), address, workspace)
+		return fmt.Errorf("read %s: a join names no workspace (address %q, workspace %q): use it again with billet use <workspace>", joinPath(), address, workspace)
 	}
 	return nil
 }
