@@ -62,7 +62,18 @@ test('tour: → goes on, skipping a step whose control is not there, and done en
   assert(t.seen(), 'seen');
 });
 
-test('tour: Esc skips and marks it seen once; startOnce then does nothing', async () => {
+test('tour: Stop ends the whole tour', async () => {
+  fixture().innerHTML = '<button id="a">a</button><button id="b">b</button>';
+  const t = tour([{ id: 'a', target: '#a', note: 'a' }, { id: 'b', target: '#b', note: 'b' }], { seenKey: 'kit.tour.stop' });
+  t.start();
+  await sleep(100);
+  const stop = document.querySelector('.kit-tour-skip');
+  eq(stop.textContent, 'Stop');
+  stop.click();
+  assert(!document.querySelector('.kit-tour'), 'ended');
+});
+
+test('tour: Esc ends it and marks it seen once; startOnce then does nothing', async () => {
   page();
   const t = tour(steps(), { seenKey: fresh('kit.tour.test3'), wait: 50 });
   assert(!t.seen());

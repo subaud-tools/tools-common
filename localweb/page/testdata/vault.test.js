@@ -70,11 +70,11 @@ test('vault: a refusal returns billet\'s error, a 401 says to sign in, no reach 
 
   n = net({ status: 401, body: { error: 'unauthorized' } }, { status: 401, body: {} });
   r = await vaultSave({ home: HOME, name: 'WANDB_API_KEY', value: SECRET, tool: 'diazo', fetch: n.fetch });
-  eq(r, { ok: false, error: 'you\'re signed out. Sign in again and press Save.' }, 'a 401 that no renewal mends');
+  eq(r, { ok: false, error: 'you\'re signed out. Sign in again.' }, 'a 401 that no renewal mends');
 
   n = net(new Error(`failed ${SECRET}`));
   r = await vaultSave({ home: HOME, name: 'WANDB_API_KEY', value: SECRET, tool: 'diazo', fetch: n.fetch });
-  eq(r, { ok: false, error: 'billet couldn\'t be reached.' });
+  eq(r, { ok: false, error: 'no answer from billet.' });
   noValue(n, r);
 });
 

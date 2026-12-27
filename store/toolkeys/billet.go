@@ -102,7 +102,7 @@ func readVault(ctx context.Context, name, person string) (string, bool, error) {
 func runBillet(ctx context.Context, name string, stdin io.Reader, args ...string) ([]byte, error) {
 	bin, err := exec.LookPath(billetCommand)
 	if err != nil {
-		return nil, fmt.Errorf("could not reach %s in your billet vault: billet is not installed on this computer, though it is joined to a billet workspace", name)
+		return nil, fmt.Errorf("could not reach %s in your billet vault: billet is not installed on this device, though it is joined to a billet workspace", name)
 	}
 	ctx, cancel := context.WithTimeout(ctx, billetSecretTimeout)
 	defer cancel()
@@ -185,7 +185,7 @@ func billetSecret(ctx context.Context, name string) (string, bool, error) {
 // secret set NAME`, the value on its standard input.
 func billetSecretSet(ctx context.Context, name, value string) error {
 	if len(value) > maxSecret {
-		return fmt.Errorf("could not save %s: a key is at most %d bytes", name, maxSecret)
+		return fmt.Errorf("could not save %s: a secret is at most %d bytes", name, maxSecret)
 	}
 	if _, err := runBillet(ctx, name, bytes.NewReader([]byte(value)), "set", name); err != nil {
 		return err

@@ -25,6 +25,7 @@ export * from './frontpage.js';
 export * from './remembered.js';
 export * from './needs.js';
 export * from './approve.js';
+export * from './answers.js';
 export * from './prose.js';
 export * from './decision.js';
 export * from './record.js';

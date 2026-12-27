@@ -79,7 +79,7 @@ export function tree(o) {
       const under = kids(n);
       let body;
       if (under) body = under.map(c => node(c, n.id, depth + 1));
-      else if (failed.has(n.id)) body = h('li', { class: 'kit-tree-note', role: 'none' }, `Couldn't load: ${failed.get(n.id)}`);
+      else if (failed.has(n.id)) body = h('li', { class: 'kit-tree-note', role: 'none' }, `Failed to load: ${failed.get(n.id)}`);
       else body = h('li', { class: 'kit-tree-note', role: 'none' }, 'Loading…');
       li.append(h('ul', { class: 'kit-tree-group', role: 'group' }, body));
     }

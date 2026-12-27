@@ -18,7 +18,7 @@
 
 2. **Reply to the take**
 
-   The start goes in rounds: each take ends in one direction the agent recommends, and you reply on the page until it reads right.
+   The Opening goes in rounds: each take ends in one direction the agent recommends, and you reply on the page until it reads right.
 
    ```
    I'm replying to your take on diazo's page. Answer my reply with your next round.
@@ -30,10 +30,10 @@
 
 3. **Set the direction**
 
-   When a round reads right, press This is the direction under it; the agent then writes down what it understood and the choices still open.
+   When a round reads right, press Set direction under it; the agent then writes down what it understood and the choices still open.
 
    ```
-   When I press This is the direction on diazo's page, write the understanding and the decisions from that round.
+   When I press Set direction on diazo's page, write the understanding and the decisions from that round.
    ```
 
    **Claude runs:** `diazo_update` with the understanding card and a card for each decision.
@@ -43,12 +43,12 @@
    The understanding lists the outcome, the limits and how you'll know it worked, each marked as something you said or something the agent assumed.
 
    ```
-   Tell me which points of the understanding on diazo's page you assumed, so I can check those before I press Looks right.
+   Tell me which points of the understanding on diazo's page you assumed, so I can check those before I approve it.
    ```
 
    **Claude runs:** `diazo_status`, then reads the assumed points back to you.
 
-   Correct a point on the page if it's wrong; press Looks right when it isn't.
+   Correct a point on the page if it's wrong; press Approve when it isn't.
 
 5. **Ask about a decision**
 
@@ -60,7 +60,7 @@
 
    **Claude runs:** `diazo_reply`, which puts its answer in the card's thread.
 
-   Is there a smaller option? works the same way: the agent adds a smaller option or says why there isn't one. Press Choose when you've picked.
+   Do we need this? works the same way: the agent says what happens if you leave it out. Choose A, or another option, sends your answer at once.
 
 6. **Answer one in the terminal instead**
 
@@ -76,19 +76,19 @@
 
 7. **Leave a note that becomes a rule**
 
-   A note on a card can say something that holds for the whole feature, and the agent keeps it as a principle.
+   A note on a card can say something that holds for the whole of this work, and the agent keeps it as a principle.
 
    ```
-   I left a note on diazo's page: keep every file short enough to read in a minute. Treat it as a rule for the whole feature.
+   I left a note on diazo's page: keep every file short enough to read in a minute. Treat it as a rule for all of this work.
    ```
 
    **Claude runs:** `diazo_update`, which adds it under Principles and revises any card it changes.
 
-   Press Strike on a principle if you change your mind; the agent stops applying it.
+   Press Remove on a principle if you change your mind; the agent stops applying it.
 
 8. **Reverse a call**
 
-   The agent settles small choices itself and lists them as calls, each with what you'd get instead, so it only asks you about real choices. Once nothing is left to decide, the calls come to you as one check at the end of the decisions: reverse any you'd rather go the other way, or press Looks right.
+   The agent settles small choices itself and lists them as calls, each with what you'd get instead, so it only asks you about real choices. Once nothing is left to decide, the calls come to you as one check at the end of the decisions: reverse any you'd rather go the other way, or press Approve.
 
    ```
    Show me your calls on diazo's page. I'll press Reverse on one I'd rather go the other way.
@@ -108,14 +108,14 @@
 
    Lesson 6 comes back to this spec to tighten its wording in galley.
 
-10. **Drop a task, approve the plan**
+10. **Put off a task, approve the plan**
 
-   The plan breaks the spec into tasks, and you can drop any you don't want now before you approve it; a dropped task waits under Later.
+   The plan breaks the spec into tasks, and a note leaves out any you don't want now, before you approve it.
 
    ```
-   Write the plan. I'll drop the license task on diazo's page and approve the rest.
+   Write the plan. I'll write a note on diazo's page to leave out the license task for now, then approve the rest.
    ```
 
-   **Claude runs:** writes the plan and prints it with `diazo_print_plan`; your Drop and Approve arrive from the page.
+   **Claude runs:** writes the plan and prints it with `diazo_print_plan`; your note arrives from the page, the agent puts that task in Later, and then your Approve arrives.
 
    Nothing is built yet: lesson 4 builds what you approved, and you watch it on the same page.

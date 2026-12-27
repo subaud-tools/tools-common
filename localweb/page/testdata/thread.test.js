@@ -136,7 +136,7 @@ test('thread: Enter in the note box sends, and so does its button', () => {
   note.box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   eq(sent, 1);
   const b = t.querySelector('.kit-note-line .kit-btn');
-  eq(b.textContent, 'Send note');
+  eq(b.textContent, 'Send');
   b.click();
   eq(sent, 2);
 });
@@ -146,9 +146,9 @@ test('thread: the note button takes a label', () => {
   eq(t.querySelector('.kit-note-line .kit-btn').textContent, 'Send');
 });
 
-test('thread: the note button defaults to Send note', () => {
+test('thread: the note button defaults to Send', () => {
   const t = thread({ id: 'a', name: 'n', messages: [], note: { ...noteBox(), send: () => {} } });
-  eq(t.querySelector('.kit-note-line .kit-btn').textContent, 'Send note');
+  eq(t.querySelector('.kit-note-line .kit-btn').textContent, 'Send');
 });
 
 test('thread: the column draws messages with their edge', () => {
@@ -212,8 +212,8 @@ test('thread: the agent has its line before it has said anything', () => {
 
 test('thread: each state has its word and its tone; an unknown one shows as itself', () => {
   const badge = state => { const b = thread({ id: 'a', agent: { state } }).querySelector('.kit-badge'); return [b.textContent, b.className.split(' ').at(-1)]; };
-  eq(['opening', 'asked', 'working', 'answered', 'needs_you', 'asleep'].map(badge),
-    [['opening', 't-wait'], ['asked', 't-wait'], ['working', 't-agent'], ['answered', 't-ok'], ['needs you', 't-you'], ['asleep', 'kit-badge']]);
+  eq(['opening', 'sent', 'working', 'answered', 'needs_you', 'asleep'].map(badge),
+    [['opening', 't-wait'], ['sent', 't-wait'], ['working', 't-agent'], ['answered', 't-ok'], ['needs you', 't-you'], ['asleep', 'kit-badge']]);
 });
 
 test('thread: the state and the button are on the agent\'s newest message, once', () => {

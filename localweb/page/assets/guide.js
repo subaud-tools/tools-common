@@ -3,8 +3,8 @@
 // the tool you're in first, with when to reach for it, when to skip it and
 // its asks, each with Copy; where it sits and pointers behind More, so a
 // first look fits one screen. Down the side, the installed tools, core first
-// and the rest folded under Also installed, then How they fit together and
-// one link to the whole family. When the page registered a tour (tour.js),
+// and the rest folded under Also installed, then How they fit together, The
+// words (what each word on the pages means) and one link to the whole family. When the page registered a tour (tour.js),
 // its own section offers Show me around. /_kit/guide/ shows it as a page.
 import { h } from './dom.js';
 import { sheet } from './sheet.js';
@@ -117,8 +117,8 @@ export function guideView(data, o = {}) {
       if (k === id) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     }
-    if (id === 'fit') {
-      main.replaceChildren(h('h2', {}, 'How they fit together'), md((data.fit || '').replace(/^# .*\n/, '')));
+    if (id === 'fit' || id === 'words') {
+      main.replaceChildren(h('h2', {}, picks.get(id).textContent), md((data[id] || '').replace(/^# .*\n/, '')));
     } else {
       const t = tools.find(x => x.name === id);
       main.replaceChildren(...(t ? toolSection(t) : [h('p', { class: 'kit-empty' }, 'No guide for this page.')]).filter(Boolean));
@@ -135,7 +135,7 @@ export function guideView(data, o = {}) {
         h('summary', { class: 'kit-label' }, 'Also installed'),
         h('ul', {}, light.map(t => h('li', {}, pickButton(t.name, t.name, t.beta)))))
       : null,
-    h('ul', {}, h('li', {}, pickButton('fit', 'How they fit together'))),
+    h('ul', {}, h('li', {}, pickButton('fit', 'How they fit together')), h('li', {}, pickButton('words', 'The words'))),
     h('a', { class: 'kit-guide-family', href: data.family || 'https://subaud.tools', target: '_blank', rel: 'noopener' }, 'All the tools at subaud.tools ›'));
 
   const first = tools.find(t => t.name === data.tool) ? data.tool : (tools[0] ? tools[0].name : 'fit');
@@ -152,28 +152,30 @@ async function load(url = GUIDE_URL) {
   return r.json();
 }
 
+// guideSheet is the Guide's sheet: Close at its top right, in reach while it
+// scrolls; Esc closes it too.
+function guideSheet(body) {
+  const s = sheet({ title: 'Guide', body });
+  s.el.classList.add('kit-guide-sheet');
+  // added once open, so the focus starts in the guide, not on Close
+  s.el.querySelector('.kit-sheet-head').append(h('button', { class: 'kit-btn kit-guide-close', type: 'button', onclick: () => s.close() }, 'Close'));
+  return s;
+}
+
 // openGuide loads the guide and opens it in a sheet over the page, offering
-// the page's registered tour. Esc closes it.
+// the page's registered tour.
 export async function openGuide(o = {}) {
-  let body;
   try {
     const data = await load(o.url);
-    let s = null;
-    body = guideView(data, { tour: o.tour === undefined ? registeredTour() : o.tour, copy: o.copy, onTour: () => s && s.close() });
-    s = sheet({ title: 'Guide', body });
-    s.el.classList.add('kit-guide-sheet');
+    const s = guideSheet(guideView(data, { tour: o.tour === undefined ? registeredTour() : o.tour, copy: o.copy, onTour: () => s.close() }));
     return s;
   } catch (e) {
-    body = h('p', { class: 'kit-empty' }, `The guide didn't load: ${e && e.message ? e.message : e}`);
-    const s = sheet({ title: 'Guide', body });
-    s.el.classList.add('kit-guide-sheet');
-    return s;
+    return guideSheet(h('p', { class: 'kit-empty' }, `The guide failed to load: ${e && e.message ? e.message : e}`));
   }
 }
 
 // guideAsks draws, in el, what an empty front page says: the page tool's
-// one-line summary, its asks each with Copy, and More in the Guide, which
-// opens the Guide. It loads the same /api/kit/guide the Guide does, so the two
+// asks each with Copy, and More in the Guide, which opens the Guide. It loads the same /api/kit/guide the Guide does, so the two
 // say the same thing. When the guide has no section for the tool, or doesn't
 // load, it leaves el as it was. It resolves to whether it drew.
 export async function guideAsks(el, o = {}) {
@@ -187,7 +189,6 @@ export async function guideAsks(el, o = {}) {
   if (!t) return false;
   const copy = o.copy || clip;
   el.replaceChildren(h('div', { class: 'kit-guide-asks-box' },
-    h('p', { class: 'kit-guide-summary' }, t.summary),
     h('div', { class: 'kit-label' }, 'Ask your agent'),
     h('ul', { class: 'kit-guide-asks' }, (t.asks || []).map(a => askRow(a, copy))),
     h('button', { class: 'kit-guide-asks-more', type: 'button', onclick: () => void openGuide({ url: o.url, copy: o.copy }) }, 'More in the Guide')));

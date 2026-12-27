@@ -109,11 +109,10 @@ func TestGuideAsksRenderAtDesktopAndPhone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var summary string
 	var asks int
 	for _, tl := range want.Tools {
 		if tl.Name == "diazo" {
-			summary, asks = tl.Summary, len(tl.Asks)
+			asks = len(tl.Asks)
 		}
 	}
 	for _, c := range []struct{ w, h int }{{1280, 900}, {390, 844}} {
@@ -136,15 +135,14 @@ func TestGuideAsksRenderAtDesktopAndPhone(t *testing.T) {
 				Width    int
 				Overflow bool
 				Drawn    bool
-				Summary  string
 				Asks     int
 				Errors   []string
 			}
 			if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &got); err != nil {
 				t.Fatalf("%v: %s", err, m[1])
 			}
-			if len(got.Errors) > 0 || got.Overflow || !got.Drawn || got.Width != c.w || got.Summary != summary || got.Asks != asks || asks == 0 {
-				t.Fatalf("at %d: %+v (want summary %q, %d asks)", c.w, got, summary, asks)
+			if len(got.Errors) > 0 || got.Overflow || !got.Drawn || got.Width != c.w || got.Asks != asks || asks == 0 {
+				t.Fatalf("at %d: %+v (want %d asks)", c.w, got, asks)
 			}
 			if dir := os.Getenv("KIT_GUIDE_SHOTS"); dir != "" {
 				shot(t, page, filepath.Join(dir, "asks-"+strconv.Itoa(c.w)+".png"), size)

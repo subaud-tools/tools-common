@@ -27,6 +27,9 @@
 // is a row of its own at the top, ticked and "not in the list", which
 // tick-all never counts or ticks; unticking it leaves its row until the next
 // setRepos. o.marked naming no ticked repo leaves the mark on the first.
+// valid() is false while the typed field holds words that would be left out
+// (no owner/name or GitHub link, or an org with no listed repo), so the page's
+// button can stop; o.onChange hears it change too.
 // scroll is the list's element: a wide sheet marks it kit-sheet-scroll.
 
 import { h } from './dom.js';
@@ -251,6 +254,17 @@ export function repoPick(o = {}) {
   prev.addEventListener('click', () => { page--; draw(); });
   next.addEventListener('click', () => { page++; draw(); });
 
+  // valid says whether the typed text names a repo, or an org with listed
+  // ones; nothing typed is fine.
+  const listedOf = org => (all || []).filter(r => ownerOf(r.name).toLowerCase() === org.toLowerCase());
+  const valid = () => {
+    if (!typedInput?.value.trim()) return true;
+    const p = parseRepo(typedInput.value);
+    return !!p && (!p.org || listedOf(p.org).some(r => !haveName(r.name)));
+  };
+  let wasValid = true;
+  let enter = null; // takes what the typed field holds, as Enter does
+
   if (typedInput) {
     const setError = text => { typedError.textContent = text || ''; };
     // While typing, a repo counts as chosen; an org link and a repo in the
@@ -260,12 +274,14 @@ export function repoPick(o = {}) {
       setError();
       const p = parseRepo(typedInput.value);
       const repo = p && p.repo && !haveName(p.repo) ? p.repo : '';
-      if (repo !== typedRepo) {
+      const was = wasValid;
+      wasValid = valid();
+      if (repo !== typedRepo || wasValid !== was) {
         typedRepo = repo;
         changed();
       }
     });
-    typedInput.addEventListener('change', () => {
+    enter = () => {
       const text = typedInput.value.trim();
       if (!text) return;
       const p = parseRepo(text);
@@ -274,7 +290,7 @@ export function repoPick(o = {}) {
         return;
       }
       if (p.org) {
-        const theirs = (all || []).filter(r => ownerOf(r.name).toLowerCase() === p.org.toLowerCase() && !haveName(r.name));
+        const theirs = listedOf(p.org).filter(r => !haveName(r.name));
         if (!theirs.length) {
           setError(`No listed repo belongs to ${p.org}.`);
           return;
@@ -289,10 +305,12 @@ export function repoPick(o = {}) {
         if (!r) return;
         tickRepo(r.name, true);
       }
+      setError();
       typedInput.value = '';
       typedRepo = '';
       changed();
-    });
+    };
+    typedInput.addEventListener('change', () => enter());
   }
 
   if (o.chosen || o.marked) start(o);
@@ -303,6 +321,7 @@ export function repoPick(o = {}) {
     scroll,
     chosen,
     marked,
+    valid,
     setRepos(list, s) {
       all = sorted(list || []);
       failure = '';
@@ -311,10 +330,16 @@ export function repoPick(o = {}) {
       findExtras();
       if (typedOnly) el.replaceChildren(...listParts, typedPart);
       typedOnly = false;
-      draw();
+      // A list can make an org link typed before it readable: one entered
+      // already (its error shows) is taken now, and onChange hears it.
+      const was = wasValid;
+      wasValid = valid();
+      if (wasValid && !was && typedError.textContent) enter();
+      else if (wasValid !== was) changed();
+      else draw();
     },
     failed(text) {
-      failure = text || "Your repos couldn't be listed.";
+      failure = text || 'Listing your repos failed.';
       if (typedOnly) el.replaceChildren(...listParts, typedPart);
       typedOnly = false;
       draw();

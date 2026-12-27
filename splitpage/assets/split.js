@@ -14037,10 +14037,10 @@ function startBar(session2, leave2, signedOut2) {
       }
       const why = (await res.text()).trim();
       pending = "";
-      say(res.status === 500 ? `Couldn’t start ${tool.name}: ${why}` : `Couldn’t open ${tool.name}: ${why}`);
+      say(res.status === 500 ? `Starting ${tool.name} failed: ${why}` : `Opening ${tool.name} failed: ${why}`);
     } catch {
       pending = "";
-      say(`Couldn’t reach the page’s server to show ${tool.name}.`);
+      say(`Opening ${tool.name} failed: no answer`);
     }
   };
   const onPress = (a, tool) => {
@@ -14092,10 +14092,9 @@ function startBar(session2, leave2, signedOut2) {
       pill.className = "kit-live kit-signedout";
       pill.dataset.state = "signin";
       pill.setAttribute("role", "status");
-      pill.style.display = "flex";
       const words = document.createElement("span");
       words.className = "kit-live-text";
-      words.textContent = going ? "Your billet sign-in ended: taking you to sign in…" : "Your billet sign-in ended:";
+      words.textContent = going ? "Your billet sign-in ended" : "Your billet sign-in ended:";
       pill.append(document.createElement("i"), words);
       if (!going) {
         const btn = document.createElement("button");
@@ -14453,10 +14452,13 @@ var notice = document.getElementById("stopped");
 var noticeText = document.getElementById("stopped-text");
 var startAgain = document.getElementById("start-again");
 var takeHere = document.getElementById("take-here");
+var reloadPage = document.getElementById("reload-page");
+reloadPage.addEventListener("click", () => location.reload());
 function showNotice(text, button = null) {
   noticeText.textContent = text;
   startAgain.hidden = button !== startAgain;
   takeHere.hidden = button !== takeHere;
+  reloadPage.hidden = button !== reloadPage;
   notice.hidden = false;
   button?.focus();
 }
@@ -14507,7 +14509,7 @@ var reconnect = () => {
 function sayServerGone() {
   if (serverGone) return;
   serverGone = true;
-  showNotice("The page’s server has stopped. Waiting for it to come back…");
+  showNotice("Server stopped");
   const ask = async () => {
     let res;
     try {
@@ -14567,8 +14569,8 @@ function draw() {
   termToggle.setAttribute("aria-pressed", String(shows));
   const pagesShow = state.narrow ? body.dataset.view === "pages" : state.layout !== "tabs-closed";
   if (tabs && bar) bar.draw(tabs.list(), pagesShow);
-  const left = state.layout === "tabs-closed" ? "Bring the tabs back" : "Close the terminal: the tabs fill the window";
-  const right = state.layout === "term-closed" ? "Bring the terminal back" : "Close the tabs: the terminal fills the window";
+  const left = state.layout === "tabs-closed" ? "Open the tabs" : "Close the terminal";
+  const right = state.layout === "term-closed" ? "Open the terminal" : "Close the tabs";
   closeTerm.title = left;
   closeTerm.setAttribute("aria-label", left);
   closeTabs.title = right;
@@ -14719,14 +14721,14 @@ function startTerminal() {
     if (serverGone) return;
     switch (ev.code) {
       case closeStopped:
-        showNotice("The session’s program has stopped.", canRestart ? startAgain : null);
+        showNotice("Session stopped", canRestart ? startAgain : null);
         return;
       case closeReplaced:
-        if (canTake) showNotice("Opened somewhere else.", takeHere);
-        else showNotice("Opened somewhere else: reload to show it here.");
+        if (canTake) showNotice("Opened somewhere else", takeHere);
+        else showNotice("Opened somewhere else", reloadPage);
         return;
       case closeNoSession:
-        showNotice("This session no longer exists.");
+        showNotice("Session ended");
         return;
     }
     try {
@@ -14740,9 +14742,12 @@ function startTerminal() {
       else if (Date.now() - since > 5e3) {
         tabs?.listen();
         connect();
-      } else term.write(`\r
-[${ev.reason || "connection lost"}: reload to reconnect]\r
+      } else {
+        term.write(`\r
+[${ev.reason || "connection lost"}]\r
 `);
+        showNotice("Connection lost", reloadPage);
+      }
     } catch {
       sayServerGone();
     }
@@ -14758,7 +14763,7 @@ function startTerminal() {
           term.focus();
           connect();
         } else {
-          showNotice(`Couldn’t start it again: ${await res.text()}`, startAgain);
+          showNotice(`Start failed: ${await res.text()}`, startAgain);
         }
       } catch {
         sayServerGone();

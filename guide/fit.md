@@ -4,25 +4,25 @@
 
 You never need to learn a tool's commands. You tell your agent what you want in plain words ("plan this with diazo", "let's use galley to edit this"), it runs the tool, and the tool opens a page in your browser. You read and decide on that page; your answer goes straight back to the agent.
 
-So when a page is waiting on you, answer it there, not in the terminal. And when you press Send and nothing happens, the session behind that page has usually ended: ask any session to reopen it.
+So when a page needs you, answer it there, not in the terminal. And when you press Send and nothing happens, the session behind that page has usually ended: ask any session to reopen it.
 
 ## Which tool for which job
 
 - **cast, for a session per piece of work.** Each piece of work gets its own terminal session with the agent in it, and you open each one from cast's page. Start here whenever you sit down to work on something.
 - **diazo, for anything you want to see before it's built.** The agent lays out the choices on diazo's page, you decide, and nothing is built until you approve a plan. It can also research a question and show its sources. A one-line fix with one obvious answer doesn't need it: just ask.
-- **billet, for work off your laptop.** billet gives a project a workspace, a machine in your own AWS account with your repos and the suite on it, which you open from a browser or your phone. Reach for it when work should keep running while your laptop sleeps, or when several people share a project.
+- **billet, for work off your device.** billet gives a project a workspace, a machine in your own AWS account with your repos and the suite on it, which you open from a browser or your phone. Reach for it when work should keep running while your device sleeps, or when several people share a project.
 - **galley, for writing people will read.** A README, a page or a spec goes to galley, where you mark it up and the agent revises it in rounds.
 - **kempt, to keep your device current.** Ask which tools are behind, and ask for the update. A new major version of a tool waits until you ask for it.
 
 ## Which kind of diazo work
 
-Work in diazo has a kind, which sets the stages its page walks through. You pick it on New…, or leave it at Agent picks and the agent picks it from what you wrote.
+Work in diazo has a kind, which sets the stages its page walks through. You pick it on New work, or leave it at Auto and the agent picks it from what you wrote.
 
-- **A feature** is a change you want built: a new page, a button that behaves differently, a redesign. Most work is a feature.
-- **An investigation** is for something broken that you can't explain. The agent collects facts and tests one explanation at a time; once the cause is confirmed, the fix goes to a new feature or is planned inside the investigation.
-- **A system design** is for an idea for a system of several parts while its shape is still open. You talk it through, and each part becomes a feature of its own when it's ready.
-- **A verification** checks that something already built works end to end, such as a release on a real device or a check you put off until later. The agent runs every check it can and asks you to answer the rest, each with two answers that say what you saw; if anything failed, you choose whether to fix it, and the failed checks are run again after the fix.
-- **Research** answers a question with sources, such as how an app handles refunds, and says what is still open. When you've read the findings, press Go. If the question was about an app in a repo, you can then have a feature map made from them: a guide to what an app does and how to check it.
+- **Build** is for a change you want built: a new page, a button that behaves differently, a redesign. Most work is this kind.
+- **Investigate** is for something broken that you can't explain. The agent collects facts and tests one explanation at a time; once the cause is confirmed, the fix goes to new work or is planned in this work.
+- **Design** is for an idea for a system of several parts while its shape is still open. You talk it through, and each part becomes work of its own when it's ready.
+- **Verify** checks that something already built works end to end, such as a release on a real device or a check you put off until later. The agent runs every check it can and asks you to answer the rest, each with two answers that say what you saw; if anything failed, you choose whether to fix it, and the failed actions are run again after the fix.
+- **Research** answers a question with sources, such as how an app handles refunds, and says what is still open. When you've read the findings, press Approve. If the question was about an app in a repo, you can then have a feature map made from them: a guide to what an app does and how to check it.
 
 Each kind is a package that kempt installs beside diazo: two files, one that sets its stages and one the agent reads to work it.
 

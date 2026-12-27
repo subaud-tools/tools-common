@@ -42,8 +42,8 @@ export function boxGrid({ groups, onMove }) {
       const menu = b.menu ? rowMenu({
         label: `More for ${b.title}`,
         items: [
-          { label: 'Move earlier', action: 'earlier', disabled: !prev, detail: prev ? `Puts it before ${prev.title}` : 'It is the first', run: () => onMove(b.key, g.key, i - 1) },
-          { label: 'Move later', action: 'later', disabled: !next, detail: next ? `Puts it after ${next.title}` : 'It is the last', run: () => onMove(b.key, g.key, i + 1) },
+          { label: 'Move earlier', action: 'earlier', disabled: !prev, run: () => onMove(b.key, g.key, i - 1) },
+          { label: 'Move later', action: 'later', disabled: !next, run: () => onMove(b.key, g.key, i + 1) },
           ...(b.menu.length ? [{ separator: true }, ...b.menu] : []),
         ],
       }) : null;

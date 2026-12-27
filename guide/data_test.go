@@ -2,6 +2,7 @@ package guide
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -74,5 +75,16 @@ func TestBetaTools(t *testing.T) {
 		if x.Beta != (x.Name == "sift") {
 			t.Errorf("%s: beta %v in the Guide data", x.Name, x.Beta)
 		}
+	}
+}
+
+// The definitions reach every tool's Guide: one text, with its title.
+func TestWordsIsInTheData(t *testing.T) {
+	d, err := Data("diazo", func(string) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(d.Words, "# Words on our pages\n") {
+		t.Fatalf("Words starts %.40q", d.Words)
 	}
 }

@@ -7,6 +7,7 @@ const data = () => ({
   tool: 'diazo',
   family: 'https://subaud.tools',
   fit: '# How they fit together\n\n## You ask\n\nYou tell your agent.',
+  words: '# Words on our pages\n\nA word means what this page says.\n\n| Word | Means |\n|---|---|\n| **Cancel** | Leave the question. |\n',
   tools: [
     { name: 'diazo', summary: 'The planning page.', core: true, asks: ['Plan this with diazo: ‹idea›.', 'What waits on me?'],
       when: '- A change with a choice.', skip: '- A one-line fix.', where: 'First.', pointers: '- **Decide on the page.**' },
@@ -67,6 +68,19 @@ test('guide: the side lists core tools, the rest folded under Also installed, an
   eq(family.getAttribute('href'), 'https://subaud.tools');
 });
 
+test('guide: The words, under How they fit together, shows the definitions as a table', () => {
+  const v = guideView(data());
+  fixture().append(v);
+  const pick = v.querySelector('[data-pick="words"]');
+  eq(pick.textContent, 'The words');
+  assert(v.querySelector('[data-pick="fit"]').compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING, 'under How they fit together');
+  pick.click();
+  const main = v.querySelector('.kit-guide-main');
+  eq(main.querySelector('h2').textContent, 'The words');
+  eq(main.querySelector('table td').textContent, 'Cancel');
+  assert(!text(main).includes('Words on our pages'), 'one title');
+});
+
 test('guide: another tool opens in the main pane, with its public guide page', () => {
   const v = guideView(data());
   fixture().append(v);
@@ -112,7 +126,28 @@ test('openGuide: loads /api/kit/guide into a dialog, and Esc closes it', async (
   }
 });
 
-test('bar: every page has Guide, left of the theme control, and it opens the guide', async () => {
+test('openGuide: Close, at its top right, closes it, also when the guide failed to load', async () => {
+  for (const answer of [() => new Response(JSON.stringify(data())), () => new Response('', { status: 500 })]) {
+    const real = window.fetch;
+    window.fetch = async () => answer();
+    try {
+      await openGuide();
+      const dlg = document.querySelector('.kit-guide-sheet');
+      const close = dlg.querySelector('.kit-guide-close');
+      eq(close.textContent, 'Close');
+      const r = close.getBoundingClientRect(), d = dlg.getBoundingClientRect();
+      assert(r.top - d.top < 30 && d.right - r.right < 40, `top right (${r.top - d.top}, ${d.right - r.right})`);
+      dlg.scrollTop = 400;
+      assert(close.getBoundingClientRect().top - d.top < 30, 'in reach however far it is read');
+      close.click();
+      assert(!document.querySelector('.kit-guide-sheet'), 'closed');
+    } finally {
+      window.fetch = real;
+    }
+  }
+});
+
+test('bar: every page has Guide, and it opens the guide', async () => {
   const real = window.fetch;
   window.fetch = async () => new Response(JSON.stringify(data()));
   try {
@@ -120,7 +155,6 @@ test('bar: every page has Guide, left of the theme control, and it opens the gui
     fixture().append(b.el);
     const g = b.el.querySelector('.kit-guide-btn');
     eq(g.textContent, 'Guide');
-    assert(g.compareDocumentPosition(b.themeControl) & Node.DOCUMENT_POSITION_FOLLOWING, 'left of theme');
     g.click();
     await new Promise(r => setTimeout(r, 30));
     const dlg = document.querySelector('.kit-guide-sheet');
@@ -143,13 +177,13 @@ async function withFetch(body, fn) {
   try { return await fn(); } finally { window.fetch = real; }
 }
 
-test('guideAsks: draws the page tool\'s summary and its asks, each with Copy', async () => {
+test('guideAsks: draws the page tool\'s asks, each with Copy', async () => {
   const el = fixture();
   const drawn = await withFetch(data(), () => guideAsks(el, { copy: async () => {} }));
   eq(drawn, true);
   eq(serve.asked, ['/api/kit/guide']);
   const box = el.querySelector('.kit-guide-asks-box');
-  eq(box.querySelector('.kit-guide-summary').textContent, 'The planning page.');
+  assert(!text(box).includes('The planning page.'), 'no line about the tool');
   eq([...box.querySelectorAll('.kit-guide-ask-text')].map(e => e.textContent), ['Plan this with diazo: ‹idea›.', 'What waits on me?']);
   eq([...box.querySelectorAll('.kit-guide-ask button')].map(e => e.textContent), ['Copy', 'Copy']);
   eq(box.querySelector('.kit-guide-asks-more').textContent, 'More in the Guide');
@@ -220,7 +254,7 @@ test('guide: beta tools\' picks in the side list carry " · beta"', () => {
   fixture().append(v);
   const picks = [...v.querySelectorAll('.kit-guide-side .kit-guide-pick')];
   eq(picks.map(b => [b.dataset.pick, q(b)?.textContent ?? null]),
-    [['casebook', ' · beta'], ['diazo', null], ['galley', null], ['sift', null], ['cull', ' · beta'], ['fit', null]]);
+    [['casebook', ' · beta'], ['diazo', null], ['galley', null], ['sift', null], ['cull', ' · beta'], ['fit', null], ['words', null]]);
 });
 
 const brandAfter = async (body, name = 'casebook') => withFetch(body, async () => {

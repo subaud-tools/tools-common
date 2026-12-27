@@ -12,7 +12,7 @@ asks:
 
 - Starting work in a workspace: one session per piece of work keeps each agent's terminal, notes and pages together.
 - Splitting a job in two: your agent can open a second session for part of it without taking over your screen.
-- Seeing what's running: which sessions are open, which agent is in each, and which are waiting on you.
+- Seeing what's running: which sessions are open, which agent is in each, and which need you.
 
 ## When to skip it
 
@@ -25,9 +25,9 @@ Underneath everything. Each session cast opens is where the rest happens: diazo,
 
 ## Pointers
 
-- **Come back to a session.** Open goes to a running one. After a restart, Restore brings a stopped one back in its folder, with its conversation if one was saved.
+- **Come back to a session.** Open goes to a running one. After a restart, Resume brings a stopped one back in its folder, with its conversation if one was saved.
 - **Your agent opens sessions without moving you.** A session it starts opens in the background; you switch to it when you're ready.
 - **One session per piece of work** is named ‹workspace›/‹work›, and that name is how other sessions address it.
 - **Pages open beside the terminal.** In cast's split view, the session's terminal is on the left and the tools' pages are tabs on the right.
-- **A session waiting on you glows** in cast's list, so you can see at a glance where you're needed.
+- **A session whose agent waits for you says needs you** in cast's list.
 - **Workspaces are folders you name once.** Ask your agent to add a folder to cast's list of workspaces.

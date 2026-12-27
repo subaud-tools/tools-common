@@ -714,7 +714,7 @@ if (phone) {
       await post('/api/test/drop');
       const notice = doc().getElementById('stopped');
       await until(() => !notice.hidden, 'the page says the server has stopped');
-      assert(notice.textContent.includes('has stopped'), notice.textContent);
+      assert(notice.textContent.includes('Server stopped'), notice.textContent);
       // billet's proxy answers for a server that is still away
       let asked = 0;
       win().fetch = () => { asked++; return Promise.resolve(new win().Response('', { status: 502 })); };
@@ -1032,7 +1032,7 @@ if (phone) {
     closeMenu();
     press('brand');
     await until(() => !note().hidden && rect('tool-note').width > 0 && noteText().includes('could not bind'), 'why cast did not start');
-    assert(noteText().startsWith('Couldn’t start cast: '), `a failed start says: ${noteText()}`);
+    assert(noteText().startsWith('Starting cast failed: '), `a failed start says: ${noteText()}`);
     assert(tabsClosed(), 'a press changed the layout');
     note().click();
     await until(() => note().hidden, 'a click puts the note away');
@@ -1044,7 +1044,7 @@ if (phone) {
     await post('/api/test/tool-answer', { Status: 409, Text: 'splitpage: the tool isn\'t running, and this host can\'t start it' });
     press('cast');
     await until(() => !note().hidden && noteText().includes('can\'t start it'), 'the refusal shows');
-    assert(noteText().startsWith('Couldn’t open cast: '), `a 409 says: ${noteText()}`);
+    assert(noteText().startsWith('Opening cast failed: '), `a 409 says: ${noteText()}`);
     note().click();
     await until(() => note().hidden, 'a click puts the note away');
   });
@@ -1094,7 +1094,7 @@ if (phone) {
 
   test('× leaves the split page for the tab showing on the right', async () => {
     const x = termX();
-    assert(x.title === 'Close the split page: show this page on its own' && x.getAttribute('aria-label') === x.title, `× says: ${x.title}`);
+    assert(x.title === 'Close the split page' && x.getAttribute('aria-label') === x.title, `× says: ${x.title}`);
     const back = win().location.href;
     // On the split page's own origin, so the frame's address can be read once it lands.
     const address = `${location.origin}/test/one.html?leave`;
@@ -1136,7 +1136,8 @@ if (phone) {
     assert(!here || here.hidden, 'Show it here offered with no take');
     assert(doc().getElementById('start-again').hidden, 'Start it again offered on 4409');
     const text = doc().getElementById('stopped-text').textContent;
-    assert(text.includes('reload to show it here'), `notice: ${text}`);
+    assert(text === 'Opened somewhere else', `notice: ${text}`);
+    assert(!doc().getElementById('reload-page').hidden, 'Reload shows it here');
     await load(); // a fresh connection for the next test
   });
 
@@ -1209,7 +1210,7 @@ if (phone) {
     assert(pills().length === 1, `${pills().length} pills`);
     const after = screen();
     assert(after.trimEnd() === before.trimEnd(), `the terminal was written to: ${JSON.stringify(after.slice(before.trimEnd().length))}`);
-    assert(!after.includes('reload to reconnect') && !after.includes('<'), 'no raw answer in the terminal');
+    assert(!after.includes('connection lost') && !after.includes('<'), 'no raw answer in the terminal');
     const p = pills()[0];
     assert(p.classList.contains('kit-signedout') && p.dataset.state === 'signin', 'the red signed-out pill');
     const words = p.querySelector('.kit-live-text').textContent;

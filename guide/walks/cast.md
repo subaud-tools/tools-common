@@ -36,7 +36,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press sessions.
-These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. A session waiting on you is marked needs you, so you can see where you're wanted. After a restart, Restore brings a stopped one back in its folder, and its agent picks up the conversation if one was saved.
+These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. A session that needs you says so. After a restart, Resume brings a stopped one back in its folder, and its agent picks up the conversation if one was saved.
 
 ## 4
 tool: cast
@@ -63,7 +63,7 @@ These are the folders cast knows. A folder of workspaces, like your GitHub folde
 learned: A session is a terminal for one piece of work in one workspace, and it keeps running when you close its window.
 learned: In Chrome a session has its pages beside it; on macOS, Ghostty shows it as a plain terminal. It shows in one at a time.
 learned: cast's page lists your workspaces and your sessions, running or stopped.
-learned: After a restart, Restore brings a stopped session back, with its conversation if one was saved.
+learned: After a restart, Resume brings a stopped session back, with its conversation if one was saved.
 learned: A workspace is one folder that can hold several repos, so one session can work across them.
 next: Plan a small change on diazo's page.
 next_tool: diazo

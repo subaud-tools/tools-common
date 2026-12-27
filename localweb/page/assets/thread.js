@@ -27,7 +27,7 @@ function linkTo(l) {
 // AGENT_STATES are where a thread's agent stands: each one's words and tone.
 const AGENT_STATES = {
   opening: ['opening', 'wait'],
-  asked: ['asked', 'wait'],
+  sent: ['sent', 'wait'],
   working: ['working', 'agent'],
   answered: ['answered', 'ok'],
   needs_you: ['needs you', 'you'],
@@ -93,7 +93,7 @@ function copyLink(key, target) {
 // key, when given, copies a link to #<link> (default the id); readOnly leaves it
 // plain text and draws no note box. note is { el, box, send, label }: el goes in
 // the column, and Enter in box or the note's button (labelled label, default
-// Send note) calls send. attachments and
+// Send) calls send. attachments and
 // render reach each message, as threadMessage takes them. actions are
 // link-buttons at the name's right end (Close), and status, a node or several (a
 // workingLine, an error's line), sits between the messages and the note box.
@@ -117,6 +117,6 @@ export function thread(o) {
       : h('p', { class: 'kit-empty' }, 'No messages yet.'),
     o.status ?? null,
     note
-      ? h('div', { class: 'kit-note-line' }, note.el, buttons([{ label: note.label || 'Send note', run: note.send }]))
+      ? h('div', { class: 'kit-note-line' }, note.el, buttons([{ label: note.label || 'Send', run: note.send }]))
       : null);
 }

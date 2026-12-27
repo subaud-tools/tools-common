@@ -4,7 +4,7 @@ import { buttons, h } from './dom.js';
 import { submitOnEnter } from './enter.js';
 
 // makeRow is one draft ({ id, quote, text, meta }): the item it quotes, its words
-// in a box, edit and delete. Escape in the box puts back the words last saved. The row marks itself when pressed, so onSelect needn't
+// in a box, edit and discard. Escape in the box puts back the words last saved. The row marks itself when pressed, so onSelect needn't
 // redraw. update takes what the tool now says of the draft without touching
 // words the reader hasn't saved; forget lets the words go unsaved when the row leaves.
 function makeRow({ draft, on, onEdit, onDelete, onSelect }) {
@@ -51,7 +51,7 @@ function makeRow({ draft, on, onEdit, onDelete, onSelect }) {
     box.setSelectionRange(end, end);
     li.classList.add('editing');
   };
-  const foot = buttons([{ label: 'Edit', run: startEdit }, { label: 'Delete', run: () => {
+  const foot = buttons([{ label: 'Edit', run: startEdit }, { label: 'Discard', run: () => {
     forget(); // the words go with the draft: its leaving the page must not save them
     if (onDelete) onDelete(id);
   } }]);

@@ -56,7 +56,7 @@ async function resize(doc, w) {
 }
 
 const shown = n => n.getBoundingClientRect().width > 0;
-const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl];
 const status = b => b.el.querySelector('.kit-status') || b.el.querySelector('.kit-bar-tray .kit-status');
 // need: the bar's width with every part on its line unfolded, on this
 // machine's fonts

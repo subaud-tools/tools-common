@@ -84,6 +84,19 @@ test('tags: a refused add keeps what was typed', async () => {
   eq(parts(later).input.value, '');
 });
 
+test('tags: what is typed while an add is pending stays', async () => {
+  let done;
+  const el = tagAdd({ id: 'typed-meanwhile', onAdd: () => new Promise(r => { done = r; }) });
+  fixture().append(el);
+  const { input, add } = parts(el);
+  type(input, 'muda');
+  add.click();
+  type(input, 'galley');
+  done(true);
+  await new Promise(r => setTimeout(r, 0));
+  eq(input.value, 'galley');
+});
+
 test('tags: a second add while one is pending does nothing', async () => {
   const got = [];
   let done;
@@ -103,17 +116,17 @@ test('tags: a second add while one is pending does nothing', async () => {
   eq(got, ['muda', 'muda'], 'once it settles, Add adds again');
 });
 
-test('tags: a pick empties what was typed', async () => {
+test('tags: a pick leaves what was typed', async () => {
   const got = [];
-  const el = tagAdd({ id: 'pick-empties', picks: vals('billet', 'tackle'), onAdd: v => { got.push(v); } });
+  const el = tagAdd({ id: 'pick-leaves', picks: vals('billet', 'tackle'), onAdd: v => { got.push(v); } });
   fixture().append(el);
   const { input, picks } = parts(el);
   type(input, 'bil');
   eq(shown(picks), ['billet']);
   picks[0].click();
   eq(got, ['billet']);
-  eq(input.value, '');
-  eq(shown(picks), ['billet', 'tackle'], 'every pick shows again');
+  eq(input.value, 'bil');
+  eq(shown(picks), ['billet']);
   const kept = tagAdd({ id: 'pick-refused', picks: vals('billet'), onAdd: () => Promise.resolve(false) });
   fixture().append(kept);
   type(parts(kept).input, 'bil');

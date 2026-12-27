@@ -292,8 +292,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--kit-ok); }
 .kit-live[data-state="polling"] i { background: var(--kit-wait); }
 .kit-live[data-state="down"] i { background: var(--kit-danger); }
-.kit-live[data-state="stale"] { color: var(--kit-muted); }
-.kit-live[data-state="stale"] i { background: var(--kit-muted); }
+.kit-live:is([data-state="stale"], [data-state="newer"]) { color: var(--kit-muted); }
+.kit-live:is([data-state="stale"], [data-state="newer"]) i { background: var(--kit-muted); }
 /* signed out: the pill holds its Sign in again button, then the line after the press. */
 .kit-live.kit-signedout { color: var(--kit-danger); border-color: var(--kit-danger); }
 .kit-live.kit-signedout i { background: var(--kit-danger); }
@@ -350,10 +350,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar[data-pick] > .kit-primary[data-kept] { min-width: min(var(--kit-kept), 45vw); }
 .kit-bar[data-pick] > .kit-primary[data-kept]:has(+ .kit-primary-ways) { min-width: min(var(--kit-kept), calc(45vw - 27px)); }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
-   placed under it, holds the live pill, Guide and theme, with the status
+   placed under it, holds the live pill and Guide, with the status
    first while the bar is folded. Its dot takes the live pill's tone: none
-   while live, amber polling, red down or signed out, muted for the
-   newer-build notice. */
+   while live, amber polling, red down, muted for a newer version. */
 .kit-bar-more { display: block; flex: none; }
 .kit-bar-more-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
 .kit-bar-more-btn[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
@@ -363,8 +362,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-more-dot { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid var(--kit-bg); border-radius: 50%; }
 .kit-bar-more-dot[data-state="live"] { display: none; }
 .kit-bar-more-dot[data-state="polling"] { background: var(--kit-wait); }
-.kit-bar-more-dot:is([data-state="down"], [data-state="signedout"]) { background: var(--kit-danger); }
-.kit-bar-more-dot[data-state="stale"] { background: var(--kit-muted); }
+.kit-bar-more-dot[data-state="down"] { background: var(--kit-danger); }
+.kit-bar-more-dot:is([data-state="stale"], [data-state="newer"]) { background: var(--kit-muted); }
 .kit-bar-tray {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   min-width: 160px; padding: 10px; color: var(--kit-fg);
@@ -374,8 +373,12 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-tray[popover] { position: fixed; inset: auto; margin: 0; overflow: hidden auto; overscroll-behavior: contain; }
 .kit-bar-tray > .kit-status { margin-left: 0; overflow-wrap: anywhere; }
 .kit-bar-tray > .kit-bar-tray-line { align-self: stretch; margin: 0; border: 0; border-top: 1px solid var(--kit-line); }
-/* what the ⋯ holds is never on the bar's line: the tray shows it */
-.kit-bar > :is(.kit-live, .kit-guide-btn, .kit-bar-theme) { display: none; }
+/* what the ⋯ holds is never on the bar's line: the tray shows it. Signed out,
+   the pill stands on the line with its Sign in: its words give way first. */
+.kit-bar > :is(.kit-live:not(.kit-signedout), .kit-guide-btn) { display: none; }
+.kit-bar > .kit-signedout { min-width: 0; white-space: nowrap; }
+.kit-bar > .kit-signedout > :is(i, .kit-signin) { flex: none; }
+.kit-bar > .kit-signedout > :is(.kit-live-text, .kit-signin-note) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the bar folded: wherever its parts don't fit its line unfolded, dom.js
    bar sets data-fold, at any width, and the status goes into the ⋯; it
    clears once they fit again. The also-open stays. Only the fold is keyed on
@@ -395,6 +398,14 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   .kit-primary { flex: none; padding: 7px 12px; white-space: nowrap; }
   .kit-primary-ways { margin-left: -6px; }
   .kit-bar > .kit-bar-ws { display: none; }
+  /* signed out, nothing else on the page works: Sign in alone, and what a
+     press on it answered takes the room the sections had */
+  .kit-bar:has(> .kit-signedout) > :is(.kit-also, .kit-primary, .kit-primary-ways, .kit-bar-account) { display: none; }
+  .kit-bar:has(.kit-signin-note) > :is(.kit-bar-sections, .kit-bar-section-pick:not([hidden])) { display: none; }
+  .kit-bar > .kit-signedout:has(> :is(.kit-signin, .kit-signin-note)) { border: 0; padding: 0; line-height: 1.3; }
+  .kit-bar > .kit-signedout:has(> :is(.kit-signin, .kit-signin-note)) > :is(i, .kit-live-text) { display: none; }
+  .kit-bar > .kit-signedout > .kit-signin { padding: 6px 12px; }
+  .kit-bar > .kit-signedout > .kit-signin-note { white-space: normal; }
   .kit-bar > .kit-bar-sections {
     display: flex; gap: 4px; flex: 0 1 auto; min-width: 0;
     overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
@@ -1048,6 +1059,11 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 .kit-msg { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .kit-msg-line { font: 12.5px/1.5 var(--kit-sans); color: var(--kit-muted); }
 .kit-approve > .kit-msg-line { margin: 8px 0 0; }
+
+/* a box and its answers: the box, then one row of them (answers.js) */
+.kit-answers { display: flex; flex-direction: column; gap: var(--kit-gap-tight); }
+.kit-answers > .kit-draft-box { flex: none; }
+.kit-answers > .kit-draft-box > .kit-draft { display: block; }
 .kit-pill[data-state] { border: 1px solid transparent; }
 .kit-pill[data-state="sent"] { color: var(--kit-wait); background: color-mix(in srgb, var(--kit-wait) 10%, transparent); }
 .kit-pill[data-state="with_agent"] { color: var(--kit-agent); border-color: var(--kit-agent); }
@@ -1688,7 +1704,8 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px;
   border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-card);
 }
-.kit-sendbar-count { font: var(--kit-size-meta) var(--kit-mono); white-space: nowrap; margin-right: auto; }
+.kit-sendbar-count { font: var(--kit-size-meta) var(--kit-mono); white-space: nowrap; }
+.kit-sendbar > .kit-sendbar-discard { margin-right: auto; }
 .kit-sendbar-hint { color: var(--kit-muted); font-size: var(--kit-size-control); flex: 1 1 100%; order: 3; }
 .kit-sendbar .kit-btns { flex: 0 1 auto; gap: 8px; }
 
@@ -2151,7 +2168,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-call-name { font-size: var(--kit-size-body); }
 /* a lone call (a call's own card) has no rule, and its buttons sit as a card's */
 .kit-call > .kit-btns { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
-.kit-calls .kit-call > .kit-btns { margin-top: 8px; }
+.kit-call > .kit-answers { margin-top: 12px; }
+.kit-calls .kit-call > :is(.kit-btns, .kit-answers) { margin-top: 8px; }
 .kit-evidence { margin: 4px 0; padding-left: 16px; font-size: var(--kit-size-body); }
 /* a source line (sourceLine): under its text, tags first, then short links and words */
 .kit-source-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 3px; font: 11.5px var(--kit-mono); color: var(--kit-muted); overflow-wrap: anywhere; min-width: 0; }
@@ -2163,6 +2181,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-output { font: var(--kit-size-meta) var(--kit-mono); white-space: pre-wrap; margin: 4px 0; }
 .kit-evidence-fold { margin-top: 16px; }
 .kit-decision .kit-card-body > .kit-btns { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
+.kit-decision .kit-card-body > .kit-answers { margin-top: 12px; }
 
 /* a Record (record.js): the band across the page, then index | tabs | thread,
    each column scrolling by itself. A tab not open is laid out out of sight,
@@ -2278,7 +2297,11 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 /* A wide sheet: the installed tools down the side, the one picked in the
  * main pane. At 640 wide or less the side sits above the main pane. */
 .kit-sheet.kit-guide-sheet { top: 5vh; width: min(960px, 96vw); max-height: 90vh; padding: 0; gap: 0; }
-.kit-guide-sheet > .kit-sheet-head { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--kit-line); }
+.kit-guide-sheet > .kit-sheet-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
+  margin: 0; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--kit-line); background: var(--kit-card);
+}
+.kit-guide-close { text-transform: none; letter-spacing: normal; }
 .kit-guide-sheet > .kit-sheet-body { margin: 0; }
 .kit-guide { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; }
 .kit-guide-side { border-right: 1px solid var(--kit-line); padding: 14px 12px; font-size: var(--kit-size-body); }
@@ -2296,6 +2319,10 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-guide-main { padding: 18px 24px 22px; overflow-wrap: anywhere; }
 .kit-guide-main h2 { margin: 0 0 4px; font-size: 20px; }
 .kit-guide-main h3 { margin: 18px 0 6px; font-size: var(--kit-size-control); text-transform: uppercase; letter-spacing: 0.06em; color: var(--kit-muted); }
+/* The words: a table per group, read down its first column */
+.kit-guide-main table { width: 100%; margin: 0 0 26px; border-collapse: collapse; font-size: var(--kit-size-body); }
+.kit-guide-main :is(th, td) { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--kit-line); text-align: left; vertical-align: top; }
+.kit-guide-main td > strong { white-space: nowrap; }
 .kit-guide-summary { margin: 0 0 6px; font-size: 15px; }
 .kit-guide-asks { list-style: none; margin: 0; padding: 0; }
 .kit-guide-ask {
@@ -2309,7 +2336,6 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-guide-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 /* guideAsks: an empty front page's summary and asks, and a link to the Guide */
 .kit-guide-asks-box { max-width: 640px; margin: 24px auto; padding: 18px 20px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-panel); overflow-wrap: anywhere; }
-.kit-guide-asks-box .kit-guide-summary { margin: 0 0 14px; }
 .kit-guide-asks-box .kit-label { margin: 0 0 6px; }
 .kit-guide-asks-more {
   margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kit-size-body);

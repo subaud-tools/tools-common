@@ -162,7 +162,7 @@ test('tree: a lazy branch that starts open and fails says so once, and tries aga
   await new Promise(r => setTimeout(r, 0));
   await new Promise(r => setTimeout(r, 0));
   eq(n, 1, 'one call, no loop');
-  eq(item(t.el, 'lm').querySelector('.kit-tree-group').textContent, "Couldn't load: offline");
+  eq(item(t.el, 'lm').querySelector('.kit-tree-group').textContent, "Failed to load: offline");
   t.toggle('lm', false);
   t.toggle('lm', true);
   eq(n, 2);

@@ -3,7 +3,8 @@
 // signed-in person's open asks on the page's own host (GET /_billet/asks)
 // every two seconds while the page is visible, and once more when it comes
 // back. An ask in the feed with no sheet open opens one, the oldest first:
-// its name read-only and one password field. Save puts the value straight to
+// its name read-only and one password field. Save puts the value (with none
+// it stays on the box) straight to
 // billet's API at the place's home origin (PUT /api/me/secrets/<name>, with
 // billet's cookie and its X-Billet change header), never to the tool, a URL,
 // storage or the answer; on a 2xx it answers the ask saved on the page's own
@@ -14,7 +15,7 @@
 // timed out) closes at the next poll.
 //
 // It listens only with a hosted place: home an absolute http(s) address.
-// Anything else, a device or a laptop's own pages, makes no request. Only the
+// Anything else, a device's own pages, makes no request. Only the
 // top window listens: the bar starts it only there (a page inside cast's
 // split page leaves it to the split page, which starts it itself), and one
 // listener runs per window.
@@ -133,30 +134,41 @@ export function listenForAsks(o = {}) {
         h('p', null, 'Your agent in ', h('b', null, ask.workspace || o.workspace || ''), `${work} asked for this${why}${end}`),
         name.el,
         value.el,
-        h('p', { class: 'kit-field-hint' }, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Settings page.'),
       ],
       actions: [{ label: 'Save', fill: true, run: () => void save() }, { label: 'Cancel', run: cancel }],
       canDismiss: () => false,
     });
-    const saveBtn = s.el.querySelector('.kit-btns .kit-btn');
     const mine = { ask, sheet: s, input: value.input };
     open = mine;
     value.input.focus();
 
+    // While a save is out, the value and both buttons are off: what is sent is
+    // what stands there, and nothing else answers the ask.
+    function saving(on) {
+      busy = on;
+      value.input.disabled = on;
+      s.setAction(0, { disabled: on });
+      s.setAction(1, { disabled: on });
+    }
+
     async function save() {
       if (busy || open !== mine) return;
-      busy = true;
-      saveBtn.disabled = true;
+      if (!value.input.value.trim()) {
+        value.input.focus();
+        return;
+      }
+      saving(true);
       s.error();
       const r = await vaultSave({ home: o.home, name: ask.name, value: mine.input.value, tool: o.tool || '', fetch: doFetch });
-      busy = false;
-      saveBtn.disabled = false;
+      saving(false);
       if (r.ok) {
         if (open === mine) close();
         void answer(ask, 'saved');
         return;
       }
-      if (open === mine) s.error(`billet couldn't save it: ${r.error}`);
+      if (open !== mine) return;
+      s.error(`Not saved: ${r.error}`);
+      value.input.focus();
     }
 
     function cancel() {

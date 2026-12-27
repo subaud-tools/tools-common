@@ -8,7 +8,7 @@ const root = document.getElementById('app');
 // Read before anything is drawn into the file it copies.
 const carried = embeddedData('kit-record');
 const b = bar({ brand: { name: 'kitdemo' } });
-initTheme('kitdemo', b.themeControl);
+initTheme('kitdemo');
 root.append(b.el);
 demoRecord(root, carried.data);
 document.body.dataset.ok = '1';

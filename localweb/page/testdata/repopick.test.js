@@ -398,3 +398,30 @@ function text2lines(p, name) {
   const r = [...p.scroll.querySelectorAll('.kit-repo-row')].find(x => x.dataset.name === name);
   return r.querySelector('.kit-repo-name > span').getClientRects().length > 1 || r.querySelector('.kit-repo-name > span').getBoundingClientRect().height > 24;
 }
+
+test('repoPick: valid is false while the typed name would be left out, and the tool hears it change', () => {
+  const heard = [];
+  const p = make({ typed: true, onChange: () => heard.push(p.valid()) });
+  assert(p.valid(), 'nothing typed');
+  type(p, 'tools-common', true);
+  assert(!p.valid(), 'not owner/name');
+  type(p, 'subaud/tools-common');
+  assert(p.valid());
+  type(p, 'https://github.com/nobody', true);
+  assert(!p.valid(), 'an org with no listed repo');
+  type(p, '');
+  assert(p.valid());
+  eq(heard, [false, true, false, true]);
+});
+
+test('repoPick: an org link typed while the repos load is heard once they come, its repos chosen if it was entered', () => {
+  for (const entered of [false, true]) {
+    const heard = [];
+    const p = make({ typed: true, repos: null, onChange: s => heard.push([p.valid(), s.chosen]) });
+    type(p, 'https://github.com/acme', entered);
+    eq(heard, [[false, []]]);
+    p.setRepos([{ name: 'acme/shop', updated: '2026-01-01T00:00:00Z' }]);
+    eq(heard.slice(1), [[true, entered ? ['acme/shop'] : []]], `entered: ${entered}`);
+    eq(typedError(p).textContent, '');
+  }
+});

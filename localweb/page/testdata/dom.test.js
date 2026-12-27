@@ -4,8 +4,8 @@ import { rowSlots } from '/_kit/frontpage.js';
 import { joinedSwitch } from '/_kit/switch.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
-import { fakeFetch, fakeTimers, flush } from './fakes.js';
-import { initTheme } from '/_kit/theme.js';
+import { live } from '/_kit/live.js';
+import { fakeFetch, fakeTimers, fakeEventSource, flush } from './fakes.js';
 
 const cs = el => getComputedStyle(el);
 
@@ -63,7 +63,7 @@ test('dom: bar', () => {
   eq(pill.textContent, 'offline');
   b.setStatus('offline · 2 queued');
   eq(el.querySelector('.kit-status').textContent, 'offline · 2 queued');
-  assert(b.themeControl && b.themeControl.textContent === 'Light / dark', 'theme control reads Light / dark');
+  assert(!el.textContent.includes('Light / dark') && !('themeControl' in b), 'the bar has no theme control: it is set in Kempt');
 });
 
 test('dom: bar setSections redraws the sections in place', () => {
@@ -455,12 +455,57 @@ test('dom: setLive labels without a staleText', () => {
   eq(t.el.querySelector('.kit-live').textContent, 'live', 'staleText only for stale');
 });
 
-// The newer-build notice keeps the tool's text and offers no sign-in.
-test('dom: setLive stale with text is the newer-build notice', () => {
-  const b = bar({ brand: { name: 'x' }, staleText: 'restarted' });
-  b.setLive('stale', 'a newer x is installed');
+test('dom: setLive newer reads New version with Reload, which reloads the page', () => {
+  let reloads = 0;
+  const b = bar({ brand: { name: 'x' }, signIn: { reload: () => reloads++ } });
+  b.setLive('newer', 'a newer x is installed');
   const pill = b.el.querySelector('.kit-live');
-  eq([pill.dataset.state, pill.textContent], ['stale', 'a newer x is installed']);
+  eq([pill.dataset.state, pill.querySelector('.kit-live-text').textContent, pill.querySelector('button').textContent], ['newer', 'New version', 'Reload']);
+  assert(!pill.classList.contains('kit-signedout'), 'not the signed-out look');
+  pill.querySelector('button').click();
+  eq(reloads, 1);
+  const reload = pill.querySelector('button');
+  for (const s of ['live', 'polling', 'down']) b.setLive(s);
+  assert(pill.querySelector('button') === reload, 'the same button through every later state, so a press on it holds');
+  eq([pill.dataset.state, b.moreControl.querySelector('.kit-bar-more-dot').dataset.state], ['newer', 'newer']);
+});
+
+test('dom: signed out wins over a newer version, which is there again once back in', () => {
+  const b = bar({ brand: { name: 'x' } });
+  const pill = b.el.querySelector('.kit-live');
+  const words = () => pill.querySelector('.kit-live-text')?.textContent;
+  b.setLive('newer');
+  b.setLive('stale');
+  eq([words(), pill.classList.contains('kit-signedout')], ['Signed out:', true]);
+  b.setLive('newer');
+  eq(words(), 'Signed out:', 'heard while signed out, it waits');
+  b.setLive('live');
+  eq([words(), pill.classList.contains('kit-signedout')], ['New version', false]);
+});
+
+test('dom: setLive newer from live\'s onNewBuild is all a tool does: later connection updates keep it', async () => {
+  const b = bar({ brand: { name: 'x' } });
+  const f = fakeFetch(), timers = fakeTimers(), es = fakeEventSource();
+  const l = live({
+    events: '/api/events', poll: '/api/poll', onEvent() {}, onStatus: s => b.setLive(s), onNewBuild: () => b.setLive('newer'),
+    EventSource: es.FakeES, fetch: f.fetch, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
+  });
+  try {
+    es.last().emitError();
+    f.queue.push(f.json({ cursor: '2', events: [{ type: 'stale' }] }));
+    timers.tick();
+    await flush();
+    es.last().emitOpen();
+    eq(b.el.querySelector('.kit-live .kit-live-text')?.textContent, 'New version');
+  } finally { l.stop(); }
+});
+
+// A tool's own words for a server that is gone, with no sign-in.
+test('dom: setLive stale with text keeps the tool\'s text', () => {
+  const b = bar({ brand: { name: 'x' } });
+  b.setLive('stale', 'stopped');
+  const pill = b.el.querySelector('.kit-live');
+  eq([pill.dataset.state, pill.textContent], ['stale', 'stopped']);
   eq(pill.querySelector('button'), null, 'no Sign in again');
   assert(!pill.classList.contains('kit-signedout'), 'not the signed-out look');
 });
@@ -481,7 +526,7 @@ test('dom: Sign in again posts /signin with the page and says a tab opened', asy
   eq(JSON.parse(init.body), { page: location.pathname + location.search + location.hash });
   const pill = b.el.querySelector('.kit-live');
   eq(pill.querySelector('button'), null, 'the button is gone');
-  eq(pill.querySelector('.kit-signin-note')?.textContent, 'Opened a signed-in tab.');
+  eq(pill.querySelector('.kit-signin-note')?.textContent, 'Opened a signed-in tab');
   eq(pill.querySelector('.kit-live-text').textContent, 'Signed out:', 'still signed out');
 });
 
@@ -536,16 +581,16 @@ test('dom: Sign in again reloads when close leaves the page open', async () => {
   eq([p.seen.closes, p.seen.reloads], [1, 1], 'reloaded');
 });
 
-test('dom: Sign in again stops after a minute of 401s and says to close this tab', async () => {
+test('dom: Sign in again stops after a minute of 401s', async () => {
   const p = pressed(f => [f.text(null, 204), ...Array.from({ length: 60 }, () => f.text('token required', 401))]);
   await flush();
   for (let i = 0; i < 60; i++) {
-    eq(p.note(), 'Opened a signed-in tab.', `still checking at ${i}s`);
+    eq(p.note(), 'Opened a signed-in tab', `still checking at ${i}s`);
     p.timers.tick();
     await flush();
   }
   eq(p.f.calls.length, 61, 'sixty checks');
-  eq(p.note(), 'Opened a signed-in tab. You can close this one.');
+  eq(p.note(), 'Opened a signed-in tab');
   eq(p.timers.pending.size, 0, 'no more checks');
   eq([p.seen.closes, p.seen.reloads], [0, 0]);
 });
@@ -553,7 +598,7 @@ test('dom: Sign in again stops after a minute of 401s and says to close this tab
 test('dom: a failed Sign in again shows the failure and starts no checks', async () => {
   const p = pressed(f => [f.text('', 500)]);
   await flush();
-  eq(p.note(), 'Could not open a tab (HTTP 500). Ask your session for a link.');
+  eq(p.note(), 'Sign-in failed (HTTP 500). Ask your session for a link.');
   eq(p.timers.pending.size, 0, 'no checks');
   eq(p.f.calls.length, 1);
 });
@@ -700,7 +745,7 @@ test('dom: bar also-open list shows every item in full, and a row click runs it'
 
 test('dom: messagePill shows each state\'s label with the line under it', () => {
   const labels = {
-    sent: 'sent', with_agent: 'with the agent', working: 'working', answered: 'answered',
+    sent: 'sent', with_agent: 'sent', working: 'working', answered: 'answered',
     declined: 'declined', failed: 'failed', no_reply: 'no reply',
   };
   for (const [state, label] of Object.entries(labels)) {
@@ -1196,12 +1241,12 @@ const resized = async (doc, w) => {
 // joins them only while the bar is folded.
 // the bar fits itself a microtask after it is put on the page
 const settle = () => new Promise(r => setTimeout(r, 0));
-const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl];
 const dot = b => b.moreControl.querySelector('.kit-bar-more-dot');
 const closeTray = doc => doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 for (const w of [1280, 390]) {
-  test(`dom: the bar at ${w}px shows its ⋯, holding the live state, Guide and Light / dark; the also-open stays on the bar`, async () => {
+  test(`dom: the bar at ${w}px shows its ⋯, holding the live state and Guide; the also-open stays on the bar`, async () => {
     const doc = await bandWindow(w);
     const b = bar({ brand: { name: 'diazo', href: '/' }, sections: [{ id: 'plans', label: 'Plans', count: 7 }], primary: { label: 'New plan', run() {} } });
     b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', tone: 'you', onClick() {} }, { label: 'three', onClick() {} }]);
@@ -1226,12 +1271,11 @@ for (const w of [1280, 390]) {
       }
       assert(b.moreControl.compareDocumentPosition(b.el.querySelector('.kit-primary')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the ⋯ is before the primary');
       insideWindow(doc, b.el, `${w}`);
-      eq(b.themeControl.textContent, 'Light / dark', 'the theme control reads Light / dark');
       b.moreControl.click();
       const tray = b.el.querySelector('.kit-bar-tray');
       assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
-      eq([...tray.children].map(c => c.tagName === 'HR' ? 'line' : c === b.guideControl ? 'guide' : c === b.themeControl ? 'theme' : c.className.split(' ')[0]),
-        ['kit-live', 'line', 'guide', 'theme'], 'Live, a line, Guide, Light / dark');
+      eq([...tray.children].map(c => c.tagName === 'HR' ? 'line' : c === b.guideControl ? 'guide' : c.className.split(' ')[0]),
+        ['kit-live', 'line', 'guide'], 'Live, a line, Guide');
       for (const n of TRAY(b)) assert(shown(n), `${n.className} shows in the tray`);
       insideWindow(doc, tray, 'the tray');
       closeTray(doc);
@@ -1241,7 +1285,7 @@ for (const w of [1280, 390]) {
   });
 }
 
-test('dom: the ⋯ carries a dot in the live state\'s tone: none live, red down or signed out', async () => {
+test('dom: the ⋯ carries a dot in the live state\'s tone: none live or signed out, red down', async () => {
   const doc = await bandWindow(1280);
   document.documentElement.dataset.theme = 'light';
   const b = bar({ brand: { name: 'diazo' } });
@@ -1258,19 +1302,48 @@ test('dom: the ⋯ carries a dot in the live state\'s tone: none live, red down 
     b.setLive('polling');
     eq(color(), token('--kit-wait'), 'polling waits');
     b.setLive('stale');
-    eq([dot(b).dataset.state, color()], ['signedout', token('--kit-danger')], 'signed out is red');
-    b.setLive('stale', 'a newer diazo is installed');
-    eq(color(), token('--kit-muted'), 'the newer-build notice is muted');
-    b.setLive('stale');
-    b.moreControl.click();
-    const first = b.el.querySelector('.kit-bar-tray').firstElementChild;
-    eq([first.className, first.querySelector('.kit-live-text').textContent, first.querySelector('.kit-signin').textContent], ['kit-live kit-signedout', 'Signed out:', 'Sign in again'], 'signed out, its first line');
-    closeTray(doc);
+    assert(!shown(dot(b)), 'none signed out: Sign in again is on the bar');
+    b.setLive('stale', 'stopped');
+    eq(color(), token('--kit-muted'), 'a tool\'s own words are muted');
+    b.setLive('newer');
+    eq(color(), token('--kit-muted'), 'and so is a newer version');
   } finally {
     document.documentElement.removeAttribute('data-theme');
     fixture().replaceChildren();
   }
 });
+
+for (const w of [1280, 390]) {
+  test(`dom: signed out, Sign in again stands on the bar at ${w}px, and leaves it once back in`, async () => {
+    const doc = await bandWindow(w);
+    const b = bar({
+      brand: { name: 'casebook', href: '/' }, lists: [{ label: 'Repos', href: '/' }], status: 'synced 4m ago',
+      sections: [{ id: 'attention', label: 'Attention', count: 46 }, { id: 'rules', label: 'Rules', count: 6 }], active: 'attention',
+      primary: { label: 'New work', run() {} },
+    });
+    b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }]);
+    b.setLive('live');
+    doc.body.append(b.el);
+    await settle();
+    try {
+      const pill = b.el.querySelector('.kit-live');
+      assert(!shown(pill), 'nothing on the bar while signed in');
+      b.setLive('stale');
+      await settle();
+      const btn = pill.querySelector('.kit-signin');
+      assert(pill.parentNode === b.el && shown(btn), 'on the bar');
+      eq([btn.textContent, shown(pill.querySelector('.kit-live-text'))], ['Sign in again', w > 640]);
+      eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
+      insideWindow(doc, b.el, 'signed out');
+      b.moreControl.click();
+      assert(pill.parentNode === b.el, 'and not in the ⋯ too');
+      closeTray(doc);
+      b.setLive('live');
+      await settle();
+      assert(!shown(pill), 'back in, it goes');
+    } finally { fixture().replaceChildren(); }
+  });
+}
 
 test('dom: bar setSections while its ⋯ is open puts the sections on the bar, once each, working', async () => {
   const doc = await bandWindow(390);
@@ -1365,13 +1438,11 @@ test('dom: the bar on a phone with casebook\'s three sections and a primary: eac
 
 test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in the ⋯ still working', async () => {
   const doc = await bandWindow(390);
-  const themeBtn = h('button', { class: 'kit-ctl', type: 'button' }, 'theme');
-  const theme = initTheme('dom-phone', themeBtn);
   const fetched = [];
   const b = bar({
     brand: { name: 'diazo', href: '/' }, lists: [{ label: 'Plans', href: '/' }, { label: 'Later', href: '/?later' }],
     sections: [{ id: 'plans', label: 'Plans', count: 7 }, { id: 'later', label: 'Later', count: 2 }],
-    active: 'plans', theme: themeBtn, primary: { label: 'New plan', run() {} },
+    active: 'plans', primary: { label: 'New plan', run() {} },
     signIn: { fetch: async url => { fetched.push(url); return new Response('', { status: 500 }); } },
   });
   b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', onClick() {} }, { label: 'three', onClick() {} }]);
@@ -1391,24 +1462,21 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in 
     b.moreControl.click();
     const tray = b.el.querySelector('.kit-bar-tray');
     assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
-    for (const n of [pill, b.guideControl, themeBtn]) assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
+    for (const n of [pill, b.guideControl]) assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
     insideWindow(doc, tray, 'the tray');
-    const went = [];
-    const stop = e => { const u = new URL(e.destination.url); went.push(u.pathname + u.search); e.preventDefault(); };
-    navigation.addEventListener('navigate', stop);
-    try { themeBtn.click(); } finally { navigation.removeEventListener('navigate', stop); }
-    eq([went, theme.get()], [['/api/kit/settings?of=pages'], 'system'], 'Light / dark opens the settings at Pages');
-    assert(tray.matches(':popover-open'), 'the tray stays open for the theme');
     b.setLive('stale');
+    assert(!tray.matches(':popover-open'), 'signed out, the tray closes');
     pill.querySelector('.kit-signin').click();
     await flush();
     eq(fetched, ['/signin'], 'Sign in again posts /signin');
+    insideWindow(doc, b.el, 'signed out, with why it failed');
+    b.moreControl.click();
     b.guideControl.click();
     await new Promise(r => setTimeout(r, 30));
     assert(document.querySelector('.kit-guide-sheet'), 'Guide opens the guide');
     assert(!tray.matches(':popover-open'), 'and the tray closes for it');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-7), ['kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
+    eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-6), ['kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
   } finally {
     window.fetch = real;
     fixture().replaceChildren();
@@ -2308,9 +2376,9 @@ test('dom: addWorkspaceForm is Folder, Workspace name and Specs and plans go to,
   eq(fields.map(x => x.querySelector('.kit-field-label').textContent), ['Folder', 'Workspace name', 'Specs and plans go to']);
   const [folder, name] = f.el.querySelectorAll('input');
   eq([folder.className, name.className, folder.value, name.value], ['kit-input mono', 'kit-input', '', '']);
-  eq(fields[1].querySelector('.kit-field-hint').textContent, 'A new workspace. The name starts as the folder’s; change it to the project’s.');
-  eq(fields[2].querySelector('.kit-pick-label').textContent, 'Kept on this laptop only');
-  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only', 'acme/shop-api']);
+  eq(fields[1].querySelector('.kit-field-hint').textContent, 'new');
+  eq(fields[2].querySelector('.kit-pick-label').textContent, 'This device only');
+  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['This device only', 'acme/shop-api']);
   eq(fields[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
   eq(f.value, { folder: '', name: '', place: '' });
   typeIn(folder, '~/code/shop-api/');
@@ -2358,18 +2426,18 @@ test('dom: addWorkspaceForm with a name that is a workspace says what it joins a
   place.querySelectorAll('.kit-pick-opt')[1].click();
   eq(place.hidden, false);
   typeIn(name, 'shop');
-  eq(hint(), 'Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop.');
+  eq(hint(), 'joins shop');
   eq([place.hidden, cs(place).display], [true, 'none']);
   eq(got[got.length - 1], { folder: '~/code/shop-web', name: 'shop', place: '' }, 'no place while it joins');
   typeIn(name, 'docs');
-  eq(hint(), 'Joins docs, which has ~/a and ~/b. Work started in any of them is filed under docs.');
+  eq(hint(), 'joins docs');
   typeIn(name, 'bare');
-  eq(hint(), 'Adds this folder to bare');
+  eq(hint(), 'joins bare');
   typeIn(name, 'shop2');
-  eq(hint(), 'A new workspace. The name starts as the folder’s; change it to the project’s.');
+  eq(hint(), 'new');
   eq(place.hidden, false);
   eq(f.value.place, 'acme/shop-api', 'the place picked comes back');
-  eq(addWorkspaceForm({ name: 'shop', workspaces: ['shop'] }).el.children[1].querySelector('.kit-field-hint').textContent, 'Adds this folder to shop');
+  eq(addWorkspaceForm({ name: 'shop', workspaces: ['shop'] }).el.children[1].querySelector('.kit-field-hint').textContent, 'joins shop');
   fixture().replaceChildren();
 });
 
@@ -2384,10 +2452,10 @@ test('dom: addWorkspaceForm shows an error under Folder until the folder changes
   eq(err.hidden, false);
   typeIn(f.el.querySelector('input'), '~/code/shop-api');
   eq(err.hidden, true, 'a change to the folder clears it');
-  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only']);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['This device only']);
   f.setPlaces(PLACES, 'Or a repo in this folder: acme/shop-api.');
   eq(f.el.children.length, 3);
-  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only', 'acme/shop-api']);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['This device only', 'acme/shop-api']);
   eq(f.el.children[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
   eq(f.value.place, '');
   f.setPlaces(undefined);
@@ -3394,13 +3462,13 @@ test('dom: pickField search narrows the choices, Enter picks the first left, and
 });
 
 test('dom: the bar counts other work that needs you, never the page you are on', () => {
-  const b = bar({ brand: { name: 'galley' }, theme: false });
+  const b = bar({ brand: { name: 'galley' } });
   fixture().append(b.el);
   const words = () => b.el.querySelector('.kit-also-text').textContent;
   b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }]);
   eq([words(), b.el.querySelector('.kit-also-btn').dataset.tone], ['1 open', 'idle']);
   b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }, { label: 'post', tone: 'you', onClick() {} }]);
-  eq([words(), b.themeControl.hidden], ['1 needs you', true]);
+  eq(words(), '1 needs you');
 });
 
 test('dom: the bar\'s account is a menu before the primary, and both take their short words on a phone', async () => {

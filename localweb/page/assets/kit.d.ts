@@ -17,8 +17,8 @@ export interface Theme {
   set(mode: ThemeMode): void;
 }
 
-/** Read the page's look (boot.js set it as the root's data-theme; absent is the system); a control, when given, shows it in its title and opens the settings at Pages (/api/kit/settings?of=pages) on click. Nothing is stored in the browser. */
-export function initTheme(tool: string, control?: HTMLElement | null): Theme;
+/** Read the page's look (boot.js set it as the root's data-theme; absent is the system). The setting is in Kempt, under Pages. Nothing is stored in the browser. */
+export function initTheme(tool: string): Theme;
 
 // ---- keys.js
 
@@ -263,9 +263,9 @@ export interface SecretAsk {
 }
 
 /**
- * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), the vault hint, Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
- * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "billet couldn't save it: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
- * Returns null, making no request, when home is not an absolute http(s) address (a device, a laptop's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
+ * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
+ * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save with an empty value sends nothing and puts the focus on it; else it PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. While it saves, the value and both buttons are off. A refusal turns them on again, the value kept, and reads "Not saved: " and billet's JSON {error} (a 401: "you're signed out. Sign in again."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
+ * Returns null, making no request, when home is not an absolute http(s) address (a device's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
  */
 export function listenForAsks(o: {
   home: string; workspace: string; tool: string;
@@ -279,7 +279,7 @@ export type VaultResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Saves the signed-in person's key in billet's vault from the browser: PUTs {value, source: tool} to /api/me/secrets/<name> (name escaped) at home's origin, with credentials 'include', Content-Type application/json, X-Billet: 1 and x-amz-content-sha256, the body's SHA-256 in hex. The value travels only in that body: never in a URL, a header, an error or the result.
- * Settles { ok: true } on a 2xx; else { ok: false, error } with billet's JSON {error} (else "HTTP <status>"). A 401 renews the sign-in once (POST /api/session/refresh, no body) and sends it again; still signed out, error reads "you're signed out. Sign in again and press Save.". A request that fails, or a home that is no address, reads "billet couldn't be reached.". It never rejects. fetch is for tests.
+ * Settles { ok: true } on a 2xx; else { ok: false, error } with billet's JSON {error} (else "HTTP <status>"). A 401 renews the sign-in once (POST /api/session/refresh, no body) and sends it again; still signed out, error reads "you're signed out. Sign in again.". A request that fails, or a home that is no address, reads "no answer from billet.". It never rejects. fetch is for tests.
  */
 export function vaultSave(o: { home: string; name: string; value: string; tool: string; fetch?: typeof fetch }): Promise<VaultResult>;
 
@@ -321,11 +321,9 @@ export interface BarHandle {
   place: Promise<void>;
   /** Settles with the ask listener the bar started from the guide's place (listenForAsks, with the place's home and workspace and the guide's tool), or null with no place or inside a frame. */
   asks: Promise<AsksHandle | null>;
-  /** The theme control (o.theme, else the kit's), in the ⋯'s tray; a plain button (no element inside) reads "Light / dark". */
-  themeControl: HTMLElement;
-  /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
+  /** The Guide button every page's bar has, in the ⋯'s tray under the live pill: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
-  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) on its corner in the live pill's tone, not drawn while live, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); where they don't fit even with the status in the ⋯ (header.kit-bar[data-pick], measured as data-fold is) they are one button naming the section you are on, whose menu lists them all (span.kit-bar-section-pick). */
+  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line) and Guide, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden. Signed out, the live pill stands on the bar's line instead, before the ⋯, with its Sign in button (on a phone the button alone, the primary and the also-open leaving it the room), until setLive hears another state. The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or newer) on its corner in the live pill's tone, not drawn while live or signed out, red while down, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); where they don't fit even with the status in the ⋯ (header.kit-bar[data-pick], measured as data-fold is) they are one button naming the section you are on, whose menu lists them all (span.kit-bar-section-pick). */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -335,8 +333,8 @@ export interface BarHandle {
   setCount(id: string, count?: string | number | null): void;
   /** tone: muted (default), signal, or danger (e.g. "offline · 3 queued"). */
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
-  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or "Your billet sign-in ended: taking you to sign in…" while the page goes by itself; the ⋯'s dot is signedout. */
-  setLive(s: LiveStatus, text?: string): void;
+  /** The pill, in the ⋯'s tray (on the bar while signed out), and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the tool's own words for a server that is gone. newer (what onNewBuild calls for: another build than this page's is served) reads "New version" with a Reload button that reloads the page, whatever text says; it stays through every later state until the page reloads, except signed out, after which it is there again. Calling it from onNewBuild is all a tool does. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or those words alone, with no button, while the page goes by itself. */
+  setLive(s: LiveStatus | 'newer', text?: string): void;
   /** The one filled button; null hides it. Given the same words, ways and busy again it keeps its elements, the focus and an open menu, and a press runs the newest run, one begun before the call too: call it on every redraw. */
   setPrimary(p: Primary | null): void;
   /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 need you" (counting items with tone you but the page you are on; "1 needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
@@ -378,9 +376,7 @@ export function bar(o: {
   account?: BarAccount | null;
   /** The page's own tool, for the beta mark, where the guide opens at another one. */
   tool?: string;
-  /** The theme control; false leaves it out, on a page whose look isn't its own to set. */
-  theme?: HTMLElement | false;
-  /** No longer shown: a 401 shows the kit's "signed out" pill, and the newer-build notice passes its own text. Kept so tools that set it still type-check. */
+  /** No longer shown: a 401 shows the kit's "signed out" pill, and a newer build shows setLive('newer'). Kept so tools that set it still type-check. */
   staleText?: string;
   /** Swaps what Sign in again uses after its press (tests): the requests, the one-second checks, and closing or reloading the tab. */
   signIn?: { fetch?: typeof fetch; setTimeout?: (fn: () => void, ms: number) => unknown; close?(): void; reload?(): void; window?: SignInWindow };
@@ -741,10 +737,10 @@ export interface PickMore {
  */
 export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; menu?: 'list'; search?: string; disabled?: boolean; data?: Record<string, string>; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
 
-/** A workspace addWorkspaceForm knows: its name and, when given, the folders it has, which the name's hint lists. */
+/** A workspace addWorkspaceForm knows: its name; folders is no longer drawn. */
 export interface KnownWorkspace { name: string; folders?: string[] }
 
-/** What addWorkspaceForm answers: the folder as typed, the name trimmed, and the place picked ('' is kept on this laptop only, and also while the field isn't shown). */
+/** What addWorkspaceForm answers: the folder as typed, the name trimmed, and the place picked ('' is kept on this device only, and also while the field isn't shown). */
 export interface AddWorkspaceValue { folder: string; name: string; place: string }
 
 /** The options of addWorkspaceForm. */
@@ -755,7 +751,7 @@ export interface AddWorkspaceFormOptions {
   name?: string;
   /** The workspaces there are: a name that is one of them (exactly, trimmed) joins it. A string is a name alone. */
   workspaces?: Array<string | KnownWorkspace>;
-  /** Where a new workspace's specs and plans can go besides this laptop. Given (an empty list too), the form draws Specs and plans go to while the name is new; left out, never (cast). A choice's value must not be ''. */
+  /** Where a new workspace's specs and plans can go besides this device. Given (an empty list too), the form draws Specs and plans go to while the name is new; left out, never (cast). A choice's value must not be ''. */
   places?: PickChoice[];
   /** A muted line under Specs and plans go to (Or a repo in this folder: acme/shop-api.). */
   placesHint?: string;
@@ -781,8 +777,8 @@ export interface AddWorkspaceForm {
 /**
  * The one form every tool adds a workspace with (a workspace is a name one or more folders share), built from textField and pickField: div.kit-add-workspace holding Folder (mono, a path), then Workspace name, then, given places and a new name, Specs and plans go to.
  * The name starts as the folder's last path part (~/code/shop-api/ gives shop-api) and follows the folder until the person types in the name; a name they empty follows again.
- * The name's hint reads "A new workspace. The name starts as the folder’s; change it to the project’s.", or, when the name is one of workspaces, "Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop." (two or more folders: "… and ~/code/shop-web. Work started in any of them is filed under shop."); a workspace given without folders reads "Adds this folder to shop".
- * Specs and plans go to is a pickField with "Kept on this laptop only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
+ * The name's state, under it, reads new, or joins shop when the name is one of workspaces.
+ * Specs and plans go to is a pickField with "This device only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
  * The form is inset under the field that opens it (kit-add-inset: 10px under it, 12px in, a 2px rule down its left edge). It draws no button and saves nothing: onChange hears { folder, name, place } and the page adds the workspace.
  * An error (error, setError) is a p.kit-field-hint with role alert under Folder: the kit's fields have no error look of their own.
  */
@@ -827,7 +823,7 @@ export interface TagAddOptions {
   /**
    * Hears a value to add: the trimmed text on Add or Enter, or a pick's value on its press.
    * While a promise it answered is unsettled, another Enter (a held key too), Add or pick press does nothing.
-   * After Add, Enter or a pick press the field empties (every pick shows again) when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
+   * A pick leaves what is typed in the field. After Add or Enter the field empties (every pick shows again) when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
    */
   onAdd(value: string): boolean | void | Promise<boolean | void>;
 }
@@ -835,7 +831,7 @@ export interface TagAddOptions {
 /**
  * The adder alone (div.kit-tag-adder): div.kit-tag-add holding a textField (mono, its label inputLabel kept for a screen reader, placeholder) and an Add kit-btn, then a chipPick (many) of picks labelled picksLabel, left out when picks is empty.
  * Typing narrows the picks to those whose label holds the typed text (case-insensitive), and hides the group when none does.
- * Add or Enter calls onAdd with the trimmed text when it is not empty and has does not say it is there; a press on a pick calls onAdd with its value. The field empties or keeps its text by onAdd's answer (TagAddOptions.onAdd).
+ * Add or Enter calls onAdd with the trimmed text when it is not empty and has does not say it is there; a press on a pick calls onAdd with its value and leaves the typed text. The field empties or keeps its text by onAdd's answer (TagAddOptions.onAdd).
  * The caller keeps the state and redraws: an adder with the same id (else the same inputLabel) drawn during onAdd keeps the typed text, its narrowed picks and, when the press had it, the focus on the field or the Add button.
  */
 export function tagAdd(o: TagAddOptions): HTMLElement;
@@ -1020,10 +1016,10 @@ export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'dec
 export function messagePill(state: MessageState, line?: string, label?: string): HTMLSpanElement;
 
 /**
- * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
+ * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a plain Copy button (button.kit-btn) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
  * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
- quiet draws its Copy as a plain button, where the screen's one filled button is another. */
-export function copyBox(o: { text: string; label?: string; quiet?: boolean }): HTMLDivElement;
+ * fill makes its Copy the screen's one filled button. */
+export function copyBox(o: { text: string; label?: string; fill?: boolean }): HTMLDivElement;
 
 /**
  * An icon-only copy button (button.kit-copy-btn, 24px square): an inline SVG of two overlapping squares and no words, named by label (default Copy) as its aria-label and title.
@@ -1163,7 +1159,7 @@ export interface Frame {
   rightBody: HTMLElement | null;
   /** Locks node (a sendBar) to the centre's bottom edge: a kit-sendfoot, full width, made the centre's last child, so call it after drawing the centre. null takes it away. The band spans the kit's 24px side padding, so keep it. */
   foot(node: Node | null): void;
-  /** The wide view (a system design's topic chat): true runs the centre over the right column's space, the right column hidden, and lifts the 1100px cap on its cards; the band, the left column and the centre's left edge and first item stay where they are. On a page narrowMode shows in one or two columns (kit-narrow, kit-two) it changes nothing: the right column stays there, as a strip or open. false puts it back. */
+  /** The wide view (a Design's topic chat): true runs the centre over the right column's space, the right column hidden, and lifts the 1100px cap on its cards; the band, the left column and the centre's left edge and first item stay where they are. On a page narrowMode shows in one or two columns (kit-narrow, kit-two) it changes nothing: the right column stays there, as a strip or open. false puts it back. */
   wide(on: boolean): void;
 }
 
@@ -1293,17 +1289,17 @@ export function threadMessage<M extends ThreadMessageValue>(
   render?: ThreadRender<M> | null,
 ): HTMLElement;
 
-/** The note box: el goes in the column; Enter in box, or Send note, calls send. */
+/** The note box: el goes in the column; Enter in box, or Send, calls send. */
 export interface ThreadNote {
   el: HTMLElement;
   box: HTMLTextAreaElement;
   send(): void;
-  /** The button's words; none, Send note. */
+  /** The button's words; none, Send. */
   label?: string;
 }
 
-/** Where a thread's agent stands. Its words and tone are the kit's: opening, asked (waiting), working, answered, needs you. */
-export type ThreadAgentState = 'opening' | 'asked' | 'working' | 'answered' | 'needs_you';
+/** Where a thread's agent stands. Its words and tone are the kit's: opening, sent, working, answered, needs you. */
+export type ThreadAgentState = 'opening' | 'sent' | 'working' | 'answered' | 'needs_you';
 
 /**
  * Who a thread is with and where it stands, on one line: its name, one state word (a badge) and one button at the right end.
@@ -1459,7 +1455,7 @@ export function workingLine(o: WorkingLineOptions): HTMLElement | null;
 // ---- drafts.js
 
 /** The three questions a card can always be asked, in the page's words. */
-export const QUESTIONS: { explain: string; smaller: string; breaks: string };
+export const QUESTIONS: { explain: string; examples: string; need: string };
 
 /** A button for buttons(): once asked it reads "✓ Sent: <label>" and stays off until the agent answers. */
 export function questionButton(o: { label: string; asked: boolean; run(): void }): Button;
@@ -1533,16 +1529,17 @@ export function uploadAttachments(
 export interface SendBarOptions {
   /** Where the page stands: "1 of 2 answered". */
   count: string;
-  /** How many go on Send; none leaves Discard and Send off. */
+  /** How many go on Send; none leaves both off. Discard's question names it too. */
   sends: number;
   hint: string;
+  /** Discard drafts, once its question ("Discard 3 drafts?", in the kit's confirm sheet) is answered with Discard. */
   discard(): void;
   send(): void;
-  /** Buttons before Discard. */
+  /** Buttons before Send. */
   extra?: Button[];
 }
 
-/** The bar at the foot of a page of drafts; place it with frame's foot, which locks it to the centre's bottom edge. */
+/** The bar at the foot of a page of drafts; place it with frame's foot, which locks it to the centre's bottom edge. Discard drafts stands apart from Send, after the count. */
 export function sendBar(o: SendBarOptions): HTMLElement;
 
 // ---- draftlist.js
@@ -1560,13 +1557,13 @@ export interface DraftListItem {
 export interface DraftCallbacks {
   /** Hears the new words on blur or Enter, when they changed. The row already shows them, so it needn't redraw. */
   onEdit?(id: string, text: string): void;
-  /** Hears delete. Unsaved words go with the draft. The tool removes the row. */
+  /** Hears Discard. Unsaved words go with the draft. The tool removes the row. */
   onDelete?(id: string): void;
   /** Hears a press on the row, or the focus moving into its box: show the item. The row marks itself, so it needn't redraw. */
   onSelect?(id: string): void;
 }
 
-/** One draft's row, an <li>: its quote, its words in a box, Edit and Delete. Edit focuses the box with the caret at the end and marks the row `editing` while it has the focus; Escape in the box puts back the words last saved and saves nothing. */
+/** One draft's row, an <li>: its quote, its words in a box, Edit and Discard. Edit focuses the box with the caret at the end and marks the row `editing` while it has the focus; Escape in the box puts back the words last saved and saves nothing. */
 export function draftRow(o: DraftCallbacks & { draft: DraftListItem; on?: boolean }): HTMLElement;
 
 export interface DraftList {
@@ -1638,7 +1635,7 @@ export interface SortedGroup {
 
 /**
  * sortedList's groups: rows grouped into cards that fold and move, sorted inside each by the chosen order.
- * Each heading (div.kit-group-line) holds the grip, a rowMenu (div.kit-row-menu.kit-group-grip-menu) whose button is button.kit-group-grip (⠿, aria-label `Move <label>`, draggable: drop it on another group, on its upper or lower half, to put it before or after that group; pressed, it opens Move up, Move down, Move to top and Reset order, data-action up, down, top, reset, each with a detail line naming where the group goes), then button.kit-label.kit-group-head (the fold, aria-expanded, reading `label · n`, or label alone for a key in uncounted). Without menu the group has no ⋯ of its own. With menu (a grouping giving the page's own items) the grip is instead a drag-only span.kit-group-grip (⠿, draggable, title "Drag to move", aria-hidden) and the heading ends, after the fold, with a rowMenu whose button is button.kit-row-more.kit-group-more (⋯, aria-label `More for <label>`): the same four Move items, a line ({ separator: true }), then menu(key, rows) in order. A move or a drop redraws in the new order and keeps it under <listname>.order.<name> as a JSON array of keys (removed when it equals the default); Reset order removes it. A group with no rows is hidden and keeps its place; a move goes past it.
+ * Each heading (div.kit-group-line) holds the grip, a rowMenu (div.kit-row-menu.kit-group-grip-menu) whose button is button.kit-group-grip (⠿, aria-label `Move <label>`, draggable: drop it on another group, on its upper or lower half, to put it before or after that group; pressed, it opens Move up, Move down, Move to top and Reset order, data-action up, down, top, reset), then button.kit-label.kit-group-head (the fold, aria-expanded, reading `label · n`, or label alone for a key in uncounted). Without menu the group has no ⋯ of its own. With menu (a grouping giving the page's own items) the grip is instead a drag-only span.kit-group-grip (⠿, draggable, title "Drag to move", aria-hidden) and the heading ends, after the fold, with a rowMenu whose button is button.kit-row-more.kit-group-more (⋯, aria-label `More for <label>`): the same four Move items, a line ({ separator: true }), then menu(key, rows) in order. A move or a drop redraws in the new order and keeps it under <listname>.order.<name> as a JSON array of keys (removed when it equals the default); Reset order removes it. A group with no rows is hidden and keeps its place; a move goes past it.
  * The order drawn: the kept one, with keys that no longer exist left out (a key exists while order names it or an item has it); they are left out only when drawing, and a move keeps every kept key a filter hides in its kept place (right after the kept key before it that is shown, else right before the one after it); then each key of order missing from it, right after the key before it in order; then the rest A to Z by label. With nothing kept, order, then the rest A to Z.
  * Folds are kept under <listname>.folded.<key> ('1' folded, '' open); a key in folded starts folded while nothing is kept. Every heading and row is drawn alike: no edge or colour of its own.
  */
@@ -1807,8 +1804,20 @@ export interface ApproveButton {
   set(held: ApproveHeld | null): void;
 }
 
-/** The one approve control (Approve, Confirm, Looks right, Sign off and the like): button.kit-btn.fill reading label, whose press runs run, in div.kit-approve. Held (while a note of the reader's on its thing is with the agent, msgstate's holds) it is disabled and aria-disabled, greyed by .kit-btn:disabled, and p.kit-msg-line under it reads "<label> waits while the agent works on your note: <line>. You can still add a note." (no colon part when line is empty). The note box is the tool's and stays usable. */
+/** The one approve control (Approve, Confirm, Looks right, Sign off and the like): button.kit-btn.fill reading label, whose press runs run, in div.kit-approve. Held (while a note of the reader's on its thing is with the agent, msgstate's holds) it is disabled and aria-disabled, greyed by .kit-btn:disabled, and p.kit-msg-line under it reads "working: <line>" ("working" when line is empty). box is the note box beside it, which the tool places and which stays usable: run hears its trimmed text ('' when there is none), and the tool empties it once the send succeeded. Without box, run hears nothing. */
+export function approveButton(o: { label: string; run(text: string): void; held?: ApproveHeld | null; box: DraftBox }): ApproveButton;
 export function approveButton(o: { label: string; run(): void; held?: ApproveHeld | null }): ApproveButton;
+
+// ---- answers.js
+
+/** One answer: a Button whose run hears the box's words. fill is the caller's: the recommended or main one, the only filled one. */
+export type Answer = Omit<Button, 'run'> & {
+  /** Hears the box's trimmed text, '' when there is none. */
+  run?(text: string): void;
+};
+
+/** A box and its answers (div.kit-answers): box.el, then one row (div.kit-btns) of the answers under it. What is written goes with whichever is pressed. A press leaves the words in the box: the caller empties it once the send succeeded (createDrafts' take(key)), so a refused send keeps them. Every answer stands in the row, Skip and To Later too; none asks for words. */
+export function answerBar(o: { box: DraftBox; answers: Answer[] }): HTMLElement;
 
 // ---- needs.js
 
@@ -1933,9 +1942,11 @@ export interface CallValue {
   why: CardText;
   reversed?: boolean;
   /** A Reverse button (Reversed and off once reversed); none without it. */
-  onReverse?: () => void;
+  onReverse?: (text?: string) => void;
   /** More buttons after Reverse, in its row. */
-  actions?: Button[];
+  actions?: (Button | Answer)[];
+  /** The box over the buttons (createDrafts().box()): Reverse and the others hear its trimmed text, as answerBar's answers do. */
+  box?: DraftBox;
   /** Listed unfolded between the facts and the buttons. */
   evidence?: EvidenceEntry[];
   /** As evidenceList's source. */
@@ -1976,7 +1987,7 @@ export interface DecisionCardOptions {
   notes?: (Node | null | false | undefined)[];
   /** Each drawn with optionBlock (readOnly carried down), or a Node as it is. None leaves the options out. */
   options?: (OptionValue | Node)[];
-  /** Under the options: the caller's choose bar. */
+  /** Under the options: the caller's choose bar (an answerBar: the box, then Choose A, Choose B). */
   bar?: Node | null;
   /** Under the options: one dated line per later post of the card (pull request opened, merged, verified). */
   since?: { at: string; text: string }[];
@@ -2141,9 +2152,9 @@ export interface TourOptions {
 
 export interface Tour {
   steps: TourStep[];
-  /** Shows it now: an overlay outlines each control in turn; → or next goes on, Esc or skip ends it. */
+  /** Shows it now: an overlay outlines each control in turn; → or next goes on, Esc or Stop ends it. */
   start(): void;
-  /** Shows it unless it was done or skipped before in this browser. */
+  /** Shows it unless it was done or stopped before in this browser. */
   startOnce(): void;
   seen(): boolean;
 }
@@ -2250,11 +2261,12 @@ export interface GuideTool {
   guide?: string;
 }
 
-/** What GET /api/kit/guide answers: the tool this page is, the installed tools (core first), how they fit together, and the family's site. */
+/** What GET /api/kit/guide answers: the tool this page is, the installed tools (core first), how they fit together, what each word on the pages means, and the family's site. */
 export interface GuideData {
   tool: string;
   family: string;
   fit: string;
+  words: string;
   tools: GuideTool[];
   /** Only on a hosted machine (PAGE_PUBLIC_DOMAIN set): where the page sits, which the bar draws as the workspace link and the tool switch. */
   place?: GuidePlace;
@@ -2280,10 +2292,10 @@ export interface GuideViewOptions {
 
 /** The Guide: the installed tools down the side, the tool you're in open first (when, skip, asks with Copy; where it sits and pointers behind More). */
 export function guideView(data: GuideData, o?: GuideViewOptions): HTMLElement;
-/** Loads /api/kit/guide and opens the Guide in a sheet over the page, offering the registered tour. The bar's Guide button calls it. */
+/** Loads /api/kit/guide and opens the Guide in a sheet over the page, offering the registered tour, with Close at its top right. The bar's Guide button calls it. */
 export function openGuide(o?: { url?: string; tour?: Tour | null; copy?: (text: string) => unknown }): Promise<SheetHandle>;
 /**
- * What an empty front page says, drawn in el from GET /api/kit/guide: the page tool's one-line summary, its asks each with Copy,
+ * What an empty front page says, drawn in el from GET /api/kit/guide: the page tool's asks each with Copy,
  * and More in the Guide, which opens the Guide. Leaves el as it was, and resolves false, when the guide has no section for the tool or doesn't load.
  */
 export function guideAsks(el: HTMLElement, o?: { url?: string; copy?: (text: string) => unknown }): Promise<boolean>;
@@ -2615,7 +2627,7 @@ export interface RepoPickOptions {
   chosen?: string[];
   /** The ticked repo to start marked; otherwise the first ticked. */
   marked?: string;
-  /** Hears every change: a tick, tick-all, a mark, or the typed field. */
+  /** Hears every change: a tick, tick-all, a mark, the typed field, or valid() turning (from setRepos too, when the list makes a typed org link readable; one already entered is taken then). */
   onChange?(state: { chosen: string[]; marked: string }): void;
 }
 
@@ -2627,6 +2639,8 @@ export interface RepoPick {
   chosen(): string[];
   /** The marked repo ('' with no mark or nothing chosen). */
   marked(): string;
+  /** false while the typed field holds words that would be left out: no owner/name or GitHub link, or an org with no listed repo. Turn the page's own button off then. */
+  valid(): boolean;
   /** Draws the list (ending listing or failed). With start, its chosen and marked replace the ticks and the mark as o.chosen and o.marked would; without it, it keeps the ticks there are. */
   setRepos(list: PickRepo[], start?: { chosen?: string[]; marked?: string }): void;
   /** Puts text in the list's place (default: the list couldn't be read); the typed field still works. */

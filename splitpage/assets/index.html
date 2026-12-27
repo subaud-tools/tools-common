@@ -18,19 +18,20 @@
 <div id="term">
   <div id="term-head">
     <span id="term-name"></span>
-    <button id="term-close" type="button" title="Close the split page: show this page on its own" aria-label="Close the split page: show this page on its own">&#xd7;</button>
+    <button id="term-close" type="button" title="Close the split page" aria-label="Close the split page">&#xd7;</button>
   </div>
   <div id="term-screen"></div>
   <div id="stopped" hidden>
     <span id="stopped-text"></span>
     <button id="start-again" class="kit-btn fill" type="button">Start it again</button>
     <button id="take-here" class="kit-btn fill" type="button" hidden>Show it here</button>
+    <button id="reload-page" class="kit-btn fill" type="button" hidden>Reload</button>
   </div>
 </div>
 <div id="divider" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panels">
   <div id="grip">
-    <button id="close-term" type="button" title="Close the terminal: the tabs fill the window" aria-label="Close the terminal: the tabs fill the window">&#x25c0;</button>
-    <button id="close-tabs" type="button" title="Close the tabs: the terminal fills the window" aria-label="Close the tabs: the terminal fills the window">&#x25b6;</button>
+    <button id="close-term" type="button" title="Close the terminal" aria-label="Close the terminal">&#x25c0;</button>
+    <button id="close-tabs" type="button" title="Close the tabs" aria-label="Close the tabs">&#x25b6;</button>
   </div>
 </div>
 <div id="tabs-panel">
@@ -39,10 +40,10 @@
     <button id="reload" type="button" title="Reload this tab" aria-label="Reload this tab">&#x21bb;</button>
   </div>
   <div id="frames">
-    <div id="tabs-empty">Pages an agent opens appear here.</div>
+    <div id="tabs-empty">No pages</div>
   </div>
 </div>
-<div id="tool-note" hidden title="Put this note away"><div id="tool-note-text"></div></div>
+<div id="tool-note" hidden title="Dismiss"><div id="tool-note-text"></div></div>
 </div>
 <script type="module" src="split.js"></script>
 </body>

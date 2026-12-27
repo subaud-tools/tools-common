@@ -23,8 +23,8 @@ export interface BarView {
   home(): string;
   // signInEnded shows, once, that the billet workspace's sign-in ended, in
   // the kit's red signed-out pill before the Terminal button: "Your billet
-  // sign-in ended:" with Sign in, whose press runs press, or "Your billet
-  // sign-in ended: taking you to sign in…" while going. Later calls do
+  // sign-in ended:" with Sign in, whose press runs press, or the
+  // words alone while going. Later calls do
   // nothing.
   signInEnded(going: boolean, press: () => void): void;
 }
@@ -33,7 +33,7 @@ export interface BarView {
 // asks for a secret on a hosted place (its home billet's start page, an
 // absolute address): the split page listens itself, since the kit pages in
 // its frames don't. The kit's asks.js is loaded from the page's server at
-// run time (esbuild leaves /_kit/ out of the bundle); on this machine's own
+// run time (esbuild leaves /_kit/ out of the bundle); on this device's own
 // split page (home "/") nothing loads and nothing is asked. The secret's
 // source is the tool whose page this is: the place's tool on this host,
 // cast's.
@@ -131,10 +131,10 @@ export function startBar(session: string, leave: (href: string) => void, signedO
       // tool, no Start, a page it won't frame) is the tool not opening.
       const why = (await res.text()).trim();
       pending = '';
-      say(res.status === 500 ? `Couldn’t start ${tool.name}: ${why}` : `Couldn’t open ${tool.name}: ${why}`);
+      say(res.status === 500 ? `Starting ${tool.name} failed: ${why}` : `Opening ${tool.name} failed: ${why}`);
     } catch {
       pending = '';
-      say(`Couldn’t reach the page’s server to show ${tool.name}.`);
+      say(`Opening ${tool.name} failed: no answer`);
     }
   };
 
@@ -190,12 +190,9 @@ export function startBar(session: string, leave: (href: string) => void, signedO
       pill.className = 'kit-live kit-signedout';
       pill.dataset.state = 'signin';
       pill.setAttribute('role', 'status');
-      // The kit hides a .kit-live on a kit-bar's line, since its bar's ⋯
-      // holds it; this bar has no ⋯, so the pill shows on the line.
-      pill.style.display = 'flex';
       const words = document.createElement('span');
       words.className = 'kit-live-text';
-      words.textContent = going ? 'Your billet sign-in ended: taking you to sign in…' : 'Your billet sign-in ended:';
+      words.textContent = going ? 'Your billet sign-in ended' : 'Your billet sign-in ended:';
       pill.append(document.createElement('i'), words);
       if (!going) {
         const btn = document.createElement('button');

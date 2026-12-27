@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture } from './harness.js';
 import { decisionCard, optionBlock, evidenceList, callRow, sourceLine } from '/_kit/decision.js';
+import { createDrafts } from '/_kit/drafts.js';
 import { h } from '/_kit/dom.js';
 
 const text = el => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -262,6 +263,20 @@ test('sourceLine: a long address wraps inside a narrow column', () => {
   const line = box.firstChild;
   eq(getComputedStyle(line).overflowWrap, 'anywhere');
   assert(line.scrollWidth <= 120, `line is ${line.scrollWidth}px wide`);
+});
+
+test('callRow: with a box, it stands over the row, and Reverse and the other buttons take its words', () => {
+  const got = [];
+  const { el, box } = createDrafts().box('note:AGNT1', 'Goes with your answer');
+  const row = callRow({ took: 't', instead: 'i', why: 'w', box: { el, box }, onReverse: t => got.push(['reverse', t]), actions: [{ label: 'Approve', run: t => got.push(['approve', t]) }] });
+  fixture().append(row);
+  box.value = ' the weekly key ';
+  const [reverse, approve] = row.querySelectorAll('.kit-btns button');
+  reverse.click();
+  approve.click();
+  eq(got, [['reverse', 'the weekly key'], ['approve', 'the weekly key']]);
+  assert(el.getBoundingClientRect().bottom < reverse.getBoundingClientRect().top, 'the box is above');
+  assert(!callRow({ took: 't', instead: 'i', why: 'w', box: createDrafts().box('k', 'p'), readOnly: true }).querySelector('textarea'), 'read-only draws no box');
 });
 
 test('callRow: what it took, instead and why, with Reverse', () => {

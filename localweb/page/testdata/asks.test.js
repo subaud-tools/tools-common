@@ -64,7 +64,7 @@ test('asks: an open ask opens the masked sheet, drawn as the mockup', async () =
     eq(['data-1p-ignore', 'data-op-ignore', 'data-lpignore', 'data-bwignore', 'data-form-type', 'autocapitalize'].map(a => value.getAttribute(a)), ['', '', 'true', '', 'other', 'none'], 'password managers skip the value');
     eq(value.spellcheck, false, 'no spellcheck');
     eq([...s.querySelectorAll('.kit-field-label')].map(x => x.textContent), ['Name', 'Value']);
-    eq(s.querySelector('.kit-field-hint').textContent, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Settings page.');
+    eq(s.querySelector('.kit-field-hint'), null, 'no line on where it goes');
     eq([...s.querySelectorAll('.kit-btns button')].map(b => b.textContent), ['Save', 'Cancel']);
     assert(s.querySelector('.kit-sheet-error'), 'the error line');
     assert(document.activeElement === value, 'focus on the value');
@@ -118,6 +118,21 @@ test('asks: the bar listens once the guide\'s place arrives, and not without one
     await flush();
     eq(JSON.parse(n.calls[1].body), { value: SECRET, source: 'diazo' }, 'the guide\'s tool is the source');
   } finally { l && l.stop(); }
+});
+
+test('asks: Save with no value sends nothing and stays on the box', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'K')];
+  const { l } = listen(n);
+  try {
+    await flush();
+    button('Save').focus();
+    button('Save').click();
+    await flush();
+    eq(n.calls.length, 1, 'only the feed was asked');
+    assert(sheetEl() && document.activeElement === sheetEl().querySelectorAll('input')[1], 'the focus is on the value');
+    assert(!button('Save').disabled, 'Save still works');
+  } finally { l.stop(); }
 });
 
 test('asks: Save sends the value in one request, to billet, then answers saved and closes', async () => {
@@ -211,18 +226,45 @@ test('asks: a refusal keeps the sheet open with billet\'s reason, and answers no
     button('Save').click();
     await flush();
     assert(sheetEl(), 'still open');
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'billet couldn\'t save it: the name must be upper case');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: the name must be upper case');
     eq(valueInput().value, SECRET, 'the field as it was');
     eq(button('Save').disabled, false, 'Save again');
     n.save = { status: 401, body: { error: 'unauthorized' } };
     button('Save').click();
     await flush();
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'billet couldn\'t save it: you\'re signed out. Sign in again and press Save.');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: you\'re signed out. Sign in again.');
     n.save = new TypeError('Failed to fetch');
     button('Save').click();
     await flush();
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'billet couldn\'t save it: billet couldn\'t be reached.');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: no answer from billet.');
     eq(answers(n), [], 'no answer');
+  } finally { l.stop(); }
+});
+
+test('asks: while it is saving, the value and both buttons are off; a refusal turns them on with the value kept', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'K')];
+  const real = n.fetch;
+  let refuse;
+  const { l } = listen(n, fakeTimers(), { fetch: (url, init) => String(url).includes('/api/me/secrets/')
+    ? new Promise(r => { refuse = () => r(new Response(JSON.stringify({ error: 'too long' }), { status: 400 })); })
+    : real(url, init) });
+  const off = () => [valueInput().disabled, button('Save').disabled, button('Cancel').disabled];
+  try {
+    await flush();
+    valueInput().value = SECRET;
+    button('Save').click();
+    for (let i = 0; !refuse && i < 20; i++) await flush();
+    eq(off(), [true, true, true]);
+    button('Cancel').click();
+    await flush();
+    assert(sheetEl(), 'Cancel does nothing');
+    eq(answers(n), []);
+    refuse();
+    await flush();
+    eq(off(), [false, false, false]);
+    eq(valueInput().value, SECRET);
+    assert(document.activeElement === valueInput(), 'the focus is on the value');
   } finally { l.stop(); }
 });
 
