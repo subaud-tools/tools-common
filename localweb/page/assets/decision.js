@@ -5,6 +5,7 @@
 // caller passes the pills, the notes above the options, the bar under them and
 // every press. Text that is a string is markdown (renderMarkdown); a Node is
 // drawn as it is, so a caller can keep plain text.
+import { answerBar } from './answers.js';
 import { buttons, fold, h } from './dom.js';
 import { renderMarkdown } from './prose.js';
 
@@ -158,11 +159,13 @@ export function optionBlock(o) {
 // callRow is one of the agent's calls: what it took, what reversing gives you
 // and why, then Reverse (onReverse; Reversed and off once reversed) and the
 // caller's other buttons. name, when given, heads it; its evidence, unfolded,
-// goes between the facts and the buttons (o.source as evidenceList's).
+// goes between the facts and the buttons (o.source as evidenceList's). box
+// ({ el, box }, what createDrafts().box() returns) stands over the buttons, and
+// each of them hears its trimmed text (answerBar).
 // readOnly has no buttons, so a reversed call with a name says so beside it.
 export function callRow(o) {
   const bs = [];
-  if (o.onReverse) bs.push({ label: o.reversed ? 'Reversed' : 'Reverse', disabled: !!o.reversed, run: () => { if (!o.reversed) o.onReverse(); } });
+  if (o.onReverse) bs.push({ label: o.reversed ? 'Reversed' : 'Reverse', disabled: !!o.reversed, run: (...text) => { if (!o.reversed) o.onReverse(...text); } });
   bs.push(...(o.actions ?? []));
   return h('div', { class: `kit-call${o.reversed ? ' reversed' : ''}` },
     o.name
@@ -173,7 +176,7 @@ export function callRow(o) {
       label('Instead of'), text(o.instead),
       label('Why'), text(o.why)),
     evidenceList(o.evidence, { source: o.source }),
-    o.readOnly || !bs.length ? null : buttons(bs));
+    o.readOnly || !bs.length ? null : o.box ? answerBar({ box: o.box, answers: bs }) : buttons(bs));
 }
 
 // The card's header: the crumb, the state (a string is a grey pill), what comes

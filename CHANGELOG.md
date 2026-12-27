@@ -7,6 +7,10 @@ tags and PRs.
 ## Unreleased
 
 ### Added
+- Page kit, `answerBar`: a box with its answers in one row under it; the words go to whichever is pressed (`run(text)`), and stay in the box until you empty it.
+- Page kit, `approveButton`: `box`, the note box beside it; `run` then hears its text. Without it nothing changes.
+- Page kit, `callRow`: `box`, drawn over the buttons; Reverse and the others hear its text.
+- Page kit, `repoPick`: `valid()`, false while a typed name would be left out; `onChange` hears it turn.
 - Page kit, `bar`: `setLive('newer')` reads New version with a Reload button; call it from `onNewBuild` in place of `setLive('stale', '…')`.
 - Guide: *The words*, under How they fit together: what each word on our pages means, the rules, and the words we don't use (`guide/words.md`, `guide.Words()`, `GuideData.Words`).
 
@@ -19,8 +23,16 @@ tags and PRs.
 - Page kit, `draftList`: Delete on a waiting draft reads Discard. `tour`: skip, which ends the tour, reads Stop.
 - Page kit, the masked sheet for a secret: no line on where it goes; a refusal reads Not saved: and billet's reason.
 - Page kit: what failed says failed (Sign-in failed, The guide failed to load, Failed to load).
+- Page kit, `QUESTIONS`: `explain`, `examples` (Show examples) and `need` (Do we need this?).
+- Page kit, `approveButton`: held, its line reads working: and the agent's line.
+- Page kit, `sendBar`: Discard drafts stands after the count, apart from Send, and asks first (Discard 3 drafts?); `discard` runs only on a yes, and `extra` stands before Send.
+- Page kit, `tagAdd` and `tagField`: a suggested tag leaves what you were typing.
+- Page kit, the masked sheet for a secret: Save with no value stays on the box.
 - Split page: its notices and tooltips are names and states (Server stopped, Session stopped, Session ended, Close the terminal), with a Reload button where they said to reload.
 - Guide: diazo's kinds of work are named Build, Investigate, Research, Design and Verify.
+
+### Removed
+- Page kit: `QUESTIONS.smaller` and `QUESTIONS.breaks`.
 
 ### Fixed
 - Guide: galley's page says a web page, a picture or a 3D model opens as a design you point at, not as text to edit.

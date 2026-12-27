@@ -264,7 +264,7 @@ export interface SecretAsk {
 
 /**
  * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
- * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "Not saved: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
+ * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save with an empty value sends nothing and puts the focus on it; else it PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "Not saved: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
  * Returns null, making no request, when home is not an absolute http(s) address (a device's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
  */
 export function listenForAsks(o: {
@@ -827,7 +827,7 @@ export interface TagAddOptions {
   /**
    * Hears a value to add: the trimmed text on Add or Enter, or a pick's value on its press.
    * While a promise it answered is unsettled, another Enter (a held key too), Add or pick press does nothing.
-   * After Add, Enter or a pick press the field empties (every pick shows again) when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
+   * A pick leaves what is typed in the field. After Add or Enter the field empties (every pick shows again) when the answer is not false: at once for undefined or true, once a promise resolves to anything but false. false, a promise resolving to false, or a rejected promise keeps the typed text (a refused save).
    */
   onAdd(value: string): boolean | void | Promise<boolean | void>;
 }
@@ -835,7 +835,7 @@ export interface TagAddOptions {
 /**
  * The adder alone (div.kit-tag-adder): div.kit-tag-add holding a textField (mono, its label inputLabel kept for a screen reader, placeholder) and an Add kit-btn, then a chipPick (many) of picks labelled picksLabel, left out when picks is empty.
  * Typing narrows the picks to those whose label holds the typed text (case-insensitive), and hides the group when none does.
- * Add or Enter calls onAdd with the trimmed text when it is not empty and has does not say it is there; a press on a pick calls onAdd with its value. The field empties or keeps its text by onAdd's answer (TagAddOptions.onAdd).
+ * Add or Enter calls onAdd with the trimmed text when it is not empty and has does not say it is there; a press on a pick calls onAdd with its value and leaves the typed text. The field empties or keeps its text by onAdd's answer (TagAddOptions.onAdd).
  * The caller keeps the state and redraws: an adder with the same id (else the same inputLabel) drawn during onAdd keeps the typed text, its narrowed picks and, when the press had it, the focus on the field or the Add button.
  */
 export function tagAdd(o: TagAddOptions): HTMLElement;
@@ -1459,7 +1459,7 @@ export function workingLine(o: WorkingLineOptions): HTMLElement | null;
 // ---- drafts.js
 
 /** The three questions a card can always be asked, in the page's words. */
-export const QUESTIONS: { explain: string; smaller: string; breaks: string };
+export const QUESTIONS: { explain: string; examples: string; need: string };
 
 /** A button for buttons(): once asked it reads "✓ Sent: <label>" and stays off until the agent answers. */
 export function questionButton(o: { label: string; asked: boolean; run(): void }): Button;
@@ -1533,16 +1533,17 @@ export function uploadAttachments(
 export interface SendBarOptions {
   /** Where the page stands: "1 of 2 answered". */
   count: string;
-  /** How many go on Send; none leaves Discard and Send off. */
+  /** How many go on Send; none leaves both off. Discard's question names it too. */
   sends: number;
   hint: string;
+  /** Discard drafts, once its question ("Discard 3 drafts?", in the kit's confirm sheet) is answered with Discard. */
   discard(): void;
   send(): void;
-  /** Buttons before Discard. */
+  /** Buttons before Send. */
   extra?: Button[];
 }
 
-/** The bar at the foot of a page of drafts; place it with frame's foot, which locks it to the centre's bottom edge. */
+/** The bar at the foot of a page of drafts; place it with frame's foot, which locks it to the centre's bottom edge. Discard drafts stands apart from Send, after the count. */
 export function sendBar(o: SendBarOptions): HTMLElement;
 
 // ---- draftlist.js
@@ -1807,8 +1808,20 @@ export interface ApproveButton {
   set(held: ApproveHeld | null): void;
 }
 
-/** The one approve control (Approve, Confirm, Looks right, Sign off and the like): button.kit-btn.fill reading label, whose press runs run, in div.kit-approve. Held (while a note of the reader's on its thing is with the agent, msgstate's holds) it is disabled and aria-disabled, greyed by .kit-btn:disabled, and p.kit-msg-line under it reads "<label> waits while the agent works on your note: <line>. You can still add a note." (no colon part when line is empty). The note box is the tool's and stays usable. */
+/** The one approve control (Approve, Confirm, Looks right, Sign off and the like): button.kit-btn.fill reading label, whose press runs run, in div.kit-approve. Held (while a note of the reader's on its thing is with the agent, msgstate's holds) it is disabled and aria-disabled, greyed by .kit-btn:disabled, and p.kit-msg-line under it reads "working: <line>" ("working" when line is empty). box is the note box beside it, which the tool places and which stays usable: run hears its trimmed text ('' when there is none), and the tool empties it once the send succeeded. Without box, run hears nothing. */
+export function approveButton(o: { label: string; run(text: string): void; held?: ApproveHeld | null; box: DraftBox }): ApproveButton;
 export function approveButton(o: { label: string; run(): void; held?: ApproveHeld | null }): ApproveButton;
+
+// ---- answers.js
+
+/** One answer: a Button whose run hears the box's words. fill is the caller's: the recommended or main one, the only filled one. */
+export type Answer = Omit<Button, 'run'> & {
+  /** Hears the box's trimmed text, '' when there is none. */
+  run?(text: string): void;
+};
+
+/** A box and its answers (div.kit-answers): box.el, then one row (div.kit-btns) of the answers under it. What is written goes with whichever is pressed. A press leaves the words in the box: the caller empties it once the send succeeded (createDrafts' take(key)), so a refused send keeps them. Every answer stands in the row, Skip and To Later too; none asks for words. */
+export function answerBar(o: { box: DraftBox; answers: Answer[] }): HTMLElement;
 
 // ---- needs.js
 
@@ -1933,9 +1946,11 @@ export interface CallValue {
   why: CardText;
   reversed?: boolean;
   /** A Reverse button (Reversed and off once reversed); none without it. */
-  onReverse?: () => void;
+  onReverse?: (text?: string) => void;
   /** More buttons after Reverse, in its row. */
-  actions?: Button[];
+  actions?: (Button | Answer)[];
+  /** The box over the buttons (createDrafts().box()): Reverse and the others hear its trimmed text, as answerBar's answers do. */
+  box?: DraftBox;
   /** Listed unfolded between the facts and the buttons. */
   evidence?: EvidenceEntry[];
   /** As evidenceList's source. */
@@ -1976,7 +1991,7 @@ export interface DecisionCardOptions {
   notes?: (Node | null | false | undefined)[];
   /** Each drawn with optionBlock (readOnly carried down), or a Node as it is. None leaves the options out. */
   options?: (OptionValue | Node)[];
-  /** Under the options: the caller's choose bar. */
+  /** Under the options: the caller's choose bar (an answerBar: the box, then Choose A, Choose B). */
   bar?: Node | null;
   /** Under the options: one dated line per later post of the card (pull request opened, merged, verified). */
   since?: { at: string; text: string }[];
@@ -2616,7 +2631,7 @@ export interface RepoPickOptions {
   chosen?: string[];
   /** The ticked repo to start marked; otherwise the first ticked. */
   marked?: string;
-  /** Hears every change: a tick, tick-all, a mark, or the typed field. */
+  /** Hears every change: a tick, tick-all, a mark, the typed field, or valid() turning. */
   onChange?(state: { chosen: string[]; marked: string }): void;
 }
 
@@ -2628,6 +2643,8 @@ export interface RepoPick {
   chosen(): string[];
   /** The marked repo ('' with no mark or nothing chosen). */
   marked(): string;
+  /** false while the typed field holds words that would be left out: no owner/name or GitHub link, or an org with no listed repo. Turn the page's own button off then. */
+  valid(): boolean;
   /** Draws the list (ending listing or failed). With start, its chosen and marked replace the ticks and the mark as o.chosen and o.marked would; without it, it keeps the ticks there are. */
   setRepos(list: PickRepo[], start?: { chosen?: string[]; marked?: string }): void;
   /** Puts text in the list's place (default: the list couldn't be read); the typed field still works. */

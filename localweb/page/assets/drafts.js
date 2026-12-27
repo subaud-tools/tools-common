@@ -3,12 +3,13 @@
 // at once, and say so. The action names and what a batch holds are the caller's.
 import { attachBox } from './attach.js';
 import { buttons, h } from './dom.js';
+import { confirm } from './sheet.js';
 
 // The three questions a card can always be asked.
 export const QUESTIONS = {
   explain: 'Explain this more',
-  smaller: 'Is there a smaller option?',
-  breaks: "What breaks if we don't build this yet?",
+  examples: 'Show examples',
+  need: 'Do we need this?',
 };
 
 // questionButton is a button for buttons(): once asked it reads Sent and stays
@@ -66,14 +67,22 @@ export function createDrafts(o = {}) {
 
 // sendBar is the bar at the foot of a page of drafts: count and hint are its
 // words, sends how many go. discard and send are the caller's; extra buttons go
-// before them. frame's foot places it, locked to the centre's bottom edge.
+// before Send. Discard drafts stands apart from Send and asks first, naming how
+// many go. frame's foot places it, locked to the centre's bottom edge.
 export function sendBar(o) {
+  const ask = () => confirm({
+    title: `Discard ${o.sends} draft${o.sends === 1 ? '' : 's'}?`,
+    action: { label: 'Discard', tone: 'danger' },
+    run: async () => o.discard(),
+  });
+  const discard = buttons([{ label: 'Discard drafts', disabled: o.sends === 0, run: ask }]);
+  discard.classList.add('kit-sendbar-discard');
   return h('div', { class: 'kit-sendbar' },
     h('span', { class: 'kit-sendbar-count' }, o.count),
+    discard,
     h('span', { class: 'kit-sendbar-hint' }, o.hint),
     buttons([
       ...(o.extra ?? []),
-      { label: 'Discard drafts', disabled: o.sends === 0, run: o.discard },
       { label: `Send ${o.sends}`, fill: true, disabled: o.sends === 0, run: o.send },
     ]));
 }

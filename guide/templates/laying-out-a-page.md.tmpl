@@ -53,6 +53,7 @@ Look here before drawing anything of your own. A tone means one thing in every p
 | A form's buttons | `formActions`, right under its last field, in the value column |
 | An opened row's detail | `inlineDetail`: its Remove a `binButton` at its top right, in `corner` (after + Add, when it has one); `lines` for actions each on a line of its own |
 | A pick | `joinedSwitch` for two or three short ones, `choiceTiles` when the pick is the question, `chipPick` for several, `pickField` for a list (`menu: 'list'` when each choice has a detail, `search` for a long one) |
+| A box and its answers (a decision, a step, an approval) | `answerBar`: the box, then every answer in one row; what is written goes with the one pressed. `approveButton` for one on its own, given its `box` |
 | A button, or an action in a line | `button`, `buttons`; `linkButton`, `cardLine`'s `actions` |
 | A word on a row, a row's state | `badge(label, tone)`, `statusDot(tone, label)` |
 | One thing to say, with what to do about it | `notice`; about the whole page (`at: 'page'`), first in the middle column |

@@ -3,7 +3,8 @@
 // signed-in person's open asks on the page's own host (GET /_billet/asks)
 // every two seconds while the page is visible, and once more when it comes
 // back. An ask in the feed with no sheet open opens one, the oldest first:
-// its name read-only and one password field. Save puts the value straight to
+// its name read-only and one password field. Save puts the value (with none
+// it stays on the box) straight to
 // billet's API at the place's home origin (PUT /api/me/secrets/<name>, with
 // billet's cookie and its X-Billet change header), never to the tool, a URL,
 // storage or the answer; on a 2xx it answers the ask saved on the page's own
@@ -144,6 +145,10 @@ export function listenForAsks(o = {}) {
 
     async function save() {
       if (busy || open !== mine) return;
+      if (!value.input.value.trim()) {
+        value.input.focus();
+        return;
+      }
       busy = true;
       saveBtn.disabled = true;
       s.error();

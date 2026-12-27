@@ -120,6 +120,21 @@ test('asks: the bar listens once the guide\'s place arrives, and not without one
   } finally { l && l.stop(); }
 });
 
+test('asks: Save with no value sends nothing and stays on the box', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'K')];
+  const { l } = listen(n);
+  try {
+    await flush();
+    button('Save').focus();
+    button('Save').click();
+    await flush();
+    eq(n.calls.length, 1, 'only the feed was asked');
+    assert(sheetEl() && document.activeElement === sheetEl().querySelectorAll('input')[1], 'the focus is on the value');
+    assert(!button('Save').disabled, 'Save still works');
+  } finally { l.stop(); }
+});
+
 test('asks: Save sends the value in one request, to billet, then answers saved and closes', async () => {
   const n = net();
   n.feed = [ask('a 1', 'WANDB_API_KEY')];

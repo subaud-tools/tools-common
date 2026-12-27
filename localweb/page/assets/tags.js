@@ -79,9 +79,10 @@ function adder(o, key) {
   }
 
   // run calls onAdd with value (the typed text, or a pick's value: from is
-  // null), unless an add of this adder is still pending. The field empties
-  // when onAdd's answer is not false (a promise: once it resolves to anything
-  // but false); false or a rejection keeps the text.
+  // null), unless an add of this adder is still pending. Typed text goes from
+  // the field when onAdd's answer is not false (a promise: once it resolves to
+  // anything but false); false or a rejection keeps it, and so does a pick,
+  // which leaves what was being typed.
   function run(value, from) {
     if (pending.has(key)) return;
     const had = !!from && from.ownerDocument.activeElement === from;
@@ -89,7 +90,7 @@ function adder(o, key) {
     const target = made || { input, addBtn };
     if (had && target.input.isConnected) (from === input ? target.input : target.addBtn).focus();
     const empty = ok => {
-      if (ok === false) return;
+      if (ok === false || !from) return;
       target.input.value = '';
       target.input.dispatchEvent(new Event('input'));
     };

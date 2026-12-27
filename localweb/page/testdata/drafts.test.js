@@ -6,6 +6,10 @@ function type(box, text) {
   box.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+test('QUESTIONS: the three a card can always be asked', () => {
+  eq(QUESTIONS, { explain: 'Explain this more', examples: 'Show examples', need: 'Do we need this?' });
+});
+
 test('questionButton: not asked yet, a press runs it', () => {
   let ran = 0;
   const b = questionButton({ label: QUESTIONS.explain, asked: false, run: () => ran++ });
@@ -16,8 +20,8 @@ test('questionButton: not asked yet, a press runs it', () => {
 
 test('questionButton: once asked it reads Sent and stays off', () => {
   let ran = 0;
-  const b = questionButton({ label: QUESTIONS.smaller, asked: true, run: () => ran++ });
-  eq([b.label, b.disabled], ['✓ Sent: Is there a smaller option?', true]);
+  const b = questionButton({ label: QUESTIONS.examples, asked: true, run: () => ran++ });
+  eq([b.label, b.disabled], ['✓ Sent: Show examples', true]);
   b.run();
   eq(ran, 0);
 });
@@ -97,30 +101,41 @@ test('sendBar: what it holds, in order', () => {
   const b = bar();
   fixture().append(b);
   eq(b.className, 'kit-sendbar');
-  eq([...b.children].map(c => c.className), ['kit-sendbar-count', 'kit-sendbar-hint', 'kit-btns']);
-  eq([b.children[0].textContent, b.children[1].textContent], ['1 of 2 answered', 'Unanswered ones stay open.']);
+  eq([...b.children].map(c => c.className), ['kit-sendbar-count', 'kit-btns kit-sendbar-discard', 'kit-sendbar-hint', 'kit-btns']);
+  eq([b.children[0].textContent, b.children[2].textContent], ['1 of 2 answered', 'Unanswered ones stay open.']);
   eq([...b.querySelectorAll('.kit-btn')].map(x => [x.textContent, x.classList.contains('fill')]), [['Discard drafts', false], ['Send 2', true]]);
   eq(getComputedStyle(b).display, 'flex');
 });
 
-test('sendBar: Send and Discard call the caller', () => {
+test('sendBar: Send calls the caller; Discard drafts asks first, naming how many', async () => {
   const got = [];
-  const b = bar({ discard: () => got.push('discard'), send: () => got.push('send') });
+  const b = bar({ sends: 3, discard: () => got.push('discard'), send: () => got.push('send') });
+  fixture().append(b);
   const [discard, send] = b.querySelectorAll('.kit-btn');
-  discard.click();
   send.click();
-  eq(got, ['discard', 'send']);
+  eq(got, ['send']);
+  const sheetEl = () => document.querySelector('.kit-sheet');
+  const act = label => [...sheetEl().querySelectorAll('.kit-btns button')].find(x => x.textContent === label).click();
+  discard.click();
+  eq(sheetEl().querySelector('.kit-sheet-head').textContent, 'Discard 3 drafts?');
+  act('Cancel');
+  eq([got, sheetEl()], [['send'], null], 'Cancel keeps them');
+  discard.click();
+  act('Discard');
+  await new Promise(r => setTimeout(r, 0));
+  eq([got, sheetEl()], [['send', 'discard'], null]);
+  bar({ sends: 1 }).querySelector('.kit-btn').click();
+  eq(sheetEl().querySelector('.kit-sheet-head').textContent, 'Discard 1 draft?');
+  act('Cancel');
 });
 
 test('sendBar: nothing to send leaves both off', () => {
   eq([...bar({ sends: 0 }).querySelectorAll('.kit-btn')].map(x => [x.textContent, x.disabled]), [['Discard drafts', true], ['Send 0', true]]);
 });
 
-test('sendBar: the caller can add a button before them', () => {
+test('sendBar: the caller can add a button before Send', () => {
   const b = bar({ extra: [{ label: 'Take all recommendations', disabled: true }] });
-  const first = b.querySelector('.kit-btn');
-  eq([first.textContent, first.disabled], ['Take all recommendations', true]);
-  eq(b.querySelectorAll('.kit-btn').length, 3);
+  eq([...b.querySelectorAll('.kit-btn')].map(x => [x.textContent, x.disabled]), [['Discard drafts', false], ['Take all recommendations', true], ['Send 2', false]]);
 });
 
 test('sendBar: in the locked foot it is a line of the band, not a card', () => {

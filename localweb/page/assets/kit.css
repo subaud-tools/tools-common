@@ -1048,6 +1048,10 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 .kit-msg { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .kit-msg-line { font: 12.5px/1.5 var(--kit-sans); color: var(--kit-muted); }
 .kit-approve > .kit-msg-line { margin: 8px 0 0; }
+
+/* a box and its answers: the box, then one row of them (answers.js) */
+.kit-answers { display: flex; flex-direction: column; gap: var(--kit-gap-tight); }
+.kit-answers > .kit-draft-box { flex: none; }
 .kit-pill[data-state] { border: 1px solid transparent; }
 .kit-pill[data-state="sent"] { color: var(--kit-wait); background: color-mix(in srgb, var(--kit-wait) 10%, transparent); }
 .kit-pill[data-state="with_agent"] { color: var(--kit-agent); border-color: var(--kit-agent); }
@@ -1688,7 +1692,8 @@ textarea.kit-draft { min-height: 72px; field-sizing: content; max-height: 360px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px;
   border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-card);
 }
-.kit-sendbar-count { font: var(--kit-size-meta) var(--kit-mono); white-space: nowrap; margin-right: auto; }
+.kit-sendbar-count { font: var(--kit-size-meta) var(--kit-mono); white-space: nowrap; }
+.kit-sendbar > .kit-sendbar-discard { margin-right: auto; }
 .kit-sendbar-hint { color: var(--kit-muted); font-size: var(--kit-size-control); flex: 1 1 100%; order: 3; }
 .kit-sendbar .kit-btns { flex: 0 1 auto; gap: 8px; }
 
@@ -2151,7 +2156,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-call-name { font-size: var(--kit-size-body); }
 /* a lone call (a call's own card) has no rule, and its buttons sit as a card's */
 .kit-call > .kit-btns { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
-.kit-calls .kit-call > .kit-btns { margin-top: 8px; }
+.kit-call > .kit-answers { margin-top: 12px; }
+.kit-calls .kit-call > :is(.kit-btns, .kit-answers) { margin-top: 8px; }
 .kit-evidence { margin: 4px 0; padding-left: 16px; font-size: var(--kit-size-body); }
 /* a source line (sourceLine): under its text, tags first, then short links and words */
 .kit-source-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 3px; font: 11.5px var(--kit-mono); color: var(--kit-muted); overflow-wrap: anywhere; min-width: 0; }
@@ -2163,6 +2169,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-output { font: var(--kit-size-meta) var(--kit-mono); white-space: pre-wrap; margin: 4px 0; }
 .kit-evidence-fold { margin-top: 16px; }
 .kit-decision .kit-card-body > .kit-btns { margin-top: 12px; flex-wrap: wrap; gap: 8px; }
+.kit-decision .kit-card-body > .kit-answers { margin-top: 12px; }
 
 /* a Record (record.js): the band across the page, then index | tabs | thread,
    each column scrolling by itself. A tab not open is laid out out of sight,
