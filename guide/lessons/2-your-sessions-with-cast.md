@@ -1,12 +1,12 @@
 # Your sessions with cast
 
-**Goal:** Give your practice repo its own workspace and session with cast's page open beside the terminal: open the session in Chrome or Ghostty, end it and resume it, and keep a note and a secret where your agent can use them.
+**Goal:** Give your practice repo its own workspace and session with cast's page open beside the terminal: open the session in Chrome or Ghostty, stop it and resume it, and keep a note and a secret where your agent can use them.
 
 ## Walkthrough
 
 1. **Open cast's page**
 
-   cast keeps your workspaces and their sessions, and its page shows them in four tabs: folders, sessions, saved and servers.
+   cast keeps your workspaces and their sessions, and its page shows them in three tabs: sessions, folders and servers.
 
    ```
    Open cast's page as a tab beside this terminal.
@@ -64,29 +64,17 @@
 
    After an update, a running server says restart to run it: press restart there, or ask the agent to.
 
-6. **List your sessions**
+6. **Resume a session**
 
-   cast remembers your sessions, and a list of the running ones in a file lets you resume them from the terminal too.
-
-   ```
-   Write the list of running sessions to a file in my practice repo, so I can resume them from the terminal too.
-   ```
-
-   **Claude runs:** `cast live --json`, saving its list to `sessions.json` in your practice repo.
-
-7. **Resume a session**
-
-   A session that ends, after a restart or when you close it, stays on the saved tab, and resuming it brings back its agent's conversation where it left off.
+   A session that stops, after a restart or when its terminal ends, stays on the sessions tab, and Resume brings back its agent's conversation where it left off.
 
    ```
-   End my try session the way a restart would. Then I'll resume it, on cast's saved tab or by asking you here.
+   Stop my try session the way a restart would. Then I'll resume it, on cast's sessions tab or by asking you here.
    ```
 
-   **Claude runs:** ends the try session's terminal, and when you ask here, `cast resume --from` with `sessions.json`; Resume on the page reopens it the same way.
+   **Claude runs:** `cast live --json`, to keep the session's entry, then ends its terminal; when you ask here, it resumes the session from that entry, as Resume on the page does.
 
-   Reap, on the sessions tab, is different: it kills a session and forgets it, so there's nothing to resume.
-
-8. **Leave a note**
+7. **Leave a note**
 
    The scratch pad is for things you'll need soon; your agent writes to the same pad you see.
 
@@ -96,7 +84,7 @@
 
    **Claude runs:** `scratch append` with your note, then `scratch print` to show the pad.
 
-9. **Hand over a pretend secret**
+8. **Hand over a pretend secret**
 
    This secret is made up, so nothing is at risk; type anything in the box that opens, and the value goes only into a .env file.
 

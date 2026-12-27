@@ -69,7 +69,7 @@ A word in our tools means exactly what this page says: on every page, in every c
 |---|---|---|
 | **failed** | It was tried and didn't come off. | A step of an update. |
 | **unsaved** | A change that waits for Save. | A server you added. |
-| **needs you** | It is your move. What it needs shows when you open it. | A plan to approve. |
+| **needs you** | It is your move, never an agent's. What it needs shows when you open it. | A plan to approve. |
 | **sent** | The agent has it, and hasn’t begun. | A note on a card. |
 | **working** | An agent is on it now. Said only of an agent. | Your note, once it has begun. |
 | **done** | Finished. | A task. |
@@ -92,7 +92,7 @@ A word in our tools means exactly what this page says: on every page, in every c
 | Undo, Put back, Take back, Withdraw, Revert | **Discard** for a change not yet kept, **Remove** for an offer, **Stop** for work an agent is on |
 | didn't work, didn't finish, couldn't | **failed** |
 | not saved, waiting for Save | **unsaved**. "Not saved" is an error: saving was tried. |
-| waiting on you, waiting for you, needs your OK, needs a key, to decide, to act on | **needs you** |
+| waiting on you, waiting for you, needs your OK, needs a key, to decide | **needs you** |
 | with the agent, asked, queued | **sent** |
 | recommending, applying | **working** |
 | completed, finished | **done** |
