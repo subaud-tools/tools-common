@@ -309,6 +309,8 @@ export interface Primary {
   more?: ComboWay[];
   /** Shown but not pressable, with aria-busy, while what it started runs; its ▾ too, whose open menu closes. The focus it held comes back once it is pressable again. The button with its ▾ stays at least as wide as it was before (less where the bar has no room), until busy ends. */
   busy?: boolean;
+  /** No fill, at the same size (button.kit-primary.plain, its ▾ too), while the page's next thing to do is a filled button in the middle. Filled when left out. Turning it keeps the focus and an open menu. */
+  plain?: boolean;
 }
 
 export type StatusTone = 'muted' | 'signal' | 'danger';
@@ -335,7 +337,7 @@ export interface BarHandle {
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
   /** The pill, in the ⋯'s tray (on the bar while signed out), and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the tool's own words for a server that is gone. newer (what onNewBuild calls for: another build than this page's is served) reads "New version" with a Reload button that reloads the page, whatever text says; it stays through every later state until the page reloads, except signed out, after which it is there again. Calling it from onNewBuild is all a tool does. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or those words alone, with no button, while the page goes by itself. */
   setLive(s: LiveStatus | 'newer', text?: string): void;
-  /** The one filled button; null hides it. Given the same words, ways and busy again it keeps its elements, the focus and an open menu, and a press runs the newest run, one begun before the call too: call it on every redraw. */
+  /** The bar's one button, filled unless plain; null hides it. Given the same words, ways and busy again it keeps its elements, the focus and an open menu, and a press runs the newest run, one begun before the call too: call it on every redraw. */
   setPrimary(p: Primary | null): void;
   /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 need you" (counting items with tone you but the page you are on; "1 needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
   setElsewhere(items: ElsewhereItem[]): void;
@@ -598,7 +600,7 @@ export function cardLine(o: { keep?: boolean; under?: Node | Array<Node | null>;
  *
  * The side is one row and never goes under the control. Its actions are never cut; its meta takes the room left and is cut with an ellipsis, with its whole text in its `title`. The name is one line, cut with an ellipsis when it doesn't fit, with the name and hint in its `title`.
  *
- * With no control the name and the side share one row at every width; when the actions don't fit beside the name they go under it, at the right, whatever the meta says.
+ * With no control the name and the side share one row; when the actions don't fit beside the name they go under it, at the right, whatever the meta says. When the window is 640px wide or less, such a line shows its value whole: the name with its hint, and a meta with no actions beside it, wrap on as many lines as they take (a meta beside actions is a mark, still cut).
  *
  * The setting's name becomes the control's accessible name (`aria-labelledby` the label, whose id is `id` or one the kit makes) when the control has none of its own: the control itself when it is an input, select, textarea, button or has a `role`, else the one input, select or textarea inside it. A control with an `aria-label`, an `aria-labelledby` or a `label` (a pickField, a chipPick, a textField) is left as it is.
  */
@@ -1143,7 +1145,7 @@ export interface FrameOptions {
 
 /** Where the Settings row goes: href, a page (the row is a link), or run, a view in the page (the row is a button calling it). A tool's row is href '/api/kit/settings?of=<section>', which every serve answers by opening kempt's Layers with that section's settings picked (pageserve.SettingsPath). */
 export type FrameSettings =
-  | { href: string; run?: undefined; /** Marks the row as the page you are on (aria-current="page", the selected look). */ current?: boolean }
+  | { href: string; run?: undefined; /** Marks the row as the page you are on (aria-current="page", the selected look; the look only while no row in leftBody is on). */ current?: boolean }
   | { run: () => void; href?: undefined; current?: boolean };
 
 export interface Frame {
@@ -2742,7 +2744,7 @@ export interface Wizard {
 
 /**
  * The kit wizard: a flow that asks several things one after another, one question to a screen, built on band, stageTrack, frame and choiceTiles.
- * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track (done before the step, now on it, nothing after; or each step's own state, when any step carries one). A card whose at names no step has no "step N of M", no stage now by position, and its label as the top line. The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
+ * The band holds title, "step N of M" (span.kit-meta beside the title) and the stage track, scrolled to the step shown where it is longer than its line (done before the step, now on it, nothing after; or each step's own state, when any step carries one). A card whose at names no step has no "step N of M", no stage now by position, and its label as the top line. The middle holds one section.kit-card.kit-wiz: p.kit-wiz-step ("Size · step 2 of 5"), h2.kit-wiz-q, p.kit-wiz-why, the tiles (div.kit-choices), div.kit-wiz-body, and div.kit-wiz-foot with Next (button.kit-btn.fill, only when given), Back or Cancel, Skip and span.kit-wiz-hint, in that order.
  */
 export function wizard(o: WizardStep & { title: string; steps: WizardStepKey[] }): Wizard;
 

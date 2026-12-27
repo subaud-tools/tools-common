@@ -197,3 +197,28 @@ for (const wide of [1280, 390]) {
     eq(doc.documentElement.scrollWidth, wide, 'the page after show');
   });
 }
+
+const SEVEN = ['subaud.tools', 'GitHub', 'Repos', 'AWS', 'Claude', 'OpenAI', 'Ready'].map((label, i) => ({ key: `s${i}`, label }));
+
+test('wizard at 390: the track shows the step it is on, whole and clear of the fade, on the first draw and after show()', async () => {
+  const doc = await sized(390);
+  const seen = (w, key, why) => {
+    const track = w.band.el.querySelector('.kit-stages'), t = track.getBoundingClientRect();
+    const s = track.querySelector(`[data-stage="${key}"]`).getBoundingClientRect();
+    assert(track.scrollWidth > track.clientWidth, 'the track is longer than the phone');
+    const fade = 36, atStart = track.scrollLeft < 1, atEnd = track.scrollLeft > track.scrollWidth - track.clientWidth - 1;
+    assert(s.left >= t.left + (atStart ? 0 : fade) - 0.5 && s.right <= t.right - (atEnd ? 0 : fade) + 0.5, `${why}: ${s.left}-${s.right} in ${t.left}-${t.right}, scrolled ${track.scrollLeft}`);
+  };
+  const w = wizard({ title: 'Setting up baruku', steps: SEVEN, at: 's6', question: 'Q' });
+  doc.body.append(h('div', { class: 'kit-app kit-narrow' }, h('header', { class: 'kit-bar' }), w.band.el, w.el));
+  await new Promise(r => setTimeout(r, 0));
+  seen(w, 's6', 'drawn on the last step');
+  for (const i of [0, 1, 2, 3, 4, 5, 6]) {
+    w.show({ at: `s${i}`, question: 'Q' });
+    seen(w, `s${i}`, `show ${i}`);
+  }
+  const given = SEVEN.map((s, i) => ({ ...s, state: i < 5 ? 'done' : i === 5 ? 'now' : '' }));
+  w.show({ at: 'install', label: 'Install', question: 'Q', steps: given });
+  seen(w, 's5', 'a card that is no step: the stage that is now');
+  eq([doc.documentElement.scrollLeft, w.band.el.scrollLeft, w.band.el.scrollTop], [0, 0, 0], 'nothing else scrolled');
+});

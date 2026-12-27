@@ -314,6 +314,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-primary:disabled, .kit-primary-more:disabled { cursor: default; }
 /* a busy primary keeps the width it had (setPrimary's busy) */
 .kit-primary[data-kept] { min-width: var(--kit-kept); }
+/* a plain one (setPrimary's plain), where the page's next thing to do is a
+   button in the middle: the bar's edge and no fill, at the same size */
+.kit-primary.plain { background: transparent; color: var(--kit-fg); font-weight: 400; box-shadow: inset 0 0 0 1px var(--kit-line); }
 /* the primary's other ways (setPrimary's more): a ▾ joined to it as
    .kit-combo's is, the bar's gap taken back (10px, 6px on a phone), opening
    the row menu of ways. Its glyph adds nothing to the line, so a fallback
@@ -327,6 +330,12 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
   border-radius: 0 var(--kit-radius-control) var(--kit-radius-control) 0; padding: 7px 9px; cursor: pointer;
 }
 .kit-primary-more > span { line-height: 0; }
+/* joined to a plain one, the ▾'s left edge is the line between them */
+.kit-primary.plain:has(+ .kit-primary-ways) { box-shadow: inset 1px 0 var(--kit-line), inset 0 1px var(--kit-line), inset 0 -1px var(--kit-line); }
+.kit-primary.plain + .kit-primary-ways .kit-primary-more {
+  background: transparent; color: var(--kit-fg); font-weight: 400; border-left-color: var(--kit-line);
+  box-shadow: inset -1px 0 var(--kit-line), inset 0 1px var(--kit-line), inset 0 -1px var(--kit-line);
+}
 .kit-primary-ways .kit-row-pop { min-width: 190px; }
 /* a label's short words on a phone (a bar's primary and account) */
 .kit-phone-words { display: none; }
@@ -522,7 +531,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 }
 .kit-band-sub > * { flex: none; }
 .kit-band-sub > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.kit-band .kit-band-sub > .kit-pill { display: block; height: 16px; line-height: 16px; padding: 0; background: none; border: 0; }
+.kit-band .kit-band-sub > .kit-pill:not(.kit-badge) { display: block; height: 16px; line-height: 16px; padding: 0; background: none; border: 0; }
+/* a state badge there stays a badge, at its own height, the line as high */
+.kit-band-sub:has(.kit-badge) { height: 20px; }
+.kit-band .kit-band-sub .kit-pill.kit-badge { height: 20px; line-height: 18px; }
 .kit-band-under-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .kit-band-end { display: contents; }
 .kit-band-end > * { flex: none; margin-left: -4px; }
@@ -802,6 +814,13 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-setting-line:not(.with-control) > .kit-setting-line-side { flex: 1 1 auto; min-width: 0; }
 .kit-setting-line:not(.with-control) .kit-setting-line-acts { flex: 0 1 auto; white-space: pre-wrap; }
 @media (width <= 640px) {
+  /* with no control the line's value is its words: a phone shows them whole,
+     on as many lines as they take. Beside actions the meta is a mark, still
+     cut, so the line is as high with it and without. */
+  .kit-setting-line:not(.with-control) > .kit-setting-line-name { white-space: normal; overflow-wrap: anywhere; }
+  .kit-setting-line:not(.with-control) > .kit-setting-line-side > .kit-card-line-meta:only-child {
+    flex: 0 1 auto; contain: none; text-align: start; white-space: normal; overflow-wrap: anywhere;
+  }
   .kit-setting-line.with-control {
     grid-template-areas: "name side" "control control";
     grid-template-columns: minmax(0, auto) minmax(min-content, 1fr);
@@ -1294,6 +1313,9 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
    rule, after everything the page draws in the column; a link row reads as
    the button rows above it */
 .kit-settings-foot { margin: 24px 12px 0; padding: 12px 0 8px; border-top: 1px solid var(--kit-line); }
+/* on Settings, the section shown above it is the one that looks chosen */
+.kit-col-main:has(.kit-index-row.on) + .kit-settings-foot .kit-index-row.on { background: none; }
+.kit-col-main:has(.kit-index-row.on) + .kit-settings-foot .kit-index-row.on .kit-index-title { color: inherit; }
 a.kit-index-main { text-decoration: none; }
 .kit-index-title {
   font-size: var(--kit-size-body); line-height: 1.4; overflow-wrap: anywhere;

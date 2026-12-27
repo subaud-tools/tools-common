@@ -30,6 +30,17 @@ export function wizard(o) {
   const top = band({ title });
   let card = null;
 
+  // reach scrolls the band's track, where it is longer than its line (a
+  // phone), to the step shown, in its middle; on a card that is no step, to
+  // the stage that is now. A track is drawn anew, unscrolled, each time.
+  const reach = at => {
+    const track = top.el.querySelector('.kit-stages');
+    const stage = [...(track?.querySelectorAll('.kit-stage') || [])].find(x => x.dataset.stage === at) || track?.querySelector('.kit-stage.now');
+    if (!stage) return;
+    const t = track.getBoundingClientRect(), r = stage.getBoundingClientRect();
+    track.scrollLeft += (r.left + r.right - t.left - t.right) / 2;
+  };
+
   const draw = s => {
     const i = steps.findIndex(x => x.key === s.at);
     const n = i < 0 ? '' : `step ${i + 1} of ${steps.length}`;
@@ -39,6 +50,9 @@ export function wizard(o) {
       label: s.trackLabel || 'Where it stands',
       stages: steps.map((x, j) => ({ key: x.key, label: x.label, state: given ? x.state || '' : j < i ? 'done' : j === i ? 'now' : '' })),
     })]);
+    // the page appends a new wizard's band in the same task it makes it
+    if (top.el.isConnected) reach(s.at);
+    else queueMicrotask(() => reach(s.at));
     const back = s.back ? h('button', { class: 'kit-btn', type: 'button', onclick: () => s.back.run() }, s.back.label || (i === 0 ? 'Cancel' : 'Back')) : null;
     const next = s.next ? h('button', { class: 'kit-btn fill', type: 'button', onclick: () => s.next.run() }, s.next.label || 'Next') : null;
     const skip = s.skip ? h('button', { class: 'kit-btn', type: 'button', onclick: () => s.skip.run() }, s.skip.label || 'Skip') : null;

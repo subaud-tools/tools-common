@@ -66,7 +66,9 @@ function side(name, which, cls, o) {
 //
 // settings, { href } (a page) or { run } (a view in the page) with current,
 // ends the left column with the ⚙ Settings row under a rule, marked as the
-// page you are on while current; setSettingsCurrent(on) moves that mark.
+// page you are on while current; setSettingsCurrent(on) moves that mark. Where
+// leftBody lists the page's own sections, only the one that is on looks chosen
+// (kit.css); the row keeps its aria-current.
 // leftBody is then a box before the row, so whatever the caller draws there
 // stays above it. With settings and no left, the frame draws a left column
 // for the row. Without settings nothing is drawn and leftBody is the body.

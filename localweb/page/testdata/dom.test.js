@@ -1,5 +1,6 @@
 import { test, eq, assert, fixture, blurEl } from './harness.js';
 import { h, bar, band, list, facts, card, button as kitButton, buttons, codeBlock, fold, noteField, messagePill, cardLine, settingLine, textField, confirmBox, emptyCard, keyedRows, pickField, chipPick, tick, tickList, addWorkspaceForm, inlineDetail, detailActions } from '/_kit/dom.js';
+import { badge } from '/_kit/marks.js';
 import { rowSlots } from '/_kit/frontpage.js';
 import { joinedSwitch } from '/_kit/switch.js';
 import { createKeys } from '/_kit/keys.js';
@@ -1743,6 +1744,31 @@ test('dom: band on a phone: a 30-character title stays whole, beside gives way, 
   eq(b.el.getBoundingClientRect().height, 104);
 });
 
+test('dom: band on a phone: a badge moved under the title holds its words, and a plain pill there is words alone', async () => {
+  const doc = await bandWindow(390);
+  const facts = h('span', { class: 'kit-meta' }, 'c9g.xlarge · 4 vCPU · 8 GiB · tools updated 2 h ago');
+  for (const [words, tone] of [['running', 'ok'], ['starting servers', 'agent'], ['old setup', 'you'], ['stopped', undefined]]) {
+    const state = badge(words, tone);
+    const b = band({ title: 'baruku', beside: [state, facts], under: [stages(3)] });
+    doc.body.replaceChildren(b.el);
+    await new Promise(r => setTimeout(r, 0));
+    const sub = b.el.querySelector('.kit-band-sub');
+    assert(sub?.contains(state), `${words}: it is on the line under the title`);
+    const range = doc.createRange();
+    range.selectNodeContents(state);
+    const text = range.getBoundingClientRect(), r = state.getBoundingClientRect(), line = sub.getBoundingClientRect();
+    assert(text.left >= r.left + 6 && text.right <= r.right - 6, `${words}: room beside its words (${text.left}-${text.right} in ${r.left}-${r.right})`);
+    assert(text.top >= r.top && text.bottom <= r.bottom, `${words}: its words inside it (${text.top}-${text.bottom} in ${r.top}-${r.bottom})`);
+    assert(r.top >= line.top && r.bottom <= line.bottom, `${words}: the line doesn't cut it (${r.top}-${r.bottom} in ${line.top}-${line.bottom})`);
+    eq(b.el.getBoundingClientRect().height, 104, words);
+    assert(b.el.scrollHeight <= b.el.clientHeight, `${words}: the band holds its three lines`);
+  }
+  const pill = h('span', { class: 'kit-pill' }, 'this device');
+  doc.body.replaceChildren(band({ title: 'Layers', beside: [pill, facts] }).el);
+  await new Promise(r => setTimeout(r, 0));
+  eq([cs(pill).height, cs(pill).paddingLeft, cs(pill).backgroundColor], ['16px', '0px', 'rgba(0, 0, 0, 0)']);
+});
+
 test('dom: band on a phone: a plain end action stays whole, and the title gives way only after the search', async () => {
   const doc = await bandWindow(390);
   const open = h('button', { class: 'kit-ctl', type: 'button' }, 'Open');
@@ -2217,7 +2243,8 @@ for (const w of [1280, 390]) {
       const bare = measure({});
       eq(measure({ meta: 'changed here', actions: [{ label: 'Reset' }] }), bare, `${kind}: changed here · Reset`);
       eq(measure({ meta: LONG_META, actions: [{ label: 'Reset' }] }), bare, `${kind}: a very long meta`);
-      eq(measure({ meta: LONG_META }), bare, `${kind}: a very long meta alone`);
+      // with no control and no action the meta is the line's value: a phone shows it whole (below)
+      if (w === 1280 || kind !== 'none') eq(measure({ meta: LONG_META }), bare, `${kind}: a very long meta alone`);
     }
     fixture().replaceChildren();
   });
@@ -2332,6 +2359,33 @@ test('dom: settingLine with no control: name and side on one row; four actions t
     return [box(a).height, box(b).top];
   };
   eq(tight(LONG_META), tight(undefined), 'the actions wrap the same with a meta');
+  fixture().replaceChildren();
+});
+
+test('dom: settingLine with no control: a phone shows its value whole, on as many lines as it takes; a wide page cuts it', async () => {
+  const REPOS = 'acme/site ★, acme/api, acme/infra, acme/docs, acme/a-repo-with-a-long-name and 3 more';
+  const long = () => [
+    settingLine({ name: 'Repos', hint: REPOS, actions: [{ label: 'Change' }] }),
+    settingLine({ name: 'Repos', hint: REPOS }),
+    settingLine({ name: 'Code by email', hint: '· owner@example.com', meta: 'always on' }),
+    settingLine({ name: 'in kempt.toml', meta: 'https://example.com/' + 'a-long-path/'.repeat(8) }),
+  ];
+  const cut = el => el.scrollWidth > el.clientWidth;
+  const parts = c => [...c.querySelectorAll('.kit-setting-line-name, .kit-card-line-meta')];
+  const { put } = await settingWindow(390);
+  const c = put(long());
+  const edge = box(c).right - parseFloat(cs(c).paddingRight);
+  for (const p of parts(c)) assert(!cut(p) && box(p).right <= edge + 0.5, `whole: ${p.textContent} (${p.scrollWidth} in ${p.clientWidth})`);
+  const [a, , mail] = c.querySelectorAll('.kit-setting-line');
+  assert(box(a.querySelector('button')).top >= box(a.firstChild).bottom - 0.5, 'the action under a value that takes the row');
+  assert(near(box(mail.lastChild).right, box(mail).right) && box(mail.querySelector('.kit-card-line-meta')).height < 24, 'a short meta stays one line at the right');
+  const row = put([settingLine({ name: 'Your AWS', hint: 'none', actions: [{ label: 'Change' }] })]).querySelector('.kit-setting-line');
+  assert(Math.abs(box(row.firstChild).bottom - box(row.lastChild).bottom) < 6, 'a short one keeps its action beside it');
+  fixture().replaceChildren();
+  const wide = await settingWindow(1280);
+  const w = wide.put([settingLine({ name: 'Repos', hint: REPOS.repeat(4) }), settingLine({ name: 'file', meta: LONG_META })]);
+  const heights = [...w.querySelectorAll('.kit-setting-line')].map(l => box(l).height);
+  assert(parts(w).filter(cut).length === 2 && heights.every(x => x < 40), `one line each at 1280 (${heights})`);
   fixture().replaceChildren();
 });
 
@@ -3657,4 +3711,38 @@ test('bar: a kept width never pushes the bar past its edge', async () => {
     const r = part.getBoundingClientRect();
     assert(r.left >= 0 && r.right <= contentRight(b) + 0.5, `${part.className}: ${r.left}-${r.right} past ${contentRight(b)}`);
   }
+});
+
+test('bar: a plain primary has no fill, and is as big as a filled one', async () => {
+  for (const w of [1280, 390]) {
+    const doc = await bandWindow(w);
+    const b = bar({ brand: { name: 'billet' } });
+    doc.body.append(b.el);
+    const primary = b.el.querySelector('.kit-primary');
+    const size = () => [primary, b.el.querySelector('.kit-primary-more')].map(x => x && [box(x).width, box(x).height]);
+    const fills = () => [primary, b.el.querySelector('.kit-primary-more')].filter(Boolean).map(x => cs(x).backgroundColor !== 'rgba(0, 0, 0, 0)');
+    for (const more of [[], [{ label: 'Another way', run() {} }]]) {
+      const p = { label: 'Sign in to a billet', short: 'Sign in', more, run() {} };
+      b.setPrimary(p);
+      const was = size();
+      assert(fills().every(Boolean), `${w}: filled as it always was`);
+      b.setPrimary({ ...p, plain: true });
+      assert(!fills().some(Boolean), `${w}: plain, its ▾ too`);
+      assert(cs(primary).boxShadow !== 'none', `${w}: with an edge`);
+      eq(size(), was, `${w}: the same size`);
+      b.setPrimary(p);
+      assert(fills().every(Boolean), `${w}: filled again`);
+    }
+  }
+});
+
+test('bar: a primary turning plain keeps its focus and open menu', () => {
+  const p = WAYS(() => {}, () => {});
+  const b = barWith(p);
+  const more = b.el.querySelector('.kit-primary-more');
+  more.focus();
+  more.click();
+  b.setPrimary({ ...p, plain: true });
+  assert(b.el.querySelector('.kit-primary.plain'), 'plain');
+  assert(b.el.querySelector('.kit-row-pop:popover-open') && document.activeElement === more, 'the menu and the focus stay');
 });

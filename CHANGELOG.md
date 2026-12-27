@@ -4,6 +4,17 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.4
+
+### Added
+- Page kit, `setPrimary`: `plain`, the bar's button with no fill, for a page whose next thing to do is a filled button in the middle. Left out, it is filled as before.
+
+### Fixed
+- Page kit, on a phone: a state badge moved under the band's title is a whole badge; its words no longer run out of it.
+- Page kit, `wizard`: on a phone the track is scrolled to the step shown.
+- Page kit, `settingLine`: on a phone a line with no control shows its value whole, on as many lines as it takes. A mark beside actions is still cut.
+- Page kit, `frame`: on Settings, where the left column lists its sections, only the section shown looks chosen, no longer the ⚙ Settings row too.
+
 ## 0.217.3
 
 ### Fixed
