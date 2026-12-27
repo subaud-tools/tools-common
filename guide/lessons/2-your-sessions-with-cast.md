@@ -1,12 +1,12 @@
 # Your sessions with cast
 
-**Goal:** Give your practice repo its own workspace and session with cast's page open beside the terminal: open the session in Chrome or Ghostty, stop it and resume it, and keep a note and a secret where your agent can use them.
+**Goal:** Give your practice repo its own workspace and session with cast's page open beside the terminal: open the session in Chrome or Ghostty, save your layout and bring it back, and keep a note and a secret where your agent can use them.
 
 ## Walkthrough
 
 1. **Open cast's page**
 
-   cast keeps your workspaces and their sessions, and its page shows them in three tabs: sessions, folders and servers.
+   cast keeps your workspaces and their sessions, and its page shows them in four tabs: folders, sessions, saved and servers.
 
    ```
    Open cast's page as a tab beside this terminal.
@@ -54,7 +54,7 @@
 
 5. **Check the servers**
 
-   Each tool with a page runs a small server on your device, and the servers tab shows each one up or down, with its log, restart and stop.
+   Each tool with a page runs a small server on your machine, and the servers tab shows each one up or down, with its log, restart and stop.
 
    ```
    I'm looking at the servers tab on cast's page. Tell me in a line what each server there is for, and which say restart.
@@ -64,17 +64,29 @@
 
    After an update, a running server says restart to run it: press restart there, or ask the agent to.
 
-6. **Resume a session**
+6. **Save your layout**
 
-   A session that stops, after a restart or when its terminal ends, stays on the sessions tab, and Resume brings back its agent's conversation where it left off.
+   cast remembers your sessions, and save layout on the saved tab keeps where they sit in Ghostty's windows and tabs too, so a restart doesn't scatter them.
 
    ```
-   Stop my try session the way a restart would. Then I'll resume it, on cast's sessions tab or by asking you here.
+   I pressed save layout on cast's saved tab. Also write the list of running sessions to a file in my practice repo, so I can restore from the terminal too.
    ```
 
-   **Claude runs:** `cast live --json`, to keep the session's entry, then ends its terminal; when you ask here, it resumes the session from that entry, as Resume on the page does.
+   **Claude runs:** `cast live --json`, saving its list to `sessions.json` in your practice repo.
 
-7. **Leave a note**
+7. **Restore a session**
+
+   A session that ends, after a restart or when you close it, stays on the saved tab, and restoring it brings back its agent's conversation where it left off.
+
+   ```
+   End my try session the way a restart would. Then I'll restore it, on cast's saved tab or by asking you here.
+   ```
+
+   **Claude runs:** ends the try session's terminal, and when you ask here, `cast restore --from` with `sessions.json`; a restore you press on the page reopens it the same way.
+
+   Reap, on the sessions tab, is different: it kills a session and forgets it, so there's nothing to restore.
+
+8. **Leave a note**
 
    The scratch pad is for things you'll need soon; your agent writes to the same pad you see.
 
@@ -84,9 +96,9 @@
 
    **Claude runs:** `scratch append` with your note, then `scratch print` to show the pad.
 
-8. **Hand over a pretend secret**
+9. **Hand over a pretend secret**
 
-   This secret is made up, so nothing is at risk; type anything in the box that opens, and the value goes only into a .env file.
+   This key is made up, so nothing is at risk; type anything in the box that opens, and the value goes only into a .env file.
 
    ```
    I need to give you PRACTICE_KEY for my practice repo. Ask me for it with creel.
