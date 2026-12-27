@@ -22,7 +22,7 @@ tags and PRs.
 - Page kit, `addWorkspaceForm`: under the name it says new or joins ‹name›; a workspace's `folders` are no longer listed. The first place under Specs and plans go to reads This device only.
 - Page kit, `guideAsks`: an empty page shows the asks without the tool's summary.
 - Page kit, `draftList`: Delete on a waiting draft reads Discard. `tour`: skip, which ends the tour, reads Stop.
-- Page kit, the masked sheet for a secret: no line on where it goes; a refusal reads Not saved: and billet's reason.
+- Page kit, the masked sheet for a secret: no line on where it goes; a refusal reads Not saved: and billet's reason. Signed out, that reason ends in Sign in again.
 - Page kit: what failed says failed (Sign-in failed, The guide failed to load, Failed to load).
 - Page kit, `QUESTIONS`: `explain`, `examples` (Show examples) and `need` (Do we need this?).
 - Page kit, `approveButton`: held, its line reads working: and the agent's line.
@@ -40,6 +40,11 @@ tags and PRs.
 
 ### Fixed
 - Guide: galley's page says a web page, a picture or a 3D model opens as a design you point at, not as text to edit.
+
+## store unreleased
+
+### Changed
+- `store/toolkeys`: its messages say secret and this device (in creel on this device as NAME; a secret is one line, not empty). No exported name, file or format changes.
 
 ## 0.216.1
 

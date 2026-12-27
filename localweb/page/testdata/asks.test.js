@@ -232,7 +232,7 @@ test('asks: a refusal keeps the sheet open with billet\'s reason, and answers no
     n.save = { status: 401, body: { error: 'unauthorized' } };
     button('Save').click();
     await flush();
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: you\'re signed out. Sign in again and press Save.');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: you\'re signed out. Sign in again.');
     n.save = new TypeError('Failed to fetch');
     button('Save').click();
     await flush();

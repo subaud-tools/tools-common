@@ -39,11 +39,11 @@ func (Place) Values() []string { return []string{string(BilletVault), string(Thi
 
 // ErrNoWriteHere is Write or Remove on a billet workspace: only the person's laptop
 // (or billet's own Secrets page) writes their vault.
-var ErrNoWriteHere = errors.New("a key can't be saved to your billet vault from a billet workspace: save it on billet's Secrets page or from your laptop")
+var ErrNoWriteHere = errors.New("a secret can't be saved to your billet vault from a billet workspace: save it on billet's Secrets page or from your own device")
 
 // errBadName is a name that isn't a key name. The name itself isn't quoted:
 // a caller may have passed a value by mistake.
-var errBadName = errors.New("a key name is letters, digits and underscores, not starting with a digit")
+var errBadName = errors.New("a secret's name is letters, digits and underscores, not starting with a digit")
 
 // where is this machine's kind: a billet workspace, a joined laptop, or
 // neither.
@@ -61,7 +61,7 @@ func here() (where, error) {
 	}
 	joins, err := billet.LoadJoins()
 	if err != nil {
-		return local, fmt.Errorf("could not tell where your keys are kept: %w", err)
+		return local, fmt.Errorf("could not tell where your secrets are kept: %w", err)
 	}
 	if len(joins) > 0 {
 		return laptop, nil
@@ -111,7 +111,7 @@ func ReadFor(ctx context.Context, name, login string) (string, bool, error) {
 		return "", false, errBadName
 	}
 	if login == "" {
-		return "", false, errors.New("reading another person's key needs their login")
+		return "", false, errors.New("reading another person's secret needs their login")
 	}
 	if _, err := os.Stat(secretsSocket); err != nil {
 		return "", false, fmt.Errorf("%s can be read for %s only on a billet workspace", name, login)
@@ -166,7 +166,7 @@ func Line(p Place, name string) string {
 	if p == BilletVault {
 		return "in your billet vault as " + name
 	}
-	return "in creel's keys on this computer as " + name
+	return "in creel on this device as " + name
 }
 
 // Name is a valid key name: letters, digits and underscores, not starting

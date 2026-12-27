@@ -352,7 +352,7 @@ func TestNameAndLine(t *testing.T) {
 	if got := Line(BilletVault, "K"); got != "in your billet vault as K" {
 		t.Errorf("Line = %q", got)
 	}
-	if got := Line(ThisComputer, "K"); got != "in creel's keys on this computer as K" {
+	if got := Line(ThisComputer, "K"); got != "in creel on this device as K" {
 		t.Errorf("Line = %q", got)
 	}
 	if v := Place("").Values(); len(v) != 2 {

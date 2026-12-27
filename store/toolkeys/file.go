@@ -31,7 +31,7 @@ func fileError(verb, path string, err error) error {
 	if errors.As(err, &pe) {
 		err = pe.Err
 	}
-	return fmt.Errorf("could not %s creel's keys on this computer (%s): %w", verb, path, err)
+	return fmt.Errorf("could not %s creel's secrets on this device (%s): %w", verb, path, err)
 }
 
 // readFile is name's value in the keys file at path: ok false when the file
@@ -68,10 +68,10 @@ func unquote(s string) string {
 // replaced in place, else the pair is appended; every other line is kept.
 func writeFile(path, name, value string) error {
 	if value == "" || strings.ContainsAny(value, "\r\n") {
-		return fmt.Errorf("could not save %s: a key is one line, not empty", name)
+		return fmt.Errorf("could not save %s: a secret is one line, not empty", name)
 	}
 	if len(value) > maxSecret {
-		return fmt.Errorf("could not save %s: a key is at most %d bytes", name, maxSecret)
+		return fmt.Errorf("could not save %s: a secret is at most %d bytes", name, maxSecret)
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
