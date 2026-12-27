@@ -110,12 +110,12 @@
 
 10. **Put off a task, approve the plan**
 
-   The plan breaks the spec into tasks, and you can press To Later on any you don't want now before you approve it.
+   The plan breaks the spec into tasks, and a note leaves out any you don't want now, before you approve it.
 
    ```
-   Write the plan. I'll move the license task to Later on diazo's page and approve the rest.
+   Write the plan. I'll write a note on diazo's page to leave out the license task for now, then approve the rest.
    ```
 
-   **Claude runs:** writes the plan and prints it with `diazo_print_plan`; your To Later and Approve arrive from the page.
+   **Claude runs:** writes the plan and prints it with `diazo_print_plan`; your note arrives from the page, the agent puts that task in Later, and then your Approve arrives.
 
    Nothing is built yet: lesson 4 builds what you approved, and you watch it on the same page.
