@@ -6,13 +6,13 @@
 
 1. **Build it**
 
-   With the plan approved, the agent builds it task by task, and the Build view on diazo's page marks each one as it starts and finishes.
+   With the plan approved, the agent builds it task by task, and Tasks on diazo's page marks each one as it starts and finishes.
 
    ```
    Build the plan I approved, and mark each task on diazo's page as you go.
    ```
 
-   **Claude runs:** a check that `~/subaud/practice` exists, saying so if it doesn't, then `diazo_update` to mark each task building, then writes the files, commits them in your practice repo, and marks the task done with what it did.
+   **Claude runs:** a check that `~/subaud/practice` exists, saying so if it doesn't, then `diazo_update` to mark each task started, then writes the files, commits them in your practice repo, and marks the task done with what it did.
 
    The track at the top of the page counts the tasks done, so you can glance at it rather than ask.
 
@@ -21,12 +21,12 @@
    You don't have to watch the page: a question typed here gets the same answer the page shows.
 
    ```
-   Which tasks are done and which is running? Give me the link to the build on diazo's page.
+   Which tasks are done and which is running? Give me the link to Tasks on diazo's page.
    ```
 
-   **Claude runs:** `diazo_status`, then answers here with a link that opens the Build view.
+   **Claude runs:** `diazo_status`, then answers here with a link that opens Tasks.
 
-   A note on the build's card on the page works the same way: it arrives here as a message, and the agent answers in the card's thread.
+   A note on a task's card on the page works the same way: it arrives here as a message, and the agent answers in the card's thread.
 
 3. **Do a step only you can do**
 
@@ -60,16 +60,16 @@
    Write the wrap-up, and tell me what's waiting under Later.
    ```
 
-   **Claude runs:** writes `wrap-up.md` and prints it with `diazo_print_wrap_up`, which marks the feature Completed.
+   **Claude runs:** writes `wrap-up.md` and prints it with `diazo_print_wrap_up`, which marks the work done.
 
-   The license task you dropped in lesson 3 waits under Later, with a Start planning button for when you want it.
+   The license task you put off in lesson 3 waits under Later for when you want it.
 
 6. **Share the record**
 
-   The Record switch on the feature's page shows the whole feature in one view, and the same record sits in the feature's folder as a page you can send, one that opens from disk with no server.
+   The Record switch on the work's page shows all of it in one view, and the same record sits in the work's folder as a page you can send, one that opens from disk with no server.
 
    ```
-   Commit the feature's folder in my practice repo, and tell me which file to send someone who wants to read it.
+   Commit the work's folder in my practice repo, and tell me which file to send someone who wants to read it.
    ```
 
    **Claude runs:** commits the folder, then points you to its `record.html`; its `README.md` is the same record for reading on GitHub.
@@ -79,9 +79,9 @@
    Work isn't tied to the session that started it: any session can open it again and carry on, and whatever you left unanswered comes to that session.
 
    ```
-   Open a new cast session called practice/later with Claude in it. I'll ask it there to pick up my practice-repo feature.
+   Open a new cast session called practice/later with Claude in it. I'll ask it there to pick up my practice-repo work.
    ```
 
    **Claude runs:** `cast new practice/later --agent claude`, which opens it in the background.
 
-   Switch to it and say "pick up my practice-repo feature with diazo"; it runs `diazo_open` on the same folder, and the page talks to it from then on.
+   Switch to it and say "pick up my practice-repo work with diazo"; it runs `diazo_open` on the same folder, and the page talks to it from then on.

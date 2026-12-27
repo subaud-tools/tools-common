@@ -16,7 +16,7 @@ So when a page is waiting on you, answer it there, not in the terminal. And when
 
 ## Which kind of diazo work
 
-Work in diazo has a kind, which sets the stages its page walks through. You pick it on New…, or leave it at Agent picks and the agent picks it from what you wrote.
+Work in diazo has a kind, which sets the stages its page walks through. You pick it on New work, or leave it at Auto and the agent picks it from what you wrote.
 
 - **Build** is for a change you want built: a new page, a button that behaves differently, a redesign. Most work is this kind.
 - **Investigate** is for something broken that you can't explain. The agent collects facts and tests one explanation at a time; once the cause is confirmed, the fix goes to new work or is planned in this work.
