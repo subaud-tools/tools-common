@@ -101,6 +101,11 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 	if !strings.Contains(diazo[3].Agent, `"Rests on: DCSN1"`) || !strings.Contains(diazo[4].Agent, `"**Serves:** DCSN1"`) {
 		t.Errorf("diazo steps 4 and 5 say what to cite: %q / %q", diazo[3].Agent, diazo[4].Agent)
 	}
+	// diazo refuses a first plan before the Verify call, and an understanding
+	// card would open in front of the decision step 3 lights.
+	if !strings.Contains(diazo[3].Agent, "Verify call") || !strings.Contains(diazo[2].Agent, "no understanding") {
+		t.Errorf("diazo steps 3 and 4 say what diazo needs of the agent: %q / %q", diazo[2].Agent, diazo[3].Agent)
+	}
 	if _, err := WalkFor("muster"); err == nil {
 		t.Error("WalkFor(muster) found a walk")
 	}
