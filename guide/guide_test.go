@@ -117,6 +117,7 @@ func TestValidationCatches(t *testing.T) {
 				"tools/diazo.md":    {Data: []byte(goodTool)},
 				"lessons/3-plan.md": {Data: []byte(goodLesson)},
 				"fit.md":            {Data: []byte("# How they fit\n")},
+				"words.md":          {Data: []byte("# Words\n")},
 				"intro.md":          {Data: []byte(goodIntro)},
 			}
 			if _, err := load(fsys); err != nil {
@@ -137,6 +138,7 @@ func TestPlaceholdersInCodePass(t *testing.T) {
 		"tools/diazo.md":    {Data: []byte(strings.Replace(goodTool, "A one-line fix.", "A fix to ‹file›, or `<file>` in code.", 1))},
 		"lessons/3-plan.md": {Data: []byte(goodLesson)},
 		"fit.md":            {Data: []byte("# How they fit\n\n```\n<b>tag</b>\n```\n")},
+		"words.md":          {Data: []byte("# Words\n")},
 		"intro.md":          {Data: []byte(goodIntro)},
 	}
 	if _, err := load(fsys); err != nil {

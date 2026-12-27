@@ -54,7 +54,7 @@ agent: Declare PLAN1 with diazo_update (topic write-readme, covering the README)
 prepare: Your agent is turning the spec into a plan with one task: write the README. When it's there, you'll approve it.
 
 Press Approve on the plan.
-The plan lists the tasks your agent will build. Nothing is built until you approve it, and before you do, you can drop any task you don't want.
+The plan lists the tasks your agent will build. Nothing is built until you approve it, and before you do, you can move any task you don't want to Later.
 
 ## end
 learned: Your agent's take comes first, and your reply is what it builds on.

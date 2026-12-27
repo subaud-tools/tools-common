@@ -24,7 +24,7 @@
    Walk me through what muda read about this repo; I'll answer on the page.
    ```
 
-   **Claude runs:** `muda_status`, to see what waits on you.
+   **Claude runs:** `muda_status`, to see what needs you.
 
 3. **Decide on a finding**
 

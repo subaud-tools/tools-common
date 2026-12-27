@@ -1,6 +1,7 @@
 // Package guide holds the family guide's text, embedded in every binary that
 // builds on tools-common: one section per tool (tools/<name>.md), how the
-// tools fit together (fit.md), the lesson walk's intro (intro.md) and lessons
+// tools fit together (fit.md), what each word on the pages means (words.md),
+// the lesson walk's intro (intro.md) and lessons
 // (lessons/<n>-<topic>.md), which cast's lesson tab still reads, and the
 // getting-started walks (walks/<tool>.md, walk.go). The Guide tab, the walk and the
 // agent's map all read it from here rather than restating it.
@@ -25,7 +26,7 @@ import (
 	tools "github.com/subaud-tools/tools-common"
 )
 
-//go:embed fit.md intro.md tools/*.md lessons/*.md
+//go:embed fit.md words.md intro.md tools/*.md lessons/*.md
 var content embed.FS
 
 // Family is every family tool a guide text may name, by command name, in the
@@ -75,6 +76,7 @@ type set struct {
 	tools   []Tool
 	lessons map[int]LessonPage
 	fit     string
+	words   string
 	// The walk's intro, shown before lesson 1: its # title and the markdown
 	// after it.
 	introTitle, intro string
@@ -118,6 +120,12 @@ func Fit() string {
 	return s.fit
 }
 
+// Words returns what each word on the family's pages means, as markdown.
+func Words() string {
+	s, _ := loaded()
+	return s.words
+}
+
 // Intro returns the walk's intro, shown before lesson 1: its title and its
 // markdown body, without the # title line.
 func Intro() (title, body string) {
@@ -151,6 +159,13 @@ func load(fsys fs.FS) (set, error) {
 	s.fit = string(fit)
 	errs = append(errs, commands("fit.md", s.fit)...)
 	errs = append(errs, placeholders("fit.md", s.fit, false)...)
+	words, err := fs.ReadFile(fsys, "words.md")
+	if err != nil {
+		return s, err
+	}
+	s.words = string(words)
+	errs = append(errs, commands("words.md", s.words)...)
+	errs = append(errs, placeholders("words.md", s.words, false)...)
 
 	names, err := fs.Glob(fsys, "tools/*.md")
 	if err != nil {

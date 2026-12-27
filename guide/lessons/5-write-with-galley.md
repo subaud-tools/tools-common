@@ -26,7 +26,7 @@
 
 3. **Fix a word yourself**
 
-   A fix that's quicker to type than to explain goes straight into the document, and shows as your edit in the Instructions tab, with Revert if you change your mind.
+   A fix that's quicker to type than to explain goes straight into the document, and shows as your edit in the Instructions tab, with Discard if you change your mind.
 
    ```
    I changed a word in the README myself. Keep my edit when you rewrite.

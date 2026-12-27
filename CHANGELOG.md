@@ -6,7 +6,11 @@ tags and PRs.
 
 ## Unreleased
 
+### Added
+- Guide: *The words*, under How they fit together: what each word on our pages means, the rules, and the words we don't use (`guide/words.md`, `guide.Words()`, `GuideData.Words`).
+
 ### Changed
+- Guide: its own texts use those words: secret, device, needs you, Resume, Create workspace.
 - Guide: diazo's kinds of work are named Build, Investigate, Research, Design and Verify.
 
 ### Fixed

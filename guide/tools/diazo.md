@@ -11,7 +11,7 @@ asks:
   - Plan this in diazo in a new session, and carry on with what you're doing here.
   - Create work in diazo for ‹your idea›, and don't start it yet.
   - Pick up the diazo plan we started on ‹topic› and keep going.
-  - What's waiting on me in diazo?
+  - What needs me in diazo?
 ---
 
 ## When to reach for it
@@ -42,8 +42,8 @@ First. A change usually starts here: you plan on diazo's page, polish any writin
 - **You can put off tasks.** Before you approve a plan, press To Later on any task you don't want; it waits there.
 - **Your steps are listed.** Anything only you can do (a sign-in, a look at a page, a go-ahead to merge) shows under Your steps with how to do it.
 - **Save an idea for later** by telling your agent: "Create work in diazo for ‹your idea›, and don't start it yet." It waits on the front page as not started, with a Start now button.
-- **Research can end in a feature map,** a guide to what an app does and how to check it. When you've read the findings, press Approve, and the work is finished. If the question was about an app in a repo, you can then choose Write feature map, or Skip.
+- **Research can end in a feature map,** a guide to what an app does and how to check it. When you've read the findings, press Approve, and the work is done. If the question was about an app in a repo, you can then choose Write feature map, or Skip.
 - **The record is diazo's.** diazo keeps every card, answer, spec and plan in its own database. When the work has a private home repo, diazo publishes the record to that repo's `docs/diazo-plans` branch itself, so neither you nor the agent commits it.
 - **Share it.** The Record switch shows the whole record read only, and Share in the bar hands it on as one file, record.html, to someone who doesn't have diazo.
 - **On billet.** When your device follows a billet workspace, diazo's front page lists the workspace's work beside your own, and New work asks which workspace new work goes in. Move to workspace… on a work's page moves it, with its agent, to a workspace or back. Its agent can be started on a workspace's machine from anywhere.
-- **Find any work from any session.** Ask your agent what's waiting on you, or to find, start, pause, move or send a note to a piece of work: it uses `diazo work`, which reaches this device and every billet workspace you belong to.
+- **Find any work from any session.** Ask your agent what needs you, or to find, start, pause, move or send a note to a piece of work: it uses `diazo work`, which reaches this device and every billet workspace you belong to.

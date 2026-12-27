@@ -7,6 +7,7 @@ const data = () => ({
   tool: 'diazo',
   family: 'https://subaud.tools',
   fit: '# How they fit together\n\n## You ask\n\nYou tell your agent.',
+  words: '# Words on our pages\n\nA word means what this page says.\n\n| Word | Means |\n|---|---|\n| **Cancel** | Leave the question. |\n',
   tools: [
     { name: 'diazo', summary: 'The planning page.', core: true, asks: ['Plan this with diazo: ‹idea›.', 'What waits on me?'],
       when: '- A change with a choice.', skip: '- A one-line fix.', where: 'First.', pointers: '- **Decide on the page.**' },
@@ -65,6 +66,19 @@ test('guide: the side lists core tools, the rest folded under Also installed, an
   eq(v.querySelector('.kit-guide-main h2').textContent, 'How they fit together');
   const family = side.querySelector('a.kit-guide-family');
   eq(family.getAttribute('href'), 'https://subaud.tools');
+});
+
+test('guide: The words, under How they fit together, shows the definitions as a table', () => {
+  const v = guideView(data());
+  fixture().append(v);
+  const pick = v.querySelector('[data-pick="words"]');
+  eq(pick.textContent, 'The words');
+  assert(v.querySelector('[data-pick="fit"]').compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING, 'under How they fit together');
+  pick.click();
+  const main = v.querySelector('.kit-guide-main');
+  eq(main.querySelector('h2').textContent, 'The words');
+  eq(main.querySelector('table td').textContent, 'Cancel');
+  assert(!text(main).includes('Words on our pages'), 'one title');
 });
 
 test('guide: another tool opens in the main pane, with its public guide page', () => {
@@ -220,7 +234,7 @@ test('guide: beta tools\' picks in the side list carry " · beta"', () => {
   fixture().append(v);
   const picks = [...v.querySelectorAll('.kit-guide-side .kit-guide-pick')];
   eq(picks.map(b => [b.dataset.pick, q(b)?.textContent ?? null]),
-    [['casebook', ' · beta'], ['diazo', null], ['galley', null], ['sift', null], ['cull', ' · beta'], ['fit', null]]);
+    [['casebook', ' · beta'], ['diazo', null], ['galley', null], ['sift', null], ['cull', ' · beta'], ['fit', null], ['words', null]]);
 });
 
 const brandAfter = async (body, name = 'casebook') => withFetch(body, async () => {

@@ -1,12 +1,12 @@
 # What you have
 
-**Goal:** Make a practice repo to try things in, see which tools are on your machine, and check they're current.
+**Goal:** Make a practice repo to try things in, see which tools are on your device, and check they're current.
 
 ## Walkthrough
 
 1. **Make a practice repo**
 
-   The lessons need a place to try things where nothing matters, so the first step makes one: a new folder with git in it, on your machine only.
+   The lessons need a place to try things where nothing matters, so the first step makes one: a new folder with git in it, on your device only.
 
    ```
    Make me a practice repo for these lessons: a folder called practice inside a new subaud folder in my home folder, with git set up in it.
@@ -24,7 +24,7 @@
    Which subaud tools do I have, and what is each one for, in a line each?
    ```
 
-   **Claude runs:** each tool's `version`, for every subaud tool it finds on your machine; it changes nothing.
+   **Claude runs:** each tool's `version`, for every subaud tool it finds on your device; it changes nothing.
 
    You don't need all of them today; each lesson brings in one or two.
 
@@ -36,6 +36,6 @@
    Are any of my tools out of date? If so, tell me which before you update them.
    ```
 
-   **Claude runs:** each tool's `update` after you say yes, or `kempt update` when kempt manages this machine.
+   **Claude runs:** each tool's `update` after you say yes, or `kempt update` when kempt manages your device.
 
    If everything is current, there's nothing to do; that's the usual answer.

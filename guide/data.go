@@ -13,11 +13,13 @@ var publicGuides = map[string]string{
 }
 
 // GuideData is what the Guide tab draws: the tool you're in, the installed
-// tools' sections, how they fit together and the family's site.
+// tools' sections, how they fit together, what each word means and the
+// family's site.
 type GuideData struct {
 	Tool   string     `json:"tool"`
 	Family string     `json:"family"`
 	Fit    string     `json:"fit"`
+	Words  string     `json:"words"`
 	Tools  []ToolData `json:"tools"`
 }
 
@@ -44,7 +46,7 @@ func Data(tool string, installed func(name string) bool) (GuideData, error) {
 	if err != nil {
 		return GuideData{}, err
 	}
-	d := GuideData{Family: FamilySite, Fit: Fit(), Tools: []ToolData{}}
+	d := GuideData{Family: FamilySite, Fit: Fit(), Words: Words(), Tools: []ToolData{}}
 	if slices.Contains(Family, tool) {
 		d.Tool = tool
 	}

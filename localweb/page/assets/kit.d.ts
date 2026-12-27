@@ -1163,7 +1163,7 @@ export interface Frame {
   rightBody: HTMLElement | null;
   /** Locks node (a sendBar) to the centre's bottom edge: a kit-sendfoot, full width, made the centre's last child, so call it after drawing the centre. null takes it away. The band spans the kit's 24px side padding, so keep it. */
   foot(node: Node | null): void;
-  /** The wide view (a system design's topic chat): true runs the centre over the right column's space, the right column hidden, and lifts the 1100px cap on its cards; the band, the left column and the centre's left edge and first item stay where they are. On a page narrowMode shows in one or two columns (kit-narrow, kit-two) it changes nothing: the right column stays there, as a strip or open. false puts it back. */
+  /** The wide view (a Design's topic chat): true runs the centre over the right column's space, the right column hidden, and lifts the 1100px cap on its cards; the band, the left column and the centre's left edge and first item stay where they are. On a page narrowMode shows in one or two columns (kit-narrow, kit-two) it changes nothing: the right column stays there, as a strip or open. false puts it back. */
   wide(on: boolean): void;
 }
 
@@ -2250,11 +2250,12 @@ export interface GuideTool {
   guide?: string;
 }
 
-/** What GET /api/kit/guide answers: the tool this page is, the installed tools (core first), how they fit together, and the family's site. */
+/** What GET /api/kit/guide answers: the tool this page is, the installed tools (core first), how they fit together, what each word on the pages means, and the family's site. */
 export interface GuideData {
   tool: string;
   family: string;
   fit: string;
+  words: string;
   tools: GuideTool[];
   /** Only on a hosted machine (PAGE_PUBLIC_DOMAIN set): where the page sits, which the bar draws as the workspace link and the tool switch. */
   place?: GuidePlace;

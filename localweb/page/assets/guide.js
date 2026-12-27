@@ -3,8 +3,8 @@
 // the tool you're in first, with when to reach for it, when to skip it and
 // its asks, each with Copy; where it sits and pointers behind More, so a
 // first look fits one screen. Down the side, the installed tools, core first
-// and the rest folded under Also installed, then How they fit together and
-// one link to the whole family. When the page registered a tour (tour.js),
+// and the rest folded under Also installed, then How they fit together, The
+// words (what each word on the pages means) and one link to the whole family. When the page registered a tour (tour.js),
 // its own section offers Show me around. /_kit/guide/ shows it as a page.
 import { h } from './dom.js';
 import { sheet } from './sheet.js';
@@ -117,8 +117,8 @@ export function guideView(data, o = {}) {
       if (k === id) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     }
-    if (id === 'fit') {
-      main.replaceChildren(h('h2', {}, 'How they fit together'), md((data.fit || '').replace(/^# .*\n/, '')));
+    if (id === 'fit' || id === 'words') {
+      main.replaceChildren(h('h2', {}, picks.get(id).textContent), md((data[id] || '').replace(/^# .*\n/, '')));
     } else {
       const t = tools.find(x => x.name === id);
       main.replaceChildren(...(t ? toolSection(t) : [h('p', { class: 'kit-empty' }, 'No guide for this page.')]).filter(Boolean));
@@ -135,7 +135,7 @@ export function guideView(data, o = {}) {
         h('summary', { class: 'kit-label' }, 'Also installed'),
         h('ul', {}, light.map(t => h('li', {}, pickButton(t.name, t.name, t.beta)))))
       : null,
-    h('ul', {}, h('li', {}, pickButton('fit', 'How they fit together'))),
+    h('ul', {}, h('li', {}, pickButton('fit', 'How they fit together')), h('li', {}, pickButton('words', 'The words'))),
     h('a', { class: 'kit-guide-family', href: data.family || 'https://subaud.tools', target: '_blank', rel: 'noopener' }, 'All the tools at subaud.tools ›'));
 
   const first = tools.find(t => t.name === data.tool) ? data.tool : (tools[0] ? tools[0].name : 'fit');
