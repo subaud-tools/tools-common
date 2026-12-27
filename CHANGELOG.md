@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.5
+
+### Changed
+- Guide, diazo's getting-started walk: its notes name the buttons as diazo 0.299.0 has them (Set direction, Choose A, Approve beside Needs changes) and say to read the spec and the plan before Approve. The agent posts an opening and the Verify call, without which diazo refuses the plan. Needs diazo 0.299.0.
+
 ## 0.217.4
 
 ### Added
