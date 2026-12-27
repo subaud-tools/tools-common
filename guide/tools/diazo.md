@@ -39,7 +39,7 @@ First. A change usually starts here: you plan on diazo's page, polish any writin
 - **Pick the kind, or let the agent.** New work's Kind starts at Auto. You can change it while the work is in its Opening; after that, Start fresh as… in its ⋯ menu starts it again as another kind, with a link back.
 - **Decide on the page, not in chat.** The agent posts each choice as a card with its options and its recommendation; you pick there. If it asks you a decision in the terminal instead, tell it: "Ask me that on diazo's page."
 - **Build goes in order.** First the agent says back what it understood, then the decisions, then a spec (what will change and why), then one or more plans of tasks. Each needs your approval before the next.
-- **You can put off tasks.** Before you approve a plan, press To Later on any task you don't want; it waits there.
+- **You can put off tasks.** Before you approve a plan, write a note on any task you don't want yet, such as "leave out task 3 for now". The agent puts it in Later.
 - **Your steps are listed.** Anything only you can do (a sign-in, a look at a page, a go-ahead to merge) shows under Your steps with how to do it.
 - **Save an idea for later** by telling your agent: "Create work in diazo for ‹your idea›, and don't start it yet." It waits on the front page as not started, with a Start now button.
 - **Research can end in a feature map,** a guide to what an app does and how to check it. When you've read the findings, press Approve, and the work is done. If the question was about an app in a repo, you can then choose Write feature map, or Skip.
