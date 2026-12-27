@@ -56,6 +56,15 @@ test('noteAt: Enter sends the trimmed words once, an empty box sends nothing, Es
   eq([again.el.isConnected, e.defaultPrevented, closed, p.heard.length], [false, true, 2, 1]);
 });
 
+test('noteAt: its send is filled, or plain where the page has a filled button of its own', async () => {
+  const p = await page(1280);
+  const filled = n => [...n.el.querySelectorAll('.kit-btn')].map(b => b.classList.contains('fill'));
+  const a = p.open();
+  eq(filled(a), [true, false]);
+  a.close();
+  eq(filled(p.open({ plain: true })), [false, false]);
+});
+
 test('noteAt: more\'s buttons come between send and Cancel', async () => {
   const p = await page(1280);
   const n = p.open({ more: [{ label: 'Open the picture', run() {} }, { label: 'Use my own', run() {} }] });
