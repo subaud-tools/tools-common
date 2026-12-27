@@ -62,3 +62,12 @@ test('enter: noteField commits on Enter and not on a repeat', () => {
   eq(commits, ['held']);
   eq(e.defaultPrevented, true);
 });
+
+// A tool that keeps its box over a redraw hands it to submitOnEnter again.
+test('enter: a box given again sends once, with the newest submit', () => {
+  const { box, sent } = setup();
+  let newest = 0;
+  submitOnEnter(box, () => newest++);
+  press(box, 'Enter');
+  eq([sent(), newest], [0, 1]);
+});

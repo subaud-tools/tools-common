@@ -8,7 +8,7 @@ const LEAST = 72, MOST = 360; // the text box's height, .kit-draft's own, while 
 
 // noteAt opens the box over the page and gives it the focus: what it is on,
 // the text box, then send, more's buttons and Cancel, and under them a line
-// for what there is to say. It sits below the spot, above it when it doesn't
+// for what there is to say. send is filled unless plain. It sits below the spot, above it when it doesn't
 // fit below, and always inside the window; move puts it at the spot's new
 // place. Enter or send gives onSend the trimmed words and then closes it; when
 // onSend answers a promise it stays, locked, until that settles, and a refusal
@@ -28,7 +28,7 @@ export function noteAt(o) {
   const label = h('div', { class: 'kit-label' });
   const line = h('div', { class: 'kit-note-said', role: 'status' });
   const more = o.more || [];
-  const row = buttons([{ label: o.sendLabel || 'Add instruction', fill: true, run: send }, ...more, { label: 'Cancel', run: close }]);
+  const row = buttons([{ label: o.sendLabel || 'Add instruction', fill: !o.plain, run: send }, ...more, { label: 'Cancel', run: close }]);
   const [sendButton, ...rest] = row.children;
   const cancel = rest.pop();
   const el = h('div', { class: 'kit-float kit-note-at', role: 'dialog' }, label, box, row, line);

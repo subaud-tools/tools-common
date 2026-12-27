@@ -1043,6 +1043,7 @@ export function holds(s: MessageState | string): boolean;
 /**
  * A plain Enter calls submit and prevents its new line; Shift-Enter, a repeat
  * and an IME's Enter (isComposing or keyCode 229) keep the key's usual meaning.
+ * A field given again has only the newest submit, so one Enter sends once.
  * Returns the field.
  */
 export function submitOnEnter<T extends { addEventListener(type: 'keydown', listener: (e: KeyboardEvent) => void): void }>(
@@ -2449,6 +2450,8 @@ export interface NoteAtOptions {
   placeholder?: string;
   /** The filled button's words, default "Add instruction". */
   sendLabel?: string;
+  /** Send with no fill, for a page that has a filled button of its own in sight. */
+  plain?: boolean;
   /** Extra buttons between send and Cancel. They don't close the box. They are off while a send is out and while sending is held. */
   more?: Button[];
   /** Where the usable window ends, in px from the window's top (a docked send bar's top): the box stays 8px above it. Read each time the box is placed. Default, the window's end. */

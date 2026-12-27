@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.6
+
+### Added
+- Page kit, `noteAt`: `plain`, its send with no fill, for a page that has a filled button of its own.
+
+### Fixed
+- Page kit, `submitOnEnter`: a box given to it again keeps only the newest submit. A page that drew its thread anew round the same box sent one note twice on one Enter.
+
 ## 0.217.5
 
 ### Changed
