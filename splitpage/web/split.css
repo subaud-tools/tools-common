@@ -139,7 +139,8 @@ body {
 
 #stopped[hidden],
 #start-again[hidden],
-#take-here[hidden] {
+#take-here[hidden],
+#reload-page[hidden] {
   display: none;
 }
 

@@ -14,7 +14,7 @@
 // timed out) closes at the next poll.
 //
 // It listens only with a hosted place: home an absolute http(s) address.
-// Anything else, a device or a laptop's own pages, makes no request. Only the
+// Anything else, a device's own pages, makes no request. Only the
 // top window listens: the bar starts it only there (a page inside cast's
 // split page leaves it to the split page, which starts it itself), and one
 // listener runs per window.
@@ -133,7 +133,6 @@ export function listenForAsks(o = {}) {
         h('p', null, 'Your agent in ', h('b', null, ask.workspace || o.workspace || ''), `${work} asked for this${why}${end}`),
         name.el,
         value.el,
-        h('p', { class: 'kit-field-hint' }, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Settings page.'),
       ],
       actions: [{ label: 'Save', fill: true, run: () => void save() }, { label: 'Cancel', run: cancel }],
       canDismiss: () => false,
@@ -156,7 +155,7 @@ export function listenForAsks(o = {}) {
         void answer(ask, 'saved');
         return;
       }
-      if (open === mine) s.error(`billet couldn't save it: ${r.error}`);
+      if (open === mine) s.error(`Not saved: ${r.error}`);
     }
 
     function cancel() {

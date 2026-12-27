@@ -15,7 +15,7 @@ func TestValuesPinsTheSevenStatesInOrder(t *testing.T) {
 func TestLabelPinsEachStatesWords(t *testing.T) {
 	want := map[State]string{
 		Sent:      "sent",
-		WithAgent: "with the agent",
+		WithAgent: "sent",
 		Working:   "working",
 		Answered:  "answered",
 		Declined:  "declined",

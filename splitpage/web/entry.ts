@@ -83,12 +83,15 @@ const notice = document.getElementById('stopped')!;
 const noticeText = document.getElementById('stopped-text')!;
 const startAgain = document.getElementById('start-again') as HTMLButtonElement;
 const takeHere = document.getElementById('take-here') as HTMLButtonElement;
+const reloadPage = document.getElementById('reload-page') as HTMLButtonElement;
+reloadPage.addEventListener('click', () => location.reload());
 
-// showNotice says text, with one of the two buttons or neither.
+// showNotice says text, with one of the three buttons or none.
 function showNotice(text: string, button: HTMLButtonElement | null = null): void {
   noticeText.textContent = text;
   startAgain.hidden = button !== startAgain;
   takeHere.hidden = button !== takeHere;
+  reloadPage.hidden = button !== reloadPage;
   notice.hidden = false;
   button?.focus();
 }
@@ -158,7 +161,7 @@ let reconnect = (): void => {}; // set by startTerminal
 function sayServerGone(): void {
   if (serverGone) return;
   serverGone = true;
-  showNotice('The page’s server has stopped. Waiting for it to come back…');
+  showNotice('Server stopped');
   const ask = async (): Promise<void> => {
     let res: Response;
     try {
@@ -230,8 +233,8 @@ function draw(): void {
   termToggle.setAttribute('aria-pressed', String(shows));
   const pagesShow = state.narrow ? body.dataset.view === 'pages' : state.layout !== 'tabs-closed';
   if (tabs && bar) bar.draw(tabs.list(), pagesShow);
-  const left = state.layout === 'tabs-closed' ? 'Bring the tabs back' : 'Close the terminal: the tabs fill the window';
-  const right = state.layout === 'term-closed' ? 'Bring the terminal back' : 'Close the tabs: the terminal fills the window';
+  const left = state.layout === 'tabs-closed' ? 'Open the tabs' : 'Close the terminal';
+  const right = state.layout === 'term-closed' ? 'Open the terminal' : 'Close the tabs';
   closeTerm.title = left;
   closeTerm.setAttribute('aria-label', left);
   closeTabs.title = right;
@@ -414,14 +417,14 @@ function startTerminal(): void {
     if (serverGone) return;
     switch (ev.code) {
       case closeStopped:
-        showNotice('The session’s program has stopped.', canRestart ? startAgain : null);
+        showNotice('Session stopped', canRestart ? startAgain : null);
         return;
       case closeReplaced:
-        if (canTake) showNotice('Opened somewhere else.', takeHere);
-        else showNotice('Opened somewhere else: reload to show it here.');
+        if (canTake) showNotice('Opened somewhere else', takeHere);
+        else showNotice('Opened somewhere else', reloadPage);
         return;
       case closeNoSession:
-        showNotice('This session no longer exists.');
+        showNotice('Session ended');
         return;
     }
     // Only a server that still answers can be reconnected to by reloading.
@@ -440,7 +443,10 @@ function startTerminal(): void {
       else if (Date.now() - since > 5000) {
         tabs?.listen();
         connect();
-      } else term.write(`\r\n[${ev.reason || 'connection lost'}: reload to reconnect]\r\n`);
+      } else {
+        term.write(`\r\n[${ev.reason || 'connection lost'}]\r\n`);
+        showNotice('Connection lost', reloadPage);
+      }
     } catch {
       sayServerGone();
     }
@@ -457,7 +463,7 @@ function startTerminal(): void {
           term.focus();
           connect();
         } else {
-          showNotice(`Couldn’t start it again: ${await res.text()}`, startAgain);
+          showNotice(`Start failed: ${await res.text()}`, startAgain);
         }
       } catch {
         sayServerGone();

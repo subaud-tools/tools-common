@@ -164,7 +164,7 @@ export async function openGuide(o = {}) {
     s.el.classList.add('kit-guide-sheet');
     return s;
   } catch (e) {
-    body = h('p', { class: 'kit-empty' }, `The guide didn't load: ${e && e.message ? e.message : e}`);
+    body = h('p', { class: 'kit-empty' }, `The guide failed to load: ${e && e.message ? e.message : e}`);
     const s = sheet({ title: 'Guide', body });
     s.el.classList.add('kit-guide-sheet');
     return s;
@@ -172,8 +172,7 @@ export async function openGuide(o = {}) {
 }
 
 // guideAsks draws, in el, what an empty front page says: the page tool's
-// one-line summary, its asks each with Copy, and More in the Guide, which
-// opens the Guide. It loads the same /api/kit/guide the Guide does, so the two
+// asks each with Copy, and More in the Guide, which opens the Guide. It loads the same /api/kit/guide the Guide does, so the two
 // say the same thing. When the guide has no section for the tool, or doesn't
 // load, it leaves el as it was. It resolves to whether it drew.
 export async function guideAsks(el, o = {}) {
@@ -187,7 +186,6 @@ export async function guideAsks(el, o = {}) {
   if (!t) return false;
   const copy = o.copy || clip;
   el.replaceChildren(h('div', { class: 'kit-guide-asks-box' },
-    h('p', { class: 'kit-guide-summary' }, t.summary),
     h('div', { class: 'kit-label' }, 'Ask your agent'),
     h('ul', { class: 'kit-guide-asks' }, (t.asks || []).map(a => askRow(a, copy))),
     h('button', { class: 'kit-guide-asks-more', type: 'button', onclick: () => void openGuide({ url: o.url, copy: o.copy }) }, 'More in the Guide')));

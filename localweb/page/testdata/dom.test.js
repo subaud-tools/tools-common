@@ -455,12 +455,25 @@ test('dom: setLive labels without a staleText', () => {
   eq(t.el.querySelector('.kit-live').textContent, 'live', 'staleText only for stale');
 });
 
-// The newer-build notice keeps the tool's text and offers no sign-in.
-test('dom: setLive stale with text is the newer-build notice', () => {
-  const b = bar({ brand: { name: 'x' }, staleText: 'restarted' });
-  b.setLive('stale', 'a newer x is installed');
+test('dom: setLive newer reads New version with Reload, which reloads the page', () => {
+  let reloads = 0;
+  const b = bar({ brand: { name: 'x' }, signIn: { reload: () => reloads++ } });
+  b.setLive('newer', 'a newer x is installed');
   const pill = b.el.querySelector('.kit-live');
-  eq([pill.dataset.state, pill.textContent], ['stale', 'a newer x is installed']);
+  eq([pill.dataset.state, pill.querySelector('.kit-live-text').textContent, pill.querySelector('button').textContent], ['newer', 'New version', 'Reload']);
+  assert(!pill.classList.contains('kit-signedout'), 'not the signed-out look');
+  pill.querySelector('button').click();
+  eq(reloads, 1);
+  b.setLive('live');
+  eq(pill.textContent, 'live', 'a later state takes its place');
+});
+
+// A tool's own words for a server that is gone, with no sign-in.
+test('dom: setLive stale with text keeps the tool\'s text', () => {
+  const b = bar({ brand: { name: 'x' } });
+  b.setLive('stale', 'stopped');
+  const pill = b.el.querySelector('.kit-live');
+  eq([pill.dataset.state, pill.textContent], ['stale', 'stopped']);
   eq(pill.querySelector('button'), null, 'no Sign in again');
   assert(!pill.classList.contains('kit-signedout'), 'not the signed-out look');
 });
@@ -481,7 +494,7 @@ test('dom: Sign in again posts /signin with the page and says a tab opened', asy
   eq(JSON.parse(init.body), { page: location.pathname + location.search + location.hash });
   const pill = b.el.querySelector('.kit-live');
   eq(pill.querySelector('button'), null, 'the button is gone');
-  eq(pill.querySelector('.kit-signin-note')?.textContent, 'Opened a signed-in tab.');
+  eq(pill.querySelector('.kit-signin-note')?.textContent, 'Opened a signed-in tab');
   eq(pill.querySelector('.kit-live-text').textContent, 'Signed out:', 'still signed out');
 });
 
@@ -536,16 +549,16 @@ test('dom: Sign in again reloads when close leaves the page open', async () => {
   eq([p.seen.closes, p.seen.reloads], [1, 1], 'reloaded');
 });
 
-test('dom: Sign in again stops after a minute of 401s and says to close this tab', async () => {
+test('dom: Sign in again stops after a minute of 401s', async () => {
   const p = pressed(f => [f.text(null, 204), ...Array.from({ length: 60 }, () => f.text('token required', 401))]);
   await flush();
   for (let i = 0; i < 60; i++) {
-    eq(p.note(), 'Opened a signed-in tab.', `still checking at ${i}s`);
+    eq(p.note(), 'Opened a signed-in tab', `still checking at ${i}s`);
     p.timers.tick();
     await flush();
   }
   eq(p.f.calls.length, 61, 'sixty checks');
-  eq(p.note(), 'Opened a signed-in tab. You can close this one.');
+  eq(p.note(), 'Opened a signed-in tab');
   eq(p.timers.pending.size, 0, 'no more checks');
   eq([p.seen.closes, p.seen.reloads], [0, 0]);
 });
@@ -553,7 +566,7 @@ test('dom: Sign in again stops after a minute of 401s and says to close this tab
 test('dom: a failed Sign in again shows the failure and starts no checks', async () => {
   const p = pressed(f => [f.text('', 500)]);
   await flush();
-  eq(p.note(), 'Could not open a tab (HTTP 500). Ask your session for a link.');
+  eq(p.note(), 'Sign-in failed (HTTP 500). Ask your session for a link.');
   eq(p.timers.pending.size, 0, 'no checks');
   eq(p.f.calls.length, 1);
 });
@@ -700,7 +713,7 @@ test('dom: bar also-open list shows every item in full, and a row click runs it'
 
 test('dom: messagePill shows each state\'s label with the line under it', () => {
   const labels = {
-    sent: 'sent', with_agent: 'with the agent', working: 'working', answered: 'answered',
+    sent: 'sent', with_agent: 'sent', working: 'working', answered: 'answered',
     declined: 'declined', failed: 'failed', no_reply: 'no reply',
   };
   for (const [state, label] of Object.entries(labels)) {
@@ -1259,8 +1272,10 @@ test('dom: the ⋯ carries a dot in the live state\'s tone: none live, red down 
     eq(color(), token('--kit-wait'), 'polling waits');
     b.setLive('stale');
     eq([dot(b).dataset.state, color()], ['signedout', token('--kit-danger')], 'signed out is red');
-    b.setLive('stale', 'a newer diazo is installed');
-    eq(color(), token('--kit-muted'), 'the newer-build notice is muted');
+    b.setLive('stale', 'stopped');
+    eq(color(), token('--kit-muted'), 'a tool\'s own words are muted');
+    b.setLive('newer');
+    eq(color(), token('--kit-muted'), 'and so is a newer version');
     b.setLive('stale');
     b.moreControl.click();
     const first = b.el.querySelector('.kit-bar-tray').firstElementChild;
@@ -2308,9 +2323,9 @@ test('dom: addWorkspaceForm is Folder, Workspace name and Specs and plans go to,
   eq(fields.map(x => x.querySelector('.kit-field-label').textContent), ['Folder', 'Workspace name', 'Specs and plans go to']);
   const [folder, name] = f.el.querySelectorAll('input');
   eq([folder.className, name.className, folder.value, name.value], ['kit-input mono', 'kit-input', '', '']);
-  eq(fields[1].querySelector('.kit-field-hint').textContent, 'A new workspace. The name starts as the folder’s; change it to the project’s.');
-  eq(fields[2].querySelector('.kit-pick-label').textContent, 'Kept on this laptop only');
-  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only', 'acme/shop-api']);
+  eq(fields[1].querySelector('.kit-field-hint').textContent, 'new');
+  eq(fields[2].querySelector('.kit-pick-label').textContent, 'Kept on this device only');
+  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this device only', 'acme/shop-api']);
   eq(fields[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
   eq(f.value, { folder: '', name: '', place: '' });
   typeIn(folder, '~/code/shop-api/');
@@ -2358,18 +2373,18 @@ test('dom: addWorkspaceForm with a name that is a workspace says what it joins a
   place.querySelectorAll('.kit-pick-opt')[1].click();
   eq(place.hidden, false);
   typeIn(name, 'shop');
-  eq(hint(), 'Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop.');
+  eq(hint(), 'joins shop');
   eq([place.hidden, cs(place).display], [true, 'none']);
   eq(got[got.length - 1], { folder: '~/code/shop-web', name: 'shop', place: '' }, 'no place while it joins');
   typeIn(name, 'docs');
-  eq(hint(), 'Joins docs, which has ~/a and ~/b. Work started in any of them is filed under docs.');
+  eq(hint(), 'joins docs');
   typeIn(name, 'bare');
-  eq(hint(), 'Adds this folder to bare');
+  eq(hint(), 'joins bare');
   typeIn(name, 'shop2');
-  eq(hint(), 'A new workspace. The name starts as the folder’s; change it to the project’s.');
+  eq(hint(), 'new');
   eq(place.hidden, false);
   eq(f.value.place, 'acme/shop-api', 'the place picked comes back');
-  eq(addWorkspaceForm({ name: 'shop', workspaces: ['shop'] }).el.children[1].querySelector('.kit-field-hint').textContent, 'Adds this folder to shop');
+  eq(addWorkspaceForm({ name: 'shop', workspaces: ['shop'] }).el.children[1].querySelector('.kit-field-hint').textContent, 'joins shop');
   fixture().replaceChildren();
 });
 
@@ -2384,10 +2399,10 @@ test('dom: addWorkspaceForm shows an error under Folder until the folder changes
   eq(err.hidden, false);
   typeIn(f.el.querySelector('input'), '~/code/shop-api');
   eq(err.hidden, true, 'a change to the folder clears it');
-  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only']);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this device only']);
   f.setPlaces(PLACES, 'Or a repo in this folder: acme/shop-api.');
   eq(f.el.children.length, 3);
-  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this laptop only', 'acme/shop-api']);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this device only', 'acme/shop-api']);
   eq(f.el.children[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
   eq(f.value.place, '');
   f.setPlaces(undefined);

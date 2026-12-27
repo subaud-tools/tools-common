@@ -263,9 +263,9 @@ export interface SecretAsk {
 }
 
 /**
- * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), the vault hint, Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
- * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "billet couldn't save it: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
- * Returns null, making no request, when home is not an absolute http(s) address (a device, a laptop's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
+ * On a hosted workspace, listens for the signed-in person's asks for a secret and opens the masked sheet for each: a kit sheet titled "Your agent wants a secret", the line "Your agent in <workspace> (<work>) asked for this" and the ask's why, Name (read-only), Value (a password field, autocomplete off), Save, Cancel and the error line. One sheet at a time, the oldest ask first; Esc and the backdrop never close it.
+ * It polls GET /_billet/asks on the page's own host every two seconds while the page is visible, and once more when it comes back. Save PUTs {value, source: tool} to billet's /api/me/secrets/<name> at home's origin through vaultSave, the one request that carries the value; on a 2xx it POSTs {answer: "saved"} to /_billet/asks/<id>/answer, empties the field and closes. A refusal keeps it open and reads "Not saved: " and billet's JSON {error} (a 401: "you're signed out. Sign in again and press Save."). Cancel POSTs {answer: "cancelled"} and closes. A sheet whose ask leaves the feed closes at the next poll, answering nothing.
+ * Returns null, making no request, when home is not an absolute http(s) address (a device's own pages). Only the top window listens: the bar starts it from the guide's place (BarHandle.asks) only there, never in a frame, and cast's split page, the top window around those frames, starts it from its own place. One listener runs per window: a new one stops the last. fetch, setTimeout and clearTimeout are for tests.
  */
 export function listenForAsks(o: {
   home: string; workspace: string; tool: string;
@@ -335,8 +335,8 @@ export interface BarHandle {
   setCount(id: string, count?: string | number | null): void;
   /** tone: muted (default), signal, or danger (e.g. "offline · 3 queued"). */
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
-  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the newer-build notice. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or "Your billet sign-in ended: taking you to sign in…" while the page goes by itself; the ⋯'s dot is signedout. */
-  setLive(s: LiveStatus, text?: string): void;
+  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the tool's own words for a server that is gone. newer (what onNewBuild calls for: another build than this page's is served) reads "New version" with a Reload button that reloads the page, whatever text says. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or those words alone, with no button, while the page goes by itself; the ⋯'s dot is signedout. */
+  setLive(s: LiveStatus | 'newer', text?: string): void;
   /** The one filled button; null hides it. Given the same words, ways and busy again it keeps its elements, the focus and an open menu, and a press runs the newest run, one begun before the call too: call it on every redraw. */
   setPrimary(p: Primary | null): void;
   /** The "also open" button, on the bar before the ⋯ at every width, and its list in this order. It reads "2 need you" (counting items with tone you but the page you are on; "1 needs you"), else "3 open"; on a phone only its dot and that number (its data-n). An empty array hides it. */
@@ -380,7 +380,7 @@ export function bar(o: {
   tool?: string;
   /** The theme control; false leaves it out, on a page whose look isn't its own to set. */
   theme?: HTMLElement | false;
-  /** No longer shown: a 401 shows the kit's "signed out" pill, and the newer-build notice passes its own text. Kept so tools that set it still type-check. */
+  /** No longer shown: a 401 shows the kit's "signed out" pill, and a newer build shows setLive('newer'). Kept so tools that set it still type-check. */
   staleText?: string;
   /** Swaps what Sign in again uses after its press (tests): the requests, the one-second checks, and closing or reloading the tab. */
   signIn?: { fetch?: typeof fetch; setTimeout?: (fn: () => void, ms: number) => unknown; close?(): void; reload?(): void; window?: SignInWindow };
@@ -741,10 +741,10 @@ export interface PickMore {
  */
 export function pickField(o: { label: string; choices: Array<PickChoice | PickHeading | PickSeparator>; value?: string; id?: string; onPick?(value: string): void; more?: PickMore; labelHidden?: boolean; size?: 'compact'; menu?: 'list'; search?: string; disabled?: boolean; data?: Record<string, string>; reads?: string | ((choice: PickChoice | undefined) => string); onCurrent?(value: string): void }): PickField;
 
-/** A workspace addWorkspaceForm knows: its name and, when given, the folders it has, which the name's hint lists. */
+/** A workspace addWorkspaceForm knows: its name; folders is no longer drawn. */
 export interface KnownWorkspace { name: string; folders?: string[] }
 
-/** What addWorkspaceForm answers: the folder as typed, the name trimmed, and the place picked ('' is kept on this laptop only, and also while the field isn't shown). */
+/** What addWorkspaceForm answers: the folder as typed, the name trimmed, and the place picked ('' is kept on this device only, and also while the field isn't shown). */
 export interface AddWorkspaceValue { folder: string; name: string; place: string }
 
 /** The options of addWorkspaceForm. */
@@ -755,7 +755,7 @@ export interface AddWorkspaceFormOptions {
   name?: string;
   /** The workspaces there are: a name that is one of them (exactly, trimmed) joins it. A string is a name alone. */
   workspaces?: Array<string | KnownWorkspace>;
-  /** Where a new workspace's specs and plans can go besides this laptop. Given (an empty list too), the form draws Specs and plans go to while the name is new; left out, never (cast). A choice's value must not be ''. */
+  /** Where a new workspace's specs and plans can go besides this device. Given (an empty list too), the form draws Specs and plans go to while the name is new; left out, never (cast). A choice's value must not be ''. */
   places?: PickChoice[];
   /** A muted line under Specs and plans go to (Or a repo in this folder: acme/shop-api.). */
   placesHint?: string;
@@ -781,8 +781,8 @@ export interface AddWorkspaceForm {
 /**
  * The one form every tool adds a workspace with (a workspace is a name one or more folders share), built from textField and pickField: div.kit-add-workspace holding Folder (mono, a path), then Workspace name, then, given places and a new name, Specs and plans go to.
  * The name starts as the folder's last path part (~/code/shop-api/ gives shop-api) and follows the folder until the person types in the name; a name they empty follows again.
- * The name's hint reads "A new workspace. The name starts as the folder’s; change it to the project’s.", or, when the name is one of workspaces, "Joins shop, which has ~/code/shop-api. Work started in either folder is filed under shop." (two or more folders: "… and ~/code/shop-web. Work started in any of them is filed under shop."); a workspace given without folders reads "Adds this folder to shop".
- * Specs and plans go to is a pickField with "Kept on this laptop only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
+ * The name's state, under it, reads new, or joins shop when the name is one of workspaces.
+ * Specs and plans go to is a pickField with "Kept on this device only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
  * The form is inset under the field that opens it (kit-add-inset: 10px under it, 12px in, a 2px rule down its left edge). It draws no button and saves nothing: onChange hears { folder, name, place } and the page adds the workspace.
  * An error (error, setError) is a p.kit-field-hint with role alert under Folder: the kit's fields have no error look of their own.
  */
@@ -1293,17 +1293,17 @@ export function threadMessage<M extends ThreadMessageValue>(
   render?: ThreadRender<M> | null,
 ): HTMLElement;
 
-/** The note box: el goes in the column; Enter in box, or Send note, calls send. */
+/** The note box: el goes in the column; Enter in box, or Send, calls send. */
 export interface ThreadNote {
   el: HTMLElement;
   box: HTMLTextAreaElement;
   send(): void;
-  /** The button's words; none, Send note. */
+  /** The button's words; none, Send. */
   label?: string;
 }
 
-/** Where a thread's agent stands. Its words and tone are the kit's: opening, asked (waiting), working, answered, needs you. */
-export type ThreadAgentState = 'opening' | 'asked' | 'working' | 'answered' | 'needs_you';
+/** Where a thread's agent stands. Its words and tone are the kit's: opening, sent, working, answered, needs you. */
+export type ThreadAgentState = 'opening' | 'sent' | 'working' | 'answered' | 'needs_you';
 
 /**
  * Who a thread is with and where it stands, on one line: its name, one state word (a badge) and one button at the right end.
@@ -1560,13 +1560,13 @@ export interface DraftListItem {
 export interface DraftCallbacks {
   /** Hears the new words on blur or Enter, when they changed. The row already shows them, so it needn't redraw. */
   onEdit?(id: string, text: string): void;
-  /** Hears delete. Unsaved words go with the draft. The tool removes the row. */
+  /** Hears Discard. Unsaved words go with the draft. The tool removes the row. */
   onDelete?(id: string): void;
   /** Hears a press on the row, or the focus moving into its box: show the item. The row marks itself, so it needn't redraw. */
   onSelect?(id: string): void;
 }
 
-/** One draft's row, an <li>: its quote, its words in a box, Edit and Delete. Edit focuses the box with the caret at the end and marks the row `editing` while it has the focus; Escape in the box puts back the words last saved and saves nothing. */
+/** One draft's row, an <li>: its quote, its words in a box, Edit and Discard. Edit focuses the box with the caret at the end and marks the row `editing` while it has the focus; Escape in the box puts back the words last saved and saves nothing. */
 export function draftRow(o: DraftCallbacks & { draft: DraftListItem; on?: boolean }): HTMLElement;
 
 export interface DraftList {
@@ -2141,9 +2141,9 @@ export interface TourOptions {
 
 export interface Tour {
   steps: TourStep[];
-  /** Shows it now: an overlay outlines each control in turn; → or next goes on, Esc or skip ends it. */
+  /** Shows it now: an overlay outlines each control in turn; → or next goes on, Esc or Stop ends it. */
   start(): void;
-  /** Shows it unless it was done or skipped before in this browser. */
+  /** Shows it unless it was done or stopped before in this browser. */
   startOnce(): void;
   seen(): boolean;
 }
@@ -2284,7 +2284,7 @@ export function guideView(data: GuideData, o?: GuideViewOptions): HTMLElement;
 /** Loads /api/kit/guide and opens the Guide in a sheet over the page, offering the registered tour. The bar's Guide button calls it. */
 export function openGuide(o?: { url?: string; tour?: Tour | null; copy?: (text: string) => unknown }): Promise<SheetHandle>;
 /**
- * What an empty front page says, drawn in el from GET /api/kit/guide: the page tool's one-line summary, its asks each with Copy,
+ * What an empty front page says, drawn in el from GET /api/kit/guide: the page tool's asks each with Copy,
  * and More in the Guide, which opens the Guide. Leaves el as it was, and resolves false, when the guide has no section for the tool or doesn't load.
  */
 export function guideAsks(el: HTMLElement, o?: { url?: string; copy?: (text: string) => unknown }): Promise<boolean>;

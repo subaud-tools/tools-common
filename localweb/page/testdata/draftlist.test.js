@@ -78,7 +78,7 @@ test('draftRow: Enter saves once, and Shift-Enter breaks the line', () => {
 test('draftRow: delete tells the tool, without selecting or saving what was typed', () => {
   const { heard, rows, box } = make();
   box(0).value = 'half typed';
-  button(rows[0], 'Delete').click();
+  button(rows[0], 'Discard').click();
   blurEl(box(0));
   eq(heard, [['delete', 'd1']]);
 });
@@ -86,7 +86,7 @@ test('draftRow: delete tells the tool, without selecting or saving what was type
 test('draftRow: pressing delete leaves the focus in the box, so a save cannot move the button', () => {
   const { rows } = make();
   const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-  button(rows[0], 'Delete').dispatchEvent(press);
+  button(rows[0], 'Discard').dispatchEvent(press);
   assert(press.defaultPrevented, 'the press keeps the focus where it is');
 });
 
@@ -145,7 +145,7 @@ test('redraw: changes the quote, meta and mark of a kept row', () => {
   eq(rows[0].querySelector('.kit-draft-quote').textContent, 'purged daily');
   assert(!rows[0].querySelector('.kit-meta'), 'its meta went');
   eq(rows[1].querySelector('.kit-meta').textContent, 'now with meta');
-  assert(rows[1].lastChild.contains(button(rows[1], 'Delete')), 'the meta sits above the buttons');
+  assert(rows[1].lastChild.contains(button(rows[1], 'Discard')), 'the meta sits above the buttons');
   eq(rows.map(r => r.classList.contains('on')), [false, true]);
 });
 
@@ -193,13 +193,13 @@ test('draftRow: a row stands alone, with no callbacks given', () => {
   box.dispatchEvent(enter());
   button(li, 'Edit').click();
   box.dispatchEvent(escape());
-  button(li, 'Delete').click();
+  button(li, 'Discard').click();
   li.click();
 });
 
 test('draftRow: edit button focuses the words, with the caret at the end', () => {
   const { rows, box } = make();
-  eq([...rows[0].querySelectorAll('.kit-btn')].map(b => b.textContent), ['Edit', 'Delete']);
+  eq([...rows[0].querySelectorAll('.kit-btn')].map(b => b.textContent), ['Edit', 'Discard']);
   button(rows[0], 'Edit').click();
   assert(document.activeElement === box(0), 'the box has the focus');
   const end = box(0).value.length;

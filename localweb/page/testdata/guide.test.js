@@ -157,13 +157,13 @@ async function withFetch(body, fn) {
   try { return await fn(); } finally { window.fetch = real; }
 }
 
-test('guideAsks: draws the page tool\'s summary and its asks, each with Copy', async () => {
+test('guideAsks: draws the page tool\'s asks, each with Copy', async () => {
   const el = fixture();
   const drawn = await withFetch(data(), () => guideAsks(el, { copy: async () => {} }));
   eq(drawn, true);
   eq(serve.asked, ['/api/kit/guide']);
   const box = el.querySelector('.kit-guide-asks-box');
-  eq(box.querySelector('.kit-guide-summary').textContent, 'The planning page.');
+  assert(!text(box).includes('The planning page.'), 'no line about the tool');
   eq([...box.querySelectorAll('.kit-guide-ask-text')].map(e => e.textContent), ['Plan this with diazo: ‹idea›.', 'What waits on me?']);
   eq([...box.querySelectorAll('.kit-guide-ask button')].map(e => e.textContent), ['Copy', 'Copy']);
   eq(box.querySelector('.kit-guide-asks-more').textContent, 'More in the Guide');

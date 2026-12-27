@@ -344,7 +344,7 @@ function frontPage(f, top) {
   // A sorted list keeps its own order (kitdemo.sort); its rows name their place.
   const reviews = [
     { name: 'spec.md', place: 'tools-ops · docs', meta: 'waiting on you · 2 rounds · 1 h ago', you: true, at: 3 },
-    { name: 'plan.md', place: 'tools-ops · plans', meta: 'with the agent · 1 round · 2 days ago', at: 1, found: ['in the text: …each ', 'Lambda', ' function gets its own role…'] },
+    { name: 'plan.md', place: 'tools-ops · plans', meta: 'working · 1 round · 2 days ago', at: 1, found: ['in the text: …each ', 'Lambda', ' function gets its own role…'] },
     { name: 'guide-text.md', place: 'diazo · docs', meta: 'approved Nov 17 · 3 rounds · 5 min ago', at: 9 },
   ];
   const sorted = sortedList({

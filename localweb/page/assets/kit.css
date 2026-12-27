@@ -292,8 +292,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--kit-ok); }
 .kit-live[data-state="polling"] i { background: var(--kit-wait); }
 .kit-live[data-state="down"] i { background: var(--kit-danger); }
-.kit-live[data-state="stale"] { color: var(--kit-muted); }
-.kit-live[data-state="stale"] i { background: var(--kit-muted); }
+.kit-live:is([data-state="stale"], [data-state="newer"]) { color: var(--kit-muted); }
+.kit-live:is([data-state="stale"], [data-state="newer"]) i { background: var(--kit-muted); }
 /* signed out: the pill holds its Sign in again button, then the line after the press. */
 .kit-live.kit-signedout { color: var(--kit-danger); border-color: var(--kit-danger); }
 .kit-live.kit-signedout i { background: var(--kit-danger); }
@@ -352,8 +352,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* the bar's ⋯ (dom.js barMore), at every width: its tray, a top-layer pop
    placed under it, holds the live pill, Guide and theme, with the status
    first while the bar is folded. Its dot takes the live pill's tone: none
-   while live, amber polling, red down or signed out, muted for the
-   newer-build notice. */
+   while live, amber polling, red down or signed out, muted for a
+   newer version. */
 .kit-bar-more { display: block; flex: none; }
 .kit-bar-more-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: 16px/1 var(--kit-sans); color: var(--kit-muted); }
 .kit-bar-more-btn[aria-expanded="true"] { background: var(--kit-card); color: var(--kit-fg); }
@@ -364,7 +364,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-bar-more-dot[data-state="live"] { display: none; }
 .kit-bar-more-dot[data-state="polling"] { background: var(--kit-wait); }
 .kit-bar-more-dot:is([data-state="down"], [data-state="signedout"]) { background: var(--kit-danger); }
-.kit-bar-more-dot[data-state="stale"] { background: var(--kit-muted); }
+.kit-bar-more-dot:is([data-state="stale"], [data-state="newer"]) { background: var(--kit-muted); }
 .kit-bar-tray {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   min-width: 160px; padding: 10px; color: var(--kit-fg);
@@ -2309,7 +2309,6 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-guide-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 /* guideAsks: an empty front page's summary and asks, and a link to the Guide */
 .kit-guide-asks-box { max-width: 640px; margin: 24px auto; padding: 18px 20px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-panel); overflow-wrap: anywhere; }
-.kit-guide-asks-box .kit-guide-summary { margin: 0 0 14px; }
 .kit-guide-asks-box .kit-label { margin: 0 0 6px; }
 .kit-guide-asks-more {
   margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kit-size-body);

@@ -314,7 +314,7 @@ export function repoPick(o = {}) {
       draw();
     },
     failed(text) {
-      failure = text || "Your repos couldn't be listed.";
+      failure = text || 'Listing your repos failed.';
       if (typedOnly) el.replaceChildren(...listParts, typedPart);
       typedOnly = false;
       draw();

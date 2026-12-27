@@ -33,7 +33,7 @@ var all = []State{Sent, WithAgent, Working, Answered, Declined, Failed, NoReply}
 
 var labels = map[State]string{
 	Sent:      "sent",
-	WithAgent: "with the agent",
+	WithAgent: "sent",
 	Working:   "working",
 	Answered:  "answered",
 	Declined:  "declined",
@@ -52,6 +52,8 @@ func (State) Values() []string {
 }
 
 // Label is the words the page's pill shows for s; "" for an unknown state.
+// sent and with_agent read the same: the agent has it, or will, and hasn't
+// begun.
 func (s State) Label() string { return labels[s] }
 
 // Final reports whether s is settled: answered, declined or failed. no_reply

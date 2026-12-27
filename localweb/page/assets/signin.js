@@ -12,8 +12,8 @@
 //   message is SIGNIN_TEXT, never the answer's body;
 // - in the top window with no typed text on the page (typedText), the tab
 //   goes to the header's address with then=open and to= the page's address,
-//   and the bar's pill reads "Your billet sign-in ended: taking you to sign
-//   in…"; otherwise the pill reads "Your billet sign-in ended:" with a Sign in
+//   and the bar's pill reads "Your billet sign-in ended";
+//   otherwise the pill reads "Your billet sign-in ended:" with a Sign in
 //   button that does the same (goToSignIn). billet's start page signs the
 //   browser in again and comes back to the address;
 // - in a frame (cast's split page), the page draws nothing and posts

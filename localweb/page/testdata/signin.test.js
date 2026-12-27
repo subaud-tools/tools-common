@@ -212,7 +212,7 @@ test('signin: the bar draws it as the signed-out pill with Sign in, and while go
   f.queue.push(signInAnswer());
   await failure(createApi({ fetch: f.fetch, window: win2 }).get('/plan'));
   const pill2 = b2.el.querySelector('.kit-live');
-  eq([pill2.dataset.state, pill2.textContent], ['signin', 'Your billet sign-in ended: taking you to sign in…']);
+  eq([pill2.dataset.state, pill2.textContent], ['signin', 'Your billet sign-in ended']);
   assert(pill2.classList.contains('kit-signedout') && !pill2.querySelector('button'), 'no button while going');
   eq(win2.assigned.length, 1);
 

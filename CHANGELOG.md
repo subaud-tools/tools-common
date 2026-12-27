@@ -7,10 +7,19 @@ tags and PRs.
 ## Unreleased
 
 ### Added
+- Page kit, `bar`: `setLive('newer')` reads New version with a Reload button; call it from `onNewBuild` in place of `setLive('stale', '…')`.
 - Guide: *The words*, under How they fit together: what each word on our pages means, the rules, and the words we don't use (`guide/words.md`, `guide.Words()`, `GuideData.Words`).
 
 ### Changed
 - Guide: its own texts use those words: secret, device, needs you, Resume, Create workspace.
+- Message states: `with_agent` reads *sent*, as `sent` does, until the agent begins (`msgstate`, `MESSAGE_STATES`).
+- Page kit, `thread`: the agent's state `asked` is now `sent` (rename it where you pass it), and the note's button reads Send when you give no label.
+- Page kit, `addWorkspaceForm`: under the name it says new or joins ‹name›; a workspace's `folders` are no longer listed. Kept on this device only.
+- Page kit, `guideAsks`: an empty page shows the asks without the tool's summary.
+- Page kit, `draftList`: Delete on a waiting draft reads Discard. `tour`: skip, which ends the tour, reads Stop.
+- Page kit, the masked sheet for a secret: no line on where it goes; a refusal reads Not saved: and billet's reason.
+- Page kit: what failed says failed (Sign-in failed, The guide failed to load, Failed to load).
+- Split page: its notices and tooltips are names and states (Server stopped, Session stopped, Session ended, Close the terminal), with a Reload button where they said to reload.
 - Guide: diazo's kinds of work are named Build, Investigate, Research, Design and Verify.
 
 ### Fixed

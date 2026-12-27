@@ -74,7 +74,7 @@ test('vault: a refusal returns billet\'s error, a 401 says to sign in, no reach 
 
   n = net(new Error(`failed ${SECRET}`));
   r = await vaultSave({ home: HOME, name: 'WANDB_API_KEY', value: SECRET, tool: 'diazo', fetch: n.fetch });
-  eq(r, { ok: false, error: 'billet couldn\'t be reached.' });
+  eq(r, { ok: false, error: 'no answer from billet.' });
   noValue(n, r);
 });
 

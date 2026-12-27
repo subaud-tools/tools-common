@@ -1,9 +1,9 @@
 // tour.js: Show me around, lifted from casebook's first-run walkthrough. A
 // page registers its steps with tour(steps); start() pauses the page under an
 // overlay that takes every click and key, outlines one control at a time with
-// a short note beside it, and goes on with → or next (Esc or skip ends it).
+// a short note beside it, and goes on with → or next (Esc or Stop ends it).
 // It never presses anything: the controls it points at can't be clicked under
-// it. Done or skipped, it is marked seen (localStorage, per tool since each
+// it. Done or stopped, it is marked seen (localStorage, per tool since each
 // tool's page is its own origin), so startOnce() shows it only the first time.
 // The guide offers it on the page's own section (guide.js, registeredTour).
 //
@@ -80,9 +80,9 @@ export function tour(steps, o = {}) {
     const ring = h('div', { class: 'kit-tour-ring', hidden: true });
     const count = h('p', { class: 'kit-tour-count' });
     const note = h('p', { class: 'kit-tour-note' });
-    const skipBtn = h('button', { class: 'kit-btn kit-tour-skip', type: 'button' }, 'skip');
+    const stopBtn = h('button', { class: 'kit-btn kit-tour-skip', type: 'button' }, 'Stop');
     const nextBtn = h('button', { class: 'kit-btn fill kit-tour-next', type: 'button' }, 'next');
-    const card = h('div', { class: 'kit-tour-card', hidden: true }, count, note, h('div', { class: 'kit-tour-acts' }, skipBtn, nextBtn));
+    const card = h('div', { class: 'kit-tour-card', hidden: true }, count, note, h('div', { class: 'kit-tour-acts' }, stopBtn, nextBtn));
     const overlay = h('div', { class: 'kit-tour', popover: 'manual', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Show me around' }, ring, card);
     document.body.append(overlay);
     // In the top layer, above a row's menu or a dropdown (popOut keeps it there).
@@ -141,7 +141,7 @@ export function tour(steps, o = {}) {
       void show(at + 1).finally(() => { moving = false; });
     }
 
-    // finish ends it; restore (done, skip, Esc) goes back over the tour's own
+    // finish ends it; restore (done, Stop, Esc) goes back over the tour's own
     // history entries, the user's own navigation (restore false) stays put.
     function finish(restore = true) {
       if (ended) return;
@@ -157,7 +157,7 @@ export function tour(steps, o = {}) {
       if (o.onEnd) o.onEnd(restore);
     }
 
-    // onKey takes every key first: Esc skips, → goes on, Tab moves between the
+    // onKey takes every key first: Esc ends it, → goes on, Tab moves between the
     // two buttons, Enter and space press the focused one; the page's keys wait.
     function onKey(e) {
       e.stopImmediatePropagation();
@@ -165,14 +165,14 @@ export function tour(steps, o = {}) {
       if (e.key === 'ArrowRight') { e.preventDefault(); next(); return; }
       if (e.key === 'Tab') {
         e.preventDefault();
-        (document.activeElement === nextBtn ? skipBtn : nextBtn).focus();
+        (document.activeElement === nextBtn ? stopBtn : nextBtn).focus();
         return;
       }
-      if ((e.target === skipBtn || e.target === nextBtn) && (e.key === 'Enter' || e.key === ' ')) return;
+      if ((e.target === stopBtn || e.target === nextBtn) && (e.key === 'Enter' || e.key === ' ')) return;
       e.preventDefault();
     }
 
-    skipBtn.addEventListener('click', () => finish());
+    stopBtn.addEventListener('click', () => finish());
     nextBtn.addEventListener('click', () => next());
     window.addEventListener('keydown', onKey, true);
     raf = requestAnimationFrame(place);

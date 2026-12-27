@@ -64,7 +64,7 @@ test('asks: an open ask opens the masked sheet, drawn as the mockup', async () =
     eq(['data-1p-ignore', 'data-op-ignore', 'data-lpignore', 'data-bwignore', 'data-form-type', 'autocapitalize'].map(a => value.getAttribute(a)), ['', '', 'true', '', 'other', 'none'], 'password managers skip the value');
     eq(value.spellcheck, false, 'no spellcheck');
     eq([...s.querySelectorAll('.kit-field-label')].map(x => x.textContent), ['Name', 'Value']);
-    eq(s.querySelector('.kit-field-hint').textContent, 'Saved to your vault in your AWS account, for you in every workspace. The agent sees only that it was saved. Share it with a workspace from billet\'s Settings page.');
+    eq(s.querySelector('.kit-field-hint'), null, 'no line on where it goes');
     eq([...s.querySelectorAll('.kit-btns button')].map(b => b.textContent), ['Save', 'Cancel']);
     assert(s.querySelector('.kit-sheet-error'), 'the error line');
     assert(document.activeElement === value, 'focus on the value');
@@ -211,17 +211,17 @@ test('asks: a refusal keeps the sheet open with billet\'s reason, and answers no
     button('Save').click();
     await flush();
     assert(sheetEl(), 'still open');
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'billet couldn\'t save it: the name must be upper case');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: the name must be upper case');
     eq(valueInput().value, SECRET, 'the field as it was');
     eq(button('Save').disabled, false, 'Save again');
     n.save = { status: 401, body: { error: 'unauthorized' } };
     button('Save').click();
     await flush();
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'billet couldn\'t save it: you\'re signed out. Sign in again and press Save.');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: you\'re signed out. Sign in again and press Save.');
     n.save = new TypeError('Failed to fetch');
     button('Save').click();
     await flush();
-    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'billet couldn\'t save it: billet couldn\'t be reached.');
+    eq(sheetEl().querySelector('.kit-sheet-error').textContent, 'Not saved: no answer from billet.');
     eq(answers(n), [], 'no answer');
   } finally { l.stop(); }
 });

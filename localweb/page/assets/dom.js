@@ -158,7 +158,7 @@ export function bar(o) {
     const btn = h('button', { class: 'kit-signin', type: 'button' }, 'Sign in again');
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      let line = 'Opened a signed-in tab.';
+      let line = 'Opened a signed-in tab';
       let opened = false;
       try {
         const res = await doFetch('/signin', {
@@ -167,14 +167,14 @@ export function bar(o) {
           credentials: 'same-origin',
           body: JSON.stringify({ page: location.pathname + location.search + location.hash }),
         });
-        if (!res.ok) line = `Could not open a tab (HTTP ${res.status}). Ask your session for a link.`;
+        if (!res.ok) line = `Sign-in failed (HTTP ${res.status}). Ask your session for a link.`;
         else opened = true;
       } catch {
-        line = 'Could not reach the server. Ask your session for a link.';
+        line = 'Sign-in failed: no answer. Ask your session for a link.';
       }
       const note = h('span', { class: 'kit-signin-note' }, line);
       btn.replaceWith(note);
-      if (opened) waitForSignIn(note);
+      if (opened) waitForSignIn();
     });
     return btn;
   }
@@ -183,9 +183,9 @@ export function bar(o) {
   // answers 401 while signed out and anything else once signed in (404 where
   // a tool has no /api/poll, as casebook). Then this tab closes when the
   // browser allows (one page of history, not in a frame), else reloads. It
-  // checks once a second for a minute, then says to close it; a network
-  // error just means check again.
-  function waitForSignIn(note) {
+  // checks once a second for a minute, then stops; a network error just means
+  // check again.
+  function waitForSignIn() {
     let checks = 0;
     const check = async () => {
       checks++;
@@ -198,11 +198,7 @@ export function bar(o) {
       if (ok) {
         closeTab();
         setT(reload, 300);
-      } else if (checks >= 60) {
-        note.textContent = 'Opened a signed-in tab. You can close this one.';
-      } else {
-        setT(check, 1000);
-      }
+      } else if (checks < 60) setT(check, 1000);
     };
     setT(check, 1000);
   }
@@ -426,8 +422,8 @@ export function bar(o) {
       // Once billet's sign-in for the workspace ended (signin.js), the pill
       // says so whatever else is asked of it: the red signed-out pill with
       // "Your billet sign-in ended:" and Sign in (which goes to billet's
-      // start page, coming back here), or "…: taking you to sign in…" while
-      // the page goes by itself.
+      // start page, coming back here), or the words alone while the page goes
+      // by itself.
       const ended = signInEnded(signInWin);
       if (s === 'signin' || ended) {
         pill.dataset.state = 'signin';
@@ -435,7 +431,7 @@ export function bar(o) {
         more.dot.hidden = false;
         more.dot.dataset.state = 'signedout';
         if (ended?.going) {
-          pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, `${SIGNIN_TEXT}: taking you to sign in…`));
+          pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, SIGNIN_TEXT));
           return;
         }
         const go = () => (signInEnded(signInWin) ? goToSignIn(signInWin) : reload());
@@ -444,6 +440,15 @@ export function bar(o) {
         return;
       }
       pill.dataset.state = s;
+      if (s === 'newer') {
+        // what onNewBuild calls: another build than this page's is served
+        pill.classList.remove('kit-signedout');
+        more.dot.hidden = false;
+        more.dot.dataset.state = s;
+        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'New version'),
+          h('button', { class: 'kit-btn', type: 'button', onclick: () => reload() }, 'Reload'));
+        return;
+      }
       // setLive('stale') with no text is what every tool's onStale (and
       // onStatus, on live()'s stale) calls on a 401: the page is signed out,
       // whatever the tool's staleText says.
@@ -1645,28 +1650,17 @@ export function pickField(o) {
 // new workspace's name starts as.
 const lastPart = path => String(path || '').split(/[/\\]+/).filter(Boolean).pop() || '';
 
-const NEW_WORKSPACE = 'A new workspace. The name starts as the folder’s; change it to the project’s.';
-const LOCAL_PLACE = 'Kept on this laptop only';
-
-// What the name's hint says of a workspace that already has that name: what
-// it joins and which folders it has, or, its folders not given, only that
-// the folder is added to it.
-function joinsHint(w) {
-  const has = w.folders || [];
-  if (!has.length) return `Adds this folder to ${w.name}`;
-  const list = has.length === 1 ? has[0] : has.slice(0, -1).join(', ') + ' and ' + has[has.length - 1];
-  return `Joins ${w.name}, which has ${list}. Work started in ${has.length === 1 ? 'either folder' : 'any of them'} is filed under ${w.name}.`;
-}
+const LOCAL_PLACE = 'Kept on this device only';
 
 // addWorkspaceForm is the one form every tool adds a workspace with (a
 // workspace is a name one or more folders share), built from textField and
 // pickField: Folder (mono, a path), then Workspace name, which starts as the
 // folder's last part and follows the folder until the person types a name
 // (an emptied name follows again; a name given in o.name is the person's).
-// Its hint says the workspace is new, or, when the name is one of
-// o.workspaces (each a name, or { name, folders }), what the folder joins.
+// Its state, under it, reads new, or joins <name> when the name is one of
+// o.workspaces (each a name, or { name }).
 // With o.places (pickField choices; an empty list too) and a new name, a
-// third field, Specs and plans go to, picks one: "Kept on this laptop only"
+// third field, Specs and plans go to, picks one: "Kept on this device only"
 // (value '') first and chosen, then the places, with o.placesHint under it;
 // while the name is a workspace's the field is hidden and place is ''.
 // The form is inset under the field that opens it (kit-add-inset: a rule
@@ -1689,7 +1683,7 @@ export function addWorkspaceForm(o = {}) {
     changed();
   } });
   folder.el.append(error);
-  const name = textField({ label: 'Workspace name', value: o.name || lastPart(o.folder), hint: NEW_WORKSPACE, onInput: v => {
+  const name = textField({ label: 'Workspace name', value: o.name || lastPart(o.folder), hint: 'new', onInput: v => {
     typed = v !== '';
     changed();
   } });
@@ -1704,7 +1698,7 @@ export function addWorkspaceForm(o = {}) {
   }
   function draw() {
     const w = joins();
-    hint.textContent = w ? joinsHint(w) : NEW_WORKSPACE;
+    hint.textContent = w ? `joins ${w.name}` : 'new';
     if (pick) pick.el.hidden = !!w;
   }
   function changed() {

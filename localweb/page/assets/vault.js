@@ -16,7 +16,7 @@ async function sha256(text) {
 }
 
 const SIGNED_OUT = 'you\'re signed out. Sign in again and press Save.';
-const UNREACHED = 'billet couldn\'t be reached.';
+const UNREACHED = 'no answer from billet.';
 
 // secretURL is billet's address for the key name at home's origin.
 function secretURL(home, name) {
