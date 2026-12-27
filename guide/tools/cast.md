@@ -29,5 +29,4 @@ Underneath everything. Each session cast opens is where the rest happens: diazo,
 - **Your agent opens sessions without moving you.** A session it starts opens in the background; you switch to it when you're ready.
 - **One session per piece of work** is named ‹workspace›/‹work›, and that name is how other sessions address it.
 - **Pages open beside the terminal.** In cast's split view, the session's terminal is on the left and the tools' pages are tabs on the right.
-- **A session whose agent waits for you says needs you** in cast's list.
 - **Workspaces are folders you name once.** Ask your agent to add a folder to cast's list of workspaces.

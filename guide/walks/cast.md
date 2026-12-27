@@ -36,7 +36,7 @@ agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press sessions.
-These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. A session that needs you says so. After a restart, Resume brings a stopped one back in its folder, and its agent picks up the conversation if one was saved.
+These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. After a restart, Resume brings a stopped one back in its folder, and its agent picks up the conversation if one was saved.
 
 ## 4
 tool: cast

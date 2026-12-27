@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.2
+
+### Changed
+- Page kit, a sheet's title is a line of text in the case it was written, no longer small capitals, so a name in a question reads as it is (Delete OPENAI_API_KEY?). A tool's own rule for this can go.
+
+### Fixed
+- Guide: cast's section and its walk no longer say that every session waiting for you is marked.
+
 ## 0.217.1
 
 ### Fixed
