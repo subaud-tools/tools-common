@@ -84,6 +84,19 @@ test('tags: a refused add keeps what was typed', async () => {
   eq(parts(later).input.value, '');
 });
 
+test('tags: what is typed while an add is pending stays', async () => {
+  let done;
+  const el = tagAdd({ id: 'typed-meanwhile', onAdd: () => new Promise(r => { done = r; }) });
+  fixture().append(el);
+  const { input, add } = parts(el);
+  type(input, 'muda');
+  add.click();
+  type(input, 'galley');
+  done(true);
+  await new Promise(r => setTimeout(r, 0));
+  eq(input.value, 'galley');
+});
+
 test('tags: a second add while one is pending does nothing', async () => {
   const got = [];
   let done;

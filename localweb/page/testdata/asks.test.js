@@ -241,6 +241,33 @@ test('asks: a refusal keeps the sheet open with billet\'s reason, and answers no
   } finally { l.stop(); }
 });
 
+test('asks: while it is saving, the value and both buttons are off; a refusal turns them on with the value kept', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'K')];
+  const real = n.fetch;
+  let refuse;
+  const { l } = listen(n, fakeTimers(), { fetch: (url, init) => String(url).includes('/api/me/secrets/')
+    ? new Promise(r => { refuse = () => r(new Response(JSON.stringify({ error: 'too long' }), { status: 400 })); })
+    : real(url, init) });
+  const off = () => [valueInput().disabled, button('Save').disabled, button('Cancel').disabled];
+  try {
+    await flush();
+    valueInput().value = SECRET;
+    button('Save').click();
+    for (let i = 0; !refuse && i < 20; i++) await flush();
+    eq(off(), [true, true, true]);
+    button('Cancel').click();
+    await flush();
+    assert(sheetEl(), 'Cancel does nothing');
+    eq(answers(n), []);
+    refuse();
+    await flush();
+    eq(off(), [false, false, false]);
+    eq(valueInput().value, SECRET);
+    assert(document.activeElement === valueInput(), 'the focus is on the value');
+  } finally { l.stop(); }
+});
+
 test('asks: Cancel answers cancelled and closes; the value goes nowhere', async () => {
   const n = net();
   n.feed = [ask('a1', 'K')];

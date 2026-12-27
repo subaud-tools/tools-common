@@ -624,10 +624,10 @@ function sortedGroups({ name, groups, items, compare, row, redraw, head: headBox
     const head = h('button', { class: 'kit-label kit-group-head', type: 'button' },
       uncounted.includes(k) ? label : `${label} · ${rows.length}`);
     const moves = [
-      { label: 'Move up', action: 'up', disabled: !prev, detail: prev ? `Puts ${label} above ${labelOf(prev)}` : 'It is the first group', run: () => place(k, prev, false) },
-      { label: 'Move down', action: 'down', disabled: !next, detail: next ? `Puts it below ${labelOf(next)}` : 'It is the last group', run: () => place(k, next, true) },
-      { label: 'Move to top', action: 'top', disabled: !prev, detail: 'Makes it the first group', run: () => keep([k, ...full.filter(x => x !== k)]) },
-      { label: 'Reset order', action: 'reset', detail: `Back to ${labelOf(fallback.find(x => byKey.has(x)))} first`, run: () => { remembered.remove(orderKey); redraw(); } },
+      { label: 'Move up', action: 'up', disabled: !prev, run: () => place(k, prev, false) },
+      { label: 'Move down', action: 'down', disabled: !next, run: () => place(k, next, true) },
+      { label: 'Move to top', action: 'top', disabled: !prev, run: () => keep([k, ...full.filter(x => x !== k)]) },
+      { label: 'Reset order', action: 'reset', run: () => { remembered.remove(orderKey); redraw(); } },
     ];
     let lead, grip, more = null;
     if (groups.menu) {

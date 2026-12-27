@@ -266,6 +266,7 @@ export function bar(o) {
     if (!p || window.self !== window.top) return null;
     return listenForAsks({ home: p.home, workspace: p.workspace, tool: d.tool || o.brand.name, ...(o.asks || {}) });
   });
+  let newer = false; // setLive('newer') was called: it stays until a reload
   // The ⋯'s tray: the status while the bar is folded, the live pill, a
   // line and Guide. Signed out, the pill stands on the bar instead (kit.css),
   // with Sign in in reach until you are back in.
@@ -419,6 +420,8 @@ export function bar(o) {
     },
     setLive(s, text) {
       pill.hidden = false;
+      const wasOut = pill.dataset.state === 'stale' && signedOut();
+      newer ||= s === 'newer';
       // Once billet's sign-in for the workspace ended (signin.js), the pill
       // says so whatever else is asked of it: the red signed-out pill with
       // "Your billet sign-in ended:" and Sign in (which goes to billet's
@@ -437,24 +440,29 @@ export function bar(o) {
           h('button', { class: 'kit-signin', type: 'button', onclick: go }, 'Sign in'));
         return;
       }
-      pill.dataset.state = s;
-      if (s === 'newer') {
-        // what onNewBuild calls: another build than this page's is served
-        pill.classList.remove('kit-signedout');
-        more.dot.hidden = false;
-        more.dot.dataset.state = s;
-        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'New version'),
-          h('button', { class: 'kit-btn', type: 'button', onclick: () => reload() }, 'Reload'));
-        return;
-      }
       // setLive('stale') with no text is what every tool's onStale (and
       // onStatus, on live()'s stale) calls on a 401: the page is signed out,
       // whatever the tool's staleText says.
       if (s === 'stale' && text == null) {
+        pill.dataset.state = s;
         out();
         pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'Signed out:'), signInButton());
         return;
       }
+      // Another build than this page's is served (onNewBuild tells it once):
+      // it stays, whatever the connection says after, until the page reloads.
+      // Told while signed out, it waits for the next state.
+      if (newer) {
+        if (pill.dataset.state === 'newer' || (s === 'newer' && wasOut)) return;
+        pill.dataset.state = 'newer';
+        pill.classList.remove('kit-signedout');
+        more.dot.hidden = false;
+        more.dot.dataset.state = 'newer';
+        pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'New version'),
+          h('button', { class: 'kit-btn', type: 'button', onclick: () => reload() }, 'Reload'));
+        return;
+      }
+      pill.dataset.state = s;
       pill.classList.remove('kit-signedout');
       // the ⋯'s dot, in the pill's tone: red while down
       more.dot.hidden = false;

@@ -263,6 +263,7 @@ export function repoPick(o = {}) {
     return !!p && (!p.org || listedOf(p.org).some(r => !haveName(r.name)));
   };
   let wasValid = true;
+  let enter = null; // takes what the typed field holds, as Enter does
 
   if (typedInput) {
     const setError = text => { typedError.textContent = text || ''; };
@@ -280,7 +281,7 @@ export function repoPick(o = {}) {
         changed();
       }
     });
-    typedInput.addEventListener('change', () => {
+    enter = () => {
       const text = typedInput.value.trim();
       if (!text) return;
       const p = parseRepo(text);
@@ -304,10 +305,12 @@ export function repoPick(o = {}) {
         if (!r) return;
         tickRepo(r.name, true);
       }
+      setError();
       typedInput.value = '';
       typedRepo = '';
       changed();
-    });
+    };
+    typedInput.addEventListener('change', () => enter());
   }
 
   if (o.chosen || o.marked) start(o);
@@ -327,7 +330,13 @@ export function repoPick(o = {}) {
       findExtras();
       if (typedOnly) el.replaceChildren(...listParts, typedPart);
       typedOnly = false;
-      draw();
+      // A list can make an org link typed before it readable: one entered
+      // already (its error shows) is taken now, and onChange hears it.
+      const was = wasValid;
+      wasValid = valid();
+      if (wasValid && !was && typedError.textContent) enter();
+      else if (wasValid !== was) changed();
+      else draw();
     },
     failed(text) {
       failure = text || 'Listing your repos failed.';

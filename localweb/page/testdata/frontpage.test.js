@@ -931,17 +931,17 @@ test('sortedList groups: rows inside each group are sorted by the chosen order',
   gfresh();
 });
 
-test('sortedList groups: pressing the ⠿ opens Move up, Move down, Move to top and Reset order, each saying where it goes', () => {
+test('sortedList groups: pressing the ⠿ opens Move up, Move down, Move to top and Reset order, by name alone', () => {
   gfresh();
   const { el } = grouped();
   fixture().append(el);
   menuOf(el, 'agent').querySelector('.kit-group-grip').click();
   const items = [...document.querySelectorAll('.kit-row-pop:not([hidden]) [role="menuitem"]')];
-  eq(items.map(i => [i.dataset.action, i.firstChild.textContent, i.querySelector('.kit-row-detail').textContent]), [
-    ['up', 'Move up', 'Puts With the agent above Needs you'],
-    ['down', 'Move down', 'Puts it below Parked'],
-    ['top', 'Move to top', 'Makes it the first group'],
-    ['reset', 'Reset order', 'Back to Needs you first'],
+  eq(items.map(i => [i.dataset.action, i.textContent]), [
+    ['up', 'Move up'],
+    ['down', 'Move down'],
+    ['top', 'Move to top'],
+    ['reset', 'Reset order'],
   ]);
   document.body.click();
   gfresh();

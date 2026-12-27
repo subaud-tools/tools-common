@@ -4,7 +4,8 @@ import { rowSlots } from '/_kit/frontpage.js';
 import { joinedSwitch } from '/_kit/switch.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
-import { fakeFetch, fakeTimers, flush } from './fakes.js';
+import { live } from '/_kit/live.js';
+import { fakeFetch, fakeTimers, fakeEventSource, flush } from './fakes.js';
 
 const cs = el => getComputedStyle(el);
 
@@ -463,8 +464,40 @@ test('dom: setLive newer reads New version with Reload, which reloads the page',
   assert(!pill.classList.contains('kit-signedout'), 'not the signed-out look');
   pill.querySelector('button').click();
   eq(reloads, 1);
+  const reload = pill.querySelector('button');
+  for (const s of ['live', 'polling', 'down']) b.setLive(s);
+  assert(pill.querySelector('button') === reload, 'the same button through every later state, so a press on it holds');
+  eq([pill.dataset.state, b.moreControl.querySelector('.kit-bar-more-dot').dataset.state], ['newer', 'newer']);
+});
+
+test('dom: signed out wins over a newer version, which is there again once back in', () => {
+  const b = bar({ brand: { name: 'x' } });
+  const pill = b.el.querySelector('.kit-live');
+  const words = () => pill.querySelector('.kit-live-text')?.textContent;
+  b.setLive('newer');
+  b.setLive('stale');
+  eq([words(), pill.classList.contains('kit-signedout')], ['Signed out:', true]);
+  b.setLive('newer');
+  eq(words(), 'Signed out:', 'heard while signed out, it waits');
   b.setLive('live');
-  eq(pill.textContent, 'live', 'a later state takes its place');
+  eq([words(), pill.classList.contains('kit-signedout')], ['New version', false]);
+});
+
+test('dom: setLive newer from live\'s onNewBuild is all a tool does: later connection updates keep it', async () => {
+  const b = bar({ brand: { name: 'x' } });
+  const f = fakeFetch(), timers = fakeTimers(), es = fakeEventSource();
+  const l = live({
+    events: '/api/events', poll: '/api/poll', onEvent() {}, onStatus: s => b.setLive(s), onNewBuild: () => b.setLive('newer'),
+    EventSource: es.FakeES, fetch: f.fetch, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
+  });
+  try {
+    es.last().emitError();
+    f.queue.push(f.json({ cursor: '2', events: [{ type: 'stale' }] }));
+    timers.tick();
+    await flush();
+    es.last().emitOpen();
+    eq(b.el.querySelector('.kit-live .kit-live-text')?.textContent, 'New version');
+  } finally { l.stop(); }
 });
 
 // A tool's own words for a server that is gone, with no sign-in.

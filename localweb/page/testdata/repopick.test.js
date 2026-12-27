@@ -413,3 +413,15 @@ test('repoPick: valid is false while the typed name would be left out, and the t
   assert(p.valid());
   eq(heard, [false, true, false, true]);
 });
+
+test('repoPick: an org link typed while the repos load is heard once they come, its repos chosen if it was entered', () => {
+  for (const entered of [false, true]) {
+    const heard = [];
+    const p = make({ typed: true, repos: null, onChange: s => heard.push([p.valid(), s.chosen]) });
+    type(p, 'https://github.com/acme', entered);
+    eq(heard, [[false, []]]);
+    p.setRepos([{ name: 'acme/shop', updated: '2026-01-01T00:00:00Z' }]);
+    eq(heard.slice(1), [[true, entered ? ['acme/shop'] : []]], `entered: ${entered}`);
+    eq(typedError(p).textContent, '');
+  }
+});

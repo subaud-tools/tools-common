@@ -138,10 +138,18 @@ export function listenForAsks(o = {}) {
       actions: [{ label: 'Save', fill: true, run: () => void save() }, { label: 'Cancel', run: cancel }],
       canDismiss: () => false,
     });
-    const saveBtn = s.el.querySelector('.kit-btns .kit-btn');
     const mine = { ask, sheet: s, input: value.input };
     open = mine;
     value.input.focus();
+
+    // While a save is out, the value and both buttons are off: what is sent is
+    // what stands there, and nothing else answers the ask.
+    function saving(on) {
+      busy = on;
+      value.input.disabled = on;
+      s.setAction(0, { disabled: on });
+      s.setAction(1, { disabled: on });
+    }
 
     async function save() {
       if (busy || open !== mine) return;
@@ -149,18 +157,18 @@ export function listenForAsks(o = {}) {
         value.input.focus();
         return;
       }
-      busy = true;
-      saveBtn.disabled = true;
+      saving(true);
       s.error();
       const r = await vaultSave({ home: o.home, name: ask.name, value: mine.input.value, tool: o.tool || '', fetch: doFetch });
-      busy = false;
-      saveBtn.disabled = false;
+      saving(false);
       if (r.ok) {
         if (open === mine) close();
         void answer(ask, 'saved');
         return;
       }
-      if (open === mine) s.error(`Not saved: ${r.error}`);
+      if (open !== mine) return;
+      s.error(`Not saved: ${r.error}`);
+      value.input.focus();
     }
 
     function cancel() {

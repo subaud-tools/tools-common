@@ -68,6 +68,7 @@ test('boxes: Move earlier on the first box is disabled', () => {
   const el = grid(heard);
   fixture().append(el);
   const item = (key, action) => box(el, key).querySelector(`.kit-row-pop [data-action="${action}"]`);
+  eq(item('diazo', 'earlier').textContent, 'Move earlier', 'its name alone');
   assert(item('diazo', 'earlier').disabled, 'Move earlier on diazo is disabled');
   assert(!item('diazo', 'later').disabled, 'Move later on diazo is not');
   item('diazo', 'earlier').click();
