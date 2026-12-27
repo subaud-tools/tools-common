@@ -5,7 +5,6 @@ import { joinedSwitch } from '/_kit/switch.js';
 import { createKeys } from '/_kit/keys.js';
 import { sheet } from '/_kit/sheet.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
-import { initTheme } from '/_kit/theme.js';
 
 const cs = el => getComputedStyle(el);
 
@@ -63,7 +62,7 @@ test('dom: bar', () => {
   eq(pill.textContent, 'offline');
   b.setStatus('offline · 2 queued');
   eq(el.querySelector('.kit-status').textContent, 'offline · 2 queued');
-  assert(b.themeControl && b.themeControl.textContent === 'Light / dark', 'theme control reads Light / dark');
+  assert(!el.textContent.includes('Light / dark') && !('themeControl' in b), 'the bar has no theme control: it is set in Kempt');
 });
 
 test('dom: bar setSections redraws the sections in place', () => {
@@ -1209,12 +1208,12 @@ const resized = async (doc, w) => {
 // joins them only while the bar is folded.
 // the bar fits itself a microtask after it is put on the page
 const settle = () => new Promise(r => setTimeout(r, 0));
-const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl, b.themeControl];
+const TRAY = b => [b.el.querySelector('.kit-live'), b.guideControl];
 const dot = b => b.moreControl.querySelector('.kit-bar-more-dot');
 const closeTray = doc => doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 for (const w of [1280, 390]) {
-  test(`dom: the bar at ${w}px shows its ⋯, holding the live state, Guide and Light / dark; the also-open stays on the bar`, async () => {
+  test(`dom: the bar at ${w}px shows its ⋯, holding the live state and Guide; the also-open stays on the bar`, async () => {
     const doc = await bandWindow(w);
     const b = bar({ brand: { name: 'diazo', href: '/' }, sections: [{ id: 'plans', label: 'Plans', count: 7 }], primary: { label: 'New plan', run() {} } });
     b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', tone: 'you', onClick() {} }, { label: 'three', onClick() {} }]);
@@ -1239,12 +1238,11 @@ for (const w of [1280, 390]) {
       }
       assert(b.moreControl.compareDocumentPosition(b.el.querySelector('.kit-primary')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the ⋯ is before the primary');
       insideWindow(doc, b.el, `${w}`);
-      eq(b.themeControl.textContent, 'Light / dark', 'the theme control reads Light / dark');
       b.moreControl.click();
       const tray = b.el.querySelector('.kit-bar-tray');
       assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
-      eq([...tray.children].map(c => c.tagName === 'HR' ? 'line' : c === b.guideControl ? 'guide' : c === b.themeControl ? 'theme' : c.className.split(' ')[0]),
-        ['kit-live', 'line', 'guide', 'theme'], 'Live, a line, Guide, Light / dark');
+      eq([...tray.children].map(c => c.tagName === 'HR' ? 'line' : c === b.guideControl ? 'guide' : c.className.split(' ')[0]),
+        ['kit-live', 'line', 'guide'], 'Live, a line, Guide');
       for (const n of TRAY(b)) assert(shown(n), `${n.className} shows in the tray`);
       insideWindow(doc, tray, 'the tray');
       closeTray(doc);
@@ -1254,7 +1252,7 @@ for (const w of [1280, 390]) {
   });
 }
 
-test('dom: the ⋯ carries a dot in the live state\'s tone: none live, red down or signed out', async () => {
+test('dom: the ⋯ carries a dot in the live state\'s tone: none live or signed out, red down', async () => {
   const doc = await bandWindow(1280);
   document.documentElement.dataset.theme = 'light';
   const b = bar({ brand: { name: 'diazo' } });
@@ -1271,21 +1269,48 @@ test('dom: the ⋯ carries a dot in the live state\'s tone: none live, red down 
     b.setLive('polling');
     eq(color(), token('--kit-wait'), 'polling waits');
     b.setLive('stale');
-    eq([dot(b).dataset.state, color()], ['signedout', token('--kit-danger')], 'signed out is red');
+    assert(!shown(dot(b)), 'none signed out: Sign in again is on the bar');
     b.setLive('stale', 'stopped');
     eq(color(), token('--kit-muted'), 'a tool\'s own words are muted');
     b.setLive('newer');
     eq(color(), token('--kit-muted'), 'and so is a newer version');
-    b.setLive('stale');
-    b.moreControl.click();
-    const first = b.el.querySelector('.kit-bar-tray').firstElementChild;
-    eq([first.className, first.querySelector('.kit-live-text').textContent, first.querySelector('.kit-signin').textContent], ['kit-live kit-signedout', 'Signed out:', 'Sign in again'], 'signed out, its first line');
-    closeTray(doc);
   } finally {
     document.documentElement.removeAttribute('data-theme');
     fixture().replaceChildren();
   }
 });
+
+for (const w of [1280, 390]) {
+  test(`dom: signed out, Sign in again stands on the bar at ${w}px, and leaves it once back in`, async () => {
+    const doc = await bandWindow(w);
+    const b = bar({
+      brand: { name: 'casebook', href: '/' }, lists: [{ label: 'Repos', href: '/' }], status: 'synced 4m ago',
+      sections: [{ id: 'attention', label: 'Attention', count: 46 }, { id: 'rules', label: 'Rules', count: 6 }], active: 'attention',
+      primary: { label: 'New work', run() {} },
+    });
+    b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }]);
+    b.setLive('live');
+    doc.body.append(b.el);
+    await settle();
+    try {
+      const pill = b.el.querySelector('.kit-live');
+      assert(!shown(pill), 'nothing on the bar while signed in');
+      b.setLive('stale');
+      await settle();
+      const btn = pill.querySelector('.kit-signin');
+      assert(pill.parentNode === b.el && shown(btn), 'on the bar');
+      eq([btn.textContent, shown(pill.querySelector('.kit-live-text'))], ['Sign in again', w > 640]);
+      eq(b.el.getBoundingClientRect().height, 52, 'the bar stays 52px');
+      insideWindow(doc, b.el, 'signed out');
+      b.moreControl.click();
+      assert(pill.parentNode === b.el, 'and not in the ⋯ too');
+      closeTray(doc);
+      b.setLive('live');
+      await settle();
+      assert(!shown(pill), 'back in, it goes');
+    } finally { fixture().replaceChildren(); }
+  });
+}
 
 test('dom: bar setSections while its ⋯ is open puts the sections on the bar, once each, working', async () => {
   const doc = await bandWindow(390);
@@ -1380,13 +1405,11 @@ test('dom: the bar on a phone with casebook\'s three sections and a primary: eac
 
 test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in the ⋯ still working', async () => {
   const doc = await bandWindow(390);
-  const themeBtn = h('button', { class: 'kit-ctl', type: 'button' }, 'theme');
-  const theme = initTheme('dom-phone', themeBtn);
   const fetched = [];
   const b = bar({
     brand: { name: 'diazo', href: '/' }, lists: [{ label: 'Plans', href: '/' }, { label: 'Later', href: '/?later' }],
     sections: [{ id: 'plans', label: 'Plans', count: 7 }, { id: 'later', label: 'Later', count: 2 }],
-    active: 'plans', theme: themeBtn, primary: { label: 'New plan', run() {} },
+    active: 'plans', primary: { label: 'New plan', run() {} },
     signIn: { fetch: async url => { fetched.push(url); return new Response('', { status: 500 }); } },
   });
   b.setElsewhere([{ label: 'one', tone: 'you', onClick() {} }, { label: 'two', onClick() {} }, { label: 'three', onClick() {} }]);
@@ -1406,24 +1429,21 @@ test('dom: the bar on a phone with diazo\'s parts: 52px, one line, each part in 
     b.moreControl.click();
     const tray = b.el.querySelector('.kit-bar-tray');
     assert(tray.matches(':popover-open'), 'the ⋯ opens its tray');
-    for (const n of [pill, b.guideControl, themeBtn]) assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
+    for (const n of [pill, b.guideControl]) assert(tray.contains(n) && shown(n), `${n.className} is in the tray`);
     insideWindow(doc, tray, 'the tray');
-    const went = [];
-    const stop = e => { const u = new URL(e.destination.url); went.push(u.pathname + u.search); e.preventDefault(); };
-    navigation.addEventListener('navigate', stop);
-    try { themeBtn.click(); } finally { navigation.removeEventListener('navigate', stop); }
-    eq([went, theme.get()], [['/api/kit/settings?of=pages'], 'system'], 'Light / dark opens the settings at Pages');
-    assert(tray.matches(':popover-open'), 'the tray stays open for the theme');
     b.setLive('stale');
+    assert(!tray.matches(':popover-open'), 'signed out, the tray closes');
     pill.querySelector('.kit-signin').click();
     await flush();
     eq(fetched, ['/signin'], 'Sign in again posts /signin');
+    insideWindow(doc, b.el, 'signed out, with why it failed');
+    b.moreControl.click();
     b.guideControl.click();
     await new Promise(r => setTimeout(r, 30));
     assert(document.querySelector('.kit-guide-sheet'), 'Guide opens the guide');
     assert(!tray.matches(':popover-open'), 'and the tray closes for it');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-7), ['kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
+    eq([...b.el.children].map(c => c.className.split(' ')[0] || c.tagName).slice(-6), ['kit-sp', 'kit-also', 'kit-live', 'kit-ctl', 'kit-bar-more', 'kit-primary'], 'closed, each is back in its place');
   } finally {
     window.fetch = real;
     fixture().replaceChildren();
@@ -2324,8 +2344,8 @@ test('dom: addWorkspaceForm is Folder, Workspace name and Specs and plans go to,
   const [folder, name] = f.el.querySelectorAll('input');
   eq([folder.className, name.className, folder.value, name.value], ['kit-input mono', 'kit-input', '', '']);
   eq(fields[1].querySelector('.kit-field-hint').textContent, 'new');
-  eq(fields[2].querySelector('.kit-pick-label').textContent, 'Kept on this device only');
-  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this device only', 'acme/shop-api']);
+  eq(fields[2].querySelector('.kit-pick-label').textContent, 'This device only');
+  eq([...fields[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['This device only', 'acme/shop-api']);
   eq(fields[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
   eq(f.value, { folder: '', name: '', place: '' });
   typeIn(folder, '~/code/shop-api/');
@@ -2399,10 +2419,10 @@ test('dom: addWorkspaceForm shows an error under Folder until the folder changes
   eq(err.hidden, false);
   typeIn(f.el.querySelector('input'), '~/code/shop-api');
   eq(err.hidden, true, 'a change to the folder clears it');
-  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this device only']);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['This device only']);
   f.setPlaces(PLACES, 'Or a repo in this folder: acme/shop-api.');
   eq(f.el.children.length, 3);
-  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['Kept on this device only', 'acme/shop-api']);
+  eq([...f.el.children[2].querySelectorAll('.kit-pick-opt')].map(b => b.textContent), ['This device only', 'acme/shop-api']);
   eq(f.el.children[2].querySelector('.kit-field-hint').textContent, 'Or a repo in this folder: acme/shop-api.');
   eq(f.value.place, '');
   f.setPlaces(undefined);
@@ -3409,13 +3429,13 @@ test('dom: pickField search narrows the choices, Enter picks the first left, and
 });
 
 test('dom: the bar counts other work that needs you, never the page you are on', () => {
-  const b = bar({ brand: { name: 'galley' }, theme: false });
+  const b = bar({ brand: { name: 'galley' } });
   fixture().append(b.el);
   const words = () => b.el.querySelector('.kit-also-text').textContent;
   b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }]);
   eq([words(), b.el.querySelector('.kit-also-btn').dataset.tone], ['1 open', 'idle']);
   b.setElsewhere([{ label: 'README', tone: 'you', current: true, onClick() {} }, { label: 'post', tone: 'you', onClick() {} }]);
-  eq([words(), b.themeControl.hidden], ['1 needs you', true]);
+  eq(words(), '1 needs you');
 });
 
 test('dom: the bar\'s account is a menu before the primary, and both take their short words on a phone', async () => {

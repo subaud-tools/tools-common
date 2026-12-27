@@ -7,6 +7,7 @@ tags and PRs.
 ## Unreleased
 
 ### Added
+- Page kit, the Guide: Close, at its top right and in reach while it scrolls.
 - Page kit, `answerBar`: a box with its answers in one row under it; the words go to whichever is pressed (`run(text)`), and stay in the box until you empty it.
 - Page kit, `approveButton`: `box`, the note box beside it; `run` then hears its text. Without it nothing changes.
 - Page kit, `callRow`: `box`, drawn over the buttons; Reverse and the others hear its text.
@@ -18,7 +19,7 @@ tags and PRs.
 - Guide: its own texts use those words: secret, device, needs you, Resume, Create workspace.
 - Message states: `with_agent` reads *sent*, as `sent` does, until the agent begins (`msgstate`, `MESSAGE_STATES`).
 - Page kit, `thread`: the agent's state `asked` is now `sent` (rename it where you pass it), and the note's button reads Send when you give no label.
-- Page kit, `addWorkspaceForm`: under the name it says new or joins ‹name›; a workspace's `folders` are no longer listed. Kept on this device only.
+- Page kit, `addWorkspaceForm`: under the name it says new or joins ‹name›; a workspace's `folders` are no longer listed. The first place under Specs and plans go to reads This device only.
 - Page kit, `guideAsks`: an empty page shows the asks without the tool's summary.
 - Page kit, `draftList`: Delete on a waiting draft reads Discard. `tour`: skip, which ends the tour, reads Stop.
 - Page kit, the masked sheet for a secret: no line on where it goes; a refusal reads Not saved: and billet's reason.
@@ -28,10 +29,13 @@ tags and PRs.
 - Page kit, `sendBar`: Discard drafts stands after the count, apart from Send, and asks first (Discard 3 drafts?); `discard` runs only on a yes, and `extra` stands before Send.
 - Page kit, `tagAdd` and `tagField`: a suggested tag leaves what you were typing.
 - Page kit, the masked sheet for a secret: Save with no value stays on the box.
+- Page kit, `bar`: signed out, Sign in again (Sign in, for billet) stands on the bar until you are back in, no longer in the ⋯.
+- Page kit, `copyBox`: Copy is a plain button; `fill` makes it the screen's filled one. `quiet` does nothing now.
 - Split page: its notices and tooltips are names and states (Server stopped, Session stopped, Session ended, Close the terminal), with a Reload button where they said to reload.
 - Guide: diazo's kinds of work are named Build, Investigate, Research, Design and Verify.
 
 ### Removed
+- Page kit, `bar`: Light / dark. `BarHandle.themeControl`, the bar's `theme` option and `initTheme`'s second argument go; take out what you pass. The page still follows the setting in Kempt.
 - Page kit: `QUESTIONS.smaller` and `QUESTIONS.breaks`.
 
 ### Fixed
@@ -525,6 +529,7 @@ Requires tools-common v0.171.0 (was v0.40.0).
 ## 0.171.0
 
 ### Removed
+- Page kit, `bar`: Light / dark. `BarHandle.themeControl`, the bar's `theme` option and `initTheme`'s second argument go; take out what you pass. The page still follows the setting in Kempt.
 - The Go `record` package: no tool imports it.
 
 ## 0.170.0
@@ -839,6 +844,7 @@ A machine follows several billet workspaces at once, each in its own folder.
 - `store/join`: a joined `join.Open` returns a local copy of the workspace's state (`store/localcopy`) at the tool's own `localPath`, instead of billet's backend, so a joined tool reads as fast as a local one. The first joined open imports and sets aside a local database as before, then fills the copy from billet's snapshot and returns only once it holds it; `Options.Progress` reports the items applied. Later opens answer from the copy with no call to billet while it catches up behind. A copy that follows another address or workspace is set aside as `<localPath>.joined-<date>` and a fresh one filled. Eject keeps the copy as the tool's local database (filling one first when there is none) and clears its follow record, so local writes number on from billet's last sequence; a local database never imported is still refused.
 
 ### Removed
+- Page kit, `bar`: Light / dark. `BarHandle.themeControl`, the bar's `theme` option and `initTheme`'s second argument go; take out what you pass. The page still follows the setting in Kempt.
 - `join.Options.Owns` and eject's copy-out of your items: eject keeps the whole copy, and billet's copy stays for the team.
 
 ### Added
@@ -1599,6 +1605,7 @@ With `PAGE_PUBLIC_DOMAIN` unset nothing changes.
 - `narrowMode`'s `setCount`: a closed right strip shows its count at any width. The left strip's count stays narrow only.
 
 ### Removed
+- Page kit, `bar`: Light / dark. `BarHandle.themeControl`, the bar's `theme` option and `initTheme`'s second argument go; take out what you pass. The page still follows the setting in Kempt.
 - `frame`'s `setRightEmpty` and the per-card hold on a press. A tool that calls it drops the call when it bumps; its typecheck names it. `collapsible` keeps `folded` and `onPress`.
 
 ## 0.56.0
@@ -1727,6 +1734,7 @@ Every server gets the standard's server rules with no code of its own. See `PAGE
 - The channel calls `Client.Fresh` before each tool call; a tool stops calling it itself. Channels that find one stale serve at once replace it once.
 
 ### Removed
+- Page kit, `bar`: Light / dark. `BarHandle.themeControl`, the bar's `theme` option and `initTheme`'s second argument go; take out what you pass. The page still follows the setting in Kempt.
 - `pageserve.Options.Idle`, `Busy` and `Token`: a server never exits for being idle. On bumping, a tool removes them, and its own kept token, binary watch, tab setup and version header. A tool with its own `Options.Stream` (casebook) relays the `stale` event to its stream.
 
 ### Added

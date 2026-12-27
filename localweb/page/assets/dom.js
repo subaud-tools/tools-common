@@ -97,8 +97,8 @@ function alsoOpen() {
 }
 
 // bar is the top bar: brand and its ▾, section controls with counts, status
-// text, the "also open" button, the live pill, Guide, theme, and the one
-// filled primary button. The brand links home; its ▾ lists the tool's own
+// text, the "also open" button, the live pill, Guide, and the one filled
+// primary button. Light or dark is set in Kempt, for every page (theme.js). The brand links home; its ▾ lists the tool's own
 // lists (o.lists) and, on a hosted machine (the guide answer carries
 // pageserve's place), the workspace's ⌂ and tools with the page's own marked
 // here. The bar draws no workspace, ⌂ or switch of its own.
@@ -134,14 +134,7 @@ export function bar(o) {
   const status = h('span', { class: 'kit-status' }, o.status || '');
   const also = alsoOpen();
   const pill = h('span', { class: 'kit-live', hidden: true, role: 'status' });
-  // theme false leaves the control out: a page whose look is not its own to set
-  const themeControl = o.theme || h('button', { class: 'kit-ctl', type: 'button' });
-  // marks it as one of the parts the bar's ⋯ holds (kit.css); a plain
-  // button's label reads Light / dark, whatever the tool wrote on it
-  themeControl.classList.add('kit-bar-theme');
-  if (!themeControl.children.length) themeControl.textContent = 'Light / dark';
-  if (o.theme === false) themeControl.hidden = true;
-  // Guide is on every page, left of the theme control (guide.js).
+  // Guide is on every page (guide.js).
   const guideControl = h('button', { class: 'kit-ctl kit-guide-btn', type: 'button', onclick: () => void openGuide() }, 'Guide');
   // Sign in again asks the server (localweb's POST /signin) to open a
   // signed-in tab of this page; the token never comes back to the page.
@@ -274,14 +267,22 @@ export function bar(o) {
     return listenForAsks({ home: p.home, workspace: p.workspace, tool: d.tool || o.brand.name, ...(o.asks || {}) });
   });
   // The ⋯'s tray: the status while the bar is folded, the live pill, a
-  // line, Guide and theme.
-  const more = barMore(() => [[...(el.hasAttribute('data-fold') && status.textContent ? [status] : []), pill], [guideControl, themeControl]]);
+  // line and Guide. Signed out, the pill stands on the bar instead (kit.css),
+  // with Sign in in reach until you are back in.
+  const signedOut = () => pill.classList.contains('kit-signedout');
+  const more = barMore(() => [[...(el.hasAttribute('data-fold') && status.textContent ? [status] : []), ...(signedOut() ? [] : [pill])], [guideControl]]);
+  // out puts the pill on the bar: an open ⋯ gives it back first.
+  const out = () => {
+    pill.classList.add('kit-signedout');
+    more.dot.hidden = true;
+    more.close();
+  };
   // Inside a frame (cast's split page, whose own bar is the only one) the
   // whole header is hidden; kit.css keeps it a grid row of no height in a
   // .kit-app, so the page's rows after it stay where they are.
   const el = h('header', { class: 'kit-bar', hidden: window.self !== window.top },
     brand, brandMenu,
-    sectionsEl, sectionPick, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, themeControl, more.el, primary);
+    sectionsEl, sectionPick, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, more.el, primary);
   // Folding by measurement: the bar is data-fold, and its status goes into
   // the ⋯ (kit.css), whenever the bar's parts don't fit its line unfolded, at
   // any width, a phone's included. Fit is decided from need, the bar's
@@ -372,7 +373,6 @@ export function bar(o) {
     place,
     asks,
     el,
-    themeControl,
     guideControl,
     moreControl: more.button,
     setSection(id) {
@@ -427,9 +427,7 @@ export function bar(o) {
       const ended = signInEnded(signInWin);
       if (s === 'signin' || ended) {
         pill.dataset.state = 'signin';
-        pill.classList.add('kit-signedout');
-        more.dot.hidden = false;
-        more.dot.dataset.state = 'signedout';
+        out();
         if (ended?.going) {
           pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, SIGNIN_TEXT));
           return;
@@ -452,15 +450,15 @@ export function bar(o) {
       // setLive('stale') with no text is what every tool's onStale (and
       // onStatus, on live()'s stale) calls on a 401: the page is signed out,
       // whatever the tool's staleText says.
-      const signedOut = s === 'stale' && text == null;
-      pill.classList.toggle('kit-signedout', signedOut);
-      // the ⋯'s dot, in the pill's tone: red while down or signed out
-      more.dot.hidden = false;
-      more.dot.dataset.state = signedOut ? 'signedout' : s;
-      if (signedOut) {
+      if (s === 'stale' && text == null) {
+        out();
         pill.replaceChildren(h('i'), h('span', { class: 'kit-live-text' }, 'Signed out:'), signInButton());
         return;
       }
+      pill.classList.remove('kit-signedout');
+      // the ⋯'s dot, in the pill's tone: red while down
+      more.dot.hidden = false;
+      more.dot.dataset.state = s;
       pill.replaceChildren(h('i'), text ?? (LIVE_TEXT[s] || s));
     },
     // The same words, ways and busy again draw nothing: a press begun on them,
@@ -537,7 +535,7 @@ function samePrimary(a, b) {
 }
 
 // barMore is the bar's ⋯, at every width: its tray, a top-layer pop, holds
-// the parts groups() names when it opens (the live pill, Guide and theme,
+// the parts groups() names when it opens (the live pill and Guide,
 // with the status first while the bar is folded: data-fold, when the bar's
 // parts don't fit its line), each group set off from the next by a line. The
 // parts it holds are hidden on the bar (kit.css). They are the same elements,
@@ -545,8 +543,7 @@ function samePrimary(a, b) {
 // each) when it closes, so each keeps working and a page that reaches them by
 // reference changes nothing. The ⋯ carries a dot (dot) in the live pill's
 // tone, hidden until the bar hears a live state. A press on Guide closes the
-// tray, since it opens something of its own; theme and Sign in again leave it
-// open.
+// tray, since it opens something of its own; Reload leaves it open.
 function barMore(groups) {
   const dot = h('i', { class: 'kit-bar-more-dot', hidden: true });
   const button = h('button', { class: 'kit-ctl kit-bar-more-btn', type: 'button', 'aria-label': 'More', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, dot, '⋯');
@@ -1650,7 +1647,7 @@ export function pickField(o) {
 // new workspace's name starts as.
 const lastPart = path => String(path || '').split(/[/\\]+/).filter(Boolean).pop() || '';
 
-const LOCAL_PLACE = 'Kept on this device only';
+const LOCAL_PLACE = 'This device only';
 
 // addWorkspaceForm is the one form every tool adds a workspace with (a
 // workspace is a name one or more folders share), built from textField and
@@ -1660,7 +1657,7 @@ const LOCAL_PLACE = 'Kept on this device only';
 // Its state, under it, reads new, or joins <name> when the name is one of
 // o.workspaces (each a name, or { name }).
 // With o.places (pickField choices; an empty list too) and a new name, a
-// third field, Specs and plans go to, picks one: "Kept on this device only"
+// third field, Specs and plans go to, picks one: "This device only"
 // (value '') first and chosen, then the places, with o.placesHint under it;
 // while the name is a workspace's the field is hidden and place is ''.
 // The form is inset under the field that opens it (kit-add-inset: a rule
@@ -1904,7 +1901,8 @@ export function messagePill(state, line, label) {
 
 // copyBox shows a command to run whole, in the mono face, wrapping rather than
 // hiding, with a Copy button that writes it to the clipboard and reads
-// ✓ Copied for two seconds. The button keeps its words as its name, described
+// ✓ Copied for two seconds. It is a plain button; fill makes it the screen's
+// one filled one. The button keeps its words as its name, described
 // by the command (or by label, hidden from sight); a polite live region says
 // Copied. Where the clipboard is refused or missing it selects the command
 // instead, for the reader to copy by hand.
@@ -1939,7 +1937,7 @@ export function copyBox(o) {
       timer = setTimeout(reset, 2000);
     }, select);
   };
-  const btn = h('button', { class: 'kit-btn' + (o.quiet ? '' : ' fill'), type: 'button', 'aria-describedby': id, onclick: copy }, 'Copy');
+  const btn = h('button', { class: 'kit-btn' + (o.fill ? ' fill' : ''), type: 'button', 'aria-describedby': id, onclick: copy }, 'Copy');
   const el = h('div', { class: 'kit-copy' }, code, btn, desc, live);
   return el;
 }

@@ -190,9 +190,6 @@ export function startBar(session: string, leave: (href: string) => void, signedO
       pill.className = 'kit-live kit-signedout';
       pill.dataset.state = 'signin';
       pill.setAttribute('role', 'status');
-      // The kit hides a .kit-live on a kit-bar's line, since its bar's ⋯
-      // holds it; this bar has no ⋯, so the pill shows on the line.
-      pill.style.display = 'flex';
       const words = document.createElement('span');
       words.className = 'kit-live-text';
       words.textContent = going ? 'Your billet sign-in ended' : 'Your billet sign-in ended:';

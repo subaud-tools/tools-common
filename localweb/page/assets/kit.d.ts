@@ -17,8 +17,8 @@ export interface Theme {
   set(mode: ThemeMode): void;
 }
 
-/** Read the page's look (boot.js set it as the root's data-theme; absent is the system); a control, when given, shows it in its title and opens the settings at Pages (/api/kit/settings?of=pages) on click. Nothing is stored in the browser. */
-export function initTheme(tool: string, control?: HTMLElement | null): Theme;
+/** Read the page's look (boot.js set it as the root's data-theme; absent is the system). The setting is in Kempt, under Pages. Nothing is stored in the browser. */
+export function initTheme(tool: string): Theme;
 
 // ---- keys.js
 
@@ -321,11 +321,9 @@ export interface BarHandle {
   place: Promise<void>;
   /** Settles with the ask listener the bar started from the guide's place (listenForAsks, with the place's home and workspace and the guide's tool), or null with no place or inside a frame. */
   asks: Promise<AsksHandle | null>;
-  /** The theme control (o.theme, else the kit's), in the ⋯'s tray; a plain button (no element inside) reads "Light / dark". */
-  themeControl: HTMLElement;
-  /** The Guide button every page's bar has, in the ⋯'s tray between the live pill and the theme control: it opens openGuide() and closes the tray. */
+  /** The Guide button every page's bar has, in the ⋯'s tray under the live pill: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
-  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line), Guide and themeControl, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden (themeControl carries the class kit-bar-theme for it). The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or signedout) on its corner in the live pill's tone, not drawn while live, red while down or signed out, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); where they don't fit even with the status in the ⋯ (header.kit-bar[data-pick], measured as data-fold is) they are one button naming the section you are on, whose menu lists them all (span.kit-bar-section-pick). */
+  /** The bar's ⋯, at every width, before the primary. Its tray (.kit-bar-tray, a top-layer pop) holds the live pill, a line (hr.kit-bar-tray-line) and Guide, and first the status while the bar is folded (header.kit-bar[data-fold]: whenever its parts don't fit its line unfolded, measured at their whole widths, at any width, a phone's included). They are the same elements, moved there while the tray is open and back whenever it closes, so each keeps working; on the bar's line they are hidden. Signed out, the live pill stands on the bar's line instead, before the ⋯, with its Sign in button (on a phone the button alone, the primary and the also-open leaving it the room), until setLive hears another state. The ⋯ carries a dot (i.kit-bar-more-dot, data-state live, polling, down, stale or newer) on its corner in the live pill's tone, not drawn while live or signed out, red while down, hidden until setLive. The brand and its ▾, the section buttons, the also-open button and the primary stay on the line at every width. The section buttons sit in span.kit-bar-sections (display: contents wider than a phone); where they don't fit even with the status in the ⋯ (header.kit-bar[data-pick], measured as data-fold is) they are one button naming the section you are on, whose menu lists them all (span.kit-bar-section-pick). */
   moreControl: HTMLElement;
   setSection(id: string): void;
   /** Show or hide every section button, for one bar kept across pages. */
@@ -335,7 +333,7 @@ export interface BarHandle {
   setCount(id: string, count?: string | number | null): void;
   /** tone: muted (default), signal, or danger (e.g. "offline · 3 queued"). */
   setStatus(text: string, opts?: { tone?: StatusTone }): void;
-  /** The pill, in the ⋯'s tray, and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the tool's own words for a server that is gone. newer (what onNewBuild calls for: another build than this page's is served) reads "New version" with a Reload button that reloads the page, whatever text says. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or those words alone, with no button, while the page goes by itself; the ⋯'s dot is signedout. */
+  /** The pill, in the ⋯'s tray (on the bar while signed out), and the ⋯'s dot; text overrides the pill's label. stale with no text (what onStale and live()'s stale call for on a 401) shows "Signed out:" with a Sign in again button, which posts /signin {page} so the server opens a signed-in tab of this page. stale with text is the tool's own words for a server that is gone. newer (what onNewBuild calls for: another build than this page's is served) reads "New version" with a Reload button that reloads the page, whatever text says. signin (and any state once the page's billet sign-in ended, signin.js, which calls it itself on a page not in a frame) shows the same red signed-out pill reading "Your billet sign-in ended:" with a Sign in button that goes to billet's start page (goToSignIn, no POST /signin), or those words alone, with no button, while the page goes by itself. */
   setLive(s: LiveStatus | 'newer', text?: string): void;
   /** The one filled button; null hides it. Given the same words, ways and busy again it keeps its elements, the focus and an open menu, and a press runs the newest run, one begun before the call too: call it on every redraw. */
   setPrimary(p: Primary | null): void;
@@ -378,8 +376,6 @@ export function bar(o: {
   account?: BarAccount | null;
   /** The page's own tool, for the beta mark, where the guide opens at another one. */
   tool?: string;
-  /** The theme control; false leaves it out, on a page whose look isn't its own to set. */
-  theme?: HTMLElement | false;
   /** No longer shown: a 401 shows the kit's "signed out" pill, and a newer build shows setLive('newer'). Kept so tools that set it still type-check. */
   staleText?: string;
   /** Swaps what Sign in again uses after its press (tests): the requests, the one-second checks, and closing or reloading the tab. */
@@ -782,7 +778,7 @@ export interface AddWorkspaceForm {
  * The one form every tool adds a workspace with (a workspace is a name one or more folders share), built from textField and pickField: div.kit-add-workspace holding Folder (mono, a path), then Workspace name, then, given places and a new name, Specs and plans go to.
  * The name starts as the folder's last path part (~/code/shop-api/ gives shop-api) and follows the folder until the person types in the name; a name they empty follows again.
  * The name's state, under it, reads new, or joins shop when the name is one of workspaces.
- * Specs and plans go to is a pickField with "Kept on this device only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
+ * Specs and plans go to is a pickField with "This device only" (value '') first and chosen, then places. While the name is a workspace's it is hidden and place is ''; the pick comes back with a new name.
  * The form is inset under the field that opens it (kit-add-inset: 10px under it, 12px in, a 2px rule down its left edge). It draws no button and saves nothing: onChange hears { folder, name, place } and the page adds the workspace.
  * An error (error, setError) is a p.kit-field-hint with role alert under Folder: the kit's fields have no error look of their own.
  */
@@ -1020,10 +1016,10 @@ export type MessageState = 'sent' | 'with_agent' | 'working' | 'answered' | 'dec
 export function messagePill(state: MessageState, line?: string, label?: string): HTMLSpanElement;
 
 /**
- * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a Copy button (button.kit-btn.fill) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
+ * A command to run (div.kit-copy): the text whole in a code, in the mono face, wrapping rather than hidden and keeping its line breaks, then a plain Copy button (button.kit-btn) whose words are its name, described (aria-describedby) by the command, or by label when given (a span.kit-label-hidden).
  * A press writes text to the clipboard and, once written, reads ✓ Copied with the box marked done for two seconds, then reads Copy again; a polite live region (span.kit-label-hidden, role status) says Copied meanwhile. Where the clipboard is refused or missing, the press selects the text instead, for the reader to copy by hand.
- quiet draws its Copy as a plain button, where the screen's one filled button is another. */
-export function copyBox(o: { text: string; label?: string; quiet?: boolean }): HTMLDivElement;
+ * fill makes its Copy the screen's one filled button. quiet is what it is without it, kept so pages that set it still type-check. */
+export function copyBox(o: { text: string; label?: string; fill?: boolean; quiet?: boolean }): HTMLDivElement;
 
 /**
  * An icon-only copy button (button.kit-copy-btn, 24px square): an inline SVG of two overlapping squares and no words, named by label (default Copy) as its aria-label and title.
@@ -2296,7 +2292,7 @@ export interface GuideViewOptions {
 
 /** The Guide: the installed tools down the side, the tool you're in open first (when, skip, asks with Copy; where it sits and pointers behind More). */
 export function guideView(data: GuideData, o?: GuideViewOptions): HTMLElement;
-/** Loads /api/kit/guide and opens the Guide in a sheet over the page, offering the registered tour. The bar's Guide button calls it. */
+/** Loads /api/kit/guide and opens the Guide in a sheet over the page, offering the registered tour, with Close at its top right. The bar's Guide button calls it. */
 export function openGuide(o?: { url?: string; tour?: Tour | null; copy?: (text: string) => unknown }): Promise<SheetHandle>;
 /**
  * What an empty front page says, drawn in el from GET /api/kit/guide: the page tool's asks each with Copy,

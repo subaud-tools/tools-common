@@ -213,8 +213,8 @@ function parts(tabbed) {
     h('div', { class: 'kit-label' }, 'questions, drafts and Send'),
     buttons([
       questionButton({ label: QUESTIONS.explain, asked: false, run() {} }),
-      questionButton({ label: QUESTIONS.smaller, asked: true, run() {} }),
-      questionButton({ label: QUESTIONS.breaks, asked: false, run() {} }),
+      questionButton({ label: QUESTIONS.examples, asked: true, run() {} }),
+      questionButton({ label: QUESTIONS.need, asked: false, run() {} }),
     ]),
     drafts.box('note:F1', 'A note on F1: it goes with your choice, or on its own.', 3).el);
   const select = id => f.centre.dataset.open = id;
@@ -831,7 +831,7 @@ const b = bar({
 });
 const forced = new URLSearchParams(location.search).get('theme');
 if (forced === 'light' || forced === 'dark') document.documentElement.dataset.theme = forced; // screenshots: ?theme=light|dark
-initTheme('kitdemo', b.themeControl);
+initTheme('kitdemo');
 b.setLive('live');
 // The "also open" button: other work a click away, listed when pressed.
 // keepElsewhere calls this whenever the list may have changed.

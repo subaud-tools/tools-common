@@ -152,22 +152,25 @@ async function load(url = GUIDE_URL) {
   return r.json();
 }
 
+// guideSheet is the Guide's sheet: Close at its top right, in reach while it
+// scrolls; Esc closes it too.
+function guideSheet(body) {
+  const s = sheet({ title: 'Guide', body });
+  s.el.classList.add('kit-guide-sheet');
+  // added once open, so the focus starts in the guide, not on Close
+  s.el.querySelector('.kit-sheet-head').append(h('button', { class: 'kit-btn kit-guide-close', type: 'button', onclick: () => s.close() }, 'Close'));
+  return s;
+}
+
 // openGuide loads the guide and opens it in a sheet over the page, offering
-// the page's registered tour. Esc closes it.
+// the page's registered tour.
 export async function openGuide(o = {}) {
-  let body;
   try {
     const data = await load(o.url);
-    let s = null;
-    body = guideView(data, { tour: o.tour === undefined ? registeredTour() : o.tour, copy: o.copy, onTour: () => s && s.close() });
-    s = sheet({ title: 'Guide', body });
-    s.el.classList.add('kit-guide-sheet');
+    const s = guideSheet(guideView(data, { tour: o.tour === undefined ? registeredTour() : o.tour, copy: o.copy, onTour: () => s.close() }));
     return s;
   } catch (e) {
-    body = h('p', { class: 'kit-empty' }, `The guide failed to load: ${e && e.message ? e.message : e}`);
-    const s = sheet({ title: 'Guide', body });
-    s.el.classList.add('kit-guide-sheet');
-    return s;
+    return guideSheet(h('p', { class: 'kit-empty' }, `The guide failed to load: ${e && e.message ? e.message : e}`));
   }
 }
 

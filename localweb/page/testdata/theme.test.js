@@ -23,15 +23,6 @@ function reset() {
   root.style.removeProperty('--tool-signal-light');
 }
 
-// stopNavigation cancels the page's next navigations, recording where each
-// went, so pressing the control doesn't leave the test page.
-function stopNavigation() {
-  const went = [];
-  const stop = e => { went.push(new URL(e.destination.url).pathname + new URL(e.destination.url).search); e.preventDefault(); };
-  navigation.addEventListener('navigate', stop);
-  return { went, done: () => navigation.removeEventListener('navigate', stop) };
-}
-
 test('theme: light and dark resolve tokens', () => {
   reset();
   look('light');
@@ -65,23 +56,6 @@ test('theme: initTheme reads the look boot.js set, absent is the system', () => 
   eq(initTheme('t1').get(), 'dark');
   eq(root.dataset.theme, 'dark', 'initTheme leaves the look as it is');
   eq(Object.keys(localStorage), [], 'nothing is remembered in the browser');
-  reset();
-});
-
-test('theme: the control says where the look is set and opens Layers at Pages', () => {
-  reset();
-  look('light');
-  const btn = document.createElement('button');
-  fixture().append(btn);
-  const th = initTheme('t4', btn);
-  eq(btn.title, 'Light or dark: light, set in Layers under Pages');
-  const nav = stopNavigation();
-  try {
-    btn.click();
-  } finally { nav.done(); }
-  eq(nav.went, ['/api/kit/settings?of=pages'], 'a press opens the settings at Pages');
-  eq(th.get(), 'light', 'a press changes nothing on the page');
-  eq(localStorage.getItem('t4.theme'), null, 'and remembers nothing');
   reset();
 });
 

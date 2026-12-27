@@ -197,7 +197,6 @@ test('signin: the bar draws it as the signed-out pill with Sign in, and while go
   await failure(createApi({ fetch: f.fetch, window: win }).get('/plan'));
   assert(!pill.hidden && pill.classList.contains('kit-signedout'), 'the red signed-out pill');
   eq([pill.dataset.state, pill.querySelector('.kit-live-text')?.textContent], ['signin', 'Your billet sign-in ended:']);
-  eq(b.moreControl.querySelector('.kit-bar-more-dot').dataset.state, 'signedout');
   const btn = pill.querySelector('button.kit-signin');
   assert(btn && btn.textContent === 'Sign in', 'Sign in');
   b.setLive('down');

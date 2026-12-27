@@ -218,10 +218,9 @@ srv, err := localweb.Start(ctx, localweb.Config{
 <style>:root { --tool-signal-light: #a4512a; --tool-signal-dark: #d98f66; }</style>
 <div class="kit-page" id="app"></div>
 <script type="module">
-  import { bar, list, createKeys, createApi, live, initTheme, h } from '/_kit/kit.js';
+  import { bar, list, createKeys, createApi, live, h } from '/_kit/kit.js';
   const b = bar({ brand: { name: 'cull' }, sections: [{ id: 'label', label: 'label', count: '0/150' }],
                   active: 'label', primary: { label: 'Next unlabeled', run: next } });
-  initTheme('cull', b.themeControl);
   const l = list({ label: 'label', row: t => ({ key: `go · ${t.file}`, title: t.name }), openOnMove: true, onOpen: show });
   const keys = createKeys({ list: l });                 // j/k/o/↵/x/⇧x/?/Esc
   keys.register({ keys: '1', label: 'keep', run: () => label('keep') });

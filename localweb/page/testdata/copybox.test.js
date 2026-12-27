@@ -30,7 +30,8 @@ test('copyBox: the command whole in a code, then a Copy button named by its own 
   const { code, btn } = parts(el);
   eq(el.className, 'kit-copy');
   eq(code.textContent, CMD);
-  eq([btn.type, btn.className, btn.textContent, btn.hasAttribute('aria-label')], ['button', 'kit-btn fill', 'Copy', false]);
+  eq([btn.type, btn.className, btn.textContent, btn.hasAttribute('aria-label')], ['button', 'kit-btn', 'Copy', false]);
+  eq(parts(copyBox({ text: CMD, fill: true })).btn.className, 'kit-btn fill', 'filled when asked');
   eq(getComputedStyle(code).fontFamily, getComputedStyle(document.documentElement).getPropertyValue('--kit-mono').trim(), 'the mono face');
   assert(document.getElementById(btn.getAttribute('aria-describedby')) === code, 'described by the command');
 });

@@ -224,8 +224,8 @@ func TestJSFields(t *testing.T)     { runBrowser(t, "fields", "--window-size=120
 func TestJSVault(t *testing.T)      { runBrowser(t, "vault") }
 
 // TestBootLookBeforeModules: a page served with the look dark in pages.json
-// has data-theme="dark" before any module runs (no flash), and pressing the
-// Light / dark control opens the settings at Pages and stores nothing.
+// has data-theme="dark" before any module runs (no flash), and the
+// browser remembers nothing.
 func TestBootLookBeforeModules(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("SUBAUD_HOME", "")
@@ -246,7 +246,7 @@ func TestBootLookBeforeModules(t *testing.T) {
 	}
 	var got struct {
 		Before, Mode string
-		Went, Stored []string
+		Stored       []string
 	}
 	if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &got); err != nil {
 		t.Fatal(err)
@@ -254,10 +254,7 @@ func TestBootLookBeforeModules(t *testing.T) {
 	if got.Before != "dark" || got.Mode != "dark" {
 		t.Errorf("look before modules %q, initTheme %q; want dark and dark", got.Before, got.Mode)
 	}
-	if len(got.Went) != 1 || got.Went[0] != "/api/kit/settings?of=pages" {
-		t.Errorf("the control went to %v, want /api/kit/settings?of=pages", got.Went)
-	}
 	if len(got.Stored) != 0 {
-		t.Errorf("localStorage holds %v after the control was pressed; want nothing", got.Stored)
+		t.Errorf("localStorage holds %v; want nothing", got.Stored)
 	}
 }

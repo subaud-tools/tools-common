@@ -14092,7 +14092,6 @@ function startBar(session2, leave2, signedOut2) {
       pill.className = "kit-live kit-signedout";
       pill.dataset.state = "signin";
       pill.setAttribute("role", "status");
-      pill.style.display = "flex";
       const words = document.createElement("span");
       words.className = "kit-live-text";
       words.textContent = going ? "Your billet sign-in ended" : "Your billet sign-in ended:";

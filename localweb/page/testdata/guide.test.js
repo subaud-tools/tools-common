@@ -126,7 +126,28 @@ test('openGuide: loads /api/kit/guide into a dialog, and Esc closes it', async (
   }
 });
 
-test('bar: every page has Guide, left of the theme control, and it opens the guide', async () => {
+test('openGuide: Close, at its top right, closes it, also when the guide failed to load', async () => {
+  for (const answer of [() => new Response(JSON.stringify(data())), () => new Response('', { status: 500 })]) {
+    const real = window.fetch;
+    window.fetch = async () => answer();
+    try {
+      await openGuide();
+      const dlg = document.querySelector('.kit-guide-sheet');
+      const close = dlg.querySelector('.kit-guide-close');
+      eq(close.textContent, 'Close');
+      const r = close.getBoundingClientRect(), d = dlg.getBoundingClientRect();
+      assert(r.top - d.top < 30 && d.right - r.right < 40, `top right (${r.top - d.top}, ${d.right - r.right})`);
+      dlg.scrollTop = 400;
+      assert(close.getBoundingClientRect().top - d.top < 30, 'in reach however far it is read');
+      close.click();
+      assert(!document.querySelector('.kit-guide-sheet'), 'closed');
+    } finally {
+      window.fetch = real;
+    }
+  }
+});
+
+test('bar: every page has Guide, and it opens the guide', async () => {
   const real = window.fetch;
   window.fetch = async () => new Response(JSON.stringify(data()));
   try {
@@ -134,7 +155,6 @@ test('bar: every page has Guide, left of the theme control, and it opens the gui
     fixture().append(b.el);
     const g = b.el.querySelector('.kit-guide-btn');
     eq(g.textContent, 'Guide');
-    assert(g.compareDocumentPosition(b.themeControl) & Node.DOCUMENT_POSITION_FOLLOWING, 'left of theme');
     g.click();
     await new Promise(r => setTimeout(r, 30));
     const dlg = document.querySelector('.kit-guide-sheet');
