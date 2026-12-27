@@ -41,7 +41,7 @@ Every tool's page has one layout, the same on its front page and its item pages 
 
 For dropdown filters beside the status pills (Kind, Platform, Installer on kempt's Layers), make `row` with `statusPills`, call `statusPick(row, { label, choices, value, onPick })` once per filter and put `row` in the band's `under`. List only real choices: the kit drops a choice with value `''` (no All kinds item). The kit draws Kind or, tinted, the choice alone, Install (named and titled Kind: Install), with a × that clears it (onPick hears `''`), keeps the chevron in both, and keeps each menu as wide as the longest of its label and choices, at most 12 characters, so a pick moves nothing and a longer choice ends in an ellipsis. The menus and pills share one 24px monospace row, joined edge to edge and scrolling together on a phone. Keep group and sort separate at the line's end.
 
-A front page has no right column: leave `right` out of `frame` and its middle runs to the window's edge, its cards still stopping at 1100px. The one wide view, a system design's topic chat, runs the middle over the right column's space with `frame`'s `wide`; the band, the left column and the middle's left edge stay where they are.
+A front page has no right column: leave `right` out of `frame` and its middle runs to the window's edge, its cards still stopping at 1100px. The one wide view, a Design's topic chat, runs the middle over the right column's space with `frame`'s `wide`; the band, the left column and the middle's left edge stay where they are.
 
 ## Which part to use
 

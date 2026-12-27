@@ -6,6 +6,9 @@ tags and PRs.
 
 ## Unreleased
 
+### Changed
+- Guide: diazo's kinds of work are named Build, Investigate, Research, Design and Verify.
+
 ### Fixed
 - Guide: galley's page says a web page, a picture or a 3D model opens as a design you point at, not as text to edit.
 

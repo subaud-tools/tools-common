@@ -15,10 +15,10 @@ asks:
 
 ## When to reach for it
 
-- **A change you want built.** A feature answers *what should we build?* It goes from what the agent understood, through decisions, to a spec and plans you approve.
-- **Something broken you can't explain.** An investigation answers *why does this happen?* The agent collects facts and tests one hypothesis at a time. Once the cause is confirmed, the fix goes to a new feature or is planned inside the investigation.
-- **An idea for a system of several parts.** A system design answers *what could this be?* You talk it through on the page while the agent tracks the topics, the settled lines and a diagram of the system so far. When a part is ready, it becomes a feature of its own.
-- **Something built that you want checked.** A verification answers *does it work?* The agent walks a list of actions, running every one it can and asking you to answer the rest, each with two answers that say what you saw; if anything failed, you choose whether to fix it, and the failed checks are run again after the fix.
+- **A change you want built.** Build answers *what should we build?* It goes from what the agent understood, through decisions, to a spec and plans you approve.
+- **Something broken you can't explain.** Investigate answers *why does this happen?* The agent collects facts and tests one hypothesis at a time. Once the cause is confirmed, the fix goes to new work or is planned in this work.
+- **An idea for a system of several parts.** Design answers *what could this be?* You talk it through on the page while the agent tracks the topics, the settled lines and a diagram of the system so far. When a part is ready, it becomes work of its own.
+- **Something built that you want checked.** Verify answers *does it work?* The agent walks a list of actions, running every one it can and asking you to answer the rest, each with two answers that say what you saw; if anything failed, you choose whether to fix it, and the failed checks are run again after the fix.
 - **A question you want answered with sources.** Research answers *what do we know?* The agent shows what each finding rests on, how sure it is and what is still open.
 - Any change you'd like to see before it's built, big or small: a button's behavior or a page layout as often as a redesign.
 - A change with a real choice in it, where you want the options side by side with the agent's recommendation.
@@ -31,13 +31,13 @@ asks:
 
 ## Where it sits
 
-First. A change usually starts here: you plan on diazo's page, polish any writing in galley, the agent's workers build the plan, and the release reaches you through kempt. diazo also shows the build as it goes, so you can come back to the same page to see where things stand. When something is broken, an investigation comes first and hands its fix on; once something is built, a verification checks that it works.
+First. A change usually starts here: you plan on diazo's page, polish any writing in galley, the agent's workers build the plan, and the release reaches you through kempt. diazo also shows the build as it goes, so you can come back to the same page to see where things stand. When something is broken, Investigate comes first and hands its fix on; once something is built, Verify checks that it works.
 
 ## Pointers
 
 - **Pick the kind, or let the agent.** New…'s Kind starts at Agent picks. You can change it while the work is in its start; after that, Start fresh as… in its ⋯ menu starts it again as another kind, with a link back.
 - **Decide on the page, not in chat.** The agent posts each choice as a card with its options and its recommendation; you pick there. If it asks you a decision in the terminal instead, tell it: "Ask me that on diazo's page."
-- **A feature grows in order.** First the agent says back what it understood, then the decisions, then a spec (what will change and why), then one or more plans of tasks. Each needs your approval before the next.
+- **Build goes in order.** First the agent says back what it understood, then the decisions, then a spec (what will change and why), then one or more plans of tasks. Each needs your approval before the next.
 - **You can cut tasks.** Before you approve a plan, drop any task you don't want; it waits under Later.
 - **Your steps are listed.** Anything only you can do (a sign-in, a look at a page, a go-ahead to merge) shows under Your steps with how to do it.
 - **Save an idea for later** by asking the agent to save it as planned; it waits on the front page without counting as work for you.

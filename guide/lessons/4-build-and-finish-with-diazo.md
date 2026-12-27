@@ -76,7 +76,7 @@
 
 7. **Pick it up in a new session**
 
-   A feature isn't tied to the session that started it: any session can open it again and carry on, and whatever you left unanswered comes to that session.
+   Work isn't tied to the session that started it: any session can open it again and carry on, and whatever you left unanswered comes to that session.
 
    ```
    Open a new cast session called practice/later with Claude in it. I'll ask it there to pick up my practice-repo feature.
