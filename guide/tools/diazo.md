@@ -9,6 +9,7 @@ asks:
   - Check with diazo that ‹what was built› works.
   - Research with diazo ‹your question›.
   - Plan this in diazo in a new session, and carry on with what you're doing here.
+  - Create work in diazo for ‹your idea›, and don't start it yet.
   - Pick up the diazo plan we started on ‹topic› and keep going.
   - What's waiting on me in diazo?
 ---
@@ -40,7 +41,7 @@ First. A change usually starts here: you plan on diazo's page, polish any writin
 - **Build goes in order.** First the agent says back what it understood, then the decisions, then a spec (what will change and why), then one or more plans of tasks. Each needs your approval before the next.
 - **You can put off tasks.** Before you approve a plan, press To Later on any task you don't want; it waits there.
 - **Your steps are listed.** Anything only you can do (a sign-in, a look at a page, a go-ahead to merge) shows under Your steps with how to do it.
-- **Save an idea for later** with Create on New work. It waits on the front page as not started, and no agent works on it until you press Start now.
+- **Save an idea for later** by telling your agent: "Create work in diazo for ‹your idea›, and don't start it yet." It waits on the front page as not started, with a Start now button.
 - **Research can end in a feature map,** a guide to what an app does and how to check it. When you've read the findings, press Go, and the work is finished. If the question was about an app in a repo, you can then choose Create or update a feature map, or Not this time.
 - **The record is diazo's.** diazo keeps every card, answer, spec and plan in its own database. When the work has a private home repo, diazo publishes the record to that repo's `docs/diazo-plans` branch itself, so neither you nor the agent commits it.
 - **Share it.** The Record switch shows the whole record read only, and Send in the bar hands it on as one file, record.html, to someone who doesn't have diazo.

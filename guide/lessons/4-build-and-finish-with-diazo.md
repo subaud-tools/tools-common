@@ -62,7 +62,7 @@
 
    **Claude runs:** writes `wrap-up.md` and prints it with `diazo_print_wrap_up`, which marks the work done.
 
-   The license task you put off in lesson 3 waits under Later for when you want it.
+   The license task you put off in lesson 3 waits under Later, with a Start now button for when you want it.
 
 6. **Share the record**
 
