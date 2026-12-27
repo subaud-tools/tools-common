@@ -470,9 +470,11 @@ export function bar(o) {
       pill.replaceChildren(h('i'), text ?? (LIVE_TEXT[s] || s));
     },
     // The same words, ways and busy again draw nothing: a press begun on them,
-    // the focus and an open menu stay, and only what a press runs is new.
+    // the focus and an open menu stay, and only what a press runs is new, and
+    // plain, which is only its look.
     setPrimary(p) {
       asked = p;
+      primary.classList.toggle('plain', !!p?.plain);
       const next = p && { label: p.label, short: p.short, busy: !!p.busy, more: (p.more || []).map(it => ({ ...it })) };
       if (drawn && samePrimary(drawn, next)) return;
       if (next?.busy && drawn && !drawn.busy) kept = controlWidth();
@@ -1138,7 +1140,9 @@ function nameless(control) {
 // depends on its right side: the name (and a muted hint after it) in a fixed
 // first column, its control next, and the side (meta, then actions, as
 // cardLine's) at the right end. On a phone the name and the side share the
-// first row and the control is under them at full width. The side never goes
+// first row and the control is under them at full width; with no control the
+// name, its hint and a meta with no actions are whole there, on as many lines
+// as they take. The side never goes
 // under the control: a meta too long for its row is cut with an ellipsis (its
 // title says it whole) and the actions keep their width. The name is one line,
 // cut with an ellipsis when it doesn't fit (its title says it whole). With no

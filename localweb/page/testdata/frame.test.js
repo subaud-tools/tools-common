@@ -77,6 +77,22 @@ test('frame: settings ends the left column with the Settings row, and it stays l
   eq(ran, 1, 'the press calls run');
 });
 
+test('frame: on Settings, only the section shown looks chosen; the Settings row still says it is the page', () => {
+  clean();
+  const f = frame(parts({ settings: { href: '/settings', current: true } }));
+  mount(f);
+  const foot = f.left.querySelector('.kit-settings-foot .kit-index-row');
+  const tint = row => getComputedStyle(row).backgroundColor;
+  const ink = row => getComputedStyle(row.querySelector('.kit-index-title')).color;
+  const chosen = [tint(foot), ink(foot)];
+  assert(chosen[0] !== 'rgba(0, 0, 0, 0)', 'with no sections it looks chosen');
+  const rows = ['How you sign in', 'Your AWS'].map((title, i) => indexRow({ id: String(i), title, on: i === 1, select() {} }));
+  f.leftBody.append(h('div', null, indexSection({ name: 'Settings', rows })));
+  eq([tint(rows[1]), ink(rows[1])], chosen, 'the section shown');
+  eq([tint(foot), ink(foot)], [tint(rows[0]), ink(rows[0])], 'the Settings row reads as one not chosen');
+  eq(foot.querySelector('a').getAttribute('aria-current'), 'page');
+});
+
 test('frame: without settings no Settings row is drawn', () => {
   clean();
   const f = frame(parts());
