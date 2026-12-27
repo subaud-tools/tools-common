@@ -22,7 +22,7 @@ asks:
 
 ## Where it sits
 
-Under everything else. billet gives a project its machine; cast, diazo, galley and the rest run on it as they do on your device. Work in diazo moves from your laptop to a workspace and back with Move to workspace… on its page, and its agent can be started on the workspace's machine from anywhere.
+Under everything else. billet gives a project its machine; cast, diazo, galley and the rest run on it as they do on your device. Work in diazo moves from your device to a workspace and back with Move to workspace… on its page, and its agent can be started on the workspace's machine from anywhere.
 
 ## Pointers
 

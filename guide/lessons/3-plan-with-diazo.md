@@ -60,7 +60,7 @@
 
    **Claude runs:** `diazo_reply`, which puts its answer in the card's thread.
 
-   Is there a smaller option? works the same way: the agent adds a smaller option or says why there isn't one. Press Send choice when you've picked.
+   Do we need this? works the same way: the agent says what happens if you leave it out. Choose A, or another option, sends your answer at once.
 
 6. **Answer one in the terminal instead**
 
@@ -84,7 +84,7 @@
 
    **Claude runs:** `diazo_update`, which adds it under Principles and revises any card it changes.
 
-   Press Strike on a principle if you change your mind; the agent stops applying it.
+   Press Remove on a principle if you change your mind; the agent stops applying it.
 
 8. **Reverse a call**
 
