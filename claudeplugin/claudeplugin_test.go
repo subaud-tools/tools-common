@@ -120,6 +120,9 @@ type modRun struct {
 		Env  map[string]string `json:"env"`
 	} `json:"reports"`
 	Logs []string `json:"logs"`
+	// Said is each log the person sees in the conversation: those not sent to
+	// the debug log.
+	Said []string `json:"said"`
 	// Order is "start <event>" and "end <event>" for each report but
 	// activity, as they happened.
 	Order []string `json:"order"`
@@ -148,7 +151,13 @@ type modOpts struct {
 	// e, {agentId}) has next resolve with the given result. running() makes a
 	// tool call's next, which resolves on end(); waitTick() runs the first
 	// 5-second timer the mod set, and now is what $.clock.now answers (ms).
+	// restart() starts watch again as its timer would.
 	Events string
+	// WatchEnd is the JavaScript value each watch's result resolves with; ""
+	// is {code: 0}.
+	WatchEnd string
+	// WatchMs is how long each watch runs on the mod's clock.
+	WatchMs int
 }
 
 // runMod runs a rendered register.js under node with a fake mods API: each
@@ -179,17 +188,23 @@ func runModWith(t *testing.T, js []byte, out string, o modOpts) modRun {
 	if submit == "" {
 		submit = "{}"
 	}
+	watchEnd := o.WatchEnd
+	if watchEnd == "" {
+		watchEnd = "{ code: 0 }"
+	}
 	harness := `
 import { register } from './register.mjs'
 const hooks = {}
 register((name, fn) => { hooks[name] = fn })
 const out = ` + strconvQuote(out) + `
-const run = { submitted: [], watches: [], spawns: 0, restarts: 0, beats: 0, reports: [], logs: [], order: [], activity: [], waiting: [] }
+const run = { submitted: [], watches: [], spawns: 0, restarts: 0, beats: 0, reports: [], logs: [], said: [], order: [], activity: [], waiting: [] }
 let now = Date.parse('2026-12-13T21:36:00Z')
 const waitFns = []
 const waitTick = async () => { await settle(); const fn = waitFns.shift(); if (fn) await fn(); await settle() }
 const running = () => { let end; const p = new Promise(r => { end = r }); return { next: async ev => { await p; return { result: {} } }, end } }
 const waits = []
+const restartFns = []
+const restart = async () => { const fn = restartFns.shift(); if (fn) await fn(); await settle() }
 const beatFns = []
 const tick = async () => { const fn = beatFns.shift(); if (fn) await fn(); await settle() }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -222,7 +237,7 @@ const $ = {
     }
     run.spawns++
     run.watches.push(argv)
-    return { result: Promise.resolve({ code: 0 }), return() {}, async *[Symbol.asyncIterator]() { yield { stream: 'stdout', text: out } } }
+    return { result: Promise.resolve(` + watchEnd + `), return() {}, async *[Symbol.asyncIterator]() { yield { stream: 'stdout', text: out }; now += ` + strconv.Itoa(o.WatchMs) + ` } }
   } },
   prompt: { submit: ({ text }) => {
     run.submitted.push(text)
@@ -230,7 +245,7 @@ const $ = {
     waits.push(p)
     return p
   } },
-  ui: { log(text) { run.logs.push(text) } },
+  ui: { log(text, o) { run.logs.push(text); if (o?.to !== 'debug') run.said.push(text) } },
   clock: { now: async () => now, after(ms, fn) {
     if (ms === 5000) {
       waitFns.push(fn)
@@ -243,6 +258,7 @@ const $ = {
     }
     if (ms >= 2000) {
       run.restarts++
+      restartFns.push(fn)
       return
     }
     waits.push(sleep(ms).then(fn))
@@ -921,5 +937,36 @@ await db
 	want := []string{"none", "tool A 2026-12-13T21:36:00.000Z", "tool B 2026-12-13T21:36:01.000Z", "none"}
 	if !slices.Equal(r.Waiting, want) {
 		t.Fatalf("waiting %q, want %q", r.Waiting, want)
+	}
+}
+
+// A session that is stopped or resumed hangs watch up while Claude Code still
+// runs for a moment. What the mod says then stays in the conversation, above
+// everything the person reads after Resume.
+func TestModSaysNothingWhenWatchIsHungUp(t *testing.T) {
+	files, err := Render(galley)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runModWith(t, files["hooks/register.js"], "", modOpts{WatchEnd: "{ code: null, signal: 'SIGHUP' }"})
+	if len(r.Said) != 0 || r.Restarts != 1 {
+		t.Fatalf("said %q, restarts %d; want nothing said and one restart", r.Said, r.Restarts)
+	}
+}
+
+// Only a watch that keeps ending is said, once, until it has run again.
+func TestModSaysOnceThatWatchKeepsEnding(t *testing.T) {
+	files, err := Render(galley)
+	if err != nil {
+		t.Fatal(err)
+	}
+	many := strings.Repeat("await restart()\n", 8)
+	r := runModWith(t, files["hooks/register.js"], "", modOpts{WatchEnd: "{ code: 1 }", Events: many})
+	if want := []string{"galley channel failed: exit code 1"}; !slices.Equal(r.Said, want) || r.Spawns != 9 {
+		t.Fatalf("said %q in %d watches, want %q in 9", r.Said, r.Spawns, want)
+	}
+	r = runModWith(t, files["hooks/register.js"], "", modOpts{WatchEnd: "{ code: 1 }", WatchMs: 60000, Events: many})
+	if len(r.Said) != 0 {
+		t.Fatalf("said %q of watches that each ran a minute", r.Said)
 	}
 }

@@ -33,9 +33,16 @@ const RETRY = [
 ]
 
 // Restart delay after watch ends: doubles up to the cap, back to the start
-// once watch prints an event.
+// once watch prints an event or has run STEADY_AFTER.
 const FIRST_DELAY = 2000
 const MAX_DELAY = 60000
+const STEADY_AFTER = 60000
+
+// Watch ends whenever its session is stopped, resumed or its terminal closes,
+// and starts again by itself: that goes to the debug log. A line in the
+// conversation stays there for good, so only a watch that has ended this many
+// times in a row is said, once.
+const SAY_AFTER = 5
 
 // A submit still pending this long after it was made is waiting for the
 // running turn to complete: the line is held.
@@ -52,6 +59,8 @@ let pending = []
 let generation = 0
 let current = null
 let delay = FIRST_DELAY
+// ends counts watch's ends in a row, back to 0 with delay.
+let ends = 0
 // landed is true once one of this mod's lines started a turn, until that turn
 // completes: only then does turn.complete run the binary.
 let landed = false
@@ -169,7 +178,9 @@ async function submitPrompt($, ev) {
 
 async function watch($, gen) {
   let ended = 'ended'
+  let began = 0
   try {
+    began = await $.clock.now()
     const id = await $.session.id()
     if (gen !== generation) return
     const child = $.process.spawn({ argv: [BIN, 'watch'], env: { CLAUDE_CODE_SESSION_ID: id } })
@@ -200,17 +211,24 @@ async function watch($, gen) {
           continue
         }
         delay = FIRST_DELAY
+        ends = 0
         // Not awaited: submit waits until the session is idle.
         void submitPrompt($, ev)
       }
     }
     const r = await child.result
-    ended = r.signal ? 'ended (' + r.signal + ')' : 'exited with code ' + r.code
+    ended = r.signal ?? 'exit code ' + r.code
+    if ((await $.clock.now()) - began >= STEADY_AFTER) {
+      delay = FIRST_DELAY
+      ends = 0
+    }
   } catch (error) {
-    ended = 'failed: ' + String(error?.message ?? error)
+    ended = String(error?.message ?? error)
   }
   if (gen !== generation) return
-  $.ui.log(BIN + ' watch ' + ended + '; restarting in ' + Math.round(delay / 1000) + 's')
+  $.ui.log(BIN + ' watch ended: ' + ended + '; restarting in ' + Math.round(delay / 1000) + 's', { to: 'debug' })
+  ends += 1
+  if (ends === SAY_AFTER) $.ui.log(NAME + ' channel failed: ' + ended)
   $.clock.after(delay, () => {
     if (gen === generation) void watch($, gen)
   })
@@ -228,6 +246,7 @@ function start($) {
     } catch {}
   }
   delay = FIRST_DELAY
+  ends = 0
   void watch($, generation)
 }
 

@@ -4,6 +4,16 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.3
+
+### Fixed
+- `claudeplugin`: a session that is stopped or resumed no longer leaves a line for each plugin in the conversation (watch ended (SIGHUP); restarting in 2s). That goes to the debug log. Only a channel that ends five times in a row says so, once: ‹tool› channel failed, and why. A tool gets it when it renders its plugin again (`CLAUDEPLUGIN_UPDATE=1` on its own plugin test).
+
+## store 0.26.5
+
+### Changed
+- `store/billet`: a join.json that can't be read names billet's command as it is now, `billet use`.
+
 ## 0.217.2
 
 ### Changed
