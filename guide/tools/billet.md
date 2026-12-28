@@ -2,7 +2,6 @@
 name: billet
 summary: Project workspaces in your own AWS account: a machine per project with your repos, the suite and your agent, opened from a browser or your phone.
 weight: light
-beta: true
 asks:
   - Set up billet in my AWS account.
   - Update billet.
