@@ -609,7 +609,7 @@ export function settingLine(o: {
   name: string;
   /** Small muted words after the name, drawn as given after a space ("· top to bottom", "· 2 of 17 on"). */
   hint?: string;
-  /** Its control: a pickField's el, a chipPick's el, an input with a button, or words. */
+  /** Its control: a pickField's el, a chipPick (it returns its element), an input with a button, or words. */
   control?: Node | string;
   /** As cardLine's: small mono words on the right ("changed here"). */
   meta?: Node | string;
