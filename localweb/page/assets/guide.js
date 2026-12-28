@@ -168,6 +168,7 @@ export async function openGuide(o = {}) {
   try {
     const data = await load(o.url);
     const s = guideSheet(guideView(data, { tour: o.tour === undefined ? registeredTour() : o.tour, copy: o.copy, onTour: () => s.close() }));
+    s.el.querySelector('.kit-guide-pick.on')?.focus();
     return s;
   } catch (e) {
     return guideSheet(h('p', { class: 'kit-empty' }, `The guide failed to load: ${e && e.message ? e.message : e}`));

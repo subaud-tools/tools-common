@@ -96,3 +96,9 @@ test('boxes: a box tile keeps its own look, whatever else in the kit is named a 
   const s = doc.defaultView.getComputedStyle(box(el, 'diazo'));
   eq([s.display, s.flexDirection, s.padding, s.cursor, s.borderTopWidth], ['flex', 'column', '12px 14px', 'auto', '1px']);
 });
+
+test('boxes: a description is muted like the status below it', () => {
+  const el = grid();
+  fixture().append(el);
+  eq(getComputedStyle(el.querySelector('.kit-tile > .kit-sub')).color, getComputedStyle(el.querySelector('.kit-tile-foot > .kit-meta')).color);
+});

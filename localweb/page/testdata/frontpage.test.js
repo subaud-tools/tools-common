@@ -1386,12 +1386,14 @@ test('sortedList: given a band, on a phone the switch is a compact picker that r
   const btn = pick.querySelector('.kit-pick-btn');
   assert(btn.getBoundingClientRect().width > 0, 'the picker shows');
   eq(btn.getBoundingClientRect().height, 28, 'a compact one');
-  eq(btn.textContent, 'recent');
+  eq(btn.textContent, 'sort: recent');
+  const label = btn.querySelector('.kit-pick-label');
+  assert(label.scrollWidth <= label.clientWidth, 'the sort and value fit');
   btn.click();
   pick.querySelector('.kit-pick-opt[data-value="name"]').click();
   eq(namesOf(list.el), ['a.md', 'b.md', 'c.md']);
   eq(localStorage.getItem('kittest.sort'), 'name');
-  eq(b.el.querySelector('.kit-pick-btn').textContent, 'name');
+  eq(b.el.querySelector('.kit-pick-btn').textContent, 'sort: name');
   assert(b.el.querySelector('.kit-pick-btn') === btn && btn.isConnected, 'the picker stays in place');
   assert(doc.activeElement === btn, `after the redraw the picker has the focus (${doc.activeElement && doc.activeElement.className})`);
   eq(b.el.querySelector('.kit-sort .kit-chip.on').dataset.value, 'name', 'the chips follow');
@@ -2307,4 +2309,12 @@ test('statusPills: a chosen filter is tinted with the signal\'s edge, never fill
     assert(cs(el).backgroundColor !== cs(main).backgroundColor, 'not filled');
     eq(cs(el).borderTopColor, cs(main).backgroundColor, 'the signal\'s edge');
   }
+});
+
+test('filterRow: on a phone the next label clears the pills above it', async () => {
+  const doc = await sortWindow(390);
+  const [a, b] = ['Projects', 'Tools'].map(label => filterRow({ label, items: projects, chosen: [], onToggle() {} }));
+  doc.body.append(a, b);
+  const gap = b.querySelector('.kit-label').getBoundingClientRect().top - a.querySelector('.kit-index-rows').getBoundingClientRect().bottom;
+  assert(gap >= 16, `${gap}px between filters`);
 });

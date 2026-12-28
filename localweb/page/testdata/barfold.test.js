@@ -305,3 +305,10 @@ test('bar fold: the primary\'s open menu stays in the window at 390', async () =
     assert(r.width > 0 && r.right <= 382 && r.left >= 8, `${r.left} to ${r.right}`);
   } finally { fixture().replaceChildren(); }
 });
+
+test('bar: the needs-you count fits without a long tail of empty space', async () => {
+  const { b } = await itemPage(1280);
+  const words = b.el.querySelector('.kit-also-text');
+  const spare = words.parentElement.getBoundingClientRect().right - words.getBoundingClientRect().right;
+  assert(words.scrollWidth <= words.clientWidth && spare <= 18, `${spare}px after ${words.textContent}`);
+});

@@ -4,6 +4,18 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.8
+
+### Fixed
+- Page kit: a pop-out opened from the band's stages (a stage's ⓘ, “and 2 more”) shows again; since 0.212.0 the row's fade hid it.
+- Page kit: the Share menu is never wider than the window, and its heading wraps.
+- Page kit, `boxGrid`: descriptions are muted, not in the agent's colour.
+- Page kit, `bar`: the “1 needs you” button is as wide as its words need.
+- Page kit, `filterRow`: on a phone the next label keeps its distance from the pills above it.
+- Page kit, `frame`: in an empty left column the line above Settings clears the ‹ button.
+- Page kit, `sortedList`: on a phone the band's sort picker reads “sort: recent”, not just “recent”.
+- Page kit: the Guide opens with focus on the tool it shows.
+
 ## 0.217.6
 
 ### Added
