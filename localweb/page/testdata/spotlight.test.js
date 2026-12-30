@@ -641,6 +641,22 @@ test('spotlight: nothing scrolls between mouse down and mouse up, or while words
   clearSpotlight();
 });
 
+test('spotlight: a step sent again while the mouse button is down scrolls nothing until it is up', async () => {
+  const fx = fixture();
+  fx.innerHTML = `<div id="doc" style="position:fixed;inset:0;overflow:auto">${'<p>A sentence of the README.</p>'.repeat(80)}<button data-walk="add-instruction">Add instruction</button></div>`;
+  const doc = fx.querySelector('#doc');
+  const press = type => doc.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+  press('pointerdown');
+  await spotlight(step({ walk: 'add-instruction' }));
+  await spotlight(step({ walk: 'add-instruction' }));
+  await sleep(300);
+  eq(doc.scrollTop, 0, 'the button is down');
+  press('pointerup');
+  await sleep(300);
+  assert(doc.scrollTop > 0, 'the control comes into view after');
+  clearSpotlight();
+});
+
 const SECTIONS = ['Configured', 'Layers', 'Versions', 'Update', 'Doctor'].map(label => ({ id: label.toLowerCase(), label }));
 async function framedBar(w, sections) {
   const win = await framed(w, 400);

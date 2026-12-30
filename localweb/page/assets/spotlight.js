@@ -78,6 +78,11 @@ let current = null;
 // moves counts every spotlight and clear, so a resume can tell that a newer
 // step, or a clear, came while its GET was in flight.
 let moves = 0;
+// held: a mouse button is down, whichever step shows; a press may be under
+// way when a step arrives.
+let held = false;
+globalThis.document?.addEventListener('pointerdown', () => { held = true; }, true);
+for (const up of ['pointerup', 'pointercancel']) globalThis.document?.addEventListener(up, () => { held = false; }, true);
 
 // onTop puts the ring and the note in the top layer (the popover attribute),
 // above a sheet and above a row's menu or a dropdown, which are there too;
@@ -126,9 +131,9 @@ export async function spotlight(step) {
   onTop(ring, card);
 
   let stopped = false, timer = 0, seen = false, lit = null, centred = false;
-  // held: a mouse button is down. pressed: the control was, and the after
-  // note shows; from is where the control last was.
-  let held = false, pressed = null, from = null;
+  // pressed: the control was, and the after note shows; from is where the
+  // control last was.
+  let pressed = null, from = null;
   const litMark = String(++lits);
   // unlight takes data-walk-lit off the control it is on, unless a newer
   // step lit that control since.
@@ -151,9 +156,6 @@ export async function spotlight(step) {
       removeEventListener('resize', place);
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('submit', onSubmit, true);
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('pointerup', onUp, true);
-      document.removeEventListener('pointercancel', onUp, true);
       if (step.foot) {
         root.classList.remove('kit-spot-footed');
         root.style.removeProperty('--kit-spot-foot');
@@ -165,8 +167,6 @@ export async function spotlight(step) {
   current = me;
 
   const root = document.documentElement;
-  const onDown = () => { held = true; };
-  const onUp = () => { held = false; };
   // calm: the page may scroll. A scroll under a drag selects other words.
   const calm = () => !held && (getSelection()?.isCollapsed ?? true);
   const isShown = e => e.getBoundingClientRect().width > 0;
@@ -332,9 +332,6 @@ export async function spotlight(step) {
   addEventListener('resize', place);
   document.addEventListener('click', onClick, true);
   document.addEventListener('submit', onSubmit, true);
-  document.addEventListener('pointerdown', onDown, true);
-  document.addEventListener('pointerup', onUp, true);
-  document.addEventListener('pointercancel', onUp, true);
   // The page moves under it too (a card opening, a pane folding).
   timer = setInterval(place, 250);
 }
