@@ -2195,6 +2195,12 @@ export interface SpotlightStep {
   look?: string;
   /** An ok button on the note: pressing it is the step's click (a click on the control isn't). */
   ok?: boolean;
+  /** A second note once the control is pressed: the press reaches the tool, the note changes to these words beside what opened (never over a menu), and its ok button is then the step's done. */
+  after?: { title: string; note: string };
+  /** The note is a strip along the window's foot, which the page's own area ends above. The page never scrolls to the control by itself; while it is out of view the strip has a button named after it that goes there. */
+  foot?: boolean;
+  /** The data-walk hook of a control to ring while the step's own isn't on the page (galley's Add instruction in the box); prepare then says what to do meanwhile. A press on it isn't the step's done. */
+  wait_ring?: string;
   /** The tab id the serve asks to come forward. */
   forward?: string;
 }
@@ -2221,7 +2227,7 @@ export interface SpotlightEndCard {
     next_tool: string;
   };
 }
-/** Rings the step's control with its note beside it (n of N), following the page as it moves; nothing blocks the page. The learner's click on the control (for a text box or form, its submit; for an ok step, the ok button) clears it and posts {type: "kit:spotlight-done", n, tool, walk} to window.parent; a press on another data-walk control in a text box's form also ends it, naming that control as also. While the control isn't on the page the note shows the step's prepare line off the page's text with no ring, and switches to the title and note with the ring the moment the control appears. An intro card shows centred with its title, text and one button, Start, which posts {type: "kit:walk-start", tool} to window.parent. An end card shows centred with what was learned and one button, "Go on to ‹next_tool›" or Done, which posts {type: "kit:walk-next", tool, next_tool} to window.parent. */
+/** Rings the step's control with its note beside it (n of N), following the page as it moves; nothing blocks the page. The learner's click on the control (for a text box or form, its submit; for an ok step, the ok button) clears it and posts {type: "kit:spotlight-done", n, tool, walk} to window.parent; a press on another data-walk control in a text box's form also ends it, naming that control as also. While the control isn't on the page the note shows the step's prepare line off the page's text with no ring, and switches to the title and note with the ring the moment the control appears. With after, the click changes the note to that one, and its ok button clears and posts. Nothing scrolls while a mouse button is down or words are selected. An intro card shows centred with its title, text and one button, Start, which posts {type: "kit:walk-start", tool} to window.parent. An end card shows centred with what was learned and one button, "Go on to ‹next_tool›" or Done, which posts {type: "kit:walk-next", tool, next_tool} to window.parent. */
 export function spotlight(step: SpotlightStep | SpotlightIntroCard | SpotlightEndCard): Promise<void>;
 /** The message an intro card's Start posts to window.parent: the walk's first step shows. */
 export interface WalkStart {
