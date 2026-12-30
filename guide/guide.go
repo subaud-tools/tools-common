@@ -1,10 +1,9 @@
 // Package guide holds the family guide's text, embedded in every binary that
 // builds on tools-common: one section per tool (tools/<name>.md), how the
-// tools fit together (fit.md), what each word on the pages means (words.md),
-// the lesson walk's intro (intro.md) and lessons
-// (lessons/<n>-<topic>.md), which cast's lesson tab still reads, and the
-// getting-started walks (walks/<tool>.md, walk.go). The Guide tab, the walk and the
-// agent's map all read it from here rather than restating it.
+// tools fit together (fit.md), what the words a person would look up mean
+// (words.md) and the getting-started walks (walks/<tool>.md, walk.go). The
+// Guide tab, the walk and the agent's map all read it from here rather than
+// restating it.
 //
 // Every ask in it is something the user says to their agent; no text tells
 // the user to type a family command. load refuses content that breaks a rule,
@@ -19,14 +18,13 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
 	tools "github.com/subaud-tools/tools-common"
 )
 
-//go:embed fit.md words.md intro.md tools/*.md lessons/*.md
+//go:embed fit.md words.md tools/*.md
 var content embed.FS
 
 // Family is every family tool a guide text may name, by command name, in the
@@ -48,38 +46,10 @@ type Tool struct {
 	Pointers string   // markdown: pointers from real use
 }
 
-// LessonPage is one lesson of the walk: a title, a Goal and its steps.
-type LessonPage struct {
-	N     int
-	Slug  string // the file's name without .md: "3-plan-a-change"
-	File  string // "lessons/3-plan-a-change.md"
-	Title string
-	Goal  string
-	// Offered says when the walk offers this lesson ("you have two sessions
-	// running"); empty for the six core lessons, which run in order.
-	Offered string
-	Steps   []Step
-	Source  string // the whole file
-}
-
-// Step does one action: why, one ask, what Claude runs, then any note. The
-// walk is a tutorial, not a quiz: a step has no choices.
-type Step struct {
-	Title string
-	Why   string // the plain sentence before the ask
-	Ask   string // the one line to send to Claude
-	Runs  string // what follows **Claude runs:**
-	Note  string // anything after Claude runs (what to watch for)
-}
-
 type set struct {
-	tools   []Tool
-	lessons map[int]LessonPage
-	fit     string
-	words   string
-	// The walk's intro, shown before lesson 1: its # title and the markdown
-	// after it.
-	introTitle, intro string
+	tools []Tool
+	fit   string
+	words string
 }
 
 var loaded = sync.OnceValues(func() (set, error) { return load(content) })
@@ -90,47 +60,17 @@ func Tools() ([]Tool, error) {
 	return s.tools, err
 }
 
-// Lesson returns lesson n of the walk.
-func Lesson(n int) (LessonPage, error) {
-	s, err := loaded()
-	if err != nil {
-		return LessonPage{}, err
-	}
-	l, ok := s.lessons[n]
-	if !ok {
-		return LessonPage{}, fmt.Errorf("guide: no lesson %d", n)
-	}
-	return l, nil
-}
-
-// LessonNumbers returns the lessons there are, in order.
-func LessonNumbers() []int {
-	s, _ := loaded()
-	ns := make([]int, 0, len(s.lessons))
-	for n := range s.lessons {
-		ns = append(ns, n)
-	}
-	slices.Sort(ns)
-	return ns
-}
-
 // Fit returns how the tools fit together, as markdown.
 func Fit() string {
 	s, _ := loaded()
 	return s.fit
 }
 
-// Words returns what each word on the family's pages means, as markdown.
+// Words returns what the words a person would look up mean, as markdown. The
+// full list, for whoever builds the pages, is PAGE-WORDS.md.
 func Words() string {
 	s, _ := loaded()
 	return s.words
-}
-
-// Intro returns the walk's intro, shown before lesson 1: its title and its
-// markdown body, without the # title line.
-func Intro() (title, body string) {
-	s, _ := loaded()
-	return s.introTitle, s.intro
 }
 
 // Named returns the family tools text names, by whole word (diazo_open names
@@ -150,7 +90,7 @@ func wordRe(name string) *regexp.Regexp {
 }
 
 func load(fsys fs.FS) (set, error) {
-	s := set{lessons: map[int]LessonPage{}}
+	var s set
 	var errs []error
 	fit, err := fs.ReadFile(fsys, "fit.md")
 	if err != nil {
@@ -189,62 +129,7 @@ func load(fsys fs.FS) (set, error) {
 	}
 	slices.SortFunc(s.tools, func(a, b Tool) int { return rank(a) - rank(b) })
 
-	names, err = fs.Glob(fsys, "lessons/*.md")
-	if err != nil {
-		return s, err
-	}
-	for _, f := range names {
-		b, err := fs.ReadFile(fsys, f)
-		if err != nil {
-			return s, err
-		}
-		l, lerrs := parseLesson(f, string(b))
-		errs = append(errs, lerrs...)
-		if _, dup := s.lessons[l.N]; dup {
-			errs = append(errs, fmt.Errorf("%s: a second lesson %d", f, l.N))
-		}
-		s.lessons[l.N] = l
-	}
-	b, err := fs.ReadFile(fsys, "intro.md")
-	if err != nil {
-		return s, err
-	}
-	errs = append(errs, s.parseIntro(string(b))...)
 	return s, errors.Join(errs...)
-}
-
-// introLessonRe is a lesson the intro lists: "3. **Plan with diazo.** ...".
-var introLessonRe = regexp.MustCompile(`^(\d+)\. \*\*(.+?)\*\*`)
-
-// parseIntro reads intro.md into s: a # title first, the rules every guide
-// text keeps, and each lesson it lists by number named by that core lesson's
-// title, so the intro can't drift from the lessons.
-func (s *set) parseIntro(text string) []error {
-	const file = "intro.md"
-	var errs []error
-	errs = append(errs, commands(file, text)...)
-	errs = append(errs, placeholders(file, text, false)...)
-	title, body, _ := strings.Cut(strings.TrimLeft(text, "\n"), "\n")
-	if t, ok := strings.CutPrefix(title, "# "); ok && strings.TrimSpace(t) != "" {
-		s.introTitle, s.intro = strings.TrimSpace(t), strings.TrimLeft(body, "\n")
-	} else {
-		errs = append(errs, fmt.Errorf("%s: no # title on its first line", file))
-	}
-	for i, line := range strings.Split(text, "\n") {
-		m := introLessonRe.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		n, _ := strconv.Atoi(m[1])
-		got := strings.TrimRight(strings.TrimSpace(m[2]), ".:")
-		switch l, ok := s.lessons[n]; {
-		case !ok || l.Offered != "":
-			errs = append(errs, fmt.Errorf("%s:%d: lists lesson %d, which isn't a core lesson", file, i+1, n))
-		case got != l.Title:
-			errs = append(errs, fmt.Errorf("%s:%d: lists lesson %d as %q; its title is %q", file, i+1, n, got, l.Title))
-		}
-	}
-	return errs
 }
 
 // commands finds lines that tell the user to type a family command: a line in
@@ -286,8 +171,7 @@ var (
 // placeholders finds placeholders written <like this> outside code: markdown
 // parsers (galley's, the Guide tab's) take them for raw HTML and drop them, so
 // guide text writes them ‹like this›. Inline code spans are skipped, and so
-// are fenced blocks unless fences holds asks (a lesson's steps), which are
-// shown as text.
+// are fenced blocks unless fences holds asks, which are shown as text.
 func placeholders(file, text string, fences bool) []error {
 	var errs []error
 	fenced := false
@@ -437,133 +321,4 @@ func parseTool(file, text string) (Tool, []error) {
 	errs = append(errs, commands(file, body)...)
 	errs = append(errs, placeholders(file, body, false)...)
 	return t, errs
-}
-
-var stepRe = regexp.MustCompile(`^(\d+)\. \*\*(.+)\*\*\s*$`)
-
-func parseLesson(file, text string) (LessonPage, []error) {
-	var errs []error
-	bad := func(format string, a ...any) {
-		errs = append(errs, fmt.Errorf("%s: "+format, append([]any{file}, a...)...))
-	}
-	l := LessonPage{File: file, Source: text, Slug: strings.TrimSuffix(path.Base(file), ".md")}
-	num, _, _ := strings.Cut(l.Slug, "-")
-	n, err := strconv.Atoi(num)
-	if err != nil || n < 1 {
-		bad("the file's name starts with the lesson's number")
-	}
-	l.N = n
-	errs = append(errs, commands(file, text)...)
-	errs = append(errs, placeholders(file, text, true)...)
-
-	lines := strings.Split(text, "\n")
-	walk := -1
-	for i, line := range lines {
-		switch {
-		case strings.HasPrefix(line, "# ") && l.Title == "":
-			l.Title = strings.TrimSpace(line[2:])
-		case strings.HasPrefix(line, "**Goal:**"):
-			l.Goal = strings.TrimSpace(strings.TrimPrefix(line, "**Goal:**"))
-		case strings.HasPrefix(line, "**Offered when:**"):
-			l.Offered = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "**Offered when:**")), ".")
-		case strings.TrimSpace(line) == "## Walkthrough":
-			walk = i
-		}
-	}
-	if l.Title == "" {
-		bad("no # title")
-	}
-	if l.Goal == "" {
-		bad("no **Goal:** line")
-	}
-	if walk < 0 {
-		bad("no ## Walkthrough")
-		return l, errs
-	}
-	var cur []string
-	flush := func() {
-		if cur != nil {
-			l.Steps = append(l.Steps, parseStep(cur, func(format string, a ...any) {
-				bad("step %d: "+format, append([]any{len(l.Steps) + 1}, a...)...)
-			}))
-		}
-	}
-	for _, line := range lines[walk+1:] {
-		if m := stepRe.FindStringSubmatch(line); m != nil {
-			flush()
-			cur = []string{m[2]}
-			continue
-		}
-		if cur != nil {
-			cur = append(cur, strings.TrimPrefix(line, "   "))
-		}
-	}
-	flush()
-	if len(l.Steps) == 0 {
-		bad("no steps")
-	}
-	return l, errs
-}
-
-// parseStep reads one step: its title, then paragraphs, the fenced ask, the
-// **Claude runs:** line and any note. It refuses a **Choose:** list: the walk
-// has no quiz.
-func parseStep(lines []string, bad func(string, ...any)) Step {
-	s := Step{Title: lines[0]}
-	var paras []string
-	var para, fence []string
-	fenced, asks := false, 0
-	end := func() {
-		if len(para) > 0 {
-			paras = append(paras, strings.Join(para, " "))
-		}
-		para = nil
-	}
-	for _, line := range lines[1:] {
-		t := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(t, "```"):
-			if fenced {
-				asks++
-				if len(fence) != 1 {
-					bad("its ask is one line, not %d", len(fence))
-				} else {
-					s.Ask = fence[0]
-				}
-			}
-			end()
-			fenced, fence = !fenced, nil
-		case fenced:
-			if t != "" {
-				fence = append(fence, t)
-			}
-		case strings.HasPrefix(t, "**Claude runs:**"):
-			end()
-			s.Runs = strings.TrimSpace(strings.TrimPrefix(t, "**Claude runs:**"))
-		case t == "**Choose:**":
-			end()
-			bad("a **Choose:** list; the walk has no choose steps")
-		case t == "":
-			end()
-		default:
-			para = append(para, t)
-		}
-	}
-	end()
-	switch {
-	case asks == 0:
-		bad("no ask (a fenced block)")
-	case asks > 1:
-		bad("%d asks; a step has one", asks)
-	}
-	if s.Runs == "" {
-		bad("no **Claude runs:** line")
-	}
-	if len(paras) == 0 {
-		bad("no plain sentence before the ask")
-	} else {
-		s.Why = paras[0]
-		s.Note = strings.Join(paras[1:], "\n\n")
-	}
-	return s
 }
