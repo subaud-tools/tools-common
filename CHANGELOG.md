@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.218.1
+
+### Changed
+- guide: the getting-started skill says what to do when `cast guide start` opens the walk in a new window, from outside cast (cast 0.88.0): the agent passes the line on and stops there.
+
 ## 0.218.0
 
 ### Added

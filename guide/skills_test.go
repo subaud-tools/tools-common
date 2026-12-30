@@ -104,7 +104,7 @@ func TestSkillsRenderFromTheContent(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"Get me started with subaud.", "`cast guide start`: it runs all four walks in order", "Show me around ‹tool›.", "`cast guide start ‹tool›`", "cast guide show", "never watch a tool's events", "cast guide back", "cast guide skip", "cast guide stop", "never types a command", "don't build it", "one short line"} {
+	for _, want := range []string{"Get me started with subaud.", "`cast guide start`: it runs all four walks in order", "Show me around ‹tool›.", "`cast guide start ‹tool›`", "cast guide show", "never watch a tool's events", "cast guide back", "cast guide skip", "cast guide stop", "never types a command", "don't build it", "one short line", "The walk is open in a new window. Go on there."} {
 		if !strings.Contains(walk, want) {
 			t.Errorf("getting-started does not say %q", want)
 		}
