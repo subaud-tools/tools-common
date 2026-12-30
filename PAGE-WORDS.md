@@ -82,7 +82,7 @@ A word in our tools means exactly what this page says: on every page, in every c
 
 | Word | Means | For example |
 |---|---|---|
-| **session** | One run of your work: an agent, or a plain terminal. | A row in cast. |
+| **session** | One piece of work, with your agent in it or a plain terminal. It goes on when you close its window. | A row in cast. |
 | **agent** | The one you talk to in it. | Ask an agent. |
 | **this device** | The computer you are on, where the page can mean no other. | Kempt's page. |
 | **the device's name** | Where a page can speak of more than one, or is opened from elsewhere. | Use on Court Personal… in billet. |
