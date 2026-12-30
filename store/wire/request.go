@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -73,14 +74,28 @@ type Request struct {
 	Reason  string       `json:"reason,omitempty"`
 }
 
-// Report is a report's item's data: what one call sent, and when.
+// Report is a report's item's data: what one call sent, and At, when it was
+// sent. Reporter is who noticed the problem, Happened when it happened,
+// Findings what the sender already checked and Details the facts it gave;
+// each is empty when the sender left it out.
 type Report struct {
-	ID    string        `json:"id"`
-	Title string        `json:"title"`
-	Text  string        `json:"text"`
-	Links []RequestLink `json:"links,omitempty"`
-	Files []RequestFile `json:"files,omitempty"`
-	At    time.Time     `json:"at"`
+	ID       string          `json:"id"`
+	Title    string          `json:"title"`
+	Text     string          `json:"text"`
+	Reporter string          `json:"reporter,omitempty"`
+	Happened time.Time       `json:"happened,omitzero"`
+	Findings string          `json:"findings,omitempty"`
+	Details  []RequestDetail `json:"details,omitempty"`
+	Links    []RequestLink   `json:"links,omitempty"`
+	Files    []RequestFile   `json:"files,omitempty"`
+	At       time.Time       `json:"at"`
+}
+
+// RequestDetail is one fact sent with a report, such as the version that was
+// running: what it is and what it was.
+type RequestDetail struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // RequestLink is a link sent with a report: an http or https address and
@@ -101,13 +116,19 @@ type RequestFile struct {
 }
 
 // SendRequest is the body of a sender's call. Problem, Title and Text are
-// needed; CheckSend says what each may hold.
+// needed, and the rest is as in Report, a field that is "" being one not
+// sent; CheckSend says what each may hold. Happened is the time as the sender
+// wrote it (ParseHappened), so a bad one is refused by name.
 type SendRequest struct {
-	Problem string            `json:"problem"`
-	Title   string            `json:"title"`
-	Text    string            `json:"text"`
-	Links   []RequestLink     `json:"links,omitempty"`
-	Files   []RequestFileBody `json:"files,omitempty"`
+	Problem  string            `json:"problem"`
+	Title    string            `json:"title"`
+	Text     string            `json:"text"`
+	Reporter string            `json:"reporter,omitempty"`
+	Happened string            `json:"happened,omitempty"`
+	Findings string            `json:"findings,omitempty"`
+	Details  []RequestDetail   `json:"details,omitempty"`
+	Links    []RequestLink     `json:"links,omitempty"`
+	Files    []RequestFileBody `json:"files,omitempty"`
 }
 
 // RequestFileBody is a file in a sender's body: its bare name and its bytes,
@@ -132,6 +153,16 @@ const (
 	MaxRequestTitle = 200
 	// MaxRequestText is the most characters a text has.
 	MaxRequestText = 20_000
+	// MaxRequestReporter is the most characters a reporter has.
+	MaxRequestReporter = 100
+	// MaxRequestFindings is the most characters findings have.
+	MaxRequestFindings = 20_000
+	// MaxRequestDetails is the most details one call carries.
+	MaxRequestDetails = 20
+	// MaxRequestDetailName is the most characters a detail's name has.
+	MaxRequestDetailName = 60
+	// MaxRequestDetailValue is the most characters a detail's value has.
+	MaxRequestDetailValue = 500
 	// MaxRequestLinks is the most links one call carries.
 	MaxRequestLinks = 5
 	// MaxRequestFiles is the most files one call carries.
@@ -149,9 +180,10 @@ func RequestID(sender, problem string) string {
 }
 
 // ReportID is the id of the report r sends: the SHA-256 (lower-case hex) of
-// its text and each file's name and bytes, in the order sent. Its title and
-// links don't count. Each part goes in after its length (8 bytes,
-// big-endian), so no two reports run together to the same bytes.
+// its text and each file's name and bytes, in the order sent. Its title,
+// reporter, happened, findings, details and links don't count. Each part goes
+// in after its length (8 bytes, big-endian), so no two reports run together to
+// the same bytes.
 func ReportID(r SendRequest) string {
 	h := sha256.New()
 	add := func(part []byte) {
@@ -166,12 +198,30 @@ func ReportID(r SendRequest) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// ParseHappened reads a sender's happened: an RFC 3339 time, which has its
+// zone. A time that JSON can't hold, such as one at +24:00, is refused too, so
+// any it takes can be saved in a Report.
+func ParseHappened(s string) (time.Time, error) {
+	var t time.Time
+	err := t.UnmarshalText([]byte(s))
+	if err == nil {
+		_, err = t.MarshalText()
+	}
+	if err != nil {
+		return time.Time{}, errors.New("not a time with its zone, such as 2026-12-29T18:12:00Z")
+	}
+	return t, nil
+}
+
 // CheckSend checks a sender's body before anything is saved; the message
 // starts with the field it is about. CodeTooLarge: a field over its limit
 // above. CodeBadRequest: a problem, title or text that is missing or blank, a
-// title of more than one line, a link with no title or whose url is not http
-// or https with a host, a file whose name is not a bare name (empty, . or ..,
-// or holding a /, a \ or a control character), or any of them not valid UTF-8.
+// reporter, happened or findings that is blank but not "", a happened that
+// ParseHappened refuses, a detail whose name or value is missing or blank, a
+// title, reporter or detail's name of more than one line, a link with no title
+// or whose url is not http or https with a host, a file whose name is not a
+// bare name (empty, . or .., or holding a /, a \ or a control character), or
+// any of them not valid UTF-8.
 //
 // It returns a *Error, not an error: compare it with nil before handing it on
 // as one.
@@ -179,14 +229,39 @@ func CheckSend(r SendRequest) *Error {
 	if err := checkSendText("problem", r.Problem, MaxRequestProblem); err != nil {
 		return err
 	}
-	if err := checkSendText("title", r.Title, MaxRequestTitle); err != nil {
+	if err := checkSendLine("title", r.Title, MaxRequestTitle); err != nil {
 		return err
-	}
-	if strings.ContainsAny(r.Title, "\n\r\v\f\u0085\u2028\u2029") {
-		return sendError(CodeBadRequest, "title", "more than one line")
 	}
 	if err := checkSendText("text", r.Text, MaxRequestText); err != nil {
 		return err
+	}
+
+	if r.Reporter != "" {
+		if err := checkSendLine("reporter", r.Reporter, MaxRequestReporter); err != nil {
+			return err
+		}
+	}
+	if r.Happened != "" {
+		if _, err := ParseHappened(r.Happened); err != nil {
+			return sendError(CodeBadRequest, "happened", "%v", err)
+		}
+	}
+	if r.Findings != "" {
+		if err := checkSendText("findings", r.Findings, MaxRequestFindings); err != nil {
+			return err
+		}
+	}
+	if n := len(r.Details); n > MaxRequestDetails {
+		return sendError(CodeTooLarge, "details", "%d of them, at most %d", n, MaxRequestDetails)
+	}
+	for i, d := range r.Details {
+		field := fmt.Sprintf("details[%d]", i)
+		if err := checkSendLine(field+".name", d.Name, MaxRequestDetailName); err != nil {
+			return err
+		}
+		if err := checkSendText(field+".value", d.Value, MaxRequestDetailValue); err != nil {
+			return err
+		}
 	}
 
 	if n := len(r.Links); n > MaxRequestLinks {
@@ -241,6 +316,17 @@ func checkSendText(field, s string, limit int) *Error {
 	}
 	if n := utf8.RuneCountInString(s); n > limit {
 		return sendError(CodeTooLarge, field, "%d characters, at most %d", n, limit)
+	}
+	return nil
+}
+
+// checkSendLine is checkSendText for a field of one line.
+func checkSendLine(field, s string, limit int) *Error {
+	if err := checkSendText(field, s, limit); err != nil {
+		return err
+	}
+	if strings.ContainsAny(s, "\n\r\v\f\u0085\u2028\u2029") {
+		return sendError(CodeBadRequest, field, "more than one line")
 	}
 	return nil
 }
