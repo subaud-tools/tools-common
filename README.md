@@ -341,10 +341,11 @@ tool's page says when to reach for each tool and what to ask.
   `Data`, and the page kit's Guide button (`guide.js`, above) draws it over
   the page.
 - **Walks** (`guide/walks/<tool>.md`, `walk.go`): the getting-started walks
-  for the tools in `WalkTools` (cast, diazo, galley, in the order "Get me
-  started with subaud." runs them; "Show me around ‹tool›." runs one). Each
+  for the tools in `WalkTools` (cast, diazo, galley, kempt, in the order
+  "Get me started with subaud." runs them; "Show me around ‹tool›." runs one). Each
   has an intro card, its steps (the control a page lights, the agent's work,
-  a preparing note and the note once the control is there) and an end card.
+  a preparing note, the note once the control is there and, where the click
+  opens something to see, a note after it) and an end card.
   cast runs them (`cast guide start`) and the kit's spotlight draws them.
 - **Family skills** (`guide/templates/*.md.tmpl`, `Skills()`):
   `using-the-tools`, the agent's map of which tool a request calls for, from

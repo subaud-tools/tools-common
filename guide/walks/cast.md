@@ -1,69 +1,45 @@
 # cast's walk
 
-Five clicks on the split page and cast's own page. Each step has two notes: `prepare` shows while the agent is still getting the step ready (what it is doing, what the learner will do next; "Nothing to prepare." means the step has none), then the note once the control is there: its first line is what to press, the rest what is happening. The end card says what the learner learned and leads to the next walk. The intro card opens the walk: what the tool is for and what the learner will do, with Start, while the agent prepares step 1.
+Three clicks on cast's own page, beside the terminal. The intro card opens the walk. Each step has two notes: `prepare` shows while the agent is still getting the step ready ("Nothing to prepare." means the step has none), then the note once the control is there. A step with `after` shows a second note once its control is pressed, with OK. The end card says what the learner learned and leads to diazo.
 
 ## intro
 title: cast: your sessions.
-text: cast keeps your work in sessions: one terminal for each piece of work, in its workspace. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and workspaces.
+text: A session is one piece of work, with your agent in it. cast keeps them all.
 
 ## 1
 tool: cast
-target: split
+target: cast-tab
 press: ok
-look: the divider between the terminal and the tabs
-agent: Nothing more: cast guide start opened this split page beside the terminal.
-prepare: Nothing to prepare.
+look: the right-hand side, where cast's page shows
+agent: Nothing: cast opens its own page on the right of this split page when the walk reaches this step.
+prepare: Your agent is opening cast's page on the right. If it asks you something on the left, answer it there.
 
 Press OK.
-This window is a session: a terminal for one piece of work in one workspace, named after both, like workspace/work. Your agent runs on the left. The session keeps running even if you close this window, so you can step away and come back to it.
+On the left you talk to your agent. On the right are the pages it opens for you.
 
 ## 2
 tool: cast
-target: cast-tab
-press: ok
-look: the right-hand side, where cast's page now shows
-agent: Nothing: cast opens its own page on the right of this split page when the walk reaches this step.
-prepare: Your agent is opening cast's own page on the right. When it's there, you'll press OK.
+target: sessions-tab
+look: Sessions on cast's page
+agent: Nothing: wait for the learner's click.
+prepare: Nothing to prepare.
 
-Press OK.
-The right side holds the pages your agent opens for this session, one tab each: a plan, a document, this list. Terminal on the left, pages on the right, in one Chrome window: that's the split page.
+Press Sessions.
+Each piece of work has its own session. It goes on when you close the window, and you find it again here.
 
 ## 3
 tool: cast
-target: sessions-tab
-look: the sessions tab on cast's page
-agent: Nothing: wait for the learner's click.
-prepare: Nothing to prepare.
-
-Press sessions.
-These are your sessions, running or stopped; the one you're in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. After a restart, Resume brings a stopped one back in its folder, and its agent picks up the conversation if one was saved.
-
-## 4
-tool: cast
-target: open-ghostty
-press: ok
-look: Open in Ghostty, in the menu under Open ▾ on your session's row
-agent: Nothing: wait for the learner's click.
-prepare: Nothing to prepare.
-
-Press OK; no need to open it in Ghostty now.
-On macOS a session can be shown three ways, listed under Open ▾. Chrome, this window, puts the terminal beside its pages, and a new tab does the same in a browser tab. Ghostty shows the same session in a plain terminal app, without the pages; use it for work that only needs a terminal. A session shows in one place at a time: opening it in Ghostty moves it there, and Chrome brings it back with its pages where you left them.
-
-## 5
-tool: cast
 target: folders-tab
-look: the folders tab on cast's page
+after: Your projects go here.
+after_note: A project's folder is called a workspace. You can add yours after the walk.
+look: Folders on cast's page
 agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
-Press folders.
-These are the folders cast knows. A folder of workspaces, like your GitHub folder, makes each folder inside it a workspace. A single workspace is one folder on its own, and it can hold several repos, so one session can work across all of them. Add one with the form below, or ask your agent.
+Press Folders.
 
 ## end
-learned: A session is a terminal for one piece of work in one workspace, and it keeps running when you close its window.
-learned: In Chrome a session has its pages beside it; on macOS, Ghostty shows it as a plain terminal. It shows in one at a time.
-learned: cast's page lists your workspaces and your sessions, running or stopped.
-learned: After a restart, Resume brings a stopped session back, with its conversation if one was saved.
-learned: A workspace is one folder that can hold several repos, so one session can work across them.
-next: Plan a small change on diazo's page.
+learned: Your agent is on the left, its pages are on the right.
+learned: Closing the window doesn't stop the work. Open it again from Sessions.
+next: Next: plan a small change.
 next_tool: diazo
