@@ -105,7 +105,7 @@ function alsoOpen() {
 export function bar(o) {
   const ctls = new Map();
   let sectionsShown = true;
-  const sectionButton = s => h('button', { class: 'kit-ctl', type: 'button', hidden: !sectionsShown, dataset: { id: s.id }, onclick: () => o.onSection && o.onSection(s.id) }, s.label, count(s.count));
+  const sectionButton = s => h('button', { class: 'kit-ctl', type: 'button', hidden: !sectionsShown, dataset: { id: s.id, walk: `section-${s.id}` }, onclick: () => o.onSection && o.onSection(s.id) }, s.label, count(s.count));
   for (const s of o.sections || []) ctls.set(s.id, sectionButton(s));
   // The section buttons sit between the brand and the status text, in their
   // own span (display: contents above 640px, so they draw as the bar's own
@@ -127,7 +127,7 @@ export function bar(o) {
     sectionPick.replaceChildren(sections.length < 2 ? '' : rowMenu({
       label: on ? `Sections: ${on.label}` : 'Sections', buttonClass: `kit-ctl${on ? ' on' : ''}`, align: 'left',
       glyph: [h('span', null, on ? on.label : 'Go to'), ' ▾'],
-      items: sections.map(s => ({ label: name(s), action: `section-${s.id}`, current: s === on, run: () => o.onSection && o.onSection(s.id) })),
+      items: sections.map(s => ({ label: name(s), action: `section-${s.id}`, walk: `section-${s.id}`, current: s === on, run: () => o.onSection && o.onSection(s.id) })),
     }));
     if (had) sectionPick.querySelector('button')?.focus();
   };
@@ -278,10 +278,13 @@ export function bar(o) {
     more.dot.hidden = true;
     more.close();
   };
-  // Inside a frame (cast's split page, whose own bar is the only one) the
-  // whole header is hidden; kit.css keeps it a grid row of no height in a
-  // .kit-app, so the page's rows after it stay where they are.
-  const el = h('header', { class: 'kit-bar', hidden: window.self !== window.top },
+  // Inside a frame (cast's split page, whose own bar has the rest) the header
+  // is its sections alone (data-framed, kit.css), as a row or the menu. With
+  // fewer than two shown it is hidden whole; kit.css keeps it a grid row of
+  // no height in a .kit-app, so the page's rows after it stay where they are.
+  const framed = window.self !== window.top;
+  const bare = () => framed && (!sectionsShown || sections.length < 2);
+  const el = h('header', { class: 'kit-bar', hidden: bare(), 'data-framed': framed ? '' : null },
     brand, brandMenu,
     sectionsEl, sectionPick, status, h('span', { class: 'kit-sp' }), also.el, pill, guideControl, more.el, primary);
   // Folding by measurement: the bar is data-fold, and its status goes into
@@ -388,6 +391,7 @@ export function bar(o) {
     setSectionsShown(shown) {
       sectionsShown = !!shown;
       for (const el of ctls.values()) el.hidden = !shown;
+      el.hidden = bare();
       drawPick();
     },
     // setSections redraws the section buttons where they were, with the
@@ -402,6 +406,7 @@ export function bar(o) {
         ctls.set(s.id, sectionButton(s));
       }
       sectionsEl.replaceChildren(...ctls.values());
+      el.hidden = bare();
       handle.setSection(active);
     },
     setCount(id, n) {

@@ -234,6 +234,8 @@ code { font: .88em var(--kit-mono); }
   overflow-x: auto; /* three columns from 1320px; narrower, narrowMode shows one or two, and without it the page scrolls sideways once the columns no longer fit */
 }
 .kit-app > .kit-bar { grid-column: 1 / -1; }
+/* inside a frame with sections to show (dom.js bar) the bar is them alone */
+.kit-bar[data-framed] > :not(.kit-bar-sections, .kit-bar-section-pick) { display: none !important; }
 /* a bar hidden inside a frame (dom.js bar) keeps its grid cell at no height,
    so a page's rows after it (the kit's, or a tool's own template) don't move
    up into the bar's auto row */
@@ -2304,20 +2306,26 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   font-size: 13.5px;
   line-height: var(--kit-leading);
 }
-/* A long note scrolls inside itself rather than covering the page. */
-.kit-spot-card { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
+/* foot: a strip along the window's foot. The page's own area ends above it
+   (--kit-spot-foot, the strip's height, set by spotlight.js): a border, so a
+   page keeps its body's padding, and a cap for a shell sized by the window.
+   The rim around the note is spotlight.js's FOOT: 12px each side and a line. */
+.kit-spot-card.kit-spot-foot[popover] { inset: auto 12px 12px; width: auto; box-shadow: 0 0 0 12px var(--kit-panel), 0 0 0 13px var(--kit-line); }
+.kit-spot-footed > body { box-sizing: border-box; border-bottom: var(--kit-spot-foot) solid transparent; }
+.kit-spot-footed :is(.kit-app, .kit-page) { max-height: calc(100vh - var(--kit-spot-foot)); }
+.kit-spot-jump { margin-top: 8px; }
 .kit-spot-card p { margin: 0; }
 .kit-spot-note { margin-top: 4px !important; }
 .kit-spot-wait.kit-spot-prep { margin-top: 0 !important; color: var(--kit-fg); font-size: inherit; }
+.kit-spot-wait.kit-spot-do { font-weight: 600; }
 /* A walk's end card: in the middle of the window, a little wider. */
-.kit-spot-card.kit-spot-end { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 16px)); max-height: 80vh; }
+.kit-spot-card.kit-spot-end { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 16px)); }
 .kit-spot-learned { margin: 6px 0 8px; padding-left: 18px; }
 .kit-spot-learned li { margin: 2px 0; }
 .kit-spot-count { font: var(--kit-size-label) var(--kit-mono); letter-spacing: 0.06em; color: var(--kit-muted); margin-bottom: 3px !important; }
 .kit-spot-title { font-weight: 600; }
 .kit-spot-wait { margin-top: 6px !important; color: var(--kit-muted); font-size: 12.5px; }
-/* the buttons stay in sight at the card's foot while a long note scrolls */
-.kit-spot-acts { display: flex; justify-content: flex-end; margin-top: 8px; position: sticky; bottom: -10px; margin-bottom: -10px; padding-block: 4px 10px; background: var(--kit-card); }
+.kit-spot-acts { display: flex; justify-content: flex-end; margin-top: 12px; }
 
 /* ---- the Guide (guide.js) ------------------------------------------------ */
 /* A wide sheet: the installed tools down the side, the one picked in the
