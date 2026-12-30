@@ -84,7 +84,7 @@ func TestWordsIsInTheData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(d.Words, "# Words on our pages\n") {
+	if !strings.HasPrefix(d.Words, "# The words\n") {
 		t.Fatalf("Words starts %.40q", d.Words)
 	}
 }

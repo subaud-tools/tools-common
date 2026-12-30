@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.218.0
+
+### Changed
+- Guide, *The words*: 13 words in four groups, the ones a person would look up. `guide.Words()` now starts with `# The words`. The rules, the full list and the words we don't use are in `PAGE-WORDS.md`, for the people and agents who build the pages, with workspace, spec, plan, Later and layer added. The page standard and the laying-out-a-page skill point there.
+
 ## store 0.28.0
 
 ### Added
