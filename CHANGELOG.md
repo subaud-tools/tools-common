@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.28.0
+
+### Added
+- A request says more, each part optional, so a body sent as before is still taken: who noticed the problem (`reporter`), when it happened (`happened`), what the sender already checked (`findings`) and up to 20 facts (`details`, each a `wire.RequestDetail`: a name and a value). They are in the sender's body `wire.SendRequest` and in the saved `wire.Report`. A report's id (`wire.ReportID`) is still its text and files alone.
+- `wire.CheckSend` checks them against `wire.MaxRequestReporter`, `MaxRequestFindings`, `MaxRequestDetails`, `MaxRequestDetailName` and `MaxRequestDetailValue`, and names the one it refuses, such as `details[3].value`. `wire.ParseHappened` reads `happened`, an RFC 3339 time with its zone.
+
 ## 0.217.8
 
 ### Changed

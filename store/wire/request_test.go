@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func goodSend() SendRequest {
@@ -14,6 +15,11 @@ func goodSend() SendRequest {
 		Text:    "Every upload since noon failed.",
 		Links:   []RequestLink{{URL: "https://example.com/log", Title: "The log"}},
 		Files:   []RequestFileBody{{Name: "report.json", Content: []byte("{}")}},
+
+		Reporter: "Sam",
+		Happened: "2026-12-29T18:12:00Z",
+		Findings: "Still broken on 1.4.2.",
+		Details:  []RequestDetail{{Name: "Service", Value: "uploads"}},
 	}
 }
 
@@ -28,10 +34,12 @@ func TestRequestStateValues(t *testing.T) {
 // A sender's body has exactly the documented fields, a file's content in
 // base64, and its answer the problem and the state.
 func TestSendJSON(t *testing.T) {
-	const body = `{"problem":"p","title":"t","text":"x","links":[{"url":"https://e.com","title":"l"}],"files":[{"name":"a.txt","content":"aGk="}]}`
+	const body = `{"problem":"p","title":"t","text":"x","reporter":"r","happened":"2026-12-29T18:12:00Z","findings":"f","details":[{"name":"n","value":"v"}],"links":[{"url":"https://e.com","title":"l"}],"files":[{"name":"a.txt","content":"aGk="}]}`
 	want := SendRequest{Problem: "p", Title: "t", Text: "x",
-		Links: []RequestLink{{URL: "https://e.com", Title: "l"}},
-		Files: []RequestFileBody{{Name: "a.txt", Content: []byte("hi")}}}
+		Reporter: "r", Happened: "2026-12-29T18:12:00Z", Findings: "f",
+		Details: []RequestDetail{{Name: "n", Value: "v"}},
+		Links:   []RequestLink{{URL: "https://e.com", Title: "l"}},
+		Files:   []RequestFileBody{{Name: "a.txt", Content: []byte("hi")}}}
 	var got SendRequest
 	if err := json.Unmarshal([]byte(body), &got); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("decoded %+v, %v; want %+v", got, err, want)
@@ -41,6 +49,54 @@ func TestSendJSON(t *testing.T) {
 	}
 	if b, err := json.Marshal(SendResponse{Problem: "p", State: RequestWaiting}); err != nil || string(b) != `{"problem":"p","state":"waiting"}` {
 		t.Errorf("answer %s, %v", b, err)
+	}
+}
+
+// A report keeps who, when, what was found and the facts under the names the
+// sender used, and one sent without them has none of those names.
+func TestReportJSON(t *testing.T) {
+	at := time.Date(2026, 12, 29, 18, 12, 0, 0, time.UTC)
+	for _, c := range []struct {
+		report Report
+		want   string
+	}{
+		{Report{ID: "i", Title: "t", Text: "x", At: at},
+			`{"id":"i","title":"t","text":"x","at":"2026-12-29T18:12:00Z"}`},
+		{Report{ID: "i", Title: "t", Text: "x", Reporter: "r", Happened: at, Findings: "f", Details: []RequestDetail{{Name: "n", Value: "v"}}, At: at},
+			`{"id":"i","title":"t","text":"x","reporter":"r","happened":"2026-12-29T18:12:00Z","findings":"f","details":[{"name":"n","value":"v"}],"at":"2026-12-29T18:12:00Z"}`},
+	} {
+		if b, err := json.Marshal(c.report); err != nil || string(b) != c.want {
+			t.Errorf("encoded %s, %v; want %s", b, err, c.want)
+		}
+	}
+}
+
+// A report with every counted field at its limit fits in one item, even when
+// each character takes the most bytes JSON gives one (six, as \u003c).
+func TestReportFitsItem(t *testing.T) {
+	full := func(n int) string { return strings.Repeat("<", n) }
+	r := Report{Title: full(MaxRequestTitle), Text: full(MaxRequestText), Reporter: full(MaxRequestReporter), Findings: full(MaxRequestFindings)}
+	for range MaxRequestDetails {
+		r.Details = append(r.Details, RequestDetail{Name: full(MaxRequestDetailName), Value: full(MaxRequestDetailValue)})
+	}
+	if b, err := json.Marshal(r); err != nil || len(b) > MaxItemData {
+		t.Errorf("a full report is %d bytes, %v; at most %d", len(b), err, MaxItemData)
+	}
+}
+
+// A time is read with its zone, and refused without one or when it could not
+// be saved.
+func TestParseHappened(t *testing.T) {
+	want := time.Date(2026, 12, 29, 18, 12, 0, 0, time.UTC)
+	for _, s := range []string{"2026-12-29T18:12:00Z", "2026-12-29T13:12:00-05:00"} {
+		if got, err := ParseHappened(s); err != nil || !got.Equal(want) {
+			t.Errorf("ParseHappened(%q) = %v, %v; want %v", s, got, err, want)
+		}
+	}
+	for _, s := range []string{"", "2026-12-29", "2026-12-29T18:12:00", "2026-12-29T18:12:00+24:00", "yesterday"} {
+		if got, err := ParseHappened(s); err == nil {
+			t.Errorf("ParseHappened(%q) = %v, want an error", s, got)
+		}
 	}
 }
 
@@ -61,6 +117,17 @@ func TestCheckSend(t *testing.T) {
 		}
 		return out
 	}
+	details := func(n int) []RequestDetail {
+		out := make([]RequestDetail, n)
+		for i := range out {
+			out[i] = RequestDetail{Name: "a", Value: "b"}
+		}
+		return out
+	}
+	// The fourth of four, so the message has to count them.
+	detailed := func(name, value string) func(*SendRequest) {
+		return func(r *SendRequest) { r.Details = append(details(3), RequestDetail{Name: name, Value: value}) }
+	}
 	named := func(name string) func(*SendRequest) {
 		return func(r *SendRequest) { r.Files = []RequestFileBody{{Name: name}} }
 	}
@@ -75,6 +142,9 @@ func TestCheckSend(t *testing.T) {
 	}{
 		{"good", func(*SendRequest) {}, "", ""},
 		{"no links or files", func(r *SendRequest) { r.Links, r.Files = nil, nil }, "", ""},
+		{"problem, title and text alone", func(r *SendRequest) {
+			*r = SendRequest{Problem: r.Problem, Title: r.Title, Text: r.Text}
+		}, "", ""},
 
 		// Characters, not bytes: é is two bytes.
 		{"problem at limit", func(r *SendRequest) { r.Problem = strings.Repeat("é", 100) }, "", ""},
@@ -92,6 +162,36 @@ func TestCheckSend(t *testing.T) {
 		{"text past limit", func(r *SendRequest) { r.Text = strings.Repeat("é", 20_001) }, CodeTooLarge, "text"},
 		{"text missing", func(r *SendRequest) { r.Text = "" }, CodeBadRequest, "text"},
 		{"text not UTF-8", func(r *SendRequest) { r.Text = "\xff" }, CodeBadRequest, "text"},
+
+		{"reporter at limit", func(r *SendRequest) { r.Reporter = strings.Repeat("é", 100) }, "", ""},
+		{"reporter past limit", func(r *SendRequest) { r.Reporter = strings.Repeat("é", 101) }, CodeTooLarge, "reporter"},
+		{"reporter blank", func(r *SendRequest) { r.Reporter = " " }, CodeBadRequest, "reporter"},
+		{"reporter of two lines", func(r *SendRequest) { r.Reporter = "a\nb" }, CodeBadRequest, "reporter"},
+		{"reporter not UTF-8", func(r *SendRequest) { r.Reporter = "\xff" }, CodeBadRequest, "reporter"},
+
+		{"happened with an offset", func(r *SendRequest) { r.Happened = "2026-12-29T13:12:00-05:00" }, "", ""},
+		{"happened with no zone", func(r *SendRequest) { r.Happened = "2026-12-29T18:12:00" }, CodeBadRequest, "happened"},
+		{"happened blank", func(r *SendRequest) { r.Happened = " " }, CodeBadRequest, "happened"},
+
+		{"findings at limit", func(r *SendRequest) { r.Findings = strings.Repeat("é", 20_000) }, "", ""},
+		{"findings past limit", func(r *SendRequest) { r.Findings = strings.Repeat("é", 20_001) }, CodeTooLarge, "findings"},
+		{"findings of two lines", func(r *SendRequest) { r.Findings = "a\nb" }, "", ""},
+		{"findings blank", func(r *SendRequest) { r.Findings = "\n" }, CodeBadRequest, "findings"},
+		{"findings not UTF-8", func(r *SendRequest) { r.Findings = "\xff" }, CodeBadRequest, "findings"},
+
+		{"details at limit", func(r *SendRequest) { r.Details = details(20) }, "", ""},
+		{"details past limit", func(r *SendRequest) { r.Details = details(21) }, CodeTooLarge, "details"},
+		{"detail name at limit", detailed(strings.Repeat("é", 60), "b"), "", ""},
+		{"detail name past limit", detailed(strings.Repeat("é", 61), "b"), CodeTooLarge, "details[3].name"},
+		{"detail name missing", detailed("", "b"), CodeBadRequest, "details[3].name"},
+		{"detail name of two lines", detailed("a\nb", "b"), CodeBadRequest, "details[3].name"},
+		{"detail name not UTF-8", detailed("\xff", "b"), CodeBadRequest, "details[3].name"},
+		{"detail value at limit", detailed("a", strings.Repeat("é", 500)), "", ""},
+		{"detail value past limit", detailed("a", strings.Repeat("é", 501)), CodeTooLarge, "details[3].value"},
+		{"detail value of two lines", detailed("a", "b\nc"), "", ""},
+		{"detail value missing", detailed("a", ""), CodeBadRequest, "details[3].value"},
+		{"detail value blank", detailed("a", " "), CodeBadRequest, "details[3].value"},
+		{"detail value not UTF-8", detailed("a", "\xff"), CodeBadRequest, "details[3].value"},
 
 		{"links at limit", func(r *SendRequest) { r.Links = links(5) }, "", ""},
 		{"links past limit", func(r *SendRequest) { r.Links = links(6) }, CodeTooLarge, "links"},
@@ -147,16 +247,24 @@ func TestRequestID(t *testing.T) {
 }
 
 // A report's id is its text's and its files': the same ones again are the
-// same report, whatever its title.
+// same report, whatever its title and the rest say.
 func TestReportID(t *testing.T) {
 	id := ReportID(goodSend())
 	if len(id) != 64 {
 		t.Errorf("ReportID = %q, want 64 hex digits", id)
 	}
-	same := goodSend()
-	same.Title = "Another title"
-	if ReportID(same) != id {
-		t.Error("a changed title alone changed the id")
+	for name, edit := range map[string]func(*SendRequest){
+		"title":    func(r *SendRequest) { r.Title = "Another title" },
+		"reporter": func(r *SendRequest) { r.Reporter = "Kim" },
+		"happened": func(r *SendRequest) { r.Happened = "2026-12-30T18:12:00Z" },
+		"findings": func(r *SendRequest) { r.Findings = "" },
+		"detail":   func(r *SendRequest) { r.Details[0].Value = "downloads" },
+	} {
+		r := goodSend()
+		edit(&r)
+		if ReportID(r) != id {
+			t.Errorf("%s: a change alone changed the id", name)
+		}
 	}
 	for name, edit := range map[string]func(*SendRequest){
 		"text":      func(r *SendRequest) { r.Text += "." },
