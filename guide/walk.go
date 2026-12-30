@@ -19,7 +19,7 @@ var walkContent embed.FS
 
 // WalkTools are the tools with a getting-started walk, in the order
 // "Get me started with subaud." runs them; walks/<tool>.md holds each.
-var WalkTools = []string{tools.CastName, "diazo", "galley"}
+var WalkTools = []string{tools.CastName, "diazo", "galley", "kempt"}
 
 // Walk is one tool's getting-started walk: its intro card, its clicks, then
 // the end card.
@@ -47,22 +47,38 @@ type WalkIntro struct {
 // (galley's Add instruction, after a selection). The
 // learner's click on the control moves the walk on (the page posts
 // kit:spotlight-done to cast's split page), so a step names no tool event.
+// With After, the click opens something worth seeing first: the note changes
+// to After's title and note, with an ok button that moves the walk on. Foot
+// puts the note in a strip under the page, which never scrolls the page by
+// itself. WaitRing rings another control while the step waits for its own
+// (galley's Add instruction in the box, before Revise is there); Prepare is
+// then what the learner does meanwhile. A page whose kit is older draws a step
+// with any of these as it draws one without.
 // Its JSON is the body pageserve's POST /api/kit/spotlight takes and the
 // kit's spotlight() draws; Agent is for the agent and is left out of it.
 // N and Of count within the step's walk.
 type WalkStep struct {
-	N       int    `json:"n"`
-	Of      int    `json:"of"`
-	Tool    string `json:"tool"`
-	Target  string `json:"walk"`              // the control's data-walk hook: "reply"
-	Ready   string `json:"ready,omitempty"`   // a hook on the page once the step is ready, for a control that appears later
-	Press   string `json:"press,omitempty"`   // "ok": the note's ok button is the step's click
-	Look    string `json:"look"`              // the control in words, for the agent when the learner can't find it
-	Prepare string `json:"prepare,omitempty"` // the note while the agent prepares the step
-	Title   string `json:"title"`             // the note's first line: what to press
-	Note    string `json:"note"`              // the rest: what is happening
-	OK      bool   `json:"ok,omitempty"`      // Press is ok
-	Agent   string `json:"-"`                 // what the agent does first
+	N        int        `json:"n"`
+	Of       int        `json:"of"`
+	Tool     string     `json:"tool"`
+	Target   string     `json:"walk"`                // the control's data-walk hook: "reply"
+	Ready    string     `json:"ready,omitempty"`     // a hook on the page once the step is ready, for a control that appears later
+	Press    string     `json:"press,omitempty"`     // "ok": the note's ok button is the step's click
+	Look     string     `json:"look"`                // the control in words, for the agent when the learner can't find it
+	Prepare  string     `json:"prepare,omitempty"`   // the note while the agent prepares the step
+	Title    string     `json:"title"`               // the note's first line: what to press
+	Note     string     `json:"note"`                // the rest: what is happening
+	OK       bool       `json:"ok,omitempty"`        // Press is ok
+	After    *WalkAfter `json:"after,omitempty"`     // the note after the click, whose ok button is then what moves the walk on
+	Foot     bool       `json:"foot,omitempty"`      // the note is a strip under the page
+	WaitRing string     `json:"wait_ring,omitempty"` // the hook of a control to ring while the step waits
+	Agent    string     `json:"-"`                   // what the agent does first
+}
+
+// WalkAfter is a step's second note, once its control was pressed.
+type WalkAfter struct {
+	Title string `json:"title"`
+	Note  string `json:"note"`
 }
 
 // EndCard closes a walk: what the learner learned and what comes next.
@@ -88,7 +104,7 @@ var walksLoaded = sync.OnceValues(func() ([]Walk, error) {
 	return out, errors.Join(errs...)
 })
 
-// Walks returns the getting-started walks: cast, diazo, galley, in that order.
+// Walks returns the getting-started walks: cast, diazo, galley, kempt, in that order.
 func Walks() ([]Walk, error) { return walksLoaded() }
 
 // WalkFor returns one tool's walk.
@@ -115,9 +131,11 @@ const nothingToPrepare = "Nothing to prepare."
 
 // parseWalk reads walks/<tool>.md: a # title and a word on the file, then
 // "## intro", the intro card's title: and text:, then one "## n" section per
-// step, numbered from 1, each key: value lines (tool, target,
-// press, look, agent, prepare), a blank line and the note (its first line the
-// title, the rest the explanation); then "## end", the end card's learned:
+// step, numbered from 1, each key: value lines (tool, target, look, agent,
+// prepare, and where the step has them press, ready, wait_ring, foot: yes,
+// after and after_note), a blank line and the note (its first line the
+// title, the rest the explanation, which a step with an after note may leave
+// out); then "## end", the end card's learned:
 // lines, next: and next_tool:. It refuses a note with anything to type (a
 // code span, a $ prompt) or a placeholder.
 func parseWalk(fsys fs.FS, tool string) (Walk, error) {
@@ -279,7 +297,20 @@ func parseWalkStep(file, tool string, want int, lines []string) (WalkStep, []err
 		}
 	}
 	s.Tool, s.Target, s.Look, s.Agent, s.Press = kv["tool"], kv["target"], kv["look"], kv["agent"], kv["press"]
-	s.Ready = kv["ready"]
+	s.Ready, s.WaitRing = kv["ready"], kv["wait_ring"]
+	switch kv["foot"] {
+	case "yes":
+		s.Foot = true
+	case "":
+	default:
+		bad("foot is yes or left out, not %q", kv["foot"])
+	}
+	if kv["after"] != "" || kv["after_note"] != "" {
+		s.After = &WalkAfter{Title: kv["after"], Note: kv["after_note"]}
+		if s.After.Title == "" || s.After.Note == "" {
+			bad("after and after_note come together")
+		}
+	}
 	switch s.Press {
 	case "ok":
 		s.OK = true
@@ -296,8 +327,10 @@ func parseWalkStep(file, tool string, want int, lines []string) (WalkStep, []err
 	if !walkHookRe.MatchString(s.Target) {
 		bad("target %q is not a data-walk hook (lower-case words joined by hyphens)", s.Target)
 	}
-	if s.Ready != "" && !walkHookRe.MatchString(s.Ready) {
-		bad("ready %q is not a data-walk hook (lower-case words joined by hyphens)", s.Ready)
+	for k, v := range map[string]string{"ready": s.Ready, "wait_ring": s.WaitRing} {
+		if v != "" && !walkHookRe.MatchString(v) {
+			bad("%s %q is not a data-walk hook (lower-case words joined by hyphens)", k, v)
+		}
 	}
 	for _, k := range []string{"look", "agent", "prepare"} {
 		if kv[k] == "" {
@@ -314,12 +347,14 @@ func parseWalkStep(file, tool string, want int, lines []string) (WalkStep, []err
 	case 0:
 		bad("no note")
 	case 1:
-		bad("its note is only a title; it needs an explanation after it")
+		if s.After == nil {
+			bad("its note is only a title; it needs an explanation after it")
+		}
 		s.Title = note[0]
 	default:
 		s.Title, s.Note = note[0], strings.Join(note[1:], " ")
 	}
-	text := strings.Join(append(note, s.Prepare), "\n")
+	text := strings.Join(append(note, s.Prepare, kv["after"], kv["after_note"]), "\n")
 	if strings.ContainsAny(text, "`$") {
 		bad("its note holds something for the learner to type: %q", text)
 	}

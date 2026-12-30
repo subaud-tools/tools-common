@@ -19,20 +19,30 @@ import (
 // forward, which serve fills in. A body with end set is a walk's end card
 // instead (guide.EndCard's JSON), with no hook or title.
 type Spotlight struct {
-	N       int           `json:"n,omitempty"`
-	Of      int           `json:"of,omitempty"`
-	Tool    string        `json:"tool,omitempty"`
-	Walk    string        `json:"walk,omitempty"`
-	Ready   string        `json:"ready,omitempty"`
-	Press   string        `json:"press,omitempty"`
-	Prepare string        `json:"prepare,omitempty"`
-	Title   string        `json:"title,omitempty"`
-	Note    string        `json:"note,omitempty"`
-	Look    string        `json:"look,omitempty"`
-	OK      bool          `json:"ok,omitempty"`
-	End     *SpotlightEnd `json:"end,omitempty"`
-	Page    string        `json:"page,omitempty"`
-	Forward string        `json:"forward,omitempty"`
+	N        int             `json:"n,omitempty"`
+	Of       int             `json:"of,omitempty"`
+	Tool     string          `json:"tool,omitempty"`
+	Walk     string          `json:"walk,omitempty"`
+	Ready    string          `json:"ready,omitempty"`
+	Press    string          `json:"press,omitempty"`
+	Prepare  string          `json:"prepare,omitempty"`
+	Title    string          `json:"title,omitempty"`
+	Note     string          `json:"note,omitempty"`
+	Look     string          `json:"look,omitempty"`
+	OK       bool            `json:"ok,omitempty"`
+	After    *SpotlightAfter `json:"after,omitempty"`
+	Foot     bool            `json:"foot,omitempty"`
+	WaitRing string          `json:"wait_ring,omitempty"`
+	End      *SpotlightEnd   `json:"end,omitempty"`
+	Page     string          `json:"page,omitempty"`
+	Forward  string          `json:"forward,omitempty"`
+}
+
+// SpotlightAfter is a step's second note, once its control was pressed
+// (guide.WalkAfter's JSON).
+type SpotlightAfter struct {
+	Title string `json:"title"`
+	Note  string `json:"note"`
 }
 
 // SpotlightEnd is a walk's end card: what the learner learned, what comes
@@ -89,8 +99,8 @@ func (s *spotlights) post(token string, events *Events) http.HandlerFunc {
 				http.Error(w, "spotlight's end card needs learned and next", http.StatusBadRequest)
 				return
 			}
-		case !spotHookRe.MatchString(sp.Walk) || sp.Title == "" || (sp.Ready != "" && !spotHookRe.MatchString(sp.Ready)):
-			http.Error(w, "spotlight needs walk (a data-walk hook: lower-case words joined by hyphens) and title, or end; ready, when set, is a hook too", http.StatusBadRequest)
+		case !spotHookRe.MatchString(sp.Walk) || sp.Title == "" || (sp.Ready != "" && !spotHookRe.MatchString(sp.Ready)) || (sp.WaitRing != "" && !spotHookRe.MatchString(sp.WaitRing)):
+			http.Error(w, "spotlight needs walk (a data-walk hook: lower-case words joined by hyphens) and title, or end; ready and wait_ring, when set, are hooks too", http.StatusBadRequest)
 			return
 		}
 		sp.Forward = ""

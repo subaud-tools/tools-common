@@ -9,10 +9,10 @@ import (
 	"testing/fstest"
 )
 
-// The walks are cast's, diazo's and galley's, in that order, each its clicks
-// on hooks the tools put on their pages under these exact names, and each
-// ending on a card that leads to the next walk (galley's leads nowhere).
-func TestWalksAreProjDiazoGalley(t *testing.T) {
+// The walks are cast's, diazo's, galley's and kempt's, in that order, each its
+// clicks on hooks the tools put on their pages under these exact names, and
+// each ending on a card that leads to the next walk (kempt's leads nowhere).
+func TestWalksAreCastDiazoGalleyKempt(t *testing.T) {
 	ws, err := Walks()
 	if err != nil {
 		t.Fatal(err)
@@ -21,9 +21,10 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 		tool, next string
 		targets    []string
 	}{
-		{"cast", "diazo", []string{"split", "cast-tab", "sessions-tab", "open-ghostty", "folders-tab"}},
+		{"cast", "diazo", []string{"cast-tab", "sessions-tab", "folders-tab"}},
 		{"diazo", "galley", []string{"reply", "direction", "choose", "approve-spec", "approve-plan"}},
-		{"galley", "", []string{"add-instruction", "revise", "approve", "share"}},
+		{"galley", "kempt", []string{"add-instruction", "revise", "approve", "share"}},
+		{"kempt", "", []string{"section-update", "section-configured", "section-layers"}},
 	}
 	if len(ws) != len(want) {
 		t.Fatalf("%d walks, want %d", len(ws), len(want))
@@ -44,10 +45,10 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 			if s.N != j+1 || s.Of != len(wt.targets) || s.Tool != wt.tool || s.Target != wt.targets[j] {
 				t.Errorf("%s step %d is %d of %d %s/%s, want %s/%s", w.Tool, j+1, s.N, s.Of, s.Tool, s.Target, wt.tool, wt.targets[j])
 			}
-			if s.Title == "" || s.Note == "" || s.Look == "" || s.Agent == "" {
+			if s.Title == "" || (s.Note == "" && s.After == nil) || s.Look == "" || s.Agent == "" {
 				t.Errorf("%s step %d: a part is empty: %+v", w.Tool, s.N, s)
 			}
-			if !strings.HasPrefix(s.Title, "Press ") && !strings.HasPrefix(s.Title, "Type ") && !strings.HasPrefix(s.Title, "Select ") && !strings.HasPrefix(s.Title, "Read ") {
+			if !strings.HasPrefix(s.Title, "Press ") && !strings.HasPrefix(s.Title, "Answer ") && !strings.HasPrefix(s.Title, "Select ") && !strings.HasPrefix(s.Title, "Read ") {
 				t.Errorf("%s step %d: its title is not what to do: %q", w.Tool, s.N, s.Title)
 			}
 			text := s.Prepare + s.Title + s.Note
@@ -65,20 +66,60 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 			t.Errorf("%s: end card %+v, want next_tool %q", w.Tool, w.End, wt.next)
 		}
 	}
-	cast, diazo, galley := ws[0].Steps, ws[1].Steps, ws[2].Steps
-	// cast's steps 1 and 2 (the split page and its right-hand side) and 4
-	// (ghostty) are OK notes; every other step is a click on the control.
-	if !cast[0].OK || !cast[1].OK || !cast[3].OK || slices.ContainsFunc(append(append([]WalkStep{cast[2]}, cast[4:]...), append(diazo, galley...)...), func(s WalkStep) bool { return s.OK }) {
-		t.Error("only cast's split page, its right-hand side and ghostty notes carry an ok button")
+	cast, diazo, galley, kempt := ws[0].Steps, ws[1].Steps, ws[2].Steps, ws[3].Steps
+	all := slices.Concat(cast, diazo, galley, kempt)
+	// cast's first step (the right-hand side) is an OK note; every other step
+	// is a click on the control.
+	if !cast[0].OK || slices.ContainsFunc(all[1:], func(s WalkStep) bool { return s.OK }) {
+		t.Error("only cast's first step carries an ok button")
 	}
 	// "Nothing to prepare." in the file is a step with nothing to prepare.
-	if cast[0].Prepare != "" || !strings.Contains(cast[1].Prepare, "opening cast's own page") || diazo[0].Prepare == "" {
-		t.Errorf("prepare lines: %q / %q / %q", cast[0].Prepare, cast[1].Prepare, diazo[0].Prepare)
+	if cast[1].Prepare != "" || diazo[0].Prepare == "" {
+		t.Errorf("prepare lines: %q / %q", cast[1].Prepare, diazo[0].Prepare)
 	}
-	if cast[0].Title != "Press OK." || !strings.HasPrefix(cast[0].Note, "This window is a session") {
+	if cast[0].Title != "Press OK." || !strings.HasPrefix(cast[0].Note, "On the left you talk to your agent.") {
 		t.Errorf("the note's first line is its title: %q / %q", cast[0].Title, cast[0].Note)
 	}
-	all := append(append(append([]WalkStep{}, cast...), diazo...), galley...)
+	// A part's last press opens something to see, so a second note comes
+	// after it; diazo's is Approve, which opens nothing.
+	after := map[string]WalkAfter{
+		"folders-tab":    {Title: "Your projects go here.", Note: "A project's folder is called a workspace. You can add yours after the walk."},
+		"share":          {Title: "Pass it on.", Note: "Save it, or copy it to send to somebody."},
+		"section-layers": {Title: "Yours goes on top.", Note: "The suite's setup is the layer called starter. What you change goes in a layer of your own, and an update keeps it."},
+	}
+	for _, s := range all {
+		var got WalkAfter
+		if s.After != nil {
+			got = *s.After
+		}
+		if got != after[s.Target] {
+			t.Errorf("%s: after note %+v, want %+v", s.Target, got, after[s.Target])
+		}
+		if s.Foot != (s.Tool == "diazo") {
+			t.Errorf("%s/%s: foot %v; diazo's notes sit under the page, the others beside the control", s.Tool, s.Target, s.Foot)
+		}
+		// galley's step 2 waits while the learner writes, not the agent.
+		writing := s.Target == "revise"
+		if writing != (s.WaitRing == "add-words") {
+			t.Errorf("%s: rings %q while it waits", s.Target, s.WaitRing)
+		}
+		if writing && s.Prepare != "Write what you'd change, then press Add instruction." {
+			t.Errorf("galley's step 2 waits with %q", s.Prepare)
+		}
+		if !writing && s.Prepare != "" && !strings.HasSuffix(s.Prepare, " If it asks you something on the left, answer it there.") {
+			t.Errorf("%s: its preparing note doesn't say where to answer: %q", s.Target, s.Prepare)
+		}
+		// A note has no scrollbar: spotlight.test.js draws notes this long and
+		// holds them to the split page's half of a 1280 by 800 window.
+		if n := len([]rune(s.Title + s.Note)); n > 180 || len([]rune(s.Prepare)) > 180 || len([]rune(got.Title+got.Note)) > 180 {
+			t.Errorf("%s: a note is longer than 180 characters", s.Target)
+		}
+	}
+	for _, w := range ws {
+		if n := len([]rune(strings.Join(w.End.Learned, "") + w.End.Next)); n > 360 {
+			t.Errorf("%s: its end card is %d characters, over 360", w.Tool, n)
+		}
+	}
 	if slices.ContainsFunc(all, func(s WalkStep) bool { return strings.Contains(s.Agent, "scratch place") }) {
 		t.Error("an agent line points at the scratch place; the plan folder and the practice README are separate paths (diazo writes its own README.md in a plan's folder)")
 	}
@@ -87,14 +128,22 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 	}
 	// galley's first control appears only once a passage is selected; the
 	// editor being there is when the step is ready.
-	if galley[0].Ready != "select-passage" || slices.ContainsFunc(append(append([]WalkStep{}, cast...), diazo...), func(s WalkStep) bool { return s.Ready != "" }) {
+	if galley[0].Ready != "select-passage" || slices.ContainsFunc(slices.Concat(cast, diazo, galley[1:], kempt), func(s WalkStep) bool { return s.Ready != "" }) {
 		t.Errorf("only galley's first step carries ready: %q", galley[0].Ready)
 	}
 	if b, _ := json.Marshal(galley[0]); !strings.Contains(string(b), `"ready":"select-passage"`) {
 		t.Errorf("galley step 1 JSON has no ready: %s", b)
 	}
-	if b, _ := json.Marshal(cast[1]); strings.Contains(string(b), `"ready"`) {
-		t.Errorf("a step with no ready has one in its JSON: %s", b)
+	b, _ := json.Marshal(cast[1])
+	for _, k := range []string{"ready", "after", "foot", "wait_ring"} {
+		if strings.Contains(string(b), `"`+k+`"`) {
+			t.Errorf("a step with no %s has one in its JSON: %s", k, b)
+		}
+	}
+	// The practice plan's check is read, never run, and the README is written
+	// once, in galley's first step: a command would ask for permission.
+	if !strings.Contains(diazo[4].Agent, `"**Checks:** Read README.md: it has ten lines and says what the repo is for."`) || !strings.Contains(diazo[4].Agent, "don't build it") {
+		t.Errorf("diazo step 5's agent line: %q", diazo[4].Agent)
 	}
 	// diazo cites decisions only (and, in a spec, the agent's calls): the
 	// spec's and plan's agent lines say to cite the tone decision, not DIRN.
@@ -111,17 +160,19 @@ func TestWalksAreProjDiazoGalley(t *testing.T) {
 	}
 }
 
-// Each walk opens on an intro card, in the words approved with PLAN6: what
+// Each walk opens on an intro card, in the approved words: what
 // the tool is for and what the learner will do in it. Its button is the
 // kit's Start.
 func TestEachWalkOpensOnItsIntroCard(t *testing.T) {
 	want := map[string]WalkIntro{
 		"cast": {Tool: "cast", Title: "cast: your sessions.",
-			Text: "cast keeps your work in sessions: one terminal for each piece of work, in its workspace. In five clicks you'll see your session's split page and the tabs beside it, and cast's lists of your sessions and workspaces."},
-		"diazo": {Tool: "diazo", Title: "diazo: plan before you build.",
-			Text: "diazo is where you and your agent agree on a change before anything is built. Your agent is opening a small practice plan for a ten-line README. In five clicks you'll answer its take, make a decision, and approve a spec and a plan."},
-		"galley": {Tool: "galley", Title: "galley: edit with your agent.",
-			Text: "galley is where you and your agent revise a document together. Your agent is writing the README your plan asked for. In four clicks you'll ask for a change, send it, approve the result, and see how to share it."},
+			Text: "A session is one piece of work, with your agent in it. cast keeps them all."},
+		"diazo": {Tool: "diazo", Title: "diazo: decide before anything is built.",
+			Text: "Your agent wants to write a small README, a page that says what a project is. You answer it, make a choice and approve the plan."},
+		"galley": {Tool: "galley", Title: "galley: improve a text together.",
+			Text: "Your agent writes the README. You mark what should change, and your agent rewrites it."},
+		"kempt": {Tool: "kempt", Title: "kempt: what is on this device.",
+			Text: "kempt set up everything you've seen so far, and keeps it up to date."},
 	}
 	ws, err := Walks()
 	if err != nil {
@@ -135,8 +186,8 @@ func TestEachWalkOpensOnItsIntroCard(t *testing.T) {
 	// diazo's and galley's end cards close on how to start the tool yourself:
 	// a request to the agent, quoted, with ‹›-marked parts the learner fills.
 	lastLearned := map[string]string{
-		"diazo":  `To plan your own change, tell your agent: "Start a new planning session in diazo for ‹your idea›."`,
-		"galley": `To work on any document with your agent, tell it: "Edit ‹file› in galley."`,
+		"diazo":  `For a change of your own, tell your agent: "Plan this with diazo: ‹your idea›."`,
+		"galley": `For a text of your own, tell your agent: "Let's use galley to edit ‹file›."`,
 	}
 	for _, w := range ws {
 		if want, ok := lastLearned[w.Tool]; ok && w.End.Learned[len(w.End.Learned)-1] != want {
@@ -144,7 +195,7 @@ func TestEachWalkOpensOnItsIntroCard(t *testing.T) {
 		}
 	}
 	b, _ := json.Marshal(map[string]WalkIntro{"intro": ws[0].Intro})
-	if !strings.HasPrefix(string(b), `{"intro":{"tool":"cast","title":"cast: your sessions.","text":"cast keeps`) {
+	if !strings.HasPrefix(string(b), `{"intro":{"tool":"cast","title":"cast: your sessions.","text":"A session is`) {
 		t.Errorf("intro card JSON: %s", b)
 	}
 }
@@ -156,7 +207,7 @@ func TestWalkStepJSONIsTheSpotlightBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(w.Steps[1])
+	b, _ := json.Marshal(w.Steps[0])
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
 	for _, k := range []string{"n", "of", "tool", "walk", "look", "prepare", "title", "note"} {
@@ -171,8 +222,18 @@ func TestWalkStepJSONIsTheSpotlightBody(t *testing.T) {
 	if !strings.Contains(string(b), `"press":"ok"`) || !strings.Contains(string(b), `"ok":true`) {
 		t.Errorf("ok step JSON: %s", b)
 	}
+	b, _ = json.Marshal(w.Steps[2])
+	if !strings.Contains(string(b), `"after":{"title":"Your projects go here.","note":"A project's`) {
+		t.Errorf("after note JSON: %s", b)
+	}
+	d, _ := WalkFor("diazo")
+	g, _ := WalkFor("galley")
+	b, _ = json.Marshal([]WalkStep{d.Steps[0], g.Steps[1]})
+	if !strings.Contains(string(b), `"foot":true`) || !strings.Contains(string(b), `"wait_ring":"add-words"`) {
+		t.Errorf("foot and wait_ring JSON: %s", b)
+	}
 	b, _ = json.Marshal(w.End)
-	for _, k := range []string{`"tool":"cast"`, `"learned":[`, `"next":"Plan`, `"next_tool":"diazo"`} {
+	for _, k := range []string{`"tool":"cast"`, `"learned":[`, `"next":"Next: plan`, `"next_tool":"diazo"`} {
 		if !strings.Contains(string(b), k) {
 			t.Errorf("end card JSON has no %s: %s", k, b)
 		}
@@ -193,6 +254,10 @@ func TestWalkValidationCatches(t *testing.T) {
 		"prep command":    {step("## 1", "prepare: Run $ x", "Press a.\nWhy.") + end, "to type"},
 		"bad hook":        {strings.Replace(ok, "target: a", "target: A b", 1) + end, "hook"},
 		"bad ready":       {step("## 1", "prepare: x\nready: Not A hook", "Press a.\nWhy.") + end, "ready"},
+		"bad wait ring":   {step("## 1", "prepare: x\nwait_ring: Not A hook", "Press a.\nWhy.") + end, "wait_ring"},
+		"bad foot":        {step("## 1", "prepare: x\nfoot: no", "Press a.\nWhy.") + end, "foot"},
+		"half an after":   {step("## 1", "prepare: x\nafter: There.", "Press a.") + end, "after_note"},
+		"after to type":   {step("## 1", "prepare: x\nafter: There.\nafter_note: Run `x`.", "Press a.") + end, "to type"},
 		"no agent":        {strings.Replace(ok, "agent: x\n", "", 1) + end, "agent"},
 		"no prepare":      {step("## 1", "", "Press a.\nWhy.") + end, "prepare"},
 		"no note":         {step("## 1", "prepare: x", "Press a.") + end, "explanation"},

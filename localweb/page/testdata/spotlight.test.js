@@ -447,25 +447,262 @@ test('spotlight: with ready, the doing note shows with no ring once the ready el
   clearSpotlight();
 });
 
-test('spotlight: a long note sits off the control and the text column, and scrolls inside itself when taller than about 40% of the window', async () => {
+// framed is a page of its own in a frame, w by h, holding body, with the kit
+// as win.kit: a tool's page beside the terminal in cast's split page.
+async function framed(w, h, body = '') {
+  const f = document.createElement('iframe');
+  f.style.cssText = `width:${w}px;height:${h}px;border:0;display:block`;
+  f.srcdoc = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/_kit/kit.css"><style>html, body { height: 100%; margin: 0 }</style>'
+    + `<body>${body}<script type="module">import * as kit from '/_kit/kit.js'; window.kit = kit;</` + 'script>';
+  fixture().append(f);
+  for (let i = 0; i < 100 && !f.contentWindow.kit; i++) await sleep(20);
+  assert(f.contentWindow.kit, 'the framed page has the kit');
+  return f.contentWindow;
+}
+// HALF is what a page gets in a 1280 by 800 window with the split at half,
+// under cast's bar, the walk's bar and the tabs.
+const HALF = [637, 678];
+const whole = (win, card, what) => {
+  const c = card.getBoundingClientRect();
+  assert(c.left >= 0 && c.top >= 0 && c.right <= win.innerWidth && c.bottom <= win.innerHeight, `${what}: whole in the window: ${JSON.stringify(c)}`);
+  assert(card.scrollHeight <= card.clientHeight && card.scrollWidth <= card.clientWidth, `${what}: no scrollbar inside`);
+};
+const words = n => 'What you change goes in a layer of your own, and an update keeps it. '.repeat(9).slice(0, n);
+
+// guide/walk_test.go holds every walk's text to these lengths.
+test('spotlight: a note, an after note, a foot note and an end card as long as the walks allow are whole beside the terminal at 1280 by 800, with no scrollbar', async () => {
+  const win = await framed(...HALF, '<button data-walk="reply" style="position:fixed;left:40px;top:160px">Send</button>');
+  const card = () => win.document.querySelector('.kit-spot-card');
+  for (const o of [{}, { ok: true }, { foot: true }]) {
+    await win.kit.spotlight(step({ title: 'Press Send.', note: words(180), ...o }));
+    whole(win, card(), JSON.stringify(o));
+    await win.kit.spotlight(step({ walk: 'not-there', prepare: words(180), ...o }));
+    whole(win, card(), `preparing ${JSON.stringify(o)}`);
+  }
+  await win.kit.spotlight(step({ note: '', after: { title: 'There.', note: words(180) } }));
+  win.document.querySelector('[data-walk]').click();
+  eq(card().querySelector('.kit-spot-title').textContent, 'There.');
+  whole(win, card(), 'after');
+  await win.kit.spotlight({ end: { tool: 'kempt', learned: [words(90), words(90)], next: words(180), next_tool: '' } });
+  whole(win, card(), 'end card');
+});
+
+test('spotlight: with an after note the press reaches the tool, the note changes to it beside what opened, stays through a redraw, and only OK ends the step', async () => {
   const fx = fixture();
-  fx.innerHTML = `<div style="position:fixed;left:16px;top:0;width:${Math.round(innerWidth * 0.45)}px">${'<p style="margin:0 0 6px">The page reads like this, line after line, down the column.</p>'.repeat(30)}</div>`
-    + '<button data-walk="sessions-tab" style="position:fixed;left:40px;top:160px">sessions</button>';
-  const long = 'These are the sessions running now, grouped by project; the one you are in is among them. Starting a new piece of work starts a new session, so each keeps its own terminal and pages. ';
-  await spotlight(step({ walk: 'sessions-tab', title: 'Press sessions.', note: long }));
+  const share = '<div style="position:fixed;left:40px;top:60px"><button data-walk="share">Share</button><div role="menu" id="menu" hidden style="position:absolute;top:30px;left:0;width:200px;height:120px">Download</div></div>';
+  fx.innerHTML = share;
+  let pressed = 0;
+  const wire = () => fx.querySelector('button').addEventListener('click', () => { pressed++; fx.querySelector('#menu').hidden = false; });
+  wire();
+  const d = done();
+  await spotlight(step({ n: 4, tool: 'galley', walk: 'share', title: 'Press Share.', note: '', after: { title: 'Pass it on.', note: 'Save it.' } }));
+  assert(!document.querySelector('.kit-spot-ok'), 'no OK before the press');
+  fx.querySelector('button').click();
+  await sleep(300);
+  eq(pressed, 1, 'the tool got the press');
+  eq(d.got, [], 'the press alone does not end the step');
+  const at = () => {
+    const card = document.querySelector('.kit-spot-card');
+    assert(card && !card.hidden && card.matches(':popover-open'), 'the note stays');
+    eq([...card.querySelectorAll('.kit-spot-title, .kit-spot-note')].map(e => e.textContent), ['Pass it on.', 'Save it.']);
+    assert(!hit(card.getBoundingClientRect(), fx.querySelector('#menu').getBoundingClientRect()), 'not over the menu');
+    assert(document.querySelector('.kit-spot-ring').hidden, 'no ring any more');
+  };
+  at();
+  // The page draws itself again, and takes what it doesn't know with it.
+  fx.innerHTML = share;
+  fx.querySelector('#menu').hidden = false;
+  document.querySelector('.kit-spot-card').remove();
+  await sleep(300);
+  at();
+  fx.querySelector('button').click();
   await sleep(30);
-  let card = document.querySelector('.kit-spot-card');
-  eq(overText(card), [], 'a long note covers none of the text');
-  assert(inView(card), 'in the window');
-  assert(!hit(card.getBoundingClientRect(), fx.querySelector('button').getBoundingClientRect()), 'nor the control');
-  await spotlight(step({ walk: 'sessions-tab', title: 'Press sessions.', note: long.repeat(12) }));
+  eq(d.got, [], 'nor a second press');
+  document.querySelector('.kit-spot-ok').click();
   await sleep(30);
-  card = document.querySelector('.kit-spot-card');
-  assert(card.offsetHeight <= innerHeight * 0.4 + 2, `at most about 40% tall: ${card.offsetHeight} of ${innerHeight}`);
-  assert(card.scrollHeight > card.clientHeight, 'scrolls inside itself');
-  assert(getComputedStyle(card).overflowY === 'auto', 'overflow auto');
-  assert(inView(card), 'in the window');
+  d.stop();
+  eq(d.got, [{ type: 'kit:spotlight-done', n: 4, tool: 'galley', walk: 'share' }]);
+  assert(!document.querySelector('.kit-spot-card'), 'cleared');
+});
+
+test('spotlight: a foot step is a strip the page ends above, leaves the scroll alone, and its button goes to a control out of view', async () => {
+  const line = '<p style="margin:0 0 8px">A line of the spec to read.</p>';
+  const win = await framed(...HALF, `<div class="kit-app"><header class="kit-bar" hidden></header><main class="kit-read kit-col kit-mid">${line.repeat(60)}<button data-walk="approve-spec">Approve</button></main></div>`);
+  const doc = win.document;
+  const col = doc.querySelector('main'), btn = doc.querySelector('[data-walk]');
+  const tall = col.getBoundingClientRect().bottom;
+  await win.kit.spotlight(step({ n: 4, of: 5, walk: 'approve-spec', title: 'Read the spec, then press Approve.', foot: true }));
+  await sleep(300);
+  const card = doc.querySelector('.kit-spot-card'), ring = doc.querySelector('.kit-spot-ring');
+  eq(col.scrollTop, 0, 'opens where the page was');
+  const c = card.getBoundingClientRect();
+  assert(c.bottom > win.innerHeight - 20 && c.width > win.innerWidth - 40, `at the foot, all across: ${JSON.stringify(c)}`);
+  assert(col.getBoundingClientRect().bottom <= c.top, 'the column ends above it');
+  assert(ring.hidden, 'no ring on what is out of view');
+  const jump = card.querySelector('.kit-spot-jump');
+  assert(jump && !jump.hidden, 'the button is there');
+  eq(jump.textContent, 'Approve ↓');
+  jump.click();
+  await sleep(300);
+  const b = btn.getBoundingClientRect();
+  assert(b.top >= 0 && b.bottom <= c.top, `the control is in view, above the strip: ${JSON.stringify(b)}`);
+  assert(jump.hidden && !ring.hidden, 'ringed, and the button goes');
+  win.kit.clearSpotlight();
+  eq(col.getBoundingClientRect().bottom, tall, 'the page has its height back');
+});
+
+test('spotlight: the foot strip has the count and its button at the right of the words, and is about 100px high', async () => {
+  const win = await framed(...HALF, '<div style="height:2000px"></div><button data-walk="approve-spec">Approve</button>');
+  await win.kit.spotlight(step({ n: 4, of: 5, walk: 'approve-spec', title: 'Read the spec, then press Approve.', note: 'It says what will change. If something is wrong, write it down and press Needs changes.', foot: true }));
+  const card = win.document.querySelector('.kit-spot-card');
+  const [count, title, note, jump] = ['count', 'title', 'note', 'jump'].map(c => card.querySelector(`.kit-spot-${c}`).getBoundingClientRect());
+  assert(count.left >= title.right && count.top < title.bottom, 'the count is on the title\'s row, at its right');
+  assert(jump.left >= note.right && jump.top < note.bottom, 'the button is on the text\'s row, at its right');
+  assert(card.offsetHeight <= 100, `about as high as drawn: ${card.offsetHeight}`);
+});
+
+test('spotlight: the after note sits next to the menu the press opened, though a corner is freer', async () => {
+  const fx = fixture();
+  // galley's document: words all down the page, Share at its foot on the right, its menu above it.
+  fx.innerHTML = `<div style="position:fixed;left:200px;top:60px;width:${innerWidth - 200}px">${'<p style="margin:0">A line of the README, approved and ready to be passed on.</p>'.repeat(16)}</div>`
+    + `<button data-walk="share" style="position:fixed;left:${innerWidth - 100}px;top:440px">Share</button><div id="menu" role="menu" hidden style="position:fixed;left:${innerWidth - 200}px;top:290px;width:180px;height:140px">Download</div>`;
+  const menu = fx.querySelector('#menu');
+  fx.querySelector('button').addEventListener('click', () => { menu.hidden = false; });
+  await spotlight(step({ walk: 'share', note: '', after: { title: 'Pass it on.', note: 'Save it, or copy it to send to somebody.' } }));
+  fx.querySelector('button').click();
+  await sleep(300);
+  const c = document.querySelector('.kit-spot-card').getBoundingClientRect(), m = menu.getBoundingClientRect();
+  assert(!hit(c, m), 'not over the menu');
+  assert(m.left - c.right > 0 && m.left - c.right <= 16 && c.top < m.bottom && m.top < c.bottom, `right beside it: ${JSON.stringify([c, m])}`);
   clearSpotlight();
+});
+
+test('spotlight: the same step sent again after the press keeps its after note; another step replaces it', async () => {
+  const fx = fixture();
+  fx.innerHTML = '<button data-walk="share">Share</button>';
+  const s = step({ n: 4, tool: 'galley', walk: 'share', title: 'Press Share.', note: '', after: { title: 'Pass it on.', note: 'Save it.' } });
+  const title = () => document.querySelector('.kit-spot-title').textContent;
+  const d = done();
+  await spotlight({ ...s, forward: 'tab1' });
+  fx.querySelector('button').click();
+  await spotlight({ ...s, forward: 'tab2' });
+  eq(title(), 'Pass it on.');
+  eq(document.querySelectorAll('.kit-spot-card').length, 1);
+  await spotlight(step({ n: 3, tool: 'galley', walk: 'approve', title: 'Press Approve.' }));
+  eq(title(), 'Press Approve.');
+  await spotlight(s);
+  eq(title(), 'Press Share.', 'back to it from another step, it starts over');
+  fx.querySelector('button').click();
+  await spotlight(s);
+  document.querySelector('.kit-spot-ok').click();
+  await sleep(30);
+  d.stop();
+  eq(d.got.map(m => m.walk), ['share'], 'OK ends it, once');
+});
+
+test('spotlight: while a step waits, wait_ring rings that control and a press on it does not end the step', async () => {
+  const fx = fixture();
+  fx.innerHTML = '<button data-walk="add-words" style="margin:60px">Add instruction</button>';
+  const d = done();
+  await spotlight(step({ n: 2, of: 4, tool: 'galley', walk: 'revise', wait_ring: 'add-words', prepare: "Write what you'd change, then press Add instruction.", title: 'Press Revise.' }));
+  const card = document.querySelector('.kit-spot-card'), ring = document.querySelector('.kit-spot-ring');
+  const on = b => near(b.getBoundingClientRect().x, ring.getBoundingClientRect().x) && !ring.hidden;
+  assert(on(fx.querySelector('button')), 'the box\'s button is ringed');
+  assert(card.querySelector('.kit-spot-title').hidden && !card.querySelector('.kit-spot-wait').hidden, 'with the waiting words');
+  fx.querySelector('button').click();
+  await sleep(30);
+  eq(d.got, []);
+  fx.innerHTML = '<button data-walk="revise" style="margin:20px 200px">Revise</button>';
+  await sleep(30);
+  assert(on(fx.querySelector('button')) && !card.querySelector('.kit-spot-title').hidden, 'then the step\'s own control');
+  fx.querySelector('button').click();
+  await sleep(30);
+  d.stop();
+  eq(d.got.map(m => m.walk), ['revise']);
+});
+
+test('spotlight: nothing scrolls between mouse down and mouse up, or while words are selected', async () => {
+  const fx = fixture();
+  fx.innerHTML = `<div id="doc" style="position:fixed;inset:0;overflow:auto">${'<p>A sentence of the README.</p>'.repeat(80)}</div>`;
+  const doc = fx.querySelector('#doc');
+  await spotlight(step({ walk: 'add-instruction' }));
+  const press = type => doc.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+  press('pointerdown');
+  doc.insertAdjacentHTML('beforeend', '<button data-walk="add-instruction">Add instruction</button>');
+  await sleep(300);
+  eq(doc.scrollTop, 0, 'the button is down');
+  getSelection().selectAllChildren(doc.querySelector('p'));
+  press('pointerup');
+  await sleep(300);
+  eq(doc.scrollTop, 0, 'a sentence is selected');
+  getSelection().removeAllRanges();
+  await sleep(300);
+  assert(doc.scrollTop > 0, 'the control comes into view after');
+  clearSpotlight();
+});
+
+test('spotlight: a step sent again while the mouse button is down scrolls nothing until it is up', async () => {
+  const fx = fixture();
+  fx.innerHTML = `<div id="doc" style="position:fixed;inset:0;overflow:auto">${'<p>A sentence of the README.</p>'.repeat(80)}<button data-walk="add-instruction">Add instruction</button></div>`;
+  const doc = fx.querySelector('#doc');
+  const press = type => doc.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+  press('pointerdown');
+  await spotlight(step({ walk: 'add-instruction' }));
+  await spotlight(step({ walk: 'add-instruction' }));
+  await sleep(300);
+  eq(doc.scrollTop, 0, 'the button is down');
+  press('pointerup');
+  await sleep(300);
+  assert(doc.scrollTop > 0, 'the control comes into view after');
+  clearSpotlight();
+});
+
+const SECTIONS = ['Configured', 'Layers', 'Versions', 'Update', 'Doctor'].map(label => ({ id: label.toLowerCase(), label }));
+async function framedBar(w, sections) {
+  const win = await framed(w, 400);
+  const picked = [];
+  const b = win.kit.bar({ brand: { name: 'kempt', href: '/' }, sections, status: 'all quiet', guideUrl: 'data:application/json,{}', onSection: id => { picked.push(id); b.setSection(id); } });
+  b.setPrimary({ label: 'Update all', run() {} });
+  b.setSection('configured');
+  win.document.body.append(b.el);
+  await sleep(100);
+  const seen = () => [...b.el.querySelectorAll('button, a, .kit-brand, .kit-status')].filter(e => e.getBoundingClientRect().width > 0).map(e => e.textContent);
+  return { win, b, picked, seen };
+}
+
+test('bar: inside a frame it shows its sections alone, each with its walk hook; one with fewer than two, or none shown, stays hidden', async () => {
+  const { b, seen } = await framedBar(HALF[0], SECTIONS);
+  assert(!b.el.hidden && b.el.getBoundingClientRect().height > 0, 'the bar shows');
+  eq(seen(), SECTIONS.map(s => s.label), 'the sections and nothing else');
+  eq([...b.el.querySelectorAll('.kit-bar-sections button')].map(e => e.dataset.walk), SECTIONS.map(s => `section-${s.id}`));
+  b.setSectionsShown(false);
+  assert(b.el.hidden, 'its sections put away');
+  b.setSectionsShown(true);
+  assert(!b.el.hidden, 'and shown again');
+  b.setSections(SECTIONS.slice(0, 1), 'configured');
+  assert(b.el.hidden, 'one section is no choice');
+  assert((await framedBar(HALF[0], [])).b.el.hidden, 'no sections');
+});
+
+test('spotlight: framed sections that don\'t fit are a menu, whose button is ringed until it is open, then the section in it', async () => {
+  const { win, b, picked, seen } = await framedBar(260, SECTIONS);
+  eq(seen(), ['Configured ▾'], 'one button');
+  const d = done();
+  await win.kit.spotlight(step({ tool: 'kempt', walk: 'section-update', title: 'Press Update.' }));
+  const ring = win.document.querySelector('.kit-spot-ring');
+  const btn = b.el.querySelector('.kit-bar-section-pick button');
+  const on = e => !ring.hidden && near(e.getBoundingClientRect().y, ring.getBoundingClientRect().y);
+  assert(on(btn), 'the menu\'s button');
+  btn.click();
+  await sleep(300);
+  const item = b.el.querySelector('[role="menuitem"][data-walk="section-update"]');
+  assert(on(item), 'the section in the open menu');
+  eq(d.got, [], 'opening the menu does not end the step');
+  item.click();
+  await sleep(30);
+  d.stop();
+  eq(picked, ['update']);
+  eq(d.got.map(m => m.walk), ['section-update']);
 });
 
 // next collects the kit:walk-next messages posted to the parent.

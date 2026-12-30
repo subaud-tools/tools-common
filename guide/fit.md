@@ -13,6 +13,8 @@ So when a page needs you, answer it there, not in the terminal. And when you pre
 - **billet, for work off your device.** billet gives a project a workspace, a machine in your own AWS account with your repos and the suite on it, which you open from a browser or your phone. Reach for it when work should keep running while your device sleeps, or when several people share a project.
 - **galley, for writing people will read.** A README, a page or a spec goes to galley, where you mark it up and the agent revises it in rounds.
 - **kempt, to keep your device current.** Ask which tools are behind, and ask for the update. A new major version of a tool waits until you ask for it.
+- **scratch, for quick notes.** Each session has its own notes pad, which you and your agent both write to.
+- **creel, for secrets.** You type a password or an API key into its box, and your agent never sees it.
 
 ## Which kind of diazo work
 
@@ -35,14 +37,6 @@ Each kind is a package that kempt installs beside diazo: two files, one that set
 5. **kempt installs the release.** Once it ships, ask your agent to bring your tools up to date.
 
 Most changes don't need every step. A one-line fix needs none of them: just ask for it.
-
-## Off to the side
-
-The supported tools are kempt, cast, creel, diazo, galley, muster and billet. The rest are extras, and scratch is the only one setup installs.
-
-- **muda** looks at the pipeline itself: slow or wasteful CI, or cloud cost. Reach for it when delivery is the problem, not the change.
-- **scratch** holds quick notes for the session you're in, and **creel** keeps secrets out of the chat.
-- **casebook** sorts old branches, pull requests and repos, **sift** tidies your agent's instruction files, and **cull** weeds out tests that don't earn their place.
 
 ## One at a time
 

@@ -4,6 +4,23 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.218.0
+
+### Added
+- guide: kempt's getting-started walk, three clicks on Update, Configured and Layers, after galley's. `WalkTools` is now cast, diazo, galley, kempt, and "Show me around kempt." runs it alone.
+- A step of the walk can have a second note (`after`), shown once its control is pressed, whose OK ends the step; sit in a strip under the page (`foot`), which the page ends above and which never scrolls it; and ring another control while it waits (`wait_ring`). In the walk files these are `after:` and `after_note:`, `foot: yes` and `wait_ring:`; in Go `guide.WalkStep`'s `After`, `Foot` and `WaitRing`, carried by `POST /api/kit/spotlight`. An older page ignores them.
+- `bar` puts `data-walk="section-<id>"` on each section, in its row and in its menu. The walk rings the menu's button until the menu is open.
+
+### Changed
+- guide: new, shorter texts for the walks. cast's has three steps instead of five (the split page and Ghostty steps are gone), and diazo's notes sit under the page. The practice plan's check is something the agent reads, and it writes the README once, at galley's first step.
+- `bar` inside a frame shows its sections, as a row or as their menu, when it has two or more; it was always hidden there. A framed page with fewer looks as before.
+- The walk's notes have no scrollbar inside, and nothing scrolls the page while a mouse button is down or words are selected.
+- Guide, *The words*: 13 words in four groups, the ones a person would look up. `guide.Words()` now starts with `# The words`. The rules, the full list and the words we don't use are in `PAGE-WORDS.md`, for the people and agents who build the pages, with workspace, spec, plan, Later and layer added. The page standard and the laying-out-a-page skill point there.
+- Guide, *How they fit together*: "Off to the side" is gone, and scratch and creel are in "Which tool for which job". It no longer names muda, casebook, sift or cull, which the Guide shows only where they are installed.
+
+### Removed
+- guide: the eight lessons and their introduction, which no tool showed, with `Lesson`, `LessonNumbers`, `LessonPage`, `Step` and `Intro`.
+
 ## store 0.28.0
 
 ### Added

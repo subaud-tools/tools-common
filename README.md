@@ -334,17 +334,20 @@ tool's page says when to reach for each tool and what to ask.
 - **Tool sections** (`guide/tools/<name>.md`, one per name in `Family`):
   front matter with the tool's `summary`, `weight` (core or light) and `asks`,
   then When to reach for it, When to skip it, Where it sits and Pointers.
-  `fit.md` is how the tools hand off. `Data(tool, installed)` is what the
-  Guide draws: the installed tools' sections, the page's own tool first, and
-  the public guide page where one exists.
+  `fit.md` is how the tools hand off, and `words.md` the words a person would
+  look up (`PAGE-WORDS.md` has every word, for whoever builds a page).
+  `Data(tool, installed)` is what the Guide draws: the installed tools'
+  sections, the page's own tool first, and the public guide page where one
+  exists.
 - **The Guide tab**: `pageserve.Run` answers `GET /api/kit/guide` from
   `Data`, and the page kit's Guide button (`guide.js`, above) draws it over
   the page.
 - **Walks** (`guide/walks/<tool>.md`, `walk.go`): the getting-started walks
-  for the tools in `WalkTools` (cast, diazo, galley, in the order "Get me
-  started with subaud." runs them; "Show me around ‹tool›." runs one). Each
+  for the tools in `WalkTools` (cast, diazo, galley, kempt, in the order
+  "Get me started with subaud." runs them; "Show me around ‹tool›." runs one). Each
   has an intro card, its steps (the control a page lights, the agent's work,
-  a preparing note and the note once the control is there) and an end card.
+  a preparing note, the note once the control is there and, where the click
+  opens something to see, a note after it) and an end card.
   cast runs them (`cast guide start`) and the kit's spotlight draws them.
 - **Family skills** (`guide/templates/*.md.tmpl`, `Skills()`):
   `using-the-tools`, the agent's map of which tool a request calls for, from
@@ -352,8 +355,6 @@ tool's page says when to reach for each tool and what to ask.
   agent runs the walks, from `walks/`; and `laying-out-a-page`, how to lay
   out a tool's page. All three carry `owner: family`. cast's
   plugin brings them, and no other tool's release does.
-- **Lessons** (`guide/lessons/`, `intro.md`): the older lesson walk, which no
-  tool shows now.
 
 Every ask in the guide is something the person says to their agent; `load`
 refuses text that tells them to type a family command, naming the file and
