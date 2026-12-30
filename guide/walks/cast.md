@@ -20,12 +20,13 @@ On the left you talk to your agent. On the right are the pages it opens for you.
 ## 2
 tool: cast
 target: sessions-tab
+after: Your work is here.
+after_note: Each piece of work has its own session. It goes on when you close the window, and you find it again here.
 look: Sessions on cast's page
 agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.
 
 Press Sessions.
-Each piece of work has its own session. It goes on when you close the window, and you find it again here.
 
 ## 3
 tool: cast
