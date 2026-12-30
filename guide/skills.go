@@ -24,12 +24,10 @@ type Skill struct {
 var skillNames = []string{"using-the-tools", "getting-started-with-subaud", "laying-out-a-page"}
 
 type skillData struct {
-	Tools         []Tool
-	Fit           string
-	Lessons       []LessonPage
-	Core, Offered []LessonPage
-	Walks         []Walk
-	Clicks        int
+	Tools  []Tool
+	Fit    string
+	Walks  []Walk
+	Clicks int
 }
 
 var blankRuns = regexp.MustCompile(`\n{3,}`)
@@ -49,15 +47,6 @@ func Skills() ([]Skill, error) {
 	d := skillData{Tools: s.tools, Fit: s.fit, Walks: walks}
 	for _, w := range walks {
 		d.Clicks += len(w.Steps)
-	}
-	for _, n := range LessonNumbers() {
-		l := s.lessons[n]
-		d.Lessons = append(d.Lessons, l)
-		if l.Offered == "" {
-			d.Core = append(d.Core, l)
-		} else {
-			d.Offered = append(d.Offered, l)
-		}
 	}
 	funcs := template.FuncMap{"demote": demote, "inc": func(i int) int { return i + 1 }, "yamlquote": yamlQuote, "toolNames": toolNames}
 	var out []Skill
