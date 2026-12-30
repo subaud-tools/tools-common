@@ -70,6 +70,7 @@ A word in our tools means exactly what this page says: on every page, in every c
 | **failed** | It was tried and didn't come off. | A step of an update. |
 | **unsaved** | A change that waits for Save. | A server you added. |
 | **needs you** | It is your move, never an agent's. What it needs shows when you open it. | A plan to approve. |
+| **requested** | Another system asked for it, and nobody has answered yet. No agent has it. | A player's report, in diazo. |
 | **sent** | The agent has it, and hasn’t begun. | A note on a card. |
 | **working** | An agent is on it now. Said only of an agent. | Your note, once it has begun. |
 | **done** | Finished. | A task. |
@@ -98,7 +99,7 @@ A word in our tools means exactly what this page says: on every page, in every c
 | completed, finished | **done** |
 | New workspace, New project, New layer, New theme | **Create workspace**, and so on |
 | Send note, Send reply, Send answer | **Send** |
-| key, for something you hide | **secret**. Passkey and SSH key keep their names. |
+| key, for something you hide | **secret**. Passkey, SSH key and request key keep their names. |
 | agents, for a list of running work | **sessions** |
 | rule, standing order, for a message to all | **notice** |
 | this laptop, this machine, this computer, this Mac | **this device** |
