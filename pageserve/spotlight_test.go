@@ -118,3 +118,35 @@ func TestServeSendsThePrepareNoteAndTheEndCard(t *testing.T) {
 	_ = Stop(context.Background(), LiveFor("cull"))
 	wait(t, r)
 }
+
+// A step's after note, its foot and the control it rings while waiting reach
+// the page, in the event and in the answer a page opened later reads.
+func TestServeSendsTheAfterNoteFootAndWaitRing(t *testing.T) {
+	ev := NewEvents()
+	r := startRun(t, Options{Events: ev})
+	e, _ := LiveFor("cull").Running()
+
+	if code := postSpot(t, e, `{"walk":"revise","title":"Press Revise.","wait_ring":"Not A Hook"}`, true); code != http.StatusBadRequest {
+		t.Fatalf("a bad wait_ring: %d", code)
+	}
+	step := `{"walk":"share","title":"Press Share.","after":{"title":"Pass it on.","note":"Save it."},"foot":true,"wait_ring":"add-words"}`
+	if code := postSpot(t, e, step, true); code != http.StatusOK {
+		t.Fatalf("step: %d", code)
+	}
+	evs, _, _ := ev.after(0)
+	if len(evs) != 1 {
+		t.Fatalf("events %+v", evs)
+	}
+	resp := get(t, e, "/api/kit/spotlight")
+	b, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	for where, body := range map[string]string{"event": string(evs[0].Data), "GET": string(b)} {
+		for _, want := range []string{`"after":{"title":"Pass it on.","note":"Save it."}`, `"foot":true`, `"wait_ring":"add-words"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("the %s has no %s: %s", where, want, body)
+			}
+		}
+	}
+	_ = Stop(context.Background(), LiveFor("cull"))
+	wait(t, r)
+}
