@@ -96,7 +96,16 @@ export function clearSpotlight() {
 const isTextBox = e => e.matches('form, textarea, [contenteditable=""], [contenteditable="true"], input:not([type=button],[type=submit],[type=checkbox],[type=radio],[type=reset])')
   || !!e.querySelector('textarea, [contenteditable=""], [contenteditable="true"], input:not([type=button],[type=submit],[type=checkbox],[type=radio],[type=reset],[type=hidden])');
 
+// keyOf names a step, whichever tab its serve brings forward.
+const keyOf = s => JSON.stringify([s.tool, s.n, s.walk, s.after]);
+
 export async function spotlight(step) {
+  // The step shown, sent again once its control was pressed (cast guide
+  // show): its after note stays until its OK.
+  if (step && step.walk && current?.after === keyOf(step)) {
+    moves++;
+    return;
+  }
   clearSpotlight();
   if (step && step.intro) return introCard(step.intro);
   if (step && step.end) return endCard(step.end);
@@ -162,6 +171,7 @@ export async function spotlight(step) {
   const calm = () => !held && (getSelection()?.isCollapsed ?? true);
   const isShown = e => e.getBoundingClientRect().width > 0;
   const shownEl = q => [...document.querySelectorAll(q)].find(isShown) || null;
+  const menus = () => [...document.querySelectorAll(MENUS)].filter(e => e !== card && isShown(e));
   // target is the control; opener the button of the closed menu it is in.
   const target = () => shownEl(sel);
   const opener = () => [...document.querySelectorAll(sel)].map(e => e.closest('.kit-row-menu')?.querySelector(':scope > button')).find(e => e && isShown(e)) || null;
@@ -189,8 +199,17 @@ export async function spotlight(step) {
       if (t) from = t.getBoundingClientRect();
       if (step.foot) return foot(null, view);
       const cs = { width: card.offsetWidth, height: card.offsetHeight };
-      const off = [...document.querySelectorAll(MENUS)].filter(e => e !== card && isShown(e)).map(e => e.getBoundingClientRect());
-      return put(spot([...beside(from, cs, view), ...off.flatMap(m => beside(m, cs, view))], from, cs, view, t, card, off));
+      const open = menus();
+      const off = open.map(e => e.getBoundingClientRect());
+      const at = places => spot(places, from, cs, view, t, card, off);
+      // Next to what the press opened, over words if it must be: at its
+      // side, else under or above it. With nothing opened, by the control.
+      const by = open.filter(e => !pressed.had.includes(e)).map(e => beside(e.getBoundingClientRect(), cs, view));
+      for (const places of [by.flatMap(b => b.slice(0, 2)), by.flatMap(b => b.slice(2, 4))]) {
+        const p = at(places);
+        if (p.under < Infinity) return put(p);
+      }
+      return put(at(beside(from, cs, view)));
     }
     const real = target();
     const t = real || opener();
@@ -263,7 +282,8 @@ export async function spotlight(step) {
     }
     const was = lit;
     setTimeout(() => unlight(was), 0);
-    pressed = { also };
+    pressed = { also, had: menus() };
+    me.after = keyOf(step);
     title.textContent = step.after.title;
     title.hidden = false;
     note?.remove();

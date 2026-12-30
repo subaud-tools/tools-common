@@ -2309,11 +2309,17 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 /* foot: a strip along the window's foot. The page's own area ends above it
    (--kit-spot-foot, the strip's height, set by spotlight.js): a border, so a
    page keeps its body's padding, and a cap for a shell sized by the window. */
-.kit-spot-card.kit-spot-foot[popover] { inset: auto 0 0; width: auto; border: 0; border-top: 1px solid var(--kit-line); border-radius: 0; box-shadow: none; background: var(--kit-panel); }
-.kit-spot-in { padding: 10px 12px; background: var(--kit-card); border: 1px solid var(--kit-signal); border-radius: var(--kit-radius); }
+.kit-spot-card.kit-spot-foot[popover] { inset: auto 0 0; width: auto; border: 0; border-top: 1px solid var(--kit-line); border-radius: 0; box-shadow: none; background: var(--kit-panel); padding: 8px 10px; }
+/* the words at the left; the count and the button at their right, under them on a narrow window */
+.kit-spot-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 8px 12px; background: var(--kit-card); border: 1px solid var(--kit-signal); border-radius: var(--kit-radius); }
 .kit-spot-footed > body { box-sizing: border-box; border-bottom: var(--kit-spot-foot) solid transparent; }
 .kit-spot-footed :is(.kit-app, .kit-page) { max-height: calc(100vh - var(--kit-spot-foot)); }
-.kit-spot-jump { margin-top: 8px; }
+.kit-spot-in > * { grid-column: 1; }
+.kit-spot-in > .kit-spot-count { grid-area: 1 / 2; justify-self: end; }
+.kit-spot-in > :is(.kit-spot-jump, .kit-spot-acts) { grid-area: 2 / 2; align-self: end; margin-top: 4px; }
+@media (width <= 400px) {
+  .kit-spot-in > :is(.kit-spot-jump, .kit-spot-acts) { grid-area: auto / 1 / auto / -1; justify-self: end; }
+}
 .kit-spot-card p { margin: 0; }
 .kit-spot-note { margin-top: 4px !important; }
 .kit-spot-wait.kit-spot-prep { margin-top: 0 !important; color: var(--kit-fg); font-size: inherit; }
