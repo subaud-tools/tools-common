@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.217.8
+
+### Changed
+- Guide, the words: requested, what another system asked for and nobody has answered (diazo 0.300.0), and request key keeps its name beside passkey and SSH key (billet 0.135.0).
+
 ## store 0.27.0
 
 ### Added
