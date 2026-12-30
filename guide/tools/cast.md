@@ -21,7 +21,7 @@ asks:
 
 ## Where it sits
 
-Underneath everything. Each session cast opens is where the rest happens: diazo, galley and muda pages open beside its terminal, and sessions it opens find each other over muster.
+Underneath everything. Each session cast opens is where the rest happens: diazo and galley pages open beside its terminal, and sessions it opens find each other over muster.
 
 ## Pointers
 

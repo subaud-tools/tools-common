@@ -36,7 +36,8 @@ func TestDataListsInstalledTools(t *testing.T) {
 }
 
 // The extras are casebook, muda, sift, imprint and cull; the flag reaches the
-// Guide data.
+// Guide data, and the page on how the tools fit together, which everybody
+// reads, names none of them.
 func TestExtraTools(t *testing.T) {
 	d, err := Data("diazo", func(string) bool { return true })
 	if err != nil {
@@ -46,6 +47,9 @@ func TestExtraTools(t *testing.T) {
 		want := slices.Contains([]string{"casebook", "muda", "sift", "imprint", "cull"}, x.Name)
 		if x.Extra != want {
 			t.Errorf("%s: extra %v in the Guide data, want %v", x.Name, x.Extra, want)
+		}
+		if x.Extra && slices.Contains(Named(d.Fit), x.Name) {
+			t.Errorf("fit.md names %s, which most people don't have", x.Name)
 		}
 	}
 }

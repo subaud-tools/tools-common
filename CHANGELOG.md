@@ -8,6 +8,7 @@ tags and PRs.
 
 ### Changed
 - Guide, *The words*: 13 words in four groups, the ones a person would look up. `guide.Words()` now starts with `# The words`. The rules, the full list and the words we don't use are in `PAGE-WORDS.md`, for the people and agents who build the pages, with workspace, spec, plan, Later and layer added. The page standard and the laying-out-a-page skill point there.
+- Guide, *How they fit together*: "Off to the side" is gone, and scratch and creel are in "Which tool for which job". It no longer names muda, casebook, sift or cull, which the Guide shows only where they are installed.
 
 ## store 0.28.0
 
