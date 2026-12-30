@@ -4,6 +4,13 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## store 0.27.0
+
+### Added
+- Requests: what a system outside a workspace sends to it through billet, for a person to start as diazo work or decline. billet writes a `wire.Request` (`wire.RequestState`: `waiting`, `started`, `declined` or `done`) in `wire.RequestPartition` and each `wire.Report` in the request's `wire.ReportPartition(id)`, with its links (`wire.RequestLink`) and files (`wire.RequestFile`: name, path, size and SHA-256, never bytes); diazo reads them.
+- The sender's call: its body `wire.SendRequest` (files as `wire.RequestFileBody`, their bytes in base64) and its answer `wire.SendResponse`. `wire.CheckSend` checks a body against the limits (`wire.MaxRequestProblem`, `MaxRequestTitle`, `MaxRequestText`, `MaxRequestLinks`, `MaxRequestFiles` and `MaxRequestFileBytes`) and answers `bad_request` or `too_large`, its message starting with the field.
+- `wire.RequestID(sender, problem)`, one id for a sender's problem however often it is sent, and `wire.ReportID(body)`, one id for the same text and files, so a report sent twice is kept once.
+
 ## 0.217.7
 
 ### Changed
