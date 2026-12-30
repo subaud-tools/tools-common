@@ -110,9 +110,9 @@ export async function spotlight(step) {
   const okActs = () => h('div', { class: 'kit-spot-acts' }, h('button', { class: 'kit-btn fill kit-spot-ok', type: 'button', onclick: () => finish() }, 'OK'));
   const acts = step.ok ? okActs() : null;
   const jump = step.foot ? h('button', { class: 'kit-btn kit-spot-jump', type: 'button', hidden: true, onclick: () => target()?.scrollIntoView({ block: 'center', inline: 'nearest' }) }) : null;
+  const parts = [h('p', { class: 'kit-spot-count' }, step.n && step.of ? `${step.n} of ${step.of}` : ''), title, note, waiting, acts, jump];
   const card = h('div', { class: `kit-spot-card${step.foot ? ' kit-spot-foot' : ''}`, role: 'status', 'aria-live': 'polite', popover: 'manual', hidden: true, 'data-walk-step': String(step.n || '') },
-    h('p', { class: 'kit-spot-count' }, step.n && step.of ? `${step.n} of ${step.of}` : ''),
-    title, note, waiting, acts, jump);
+    step.foot ? h('div', { class: 'kit-spot-in' }, parts) : parts);
   document.body.append(ring, card);
   onTop(ring, card);
 
@@ -240,7 +240,7 @@ export async function spotlight(step) {
   // foot keeps the page's own area above the strip, and rings the control
   // while it is in view there; out of view, the strip's button goes to it.
   function foot(t, view) {
-    const tall = Math.ceil(card.getBoundingClientRect().height) + FOOT;
+    const tall = Math.ceil(card.getBoundingClientRect().height);
     root.classList.add('kit-spot-footed');
     root.style.setProperty('--kit-spot-foot', `${tall}px`);
     const away = !!t && !inView(t, { width: view.width, height: view.height - tall });
@@ -406,9 +406,6 @@ function context(t) {
   }
   return null;
 }
-
-// FOOT is the strip's room around its note (kit.css's .kit-spot-foot).
-const FOOT = 25;
 
 // nameOf is what the strip's button calls the control: its words, or a text
 // box's name.
