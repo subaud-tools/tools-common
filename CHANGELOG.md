@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.219.0
+
+### Changed
+- `frame`: the ⚙ Settings row opens kempt in a new tab, so the tool's own page stays open. It does this only for `/api/kit/settings`; a settings page of the tool's own (billet's `/settings`) still opens in the same tab. Tools need no change beyond taking this version.
+
 ## 0.218.4
 
 ### Added

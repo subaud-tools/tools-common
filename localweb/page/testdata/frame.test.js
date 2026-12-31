@@ -77,6 +77,15 @@ test('frame: settings ends the left column with the Settings row, and it stays l
   eq(ran, 1, 'the press calls run');
 });
 
+test('frame: the Settings row opens kempt in a new tab, and a page of the tool\'s own in this one', () => {
+  clean();
+  const link = href => frame(parts({ settings: { href } })).left.querySelector('.kit-settings-foot a');
+  const out = link('/api/kit/settings?of=cast');
+  eq([out.getAttribute('target'), out.getAttribute('rel')], ['_blank', 'noopener']);
+  const own = link('/settings');
+  eq([own.hasAttribute('target'), own.hasAttribute('rel')], [false, false]);
+});
+
 test('frame: on Settings, only the section shown looks chosen; the Settings row still says it is the page', () => {
   clean();
   const f = frame(parts({ settings: { href: '/settings', current: true } }));
