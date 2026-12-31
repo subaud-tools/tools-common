@@ -95,13 +95,17 @@ export function frame({ name, left, centre, right, settings }) {
   return { left: l, leftBody, centre: mid, right: r, rightBody, foot, wide, setSettingsCurrent };
 }
 
+// KEMPT is the address of a tool's settings in kempt (pageserve.SettingsPath).
+// A link there leaves the tool, so it opens in a new tab.
+const KEMPT = '/api/kit/settings?';
+
 // settingsFoot fills body with the caller's box and, last, the Settings row:
 // an index row whose main part is a link for href or a button calling run.
 function settingsFoot(body, o) {
   const box = h('div', { class: 'kit-col-main' });
   const face = [h('span', { class: 'kit-index-title' }, '⚙ Settings')];
   const main = o.href
-    ? h('a', { class: 'kit-index-main', href: o.href }, face)
+    ? h('a', { class: 'kit-index-main', href: o.href, ...(o.href.startsWith(KEMPT) && { target: '_blank', rel: 'noopener' }) }, face)
     : h('button', { class: 'kit-index-main', type: 'button', onclick: () => o.run && o.run() }, face);
   const row = h('li', { class: 'kit-index-row', 'data-card': 'settings' }, main);
   body.append(box, h('section', { class: 'kit-index-section kit-settings-foot' }, h('ul', { class: 'kit-index-rows' }, row)));
