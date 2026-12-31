@@ -9,12 +9,13 @@ text: kempt set up everything you've seen so far, and keeps it up to date.
 ## 1
 tool: kempt
 target: section-update
+after: New versions show here.
+after_note: Nothing changes until you say so.
 look: Update, in the row of sections at the top of kempt's page
 agent: Nothing: cast opens kempt's page on the right of this split page when the walk reaches this step.
 prepare: Your agent is opening kempt's page on the right. If it asks you something on the left, answer it there.
 
 Press Update.
-New versions show there. Nothing changes until you say so.
 
 ## 2
 tool: kempt
@@ -29,8 +30,8 @@ There you see what your agents have: tools, settings and rules.
 ## 3
 tool: kempt
 target: section-layers
-after: Yours goes on top.
-after_note: The suite's setup is the layer called starter. What you change goes in a layer of your own, and an update keeps it.
+after: Your changes get their own layer.
+after_note: The suite's setup is the layer called starter. What you change goes on top of it, and an update keeps it.
 look: Layers, in the row of sections at the top of kempt's page
 agent: Nothing: wait for the learner's click.
 prepare: Nothing to prepare.

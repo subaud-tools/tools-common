@@ -82,13 +82,14 @@ func TestWalksAreCastDiazoGalleyKempt(t *testing.T) {
 	}
 	// A press that opens something the next card or step would cover is
 	// followed by a second note: Sessions, since the next step opens cast's
-	// left column over the list, and each part's last press but diazo's
+	// left column over the list, Update, since the next note lies on it, and each part's last press but diazo's
 	// Approve, which opens nothing.
 	after := map[string]WalkAfter{
 		"sessions-tab":   {Title: "Your work is here.", Note: "Each piece of work has its own session. It goes on when you close the window, and you find it again here."},
 		"folders-tab":    {Title: "Your projects go here.", Note: "A project's folder is called a workspace. You can add yours after the walk."},
 		"share":          {Title: "Pass it on.", Note: "Save it, or copy it to send to somebody."},
-		"section-layers": {Title: "Yours goes on top.", Note: "The suite's setup is the layer called starter. What you change goes in a layer of your own, and an update keeps it."},
+		"section-update": {Title: "New versions show here.", Note: "Nothing changes until you say so."},
+		"section-layers": {Title: "Your changes get their own layer.", Note: "The suite's setup is the layer called starter. What you change goes on top of it, and an update keeps it."},
 	}
 	for _, s := range all {
 		var got WalkAfter
@@ -137,7 +138,7 @@ func TestWalksAreCastDiazoGalleyKempt(t *testing.T) {
 	if b, _ := json.Marshal(galley[0]); !strings.Contains(string(b), `"ready":"select-passage"`) {
 		t.Errorf("galley step 1 JSON has no ready: %s", b)
 	}
-	b, _ := json.Marshal(kempt[0])
+	b, _ := json.Marshal(kempt[1])
 	for _, k := range []string{"ready", "after", "foot", "wait_ring"} {
 		if strings.Contains(string(b), `"`+k+`"`) {
 			t.Errorf("a step with no %s has one in its JSON: %s", k, b)

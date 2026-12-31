@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.218.3
+
+### Changed
+- guide: kempt's walk shows its note on Update after the press, with OK, and the note on Layers no longer says "Yours goes on top" to somebody who has no layer yet.
+- guide: the agent finishes galley's practice README before it opens it, so the learner's first round is round 1.
+
 ## 0.218.2
 
 ### Changed
