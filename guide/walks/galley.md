@@ -11,7 +11,7 @@ tool: galley
 target: add-instruction
 ready: select-passage
 look: Add instruction, after you select a sentence
-agent: Write the practice README, once, at the practice README path that cast guide start printed (outside the plan's folder: diazo keeps its own README.md there), ten lines as the spec says. Read it to check it, with no command, then open it with galley_open.
+agent: Write the practice README, once, at the practice README path that cast guide start printed (outside the plan's folder: diazo keeps its own README.md there), ten lines as the spec says. Read it to check it, with no command, and put right what isn't, then open it with galley_open. From then on leave it as it is until the learner's first round.
 prepare: Your agent is writing the README. If it asks you something on the left, answer it there.
 
 Select a sentence, then press Add instruction.
