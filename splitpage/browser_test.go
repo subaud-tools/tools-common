@@ -216,6 +216,14 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		}
 	})
 	api.HandleFunc("GET /api/term", term.serve)
+	api.HandleFunc("GET /api/list", listSocket(tabs))
+	// How many streams of a session's list are open.
+	api.HandleFunc("GET /api/test/watchers", func(w http.ResponseWriter, r *http.Request) {
+		tabs.mu.Lock()
+		n := len(tabs.get(r.URL.Query().Get("session")).watchers)
+		tabs.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(n)
+	})
 	if restart {
 		api.HandleFunc("POST /api/split/restart", func(http.ResponseWriter, *http.Request) {})
 	}
@@ -224,6 +232,7 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 	})
 	api.HandleFunc("POST /api/test/release", func(http.ResponseWriter, *http.Request) { term.release() })
 	api.HandleFunc("POST /api/test/stop", func(http.ResponseWriter, *http.Request) { term.closeNewest(CloseStopped) })
+	api.HandleFunc("POST /api/test/end", func(http.ResponseWriter, *http.Request) { term.closeNewest(CloseNoSession) })
 	api.HandleFunc("POST /api/test/replace", func(http.ResponseWriter, *http.Request) { term.closeNewest(CloseReplaced) })
 	// A connection lost: a close code the page has no notice for.
 	api.HandleFunc("POST /api/test/drop", func(http.ResponseWriter, *http.Request) { term.closeNewest(4000) })
@@ -248,6 +257,7 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 	c := Config{Title: "splitpage test", Socket: "/api/term", Session: "s1", Restart: restart, Take: restart}
 	if restart {
 		c.Script = "test/script.js"
+		c.Stream = "/api/list" // the other suites read the list as an event stream
 	}
 	split := Page(c)
 	srv, err := localweb.Start(ctx, localweb.Config{Tool: "splitpage-test", Assets: page.With(withTestdata{split}), API: api})
@@ -301,6 +311,40 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		t.Fatal("the suite posted no result in 90s")
 	}
 }
+
+// listSocket is a tool's Config.Stream: the list's event stream over a
+// websocket, a text frame per event.
+func listSocket(tabs *Tabs) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := accept(w, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		defer func() { _ = c.conn.Close() }()
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		go func() {
+			defer cancel()
+			for {
+				if op, data, err := c.read(); err != nil || op == opClose {
+					c.answerClose(data)
+					return
+				}
+			}
+		}()
+		tabs.stream(frames{httptest.NewRecorder(), c}, r.WithContext(ctx))
+	}
+}
+
+// frames sends each write as a text frame.
+type frames struct {
+	http.ResponseWriter
+	c *wsConn
+}
+
+func (f frames) Write(b []byte) (int, error) { return len(b), f.c.write(opText, b) }
+func (f frames) FlushError() error           { return nil }
 
 // withTestdata serves the page, testdata under /test/, and billet-agent's
 // feed of open asks (GET /_billet/asks) as testdata/billet-asks.json.

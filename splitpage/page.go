@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// The built page: index.html (with the slots Page fills), and split.js and
-// split.css, which `npm run build` in web/ writes from the TypeScript there.
+// The built page: index.html (with the slots Page fills), and split.js,
+// stream.js and split.css, which `npm run build` in web/ writes from the TypeScript there.
 //
 //go:embed assets
 var assets embed.FS
@@ -42,6 +42,14 @@ type Config struct {
 	// script that pads it) already set: what one tool adds to the page. Empty
 	// loads nothing.
 	Script string
+	// Stream is the path of a websocket, under /api/, that sends what GET
+	// /api/split/stream does, each event as one text frame in the stream's own
+	// words. Streams over websockets take none of the about six HTTP/1.1
+	// connections a browser opens to one address over all its windows, so a
+	// tool whose page is open in several windows at once sets it. Its own pages
+	// can do the same: stream.js, beside split.js, exports SocketStream, an
+	// EventSource for the kit's live(). Empty uses GET /api/split/stream.
+	Stream string
 }
 
 // Page is the page, for a tool to serve as its localweb Assets: index.html
@@ -68,6 +76,7 @@ func Page(c Config) fs.FS {
 		"__RESTART__", strconv.FormatBool(c.Restart),
 		"__TAKE__", strconv.FormatBool(c.Take),
 		"__SCRIPT__", html.EscapeString(c.Script),
+		"__STREAM__", html.EscapeString(c.Stream),
 	).Replace(string(tmpl))
 	return pageFS{assets: sub, index: []byte(index)}
 }

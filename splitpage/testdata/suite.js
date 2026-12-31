@@ -1230,6 +1230,56 @@ if (phone) {
   });
 }
 
+// With restart the list comes over a websocket (Config.Stream), without it as
+// an event stream: both hold one stream while there is something to hear.
+if (!phone) {
+  const held = 'held';
+  const watchers = async () => (await fetch(`/api/test/watchers?session=${held}`)).json();
+  const see = (state) => {
+    Object.defineProperty(doc(), 'visibilityState', { configurable: true, get: () => state });
+    doc().dispatchEvent(new Event('visibilitychange'));
+  };
+  const opened = async (title) => {
+    const res = await post('/api/split/open', { session: held, address: `${location.origin}/test/one.html?${title}`, title });
+    return (await res.json()).selected;
+  };
+
+  test('a hidden page holds no stream, and shows what it missed once it is seen', async () => {
+    await load(`/?session=${held}`);
+    await until(async () => (await watchers()) === 1, 'the page hears its list');
+    see('hidden');
+    await until(async () => (await watchers()) === 0, 'the stream goes with the page hidden');
+    const id = await opened('missed');
+    await sleep(200);
+    assert(!barTab(id), 'a hidden page heard of a tab');
+    see('visible');
+    await until(() => barTab(id), 'the tab opened meanwhile');
+    assert((await watchers()) === 1, `streams once seen: ${await watchers()}`);
+    const next = await opened('live');
+    await until(() => barTab(next), 'a tab opened after it');
+  });
+
+  test('a page whose session ended holds no stream, tells its own frames so, and its tabs still switch', async () => {
+    await until(() => split().canSend(), 'the replay is written');
+    const said = [];
+    const f = shownFrame();
+    f.contentWindow.addEventListener('message', (ev) => said.push(ev.data));
+    let heard = 0;
+    win().addEventListener('splitpage:ended', () => heard++);
+    assert(!split().ended(), 'ended before it was');
+    await post('/api/test/end');
+    await until(() => split().ended() && heard === 1, 'the page says its session ended');
+    await until(async () => (await watchers()) === 0, 'the stream goes with the session');
+    await until(() => said.some((d) => d.type === 'kit.shown' && d.shown === false), 'the frame hears it');
+    see('visible');
+    await sleep(200);
+    assert((await watchers()) === 0, 'the stream came back');
+    const other = bar().find((el) => !el.classList.contains('selected'));
+    other.click();
+    await until(async () => (await tabs_(held)).selected === other.dataset.id && other.classList.contains('selected'), 'a press still switches tabs');
+  });
+}
+
 async function run() {
   const failures = [];
   for (const t of tests) {

@@ -8,6 +8,7 @@
 // live stream: a browser allows about six connections to one host.
 
 import type { Tab, TabList } from '../wire.d.ts';
+import { SocketStream } from './stream.ts';
 
 const api = '/api/split/';
 
@@ -22,16 +23,23 @@ export interface TabsView {
   // unchanged: its page may have moved inside the frame.
   fresh(id: string): void;
   // listen opens the list's stream again when the browser gave it up: an answer
-  // that wasn't the stream (a proxy's 502) closes it for good.
+  // that wasn't the stream (a proxy's 502) closes it for good. A hidden page
+  // and an ended session hold none.
   listen(): void;
+  // end says the session ended: the page lets go of its stream for good, and
+  // tells each frame on its own address, whose connections are counted with
+  // its own, that it isn't shown.
+  end(): void;
 }
 
 // changed hears each list the page shows, with the one it showed before:
 // null on the server's first list, so a reload's tabs are not taken for tabs
 // just opened, and never called before it. again says the server sent the
-// same list as its last.
+// same list as its last. socket is the path of the list's stream as a
+// websocket (Config.Stream), '' for GET /api/split/stream.
 export function startTabs(
   session: string,
+  socket: string,
   changed: (prev: TabList | null, next: TabList, again: boolean) => void,
 ): TabsView {
   const row = document.getElementById('tabbar')!;
@@ -44,6 +52,7 @@ export function startTabs(
   let current: TabList = { session, tabs: [], selected: '' };
   let heard = false;
   let last: string | null = null; // the stream's last list, as sent
+  let ended = false;
 
   const call = async (name: string, body: object): Promise<void> => {
     const res = await fetch(api + name, {
@@ -89,7 +98,9 @@ export function startTabs(
   // tell posts the frame's shown state to its page, at the tab's origin only.
   const tell = (f: HTMLIFrameElement, address: string): void => {
     try {
-      f.contentWindow?.postMessage({ type: 'kit.shown', shown: f.classList.contains('shown') }, new URL(address).origin);
+      const { origin } = new URL(address);
+      const shown = f.classList.contains('shown') && !(ended && origin === location.origin);
+      f.contentWindow?.postMessage({ type: 'kit.shown', shown }, origin);
     } catch {
       // a frame gone or an address with no origin: nothing to tell
     }
@@ -181,8 +192,9 @@ export function startTabs(
   };
   reload.addEventListener('click', () => fresh(current.selected));
 
-  const open = (): EventSource => {
-    const s = new EventSource(`${api}stream?session=${encodeURIComponent(session)}`);
+  const open = (): EventSource | SocketStream => {
+    const at = `${socket || `${api}stream`}?session=${encodeURIComponent(session)}`;
+    const s = socket ? new SocketStream(at) : new EventSource(at);
     s.onmessage = (ev) => {
       const data = ev.data as string;
       const again = last === data;
@@ -190,16 +202,32 @@ export function startTabs(
       render(JSON.parse(data) as TabList, again, true);
       heard = true;
     };
-    // A stream that reconnects sends its list again: that is no open.
+    // A stream that reconnects sends its list again: that is no open. A
+    // websocket doesn't by itself, as an EventSource does.
     s.onerror = () => {
       last = null;
+      if (socket) setTimeout(listen, 3000);
     };
     return s;
   };
-  let stream = open();
+  let stream: EventSource | SocketStream | null = null;
   const listen = (): void => {
-    if (stream.readyState === EventSource.CLOSED) stream = open();
+    if (ended || document.visibilityState === 'hidden') {
+      stream?.close();
+      stream = null;
+      last = null;
+    } else if (!stream || stream.readyState === EventSource.CLOSED) stream = open();
   };
+  const end = (): void => {
+    ended = true;
+    listen();
+    for (const [id, f] of shown) {
+      const tab = current.tabs?.find((t) => t.id === id);
+      if (tab) tell(f, tab.address);
+    }
+  };
+  document.addEventListener('visibilitychange', listen);
+  listen();
   render(current);
   const from = (source: MessageEventSource | null): Tab | undefined => {
     if (source === null) return undefined;
@@ -209,5 +237,5 @@ export function startTabs(
     return undefined;
   };
 
-  return { list: () => current, from, take: (l) => render(l), fresh, listen };
+  return { list: () => current, from, take: (l) => render(l), fresh, listen, end };
 }
