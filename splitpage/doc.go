@@ -29,4 +29,9 @@
 // tab opened Behind joins the page without showing, marked New until it first
 // shows (on its tool's row in the ▾, or in the row), and Config.Script adds a tool's own
 // module to the page.
+//
+// The page hears its tabs from one stream, which it lets go of while it is
+// hidden and once its session has ended. A tool whose page is open in several
+// windows at once serves it over a websocket (Config.Stream): a browser's
+// connections to one address are few, and every window shares them.
 package splitpage

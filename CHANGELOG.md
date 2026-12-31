@@ -4,6 +4,15 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.218.4
+
+### Added
+- splitpage: `Config.Stream`, the path of a websocket that sends what `GET /api/split/stream` does, and the asset `stream.js` (`SocketStream`, an EventSource for the kit's `live()` over a websocket). A browser opens about six HTTP/1.1 connections to one address over all its windows; with two windows of a tool's split page open, the event streams took them all and every press waited. Streams over websockets take none of the six. A tool that sets nothing keeps its event stream.
+- splitpage: `window.splitPage.ended()` and the window's `splitpage:ended` event say that the session has ended.
+
+### Fixed
+- splitpage: a hidden page, and one whose session has ended, no longer keep the tab list's stream open. An ended session's page also tells the frames on its own address that they aren't shown, so they let go of theirs.
+
 ## 0.218.3
 
 ### Changed

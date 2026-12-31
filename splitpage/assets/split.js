@@ -14261,9 +14261,43 @@ function goesBySelf(o2) {
   return o2.whole && o2.tabs === 0 && !o2.typed;
 }
 
+// stream.ts
+var field = (frame, name) => new RegExp(`^${name}: ?(.*)$`, "m").exec(frame)?.[1];
+var SocketStream = class {
+  onopen = null;
+  onmessage = null;
+  onerror = null;
+  readyState = 0;
+  // EventSource's: 0 connecting, 1 open, 2 closed
+  ws;
+  constructor(url) {
+    const u = new URL(url, location.href);
+    u.protocol = socketScheme(location.protocol);
+    this.ws = new WebSocket(u.href);
+    this.ws.onopen = (ev) => {
+      this.readyState = 1;
+      this.onopen?.(ev);
+    };
+    this.ws.onmessage = (ev) => {
+      const data = field(ev.data, "data");
+      if (data === void 0) return;
+      this.onmessage?.(new MessageEvent("message", { data, lastEventId: field(ev.data, "id") ?? "" }));
+    };
+    this.ws.onclose = (ev) => {
+      this.readyState = 2;
+      this.onerror?.(ev);
+    };
+  }
+  close() {
+    this.readyState = 2;
+    this.ws.onopen = this.ws.onmessage = this.ws.onclose = null;
+    this.ws.close();
+  }
+};
+
 // tabs.ts
 var api2 = "/api/split/";
-function startTabs(session2, changed) {
+function startTabs(session2, socket, changed) {
   const row = document.getElementById("tabbar");
   const bar2 = document.getElementById("tab-list");
   const frames = document.getElementById("frames");
@@ -14274,6 +14308,7 @@ function startTabs(session2, changed) {
   let current = { session: session2, tabs: [], selected: "" };
   let heard = false;
   let last = null;
+  let ended = false;
   const call = async (name, body2) => {
     const res = await fetch(api2 + name, {
       method: "POST",
@@ -14313,7 +14348,9 @@ function startTabs(session2, changed) {
   };
   const tell = (f, address) => {
     try {
-      f.contentWindow?.postMessage({ type: "kit.shown", shown: f.classList.contains("shown") }, new URL(address).origin);
+      const { origin } = new URL(address);
+      const shown2 = f.classList.contains("shown") && !(ended && origin === location.origin);
+      f.contentWindow?.postMessage({ type: "kit.shown", shown: shown2 }, origin);
     } catch {
     }
   };
@@ -14391,7 +14428,8 @@ function startTabs(session2, changed) {
   };
   reload.addEventListener("click", () => fresh(current.selected));
   const open = () => {
-    const s15 = new EventSource(`${api2}stream?session=${encodeURIComponent(session2)}`);
+    const at4 = `${socket || `${api2}stream`}?session=${encodeURIComponent(session2)}`;
+    const s15 = socket ? new SocketStream(at4) : new EventSource(at4);
     s15.onmessage = (ev) => {
       const data = ev.data;
       const again = last === data;
@@ -14401,13 +14439,28 @@ function startTabs(session2, changed) {
     };
     s15.onerror = () => {
       last = null;
+      if (socket) setTimeout(listen, 3e3);
     };
     return s15;
   };
-  let stream = open();
+  let stream = null;
   const listen = () => {
-    if (stream.readyState === EventSource.CLOSED) stream = open();
+    if (ended || document.visibilityState === "hidden") {
+      stream?.close();
+      stream = null;
+      last = null;
+    } else if (!stream || stream.readyState === EventSource.CLOSED) stream = open();
   };
+  const end = () => {
+    ended = true;
+    listen();
+    for (const [id, f] of shown) {
+      const tab = current.tabs?.find((t) => t.id === id);
+      if (tab) tell(f, tab.address);
+    }
+  };
+  document.addEventListener("visibilitychange", listen);
+  listen();
   render(current);
   const from = (source) => {
     if (source === null) return void 0;
@@ -14416,7 +14469,7 @@ function startTabs(session2, changed) {
     }
     return void 0;
   };
-  return { list: () => current, from, take: (l2) => render(l2), fresh, listen };
+  return { list: () => current, from, take: (l2) => render(l2), fresh, listen, end };
 }
 
 // entry.ts
@@ -14504,6 +14557,12 @@ function leave(href) {
 }
 var away = (res) => res.status >= 500;
 var serverGone = false;
+var sessionEnded = false;
+function endSession() {
+  sessionEnded = true;
+  tabs?.end();
+  dispatchEvent(new Event("splitpage:ended"));
+}
 var reconnect = () => {
 };
 function sayServerGone() {
@@ -14715,7 +14774,7 @@ function startTerminal() {
       });
     };
     socket.onclose = (ev) => void closed(ev);
-    Object.assign(window, { splitPage: { term, socket, canSend, tabs, fit: fitShown } });
+    Object.assign(window, { splitPage: { term, socket, canSend, tabs, fit: fitShown, ended: () => sessionEnded } });
   };
   const closed = async (ev) => {
     if (serverGone) return;
@@ -14729,6 +14788,7 @@ function startTerminal() {
         return;
       case closeNoSession:
         showNotice("Session ended");
+        endSession();
         return;
     }
     try {
@@ -14738,8 +14798,10 @@ function startTerminal() {
         sayServerGone();
         return;
       }
-      if (ev.reason === "session ended") term.write("\r\n[session ended]\r\n");
-      else if (Date.now() - since > 5e3) {
+      if (ev.reason === "session ended") {
+        term.write("\r\n[session ended]\r\n");
+        endSession();
+      } else if (Date.now() - since > 5e3) {
         tabs?.listen();
         connect();
       } else {
@@ -14827,7 +14889,7 @@ termClose.addEventListener("click", () => {
 });
 narrowMedia.addEventListener("change", () => apply({ ...state, narrow: narrowMedia.matches }));
 draw();
-tabs = startTabs(session, (prev, next, again) => {
+tabs = startTabs(session, body.dataset.stream ?? "", (prev, next, again) => {
   if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });

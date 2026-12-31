@@ -27,7 +27,7 @@ func get(t *testing.T, c Config, path string) (int, http.Header, string) {
 }
 
 func TestPageCarriesTheConfig(t *testing.T) {
-	code, _, body := get(t, Config{Title: `cast <s1>`, Socket: "/api/term", Session: `s"1`, Restart: true, Take: true, Script: `first"run.js`}, "/")
+	code, _, body := get(t, Config{Title: `cast <s1>`, Socket: "/api/term", Session: `s"1`, Restart: true, Take: true, Script: `first"run.js`, Stream: "/api/list"}, "/")
 	if code != http.StatusOK {
 		t.Fatalf("GET /: %d", code)
 	}
@@ -38,6 +38,7 @@ func TestPageCarriesTheConfig(t *testing.T) {
 		`data-restart="true"`,
 		`data-take="true"`,
 		`data-script="first&#34;run.js"`,
+		`data-stream="/api/list"`,
 		`src="split.js"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -60,6 +61,7 @@ func TestPageAssetTypes(t *testing.T) {
 	}
 	for path, want := range map[string]string{
 		"/split.js":  "text/javascript; charset=utf-8",
+		"/stream.js": "text/javascript; charset=utf-8",
 		"/split.css": "text/css; charset=utf-8",
 	} {
 		code, header, body := get(t, Config{}, path)

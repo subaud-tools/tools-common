@@ -157,6 +157,15 @@ function leave(href: string): void {
 // away says a proxy answered for a server that isn't there (billet's 502).
 const away = (res: Response): boolean => res.status >= 500;
 let serverGone = false;
+// The session ended: nothing more comes for it, so the page holds no stream
+// open. A tool's own script and pages ask splitPage.ended(), and the window
+// hears splitpage:ended once.
+let sessionEnded = false;
+function endSession(): void {
+  sessionEnded = true;
+  tabs?.end();
+  dispatchEvent(new Event('splitpage:ended'));
+}
 let reconnect = (): void => {}; // set by startTerminal
 function sayServerGone(): void {
   if (serverGone) return;
@@ -410,7 +419,7 @@ function startTerminal(): void {
     // What the browser tests read and wait on.
     // fit sizes the terminal to its panel again: a tool's script that pads the
     // terminal (lwc's first-run note) calls it.
-    Object.assign(window, { splitPage: { term, socket, canSend, tabs, fit: fitShown } });
+    Object.assign(window, { splitPage: { term, socket, canSend, tabs, fit: fitShown, ended: () => sessionEnded } });
   };
 
   const closed = async (ev: CloseEvent): Promise<void> => {
@@ -425,6 +434,7 @@ function startTerminal(): void {
         return;
       case closeNoSession:
         showNotice('Session ended');
+        endSession();
         return;
     }
     // Only a server that still answers can be reconnected to by reloading.
@@ -439,8 +449,10 @@ function startTerminal(): void {
       }
       // An ended session has nothing to reconnect to. Any other close with the
       // server there (it restarted) connects again, unless it only just did.
-      if (ev.reason === 'session ended') term.write('\r\n[session ended]\r\n');
-      else if (Date.now() - since > 5000) {
+      if (ev.reason === 'session ended') {
+        term.write('\r\n[session ended]\r\n');
+        endSession();
+      } else if (Date.now() - since > 5000) {
         tabs?.listen();
         connect();
       } else {
@@ -543,7 +555,7 @@ draw();
 // A tab opened in front, or the first, opens closed tabs; closing the last
 // closes them. The first list the page hears picks a narrow page's side, and
 // with no tab the terminal fills the window.
-tabs = startTabs(session, (prev, next, again) => {
+tabs = startTabs(session, body.dataset.stream ?? '', (prev, next, again) => {
   if (prev === null) apply(firstList(state, next.tabs?.length ?? 0));
   else apply(afterTabs(state, tabChange(prev, next, again)));
 });
