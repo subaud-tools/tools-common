@@ -27,8 +27,8 @@
 //
 // On a touch screen (the main pointer is a finger) a row of keys sits under the
 // terminal: Esc, Ctrl for one key, Tab and the arrows. It stays above the
-// on-screen keyboard, and a swipe in the terminal scrolls the program as a
-// mouse wheel does. With a mouse there is no row.
+// on-screen keyboard, and a swipe in the terminal scrolls a program that takes
+// the mouse (tmux) as a mouse wheel does. With a mouse there is no row.
 //
 // A tab opened with Types may type into the terminal (lwc's lesson does), a
 // tab opened Behind joins the page without showing, marked New until it first
