@@ -3,7 +3,8 @@
 // drawn from the place the page's host gives (GET /api/split/place): the
 // brand names the tool whose page is in front on the right (the page's host,
 // cast, with none), and its ▾ opens a menu of the workspace, ⌂ Workspace
-// tools (when the place names a launcher) and the place's tools, the brand's
+// tools (when the place names a launcher; on a person's own machine the
+// machine's name alone, then ⌂ Home) and the place's tools, the brand's
 // marked here, drawn with the markup the kit's bar() uses for its brand
 // menu. A plain click on the brand or a tool leaves the split page for that
 // tool's front page, starting a stopped tool first. A host that gives no
@@ -34,9 +35,9 @@ export interface BarView {
 // absolute address): the split page listens itself, since the kit pages in
 // its frames don't. The kit's asks.js is loaded from the page's server at
 // run time (esbuild leaves /_kit/ out of the bundle); on this device's own
-// split page (home "/") nothing loads and nothing is asked. The secret's
-// source is the tool whose page this is: the place's tool on this host,
-// cast's.
+// split page (home "/", or none on a person's own machine) nothing loads and
+// nothing is asked. The secret's source is the tool whose page this is: the
+// place's tool on this host, cast's.
 function listenForAsksAt(p: Place): void {
   if (!/^https?:\/\//.test(p.home)) return;
   const tool = p.tools?.find((t) => t.href !== '' && new URL(t.href, location.href).origin === location.origin)?.name ?? 'cast';
@@ -232,16 +233,16 @@ export function startBar(session: string, leave: (href: string) => void, signedO
       return a;
     };
     if (p.workspace) {
-      if (p.home) row(`${p.workspace} workspace`, p.home, 'kit-workspace');
+      if (p.home && !p.machine) row(`${p.workspace} workspace`, p.home, 'kit-workspace');
       else {
         const head = document.createElement('div');
         head.className = 'kit-row-head';
         head.setAttribute('role', 'presentation');
-        head.textContent = `${p.workspace} workspace`;
+        head.textContent = p.machine ? p.workspace : `${p.workspace} workspace`;
         pop.append(head);
       }
     }
-    if (p.launcher?.href) row('⌂ Workspace tools', p.launcher.href, 'kit-launcher');
+    if (p.launcher?.href) row(p.machine ? '⌂ Home' : '⌂ Workspace tools', p.launcher.href, 'kit-launcher');
     for (const tool of p.tools ?? []) {
       const a = row(tool.name, tool.href, 'kit-tool');
       a.dataset.tool = tool.name;

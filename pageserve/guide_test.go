@@ -80,6 +80,29 @@ func TestTheGuideNamesTheMachinesPlaceOnlyWhenHosted(t *testing.T) {
 	}
 }
 
+// On a person's own machine the place is the machine: its name, no billet home,
+// the ⌂ to its own home page, and its tools in the file's order, whatever
+// PAGE_PUBLIC_TOOLS says. With PAGE_PUBLIC_DOMAIN set too, the place is
+// billet's.
+func TestTheGuideNamesYourOwnMachine(t *testing.T) {
+	ownMachine(t,
+		localweb.MachineTool{Name: "cast", Origin: "https://mini.example.ts.net:8402"},
+		localweb.MachineTool{Name: "diazo", Origin: "https://mini.example.ts.net:8401"})
+	t.Setenv(localweb.PublicToolsEnv, listFile(t, `["muda"]`))
+	b, err := json.Marshal(place("diazo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"workspace":"Court Mini","home":"","tools":[{"name":"cast","href":"https://mini.example.ts.net:8402/"},{"name":"diazo","href":"https://mini.example.ts.net:8401/","current":true}],"launcher":{"href":"https://mini.example.ts.net/"},"machine":true}`
+	if string(b) != want {
+		t.Fatalf("place\n got %s\nwant %s", b, want)
+	}
+	t.Setenv(localweb.PublicDomainEnv, "ws.billet.subaud.io")
+	if p := place("diazo"); p == nil || p.Machine || p.Workspace != "ws" || p.Home != "https://billet.subaud.io/?w=ws" {
+		t.Fatalf("with PAGE_PUBLIC_DOMAIN too: %+v, want billet's place", p)
+	}
+}
+
 // switchOf is place(tool)'s switch on a hosted machine as name, name*, name
 // (* on the current tool), with PAGE_PUBLIC_TOOLS set to tools.
 func switchOf(t *testing.T, tool, tools string) string {

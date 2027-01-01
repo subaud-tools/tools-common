@@ -64,6 +64,9 @@ type Server struct {
 	// pageserve.DefaultPresenceTTL): a killed session's project may take this
 	// long, and 5s, to reach another.
 	PresenceTTL time.Duration
+	// Machine is the machine.json serve finds in its scratch home, for a check
+	// on a person's own machine: name the tool in its Tools. nil: none.
+	Machine *localweb.Machine
 }
 
 // staleWait is how long the stale mark may take after an install; tests
@@ -138,6 +141,13 @@ func newScratch(t *testing.T, s Server) *scratch {
 	home := filepath.Join(dir, "home")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	if s.Machine != nil {
+		// Where env puts the serve's, so the test's process reads it too.
+		t.Setenv("SUBAUD_HOME", filepath.Join(home, "subaud"))
+		if err := localweb.WriteMachine(*s.Machine); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c := &scratch{s: s, exe: filepath.Join(dir, "bin", filepath.Base(s.Binary)), home: home, toolHome: toolHome, live: pageserve.LiveFor(s.Tool)}
 	b, err := os.ReadFile(s.Binary)
@@ -438,8 +448,13 @@ func stopTakesHeader(_ *testing.T, c *scratch) error {
 	}
 	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// The page's URL on its loopback server: with PAGE_PUBLIC_DOMAIN set, the
-	// advertised one is the public address a proxy forwards.
-	first, err := noFollow.Get(e.Loopback() + strings.TrimPrefix(e.URL, e.Base))
+	// advertised one is the public address a proxy forwards. On a person's own
+	// machine the link has no token, so the check adds it to get the cookie.
+	page := strings.TrimPrefix(e.URL, e.Base)
+	if c.s.Machine != nil {
+		page = "/?t=" + e.Token
+	}
+	first, err := noFollow.Get(e.Loopback() + page)
 	if err != nil {
 		return err
 	}

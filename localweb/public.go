@@ -12,8 +12,9 @@ import (
 // addresses: on a hosted workspace it is the workspace's own domain
 // (<ws>.<domain>), and each tool's page is https://<tool>.<that domain>,
 // reached through a proxy that forwards to the tool's loopback server. Unset,
-// as on every device that isn't a workspace, nothing changes: pages are on
-// 127.0.0.1 only.
+// as on every device that isn't a workspace, pages are on 127.0.0.1 only,
+// unless the device is a person's own machine set up for their other devices
+// (OwnMachine).
 const PublicDomainEnv = "PAGE_PUBLIC_DOMAIN"
 
 // PublicHomeEnv names the tool whose page is the public domain itself,
@@ -59,11 +60,21 @@ func PublicHome() string {
 }
 
 // PublicOrigin is tool's public page origin, https://<tool>.<PublicDomain()>,
-// or https://<PublicDomain()> for the tool PublicHome names; "" when the
-// setting is unset or tool is not a single DNS label.
+// or https://<PublicDomain()> for the tool PublicHome names; with the setting
+// unset, the origin OwnMachine lists for tool, which can have a port. "" when
+// there is neither or tool is not a single DNS label.
 func PublicOrigin(tool string) string {
+	if !label.MatchString(tool) {
+		return ""
+	}
 	d := PublicDomain()
-	if d == "" || !label.MatchString(tool) {
+	if d == "" {
+		m, _ := OwnMachine()
+		for _, t := range m.Tools {
+			if t.Name == tool {
+				return t.Origin
+			}
+		}
 		return ""
 	}
 	if tool == PublicHome() {
@@ -74,12 +85,13 @@ func PublicOrigin(tool string) string {
 
 // PublicTool names the tool whose public page address holds: https on
 // <tool>.<PublicDomain()>, the tool a single DNS label, or on the bare domain
-// for the tool PublicHome names, with no port and no credentials. Anything
-// else, and every address while the setting is unset, is not one (ok false).
+// for the tool PublicHome names, with no port and no credentials. With the
+// setting unset it is the tool OwnMachine lists at the address's host and
+// port. Anything else is not one (ok false).
 func PublicTool(address string) (tool string, ok bool) {
 	d := PublicDomain()
 	if d == "" {
-		return "", false
+		return machineTool(address)
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || strings.HasSuffix(u.Host, ":") {
@@ -95,6 +107,25 @@ func PublicTool(address string) (tool string, ok bool) {
 		return "", false
 	}
 	return name, true
+}
+
+// machineTool is PublicTool on a person's own machine.
+func machineTool(address string) (string, bool) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return "", false
+	}
+	origin, ok := httpsOrigin(u)
+	if !ok {
+		return "", false
+	}
+	m, _ := OwnMachine()
+	for _, t := range m.Tools {
+		if t.Origin == origin && label.MatchString(t.Name) {
+			return t.Name, true
+		}
+	}
+	return "", false
 }
 
 // PublicTools is the list in the file PAGE_PUBLIC_TOOLS names, read on each

@@ -31,6 +31,7 @@ export interface Place {
   home: string;
   tools: PlaceTool[] | null;
   launcher?: PlaceLauncher;
+  machine?: boolean;
 }
 
 export interface ToolRequest {

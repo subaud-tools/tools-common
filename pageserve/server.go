@@ -78,7 +78,8 @@ type Options struct {
 	// before its entry is written, so whoever finds the entry finds them
 	// done; it gets the server's context and the page's loopback URL, and
 	// anything it starts in the background must end with ctx. A link the tool
-	// hands out is PageURL(tool, url): the public page on a hosted workspace.
+	// hands out is PageURL(tool, url): the public page on a hosted workspace or
+	// a person's own machine.
 	OnStart func(ctx context.Context, url string)
 	Ready   func(url string)
 	// OnStop runs the tool's own shutdown once the server has stopped taking
@@ -237,7 +238,8 @@ func Run(ctx context.Context, o Options) error {
 	local := "http://" + srv.Addr()
 	e := Entry{URL: srv.URL, Base: local, Local: local, Token: srv.Token, PID: os.Getpid(), Version: o.Version, StartedAt: time.Now().UTC()}
 	// On a hosted workspace the page is the tool's public origin, which a
-	// proxy forwards to local; callers on the machine keep using local.
+	// proxy forwards to local, as it is on a person's own machine; callers on
+	// the machine keep using local.
 	if public := localweb.PublicOrigin(tool); public != "" {
 		e.Base = public
 		e.URL = PageURL(tool, srv.URL)
@@ -287,7 +289,9 @@ func Run(ctx context.Context, o Options) error {
 // PageURL is the address of a page of tool's served at url (the loopback URL
 // OnStart and Ready get, or one under it) for a browser: on a hosted workspace
 // (PAGE_PUBLIC_DOMAIN set) the tool's public origin with url's path and query,
-// token and all; else url as it is. Callers on the machine keep url.
+// token and all; on a person's own machine (localweb.OwnMachine) the same
+// without the token, since the program in front of the tools signs devices in;
+// else url as it is. Callers on the machine keep url.
 func PageURL(tool, url string) string {
 	public := localweb.PublicOrigin(tool)
 	if public == "" {
@@ -297,7 +301,32 @@ func PageURL(tool, url string) string {
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return url
 	}
-	return public + strings.TrimPrefix(url, u.Scheme+"://"+u.Host)
+	page := strings.TrimPrefix(url, u.Scheme+"://"+u.Host)
+	if localweb.PublicDomain() == "" {
+		page = withoutToken(page)
+	}
+	return public + page
+}
+
+// withoutToken is page, a path with its query and fragment, less the query's t,
+// the rest as written.
+func withoutToken(page string) string {
+	page, fragment, hasFragment := strings.Cut(page, "#")
+	path, query, _ := strings.Cut(page, "?")
+	var kept []string
+	for _, p := range strings.Split(query, "&") {
+		k, _, _ := strings.Cut(p, "=")
+		if k, err := neturl.QueryUnescape(k); p != "" && (err != nil || k != "t") {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) > 0 {
+		path += "?" + strings.Join(kept, "&")
+	}
+	if hasFragment {
+		path += "#" + fragment
+	}
+	return path
 }
 
 // runOnStop calls OnStop and waits for it, up to its bound from ended, when the

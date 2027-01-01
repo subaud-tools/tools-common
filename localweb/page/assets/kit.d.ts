@@ -319,9 +319,9 @@ export interface BarHandle {
   el: HTMLElement;
   /** Settles once the bar has asked the guide whether the page's tool is beta (and, if so, put " · beta" after the brand). */
   beta: Promise<void>;
-  /** Settles once the bar has added the hosted machine's place from the same guide answer to the brand's ▾ (after the lists and a line: a heading "<workspace> workspace", then "⌂ Workspace tools" linking to place.launcher.href when the place has a launcher, then the place's tools in order, the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley; each opens in the top window, and the page's own, the launcher on its own page, carries aria-current="page" and a "here" chip, span.kit-bar-here), or knows there is none, as on a device or inside a frame (cast's split page, whose own bar carries them). The bar never draws the workspace, a ⌂ or a switch itself. */
+  /** Settles once the bar has added the hosted machine's place from the same guide answer to the brand's ▾ (after the lists and a line: a heading "<workspace> workspace", then "⌂ Workspace tools" linking to place.launcher.href when the place has a launcher (on a person's own machine, place.machine, a heading of its name alone, then "⌂ Home"), then the place's tools in order, the workspace's PAGE_PUBLIC_TOOLS list, else diazo | cast | galley; each opens in the top window, and the page's own, the launcher on its own page, carries aria-current="page" and a "here" chip, span.kit-bar-here), or knows there is none, as on a device or inside a frame (cast's split page, whose own bar carries them). The bar never draws the workspace, a ⌂ or a switch itself. */
   place: Promise<void>;
-  /** Settles with the ask listener the bar started from the guide's place (listenForAsks, with the place's home and workspace and the guide's tool), or null with no place or inside a frame. */
+  /** Settles with the ask listener the bar started from the guide's place (listenForAsks, with the place's home and workspace and the guide's tool), or null with no place, on a person's own machine (its place has no home) or inside a frame. */
   asks: Promise<AsksHandle | null>;
   /** The Guide button every page's bar has, in the ⋯'s tray under the live pill: it opens openGuide() and closes the tray. */
   guideControl: HTMLElement;
@@ -2277,15 +2277,18 @@ export interface GuideData {
   fit: string;
   words: string;
   tools: GuideTool[];
-  /** Only on a hosted machine (PAGE_PUBLIC_DOMAIN set): where the page sits, which the bar draws as the workspace link and the tool switch. */
+  /** Only on a hosted machine (PAGE_PUBLIC_DOMAIN set) or a person's own (machine.json): where the page sits, which the bar draws as the workspace link and the tool switch. */
   place?: GuidePlace;
 }
 
-/** A hosted machine's place, from pageserve: the workspace, billet's start page for it, and the tools of the bar's switch in order. */
+/** A hosted machine's place, from pageserve: the workspace, billet's start page for it, and the tools of the bar's switch in order; or a person's own machine's (machine). */
 export interface GuidePlace {
+  /** The workspace's name, or the machine's on a person's own machine. */
   workspace: string;
-  /** billet's start page for the workspace: https://<domain>/?w=<ws>. */
+  /** billet's start page for the workspace: https://<domain>/?w=<ws>. Empty on a person's own machine. */
   home: string;
+  /** True on a person's own machine: the ▾ is headed by its name alone, over "⌂ Home". */
+  machine?: boolean;
   /** Each tool's page on the machine; current marks the page's own tool, when it is one of them. */
   tools: { name: string; href: string; current?: boolean }[];
 }

@@ -21,7 +21,7 @@ package splitpage
 // Tab is one page in the tab bar.
 type Tab struct {
 	ID      string `json:"id"`
-	Address string `json:"address"` // http://127.0.0.1:<port>/..., or https://<tool>.<PAGE_PUBLIC_DOMAIN>/...
+	Address string `json:"address"` // http://127.0.0.1:<port>/..., https://<tool>.<PAGE_PUBLIC_DOMAIN>/..., or the tool's address on a person's own machine
 	Title   string `json:"title"`
 	Pinned  bool   `json:"pinned"` // can't be closed
 	// Types says the tab's page may type into the terminal: a message
@@ -76,12 +76,15 @@ type CloseRequest struct {
 // Place is GET /api/split/place: where the split page sits, which it draws
 // as its bar's workspace link, the ⌂ to the workspace's launcher and the
 // switch. Its host gives it (Tabs.Place); a host that gives none answers 404,
-// and the bar shows only its Terminal button.
+// and the bar shows only its Terminal button. On a person's own machine
+// (localweb.OwnMachine) Machine is true, Workspace is the machine's name, Home
+// is empty and Launcher is the machine's home page.
 type Place struct {
 	Workspace string         `json:"workspace"`          // the workspace's name, or locally the session's project
 	Home      string         `json:"home"`               // where the workspace's name links
 	Tools     []PlaceTool    `json:"tools"`              // the switch, in order
 	Launcher  *PlaceLauncher `json:"launcher,omitempty"` // the ⌂ before the switch, or nil for none
+	Machine   bool           `json:"machine,omitempty"`  // a person's own machine: its name alone heads the ▾, over ⌂ Home
 }
 
 // PlaceLauncher is the workspace's own page, which lists its tools (as

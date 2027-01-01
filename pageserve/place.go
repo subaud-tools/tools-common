@@ -12,18 +12,21 @@ import (
 // Place is where a hosted machine's page sits, as GET /api/kit/guide answers
 // it beside the guide: the workspace, billet's start page for it, and the
 // tools of the bar's switch and the workspace's launcher. The kit's bar draws
-// it as the workspace link, the ⌂ to the launcher and the switch. A device has
-// none.
+// it as the workspace link, the ⌂ to the launcher and the switch. On a
+// person's own machine (localweb.OwnMachine) Machine is true, Workspace is the
+// machine's name, Home is empty and the launcher is the machine's home page.
+// Any other device has none.
 type Place struct {
 	Workspace string      `json:"workspace"`
 	Home      string      `json:"home"`
 	Tools     []PlaceTool `json:"tools"`
 	Launcher  *Launcher   `json:"launcher,omitempty"`
+	Machine   bool        `json:"machine,omitempty"`
 }
 
-// Launcher is the workspace's own page, https://<ws>.<domain>/, which lists
-// its tools. Current is set only by the launcher's own page (billet), never by
-// a tool's guide.
+// Launcher is the workspace's own page, https://<ws>.<domain>/, or a person's
+// own machine's home page, which lists its tools. Current is set only by the
+// launcher's own page (billet), never by a tool's guide.
 type Launcher struct {
 	Href    string `json:"href"`
 	Current bool   `json:"current,omitempty"`
@@ -49,8 +52,12 @@ var DefaultSwitch = []string{"diazo", tools.CastName, "galley"}
 // gives any names, else DefaultSwitch. It has the launcher only when
 // PAGE_PUBLIC_TOOLS is set, even to a file not written yet: billet sets it
 // once the workspace's own address is the launcher, and before that the
-// address forwards to cast.
+// address forwards to cast. With PAGE_PUBLIC_DOMAIN unset it is the place of a
+// person's own machine, or nil.
 func place(tool string) *Place {
+	if m, ok := localweb.OwnMachine(); ok {
+		return machinePlace(m, tool)
+	}
 	full := localweb.PublicDomain()
 	ws, domain, ok := strings.Cut(full, ".")
 	if !ok {
@@ -69,6 +76,17 @@ func place(tool string) *Place {
 	}
 	for _, name := range names {
 		p.Tools = append(p.Tools, PlaceTool{Name: name, Href: localweb.PublicOrigin(name) + "/", Current: name == tool})
+	}
+	return p
+}
+
+// machinePlace is a person's own machine's place for a page of tool: its tools
+// in its file's order, and no billet home, so nothing listens for billet's
+// asks.
+func machinePlace(m localweb.Machine, tool string) *Place {
+	p := &Place{Workspace: m.Name, Launcher: &Launcher{Href: m.Home + "/"}, Machine: true}
+	for _, t := range m.Tools {
+		p.Tools = append(p.Tools, PlaceTool{Name: t.Name, Href: t.Origin + "/", Current: t.Name == tool})
 	}
 	return p
 }

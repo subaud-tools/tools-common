@@ -14131,16 +14131,16 @@ function startBar(session2, leave2, signedOut2) {
       return a;
     };
     if (p.workspace) {
-      if (p.home) row(`${p.workspace} workspace`, p.home, "kit-workspace");
+      if (p.home && !p.machine) row(`${p.workspace} workspace`, p.home, "kit-workspace");
       else {
         const head = document.createElement("div");
         head.className = "kit-row-head";
         head.setAttribute("role", "presentation");
-        head.textContent = `${p.workspace} workspace`;
+        head.textContent = p.machine ? p.workspace : `${p.workspace} workspace`;
         pop.append(head);
       }
     }
-    if (p.launcher?.href) row("⌂ Workspace tools", p.launcher.href, "kit-launcher");
+    if (p.launcher?.href) row(p.machine ? "⌂ Home" : "⌂ Workspace tools", p.launcher.href, "kit-launcher");
     for (const tool of p.tools ?? []) {
       const a = row(tool.name, tool.href, "kit-tool");
       a.dataset.tool = tool.name;

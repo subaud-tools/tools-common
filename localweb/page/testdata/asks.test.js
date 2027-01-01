@@ -120,6 +120,23 @@ test('asks: the bar listens once the guide\'s place arrives, and not without one
   } finally { l && l.stop(); }
 });
 
+test('asks: on your own machine, a place with no home, the bar listens for nothing and makes no request', async () => {
+  const n = net();
+  n.feed = [ask('a1', 'K')];
+  const timers = fakeTimers();
+  const place = { workspace: 'Court Mini', home: '', machine: true, launcher: { href: 'https://mini.example.ts.net/' }, tools: [{ name: 'diazo', href: 'https://mini.example.ts.net:8401/', current: true }] };
+  const b = bar({
+    brand: { name: 'diazo' },
+    guideUrl: 'data:application/json,' + encodeURIComponent(JSON.stringify({ tool: 'diazo', tools: [], place })),
+    asks: { fetch: n.fetch, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout },
+  });
+  await b.place;
+  eq(await b.asks, null, 'no listener');
+  await flush();
+  eq(n.calls.length, 0, 'no request');
+  assert(!sheetEl(), 'no sheet');
+});
+
 test('asks: Save with no value sends nothing and stays on the box', async () => {
   const n = net();
   n.feed = [ask('a1', 'K')];

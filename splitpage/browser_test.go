@@ -135,6 +135,11 @@ func runSuiteAt(t *testing.T, restart, phone bool) {
 		if session == "asks" || session == "signin" {
 			p.Home = "https://billet.example.test/?w=tools-workspace"
 		}
+		// Session machine is on a person's own machine.
+		if session == "machine" {
+			p.Workspace, p.Home, p.Machine = "Court Mini", "", true
+			p.Launcher = &PlaceLauncher{Href: "https://mini.example.test/"}
+		}
 		return p, true
 	})
 	tabs.Start(func(_ context.Context, name string) (string, error) {

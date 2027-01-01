@@ -58,6 +58,29 @@ func TestAServerOnAPublicDomainPasses(t *testing.T) {
 	Check(t, s)
 }
 
+// On a person's own machine (machine.json) the entry advertises the address the
+// file gives, with no token in the link, and every rule still passes on the
+// server's loopback address.
+func TestAServerOnYourOwnMachinePasses(t *testing.T) {
+	t.Setenv(localweb.PublicDomainEnv, "")
+	s := scratchServer(t)
+	s.Machine = &localweb.Machine{V: 1, Name: "Mini", Home: "https://mini.example.ts.net",
+		Tools: []localweb.MachineTool{{Name: "scratch", Origin: "https://mini.example.ts.net:8401"}}}
+	Check(t, s)
+
+	c := newScratch(t, s)
+	e, err := c.start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Base != "https://mini.example.ts.net:8401" || e.URL != e.Base+"/" {
+		t.Errorf("base %q, url %q: the serve didn't read the machine file", e.Base, e.URL)
+	}
+	if err := c.stop(); err != nil {
+		t.Error(err)
+	}
+}
+
 // Each rule fails on a server that breaks it, which proves the check can fail.
 func TestEachRuleFailsOnAServerThatBreaksIt(t *testing.T) {
 	was := staleWait

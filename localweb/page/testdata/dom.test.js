@@ -1607,6 +1607,37 @@ test('dom: the hosted bar on the launcher marks ⌂ here, and a place with no la
   } finally { fixture().replaceChildren(); }
 });
 
+// A person's own machine (pageserve's place with machine set): its name alone,
+// its home page, its tools.
+const OWN = (current, launcher = {}) => ({
+  workspace: 'Court Mini',
+  home: '',
+  machine: true,
+  tools: ['diazo', 'cast'].map((name, i) => ({ name, href: `https://mini.example.ts.net:${8401 + i}/`, ...(name === current ? { current: true } : {}) })),
+  launcher: { href: 'https://mini.example.ts.net/', ...launcher },
+});
+
+test('dom: on your own machine the ▾ holds the lists, then the machine\'s name alone, ⌂ Home and its tools', async () => {
+  const b = bar({ brand: { name: 'diazo', href: '/' }, lists: LISTS, guideUrl: guideAt({ tool: 'diazo', tools: [], place: OWN('diazo') }) });
+  fixture().append(b.el);
+  try {
+    await b.place;
+    eq(brandMenu(b).slice(2), [
+      ['sep'],
+      ['head', 'Court Mini'],
+      ['item', '⌂ Home', 'https://mini.example.ts.net/', '_top', null, null],
+      ['item', 'diazo', 'https://mini.example.ts.net:8401/', '_top', 'page', 'here'],
+      ['item', 'cast', 'https://mini.example.ts.net:8402/', '_top', null, null],
+    ]);
+  } finally { fixture().replaceChildren(); }
+  const on = bar({ brand: { name: 'billet' }, guideUrl: guideAt({ tool: 'billet', tools: [], place: OWN(null, { current: true }) }) });
+  fixture().append(on.el);
+  try {
+    await on.place;
+    eq(brandMenu(on)[1], ['item', '⌂ Home', 'https://mini.example.ts.net/', '_top', 'page', 'here'], 'the home page marks ⌂ Home here');
+  } finally { fixture().replaceChildren(); }
+});
+
 // Inside cast's split page a tool's page is a frame, and the split's own bar
 // is the only bar: the framed bar is hidden whole, and the page's grid keeps
 // no empty row for it, in the kit's layout (bar, columns) and in a tool's own
