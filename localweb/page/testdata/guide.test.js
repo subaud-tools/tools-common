@@ -112,15 +112,17 @@ test('guide: Show me around only when the page registered a tour, on its own too
 test('openGuide: loads /api/kit/guide into a dialog, and Esc closes it', async () => {
   const real = window.fetch;
   const asked = [];
-  window.fetch = async url => { asked.push(String(url)); return new Response(JSON.stringify(data()), { headers: { 'Content-Type': 'application/json' } }); };
+  window.fetch = async url => { asked.push(String(url)); return new Response(JSON.stringify({ ...data(), tool: 'galley' }), { headers: { 'Content-Type': 'application/json' } }); };
   try {
     const s = await openGuide();
     eq(asked, ['/api/kit/guide']);
     const dlg = document.querySelector('.kit-guide-sheet[role="dialog"]');
-    assert(dlg && dlg.querySelector('.kit-guide-main h2').textContent === 'diazo');
+    assert(dlg && dlg.querySelector('.kit-guide-main h2').textContent === 'galley');
+    const focused = document.activeElement?.dataset.pick;
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert(!document.querySelector('.kit-guide-sheet'), 'closed');
     assert(s);
+    eq(focused, 'galley', 'focus on the tool shown');
   } finally {
     window.fetch = real;
   }

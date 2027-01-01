@@ -1,7 +1,7 @@
 import { test, eq, assert, fixture, focusEl } from './harness.js';
 import { sheet, confirm } from '/_kit/sheet.js';
 import { createKeys } from '/_kit/keys.js';
-import { h } from '/_kit/dom.js';
+import { h, textField } from '/_kit/dom.js';
 
 const press = (key, opts = {}, el = document.activeElement || document.body) => {
   const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts });
@@ -213,6 +213,34 @@ test('sheet: wide is 720px, its list scrolls and its button row stays in the win
 const tick = () => new Promise(r => setTimeout(r, 0));
 const actionBtn = c => c.el.querySelector('.kit-btns .kit-btn');
 const cancelBtn = c => [...c.el.querySelectorAll('.kit-btns .kit-btn')].find(b => b.textContent === 'Cancel');
+
+const form = () => [textField({ label: 'Folder' }).el, textField({ label: 'Name' }).el, h('p', { class: 'kit-field-hint' }, 'new')];
+const GO = [{ label: 'Start now', fill: true, run() {} }, { label: 'Cancel', run() {} }];
+
+test('sheet: a form stands 16px from its title and its buttons, more than its fields from each other; a question keeps 8px', () => {
+  const gap = (a, b) => Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+  for (const o of [{ body: form() }, { body: h('div', { class: 'kit-sheet-scroll' }, form()), wide: true }]) {
+    const s = sheet({ title: 'New work', actions: GO, ...o });
+    try {
+      const [head, foot, fields] = [s.el.querySelector('.kit-sheet-head'), s.el.querySelector('.kit-btns'), [...s.el.querySelectorAll('.kit-field')]];
+      const edge = s.el.querySelector('.kit-sheet-scroll') || s.el.querySelector('.kit-sheet-body');
+      eq([gap(head, fields[0]), gap(fields[0], fields[1]), gap(edge, foot)], [16, 10, 16], o.wide ? 'wide' : 'plain');
+    } finally { s.close(); }
+  }
+  const q = sheet({ title: 'Remove it?', body: h('p', null, 'x'), actions: GO });
+  try { eq(gap(q.el.querySelector('.kit-sheet-head'), q.el.querySelector('p')), 8); } finally { q.close(); }
+});
+
+test('sheet: a focused box in the part that scrolls shows its whole outline, and lines up with the title', () => {
+  const s = sheet({ title: 'New work', wide: true, body: h('div', { class: 'kit-sheet-scroll' }, form()), actions: GO });
+  try {
+    const scroll = s.el.querySelector('.kit-sheet-scroll'), box = scroll.querySelector('input').getBoundingClientRect(), r = scroll.getBoundingClientRect();
+    assert(box.left - r.left >= 1 && r.right - box.right >= 1, `room at the sides: ${box.left - r.left}px and ${r.right - box.right}px`);
+    const head = s.el.querySelector('.kit-sheet-head').getBoundingClientRect();
+    eq([box.left, box.right], [head.left, head.right]);
+    eq(scroll.scrollWidth, scroll.clientWidth, 'nothing scrolls sideways');
+  } finally { s.close(); }
+});
 
 test('confirm: opens with the title, body, action and Cancel, focus on the action', () => {
   const c = confirm({ title: 'Delete "a"?', body: 'It leaves the lists.', action: { label: 'Delete', tone: 'danger' }, run: () => Promise.resolve() });

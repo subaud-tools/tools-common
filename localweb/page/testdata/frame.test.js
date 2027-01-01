@@ -114,6 +114,10 @@ test('frame: settings with no left draws a left column for it', () => {
   clean();
   const f = frame(parts({ left: undefined, settings: { href: '/settings' } }));
   assert(f.left && f.left.querySelector('.kit-settings-foot a'), 'a left column holding the row');
+  mount(f);
+  const line = f.left.querySelector('.kit-settings-foot').getBoundingClientRect().top;
+  const bottom = f.left.querySelector('.kit-col-toggle').getBoundingClientRect().bottom;
+  assert(line > bottom, `Settings at ${line}, toggle ends at ${bottom}`);
 });
 
 test('frame: the toggle folds its side and says so', () => {
