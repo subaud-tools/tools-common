@@ -9,6 +9,7 @@ tags and PRs.
 ### Added
 - Split page: on a touch screen, a row of keys sits under the terminal: Esc, Ctrl, Tab and the arrows. Ctrl stays lit for one key, so Ctrl, then c, sends Ctrl-C. The row stays above the on-screen keyboard, with the line you type on above it. With a mouse nothing changes. Tools need no change beyond taking this version.
 - Split page: a swipe up or down in the terminal scrolls it, as a mouse wheel does. Before, a swipe did nothing.
+- `localweb.Config.Page` and `pageserve.Options.Page`: a tool sees each request for one of its page's files before it is served, and can answer it itself, such as with a redirect. Left out, every file is served as before.
 
 ## 0.225.0
 
