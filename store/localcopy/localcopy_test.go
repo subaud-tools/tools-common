@@ -98,6 +98,8 @@ func wantCalls(t *testing.T, srv *storetest.Server, what string, want map[wire.S
 // restarted copy answers its first read, one for a write, two for a
 // printed file (its put, and the follower's fetch of its bytes).
 func TestTheCallBudget(t *testing.T) {
+	// Slow enough that a busy device's own work never takes as long as a call.
+	const delay = 500 * time.Millisecond
 	srv := storetest.NewServer(t, storetest.Delay(delay))
 	path := filepath.Join(t.TempDir(), "diazo.db")
 	st := filled(t, srv, path)
