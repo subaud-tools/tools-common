@@ -109,6 +109,18 @@ test('guide: Show me around only when the page registered a tour, on its own too
   assert(!guideView(data()).querySelector('.kit-guide-tour'), 'not without a tour');
 });
 
+test('openGuide: on a tool folded under Also installed, the fold opens and the focus is on it', async () => {
+  const real = window.fetch;
+  window.fetch = async () => new Response(JSON.stringify({ ...data(), tool: 'sift' }), { headers: { 'Content-Type': 'application/json' } });
+  try {
+    const s = await openGuide();
+    try {
+      assert(s.el.querySelector('.kit-guide-also').open, 'the fold is open');
+      eq(document.activeElement?.dataset.pick, 'sift');
+    } finally { s.close(); }
+  } finally { window.fetch = real; }
+});
+
 test('openGuide: loads /api/kit/guide into a dialog, and Esc closes it', async () => {
   const real = window.fetch;
   const asked = [];
