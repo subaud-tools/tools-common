@@ -226,10 +226,29 @@ func (c *scratch) start() (pageserve.Entry, error) {
 		case <-time.After(20 * time.Millisecond):
 		}
 		if e, err := c.live.Running(); err == nil {
-			return e, nil
+			return e, c.onMachine(e)
 		}
 	}
 	return pageserve.Entry{}, fmt.Errorf("serve wrote no entry in %v: %s", startWait, p.log())
+}
+
+// onMachine says whether e advertises the address Server.Machine gives the
+// tool, with no token in its link.
+func (c *scratch) onMachine(e pageserve.Entry) error {
+	if c.s.Machine == nil {
+		return nil
+	}
+	want := localweb.PublicOrigin(c.s.Tool)
+	if want == "" {
+		return fmt.Errorf("Server.Machine has no address for %s", c.s.Tool)
+	}
+	if e.Base != want {
+		return fmt.Errorf("on a person's own machine serve advertises %s, want %s", e.Base, want)
+	}
+	if strings.Contains(e.URL, e.Token) {
+		return errors.New("on a person's own machine serve's link has its token")
+	}
+	return nil
 }
 
 // stop asks serve to stop, the way a tool's channel does, and waits for it.

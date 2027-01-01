@@ -64,7 +64,8 @@ func OwnMachine() (Machine, bool) {
 }
 
 // WriteMachine writes m to MachineFile (0600), refusing what OwnMachine would
-// not read. A running tool has the address it started with until it restarts.
+// not read. Restart the running tools after it: each advertises the address it
+// started with, and knows the others' from the file.
 func WriteMachine(m Machine) error {
 	m, err := m.checked()
 	if err != nil {
@@ -77,7 +78,8 @@ func WriteMachine(m Machine) error {
 	return tools.WriteFileAtomic(MachineFile(), append(b, '\n'), 0o600)
 }
 
-// RemoveMachine removes MachineFile; a missing one is no error.
+// RemoveMachine removes MachineFile; a missing one is no error. Restart the
+// running tools after it, as after WriteMachine.
 func RemoveMachine() error {
 	if err := os.Remove(MachineFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
