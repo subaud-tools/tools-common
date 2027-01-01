@@ -125,6 +125,9 @@ func TestAHiddenToolIsOffTheList(t *testing.T) {
 	if got := localweb.PublicOrigin("muda"); got != "https://mini.example.ts.net:8406" {
 		t.Errorf("muda's address is %q, want it kept", got)
 	}
+	if got, ok := localweb.PublicTool("https://mini.example.ts.net:8406/"); !ok || got != "muda" {
+		t.Errorf("muda's page is taken as %q %v, want muda", got, ok)
+	}
 }
 
 // switchOf is place(tool)'s switch on a hosted machine as name, name*, name
