@@ -2316,5 +2316,9 @@ test('filterRow: on a phone the next label clears the pills above it', async () 
   const [a, b] = ['Projects', 'Tools'].map(label => filterRow({ label, items: projects, chosen: [], onToggle() {} }));
   doc.body.append(a, b);
   const gap = b.querySelector('.kit-label').getBoundingClientRect().top - a.querySelector('.kit-index-rows').getBoundingClientRect().bottom;
-  assert(gap >= 16, `${gap}px between filters`);
+  eq(gap, 16, 'between filters');
+  // What a page puts under a filter of its own stays as close as it puts it.
+  const chip = h('p', { style: 'margin: 0' }, '+ filter');
+  a.after(chip);
+  eq(chip.getBoundingClientRect().top - a.querySelector('.kit-index-rows').getBoundingClientRect().bottom, 0, 'under the pills');
 });

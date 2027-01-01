@@ -454,9 +454,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    the bar at every width. The dot says who it waits on: you (signal), the
    agent (agent), nobody. */
 .kit-also { display: flex; align-items: center; flex: none; }
-/* One fixed width, so the bar never moves as the count changes. */
+/* One fixed width, so the bar never moves as the count changes: room for
+   "99 need you" in any monospace face, and 38px for the dot, gap, padding and edge. */
 .kit-also-btn {
-  display: inline-flex; align-items: center; gap: 7px; width: 16ch; white-space: nowrap; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 7px; width: calc(11ch + 38px); white-space: nowrap; overflow: hidden;
   font: 12.5px var(--kit-mono); color: var(--kit-muted); background: transparent;
   border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 10px; cursor: pointer;
 }
@@ -2112,8 +2113,9 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
   color: var(--kit-muted); cursor: default;
 }
 @media (width <= 640px) {
-  .kit-filter-row { padding: 0 12px 16px; }
-  .kit-filter-row:first-child { padding-top: 16px; } /* the first label where it is at every width */
+  .kit-filter-row { padding: 0 12px; }
+  /* the first label where it is at every width, and the next as far from the pills above it */
+  .kit-filter-row:first-child, .kit-filter-row + .kit-filter-row { padding-top: 16px; }
   .kit-filter-row > .kit-label { margin: 0 0 4px; }
   .kit-filter-row .kit-index-rows { flex-direction: row; flex-wrap: wrap; gap: 4px; }
   .kit-filter-row .kit-index-row { border: 1px solid var(--kit-line); background: var(--kit-card); }
