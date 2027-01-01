@@ -81,11 +81,14 @@ func place(tool string) *Place {
 }
 
 // machinePlace is a person's own machine's place for a page of tool: its tools
-// in its file's order, and no billet home, so nothing listens for billet's
-// asks.
+// in its file's order, less the hidden ones that aren't tool, and no billet
+// home, so nothing listens for billet's asks.
 func machinePlace(m localweb.Machine, tool string) *Place {
 	p := &Place{Workspace: m.Name, Launcher: &Launcher{Href: m.Home + "/"}, Machine: true}
 	for _, t := range m.Tools {
+		if t.Hidden && t.Name != tool {
+			continue
+		}
 		p.Tools = append(p.Tools, PlaceTool{Name: t.Name, Href: t.Origin + "/", Current: t.Name == tool})
 	}
 	return p

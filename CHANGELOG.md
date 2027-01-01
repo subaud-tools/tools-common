@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.224.0
+
+### Added
+- `localweb.MachineTool.Hidden`: on a person's own machine, a tool taken off the home page is off the bar's ▾ list too. Its address stays, and its own page still lists it.
+
 ## 0.223.0
 
 ### Fixed
