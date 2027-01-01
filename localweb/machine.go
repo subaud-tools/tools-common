@@ -33,6 +33,8 @@ type Machine struct {
 type MachineTool struct {
 	Name   string `json:"name"`
 	Origin string `json:"origin"`
+	// Hidden leaves the tool out of the bar's list. Its address stays as it is.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // machineV is the one version of machine.json this build reads.

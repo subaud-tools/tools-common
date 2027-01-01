@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,6 +101,32 @@ func TestTheGuideNamesYourOwnMachine(t *testing.T) {
 	t.Setenv(localweb.PublicDomainEnv, "ws.billet.subaud.io")
 	if p := place("diazo"); p == nil || p.Machine || p.Workspace != "ws" || p.Home != "https://billet.subaud.io/?w=ws" {
 		t.Fatalf("with PAGE_PUBLIC_DOMAIN too: %+v, want billet's place", p)
+	}
+}
+
+// A tool taken off the machine's home page is off every page's list too, but for the page
+// of that tool itself: it names where it is. Its address stays.
+func TestAHiddenToolIsOffTheList(t *testing.T) {
+	ownMachine(t,
+		localweb.MachineTool{Name: "diazo", Origin: "https://mini.example.ts.net:8401"},
+		localweb.MachineTool{Name: "muda", Origin: "https://mini.example.ts.net:8406", Hidden: true})
+	names := func(tool string) (got []string) {
+		for _, t := range place(tool).Tools {
+			got = append(got, t.Name)
+		}
+		return got
+	}
+	if got := names("diazo"); !slices.Equal(got, []string{"diazo"}) {
+		t.Errorf("diazo's page lists %v, want diazo alone", got)
+	}
+	if got := names("muda"); !slices.Equal(got, []string{"diazo", "muda"}) {
+		t.Errorf("muda's own page lists %v, want diazo and muda", got)
+	}
+	if got := localweb.PublicOrigin("muda"); got != "https://mini.example.ts.net:8406" {
+		t.Errorf("muda's address is %q, want it kept", got)
+	}
+	if got, ok := localweb.PublicTool("https://mini.example.ts.net:8406/"); !ok || got != "muda" {
+		t.Errorf("muda's page is taken as %q %v, want muda", got, ok)
 	}
 }
 
