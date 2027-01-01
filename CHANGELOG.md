@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.223.0
+
+### Fixed
+- Page kit, `railTabs`: the right column's tabs stay in sight while a long tab scrolls under them, level with the column's hide button, which stayed already. Before, they scrolled away, and a reader at the end of a long thread had to scroll all the way up to reach another tab. Another tab opens at its top, and a row scrolled to stops under the tabs. Tools need no change beyond taking this version.
+
 ## 0.222.0
 
 ### Changed
