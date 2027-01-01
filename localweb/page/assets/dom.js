@@ -279,9 +279,10 @@ export function bar(o) {
     more.close();
   };
   // Inside a frame (cast's split page, whose own bar has the rest) the header
-  // is its sections alone (data-framed, kit.css), as a row or the menu. With
-  // fewer than two shown it is hidden whole; kit.css keeps it a grid row of
-  // no height in a .kit-app, so the page's rows after it stay where they are.
+  // is its sections, as a row or the menu, and its main button with the ▾
+  // (data-framed, kit.css). With fewer than two sections shown it is hidden
+  // whole; kit.css keeps it a grid row of no height in a .kit-app, so the
+  // page's rows after it stay where they are.
   const framed = window.self !== window.top;
   const bare = () => framed && (!sectionsShown || sections.length < 2);
   const el = h('header', { class: 'kit-bar', hidden: bare(), 'data-framed': framed ? '' : null },

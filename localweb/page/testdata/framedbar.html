@@ -6,11 +6,17 @@
 <!-- dom.test.js frames this page: the kit's bar drawn inside a frame, from
      the guide answer in ?guide= (a data: URL), at the top of a .kit-app grid
      as a page lays it out: with ?rows=4, diazo's (bar, band, a strip, the
-     columns), else the kit's own (bar, the columns). -->
+     columns), else the kit's own (bar, the columns). barfold.test.js gives
+     it sections (?sections=, labels joined by commas) and a main button with
+     one more way (?primary=, its label). -->
 <script type="module">
 import { bar } from '/_kit/dom.js';
 const q = new URLSearchParams(location.search);
-const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: q.get('guide') });
+const b = bar({ brand: { name: 'diazo', href: '/' }, guideUrl: q.get('guide'), status: 'all quiet',
+  sections: (q.get('sections') || '').split(',').filter(Boolean).map(label => ({ id: label.toLowerCase(), label })),
+  primary: q.get('primary') ? { label: q.get('primary'), run() {}, more: [{ label: 'Save only', run() {} }] } : null });
+b.setLive('live');
+window.bar = b;
 const app = document.createElement('div');
 app.className = q.get('rows') === '4' ? 'kit-app rows4' : 'kit-app';
 app.append(b.el);

@@ -670,10 +670,10 @@ async function framedBar(w, sections) {
   return { win, b, picked, seen };
 }
 
-test('bar: inside a frame it shows its sections alone, each with its walk hook; one with fewer than two, or none shown, stays hidden', async () => {
+test('bar: inside a frame it shows its sections and its main button, each section with its walk hook; one with fewer than two, or none shown, stays hidden', async () => {
   const { b, seen } = await framedBar(HALF[0], SECTIONS);
   assert(!b.el.hidden && b.el.getBoundingClientRect().height > 0, 'the bar shows');
-  eq(seen(), SECTIONS.map(s => s.label), 'the sections and nothing else');
+  eq(seen(), [...SECTIONS.map(s => s.label), 'Update all'], 'the sections, the main button and nothing else');
   eq([...b.el.querySelectorAll('.kit-bar-sections button')].map(e => e.dataset.walk), SECTIONS.map(s => `section-${s.id}`));
   b.setSectionsShown(false);
   assert(b.el.hidden, 'its sections put away');
@@ -686,7 +686,7 @@ test('bar: inside a frame it shows its sections alone, each with its walk hook; 
 
 test('spotlight: framed sections that don\'t fit are a menu, whose button is ringed until it is open, then the section in it', async () => {
   const { win, b, picked, seen } = await framedBar(260, SECTIONS);
-  eq(seen(), ['Configured ▾'], 'one button');
+  eq(seen(), ['Configured ▾', 'Update all'], 'one button for the sections, and the main button');
   const d = done();
   await win.kit.spotlight(step({ tool: 'kempt', walk: 'section-update', title: 'Press Update.' }));
   const ring = win.document.querySelector('.kit-spot-ring');

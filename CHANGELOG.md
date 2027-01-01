@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.220.0
+
+### Changed
+- `bar` inside a frame shows its main button, with the button's ▾, beside its sections; it showed the sections alone. Where both don't fit, the sections become their menu. A framed page with no main button, or with fewer than two sections, looks as before. Tools need no change beyond taking this version.
+
 ## 0.219.0
 
 ### Changed
