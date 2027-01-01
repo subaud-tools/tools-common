@@ -56,8 +56,7 @@ type Options struct {
 	Progress func(items int)
 	// Wait is how long Open waits for a store that another process of the
 	// tool holds, such as one still stopping after an update. Zero refuses at
-	// once. Each lock Open takes has the whole of it, and a store this process
-	// holds itself is waited for too.
+	// once. A store this process holds itself is waited for too.
 	Wait time.Duration
 	// Local configures the local backend; Billet the billet backend.
 	Local  local.Options
@@ -316,7 +315,7 @@ func moveOldCopy(ctx context.Context, tool wire.Tool, localPath, cp string, f lo
 	if ok, err := exists(localPath); err != nil || !ok {
 		return
 	}
-	unlock, err := lockTool(ctx, tool, localPath, opts.Wait)
+	unlock, err := lockTool(ctx, tool, localPath, 0)
 	if err != nil {
 		return
 	}

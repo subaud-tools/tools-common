@@ -8,19 +8,14 @@ import (
 
 // Compress sends next's answers to GET gzipped when the request takes gzip:
 // those with status 200 whose Content-Type is text, JavaScript, JSON or SVG and
-// which have no Content-Encoding yet. Every other answer passes as it is. The
-// whole answer is compressed, so a Range header is dropped from a request that
-// takes gzip. It holds back what is written until there is enough to send, so
-// it is not for event streams.
+// which have no Content-Encoding yet. Every other answer passes as it is, and so
+// does any to a request for a Range. It holds back what is written until there
+// is enough to send, so it is not for event streams.
 func Compress(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || !takesGzip(r.Header) {
+		if r.Method != http.MethodGet || r.Header.Get("Range") != "" || !takesGzip(r.Header) {
 			next.ServeHTTP(w, r)
 			return
-		}
-		if r.Header.Get("Range") != "" {
-			r = r.Clone(r.Context())
-			r.Header.Del("Range")
 		}
 		c := &compressor{ResponseWriter: w}
 		next.ServeHTTP(c, r)

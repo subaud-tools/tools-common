@@ -15,7 +15,7 @@ tags and PRs.
 ## store 0.29.0
 
 ### Added
-- `join.Options.Wait`: how long `Open` waits for a store that another process of the tool still holds, such as the old one stopping after an update. It tries every 100 ms until it has the store, the time has passed or the context ends, and then refuses with the same words as before. Zero refuses at once, as before.
+- `join.Options.Wait`: how long `Open` waits for a store that another process of the tool still holds, such as the old one stopping after an update. It tries every 100 ms until it has the store, and once the time has passed refuses with the same words as before. Zero refuses at once, as before.
 
 ## 0.225.0
 
