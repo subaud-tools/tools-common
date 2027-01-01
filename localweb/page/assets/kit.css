@@ -153,6 +153,10 @@ code { font: .88em var(--kit-mono); }
   margin-bottom: calc(var(--kit-gap-tight) - var(--kit-gap)); overflow-wrap: anywhere;
   font: 650 var(--kit-size-body)/1.4 var(--kit-sans); letter-spacing: 0; text-transform: none; color: var(--kit-fg);
 }
+/* a form stands further from its title and its buttons than its fields do from
+   each other (10px) */
+.kit-sheet > .kit-sheet-head:has(+ .kit-sheet-body .kit-field) { margin-bottom: calc(var(--kit-pad-x) - var(--kit-gap)); }
+.kit-sheet > .kit-sheet-body:has(.kit-field) + .kit-btns { margin-top: calc(var(--kit-pad-x) - var(--kit-gap)); }
 .kit-sheet-body { font-size: 15px; }
 .kit-sheet-body > :first-child { margin-top: 0; }
 .kit-sheet-body > :last-child { margin-bottom: 0; }
@@ -174,6 +178,8 @@ code { font: .88em var(--kit-mono); }
 .kit-sheet-wide > .kit-sheet-body:has(.kit-sheet-scroll),
 .kit-sheet-wide > .kit-sheet-body :has(.kit-sheet-scroll) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .kit-sheet-wide .kit-sheet-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* room at a form's sides for a focused box's outline, which overflow cuts off */
+.kit-sheet-wide .kit-sheet-scroll:has(.kit-field) { padding-inline: 2px; margin-inline: -2px; }
 
 /* the repo picker (repopick.js): the search, owner chips, the tick-all line
    with the count chosen, the rows (a wide sheet's kit-sheet-scroll), the
@@ -448,9 +454,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    the bar at every width. The dot says who it waits on: you (signal), the
    agent (agent), nobody. */
 .kit-also { display: flex; align-items: center; flex: none; }
-/* One fixed width, so the bar never moves as the count changes. */
+/* One fixed width, so the bar never moves as the count changes: room for
+   "99 need you" in any monospace face, and 38px for the dot, gap, padding and edge. */
 .kit-also-btn {
-  display: inline-flex; align-items: center; gap: 7px; width: 22ch; white-space: nowrap; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 7px; width: calc(11ch + 38px); white-space: nowrap; overflow: hidden;
   font: 12.5px var(--kit-mono); color: var(--kit-muted); background: transparent;
   border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 4px 10px; cursor: pointer;
 }
@@ -581,6 +588,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
     mask-image: linear-gradient(to right, transparent, #000 var(--edge-start), #000 calc(100% - var(--edge-end)), transparent);
     animation: kit-edges linear both; animation-timeline: scroll(self inline);
   }
+  /* The fade would mask a pop-out too: it opens outside the row. */
+  .kit-band-under > .kit-stages:has(.kit-tip-at:hover, .kit-tip-at.show) { mask-image: none; }
 }
 /* the band's second line is one fixed-height row that scrolls sideways, at
    every width: its bar stays on one line, as long as its stages */
@@ -595,7 +604,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    wide page, a compact picker on a phone */
 .kit-band-sort { display: flex; align-items: center; }
 .kit-band-sort > .kit-sort { margin: 0; flex-wrap: nowrap; }
-.kit-band-sort > .kit-field { margin: 0; width: 112px; }
+.kit-band-sort > .kit-field { margin: 0; width: 132px; }
+.kit-band-group > .kit-field { width: 112px; }
 .kit-band-sort > .kit-pick-compact { display: none; }
 /* a list's groupings (sortedList's groupings): the group switch, then the
    sort switch, on one line in the band's sort place */
@@ -1316,6 +1326,8 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 /* the left column's foot (frame.js settings): the ⚙ Settings row under a
    rule, after everything the page draws in the column; a link row reads as
    the button rows above it */
+/* With nothing above it, the rule must clear the column's ‹. */
+.kit-col-main:empty + .kit-settings-foot { margin-top: 48px; }
 .kit-settings-foot { margin: 24px 12px 0; padding: 12px 0 8px; border-top: 1px solid var(--kit-line); }
 /* on Settings, the section shown above it is the one that looks chosen */
 .kit-col-main:has(.kit-index-row.on) + .kit-settings-foot .kit-index-row.on { background: none; }
@@ -1884,7 +1896,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    box would land in is outlined. */
 .kit-boxes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .kit-tile { border: 1px solid var(--kit-line); border-radius: var(--kit-radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.kit-tile > .kit-sub { flex: 1; margin: 0; }
+.kit-tile > .kit-sub { flex: 1; margin: 0; color: var(--kit-muted); }
 .kit-tile-head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
 .kit-tile-foot { display: flex; gap: 8px; align-items: center; }
 .kit-tile-foot > .kit-meta { flex: 1; padding: 0; }
@@ -2102,7 +2114,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 }
 @media (width <= 640px) {
   .kit-filter-row { padding: 0 12px; }
-  .kit-filter-row:first-child { padding-top: 16px; } /* the first label where it is at every width */
+  /* the first label where it is at every width, and the next as far from the pills above it */
+  .kit-filter-row:first-child, .kit-filter-row + .kit-filter-row { padding-top: 16px; }
   .kit-filter-row > .kit-label { margin: 0 0 4px; }
   .kit-filter-row .kit-index-rows { flex-direction: row; flex-wrap: wrap; gap: 4px; }
   .kit-filter-row .kit-index-row { border: 1px solid var(--kit-line); background: var(--kit-card); }

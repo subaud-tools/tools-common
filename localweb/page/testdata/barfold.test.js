@@ -356,3 +356,10 @@ test('bar fold: framed with no main button the bar is its sections, a row for as
     assert(one.b.el.hidden && one.b.el.getBoundingClientRect().height === 0, 'one section: no bar');
   } finally { fixture().replaceChildren(); }
 });
+
+test('bar: the needs-you count fits without a long tail of empty space', async () => {
+  const { b } = await itemPage(1280);
+  const words = b.el.querySelector('.kit-also-text');
+  const spare = words.parentElement.getBoundingClientRect().right - words.getBoundingClientRect().right;
+  assert(words.scrollWidth <= words.clientWidth && spare <= 18, `${spare}px after ${words.textContent}`);
+});
