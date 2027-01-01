@@ -224,7 +224,7 @@ export function bar(o) {
 
   const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
   // The brand's ▾, right after it: a menu of the tool's own lists (o.lists),
-  // then, on a hosted machine, the workspace's ⌂ and its tools, this one
+  // then, on a hosted machine or a person's own, its ⌂ and its tools, this one
   // marked here. With neither there is no ▾ and the brand is as it was.
   const brandMenu = h('span', { class: 'kit-bar-brand-menu', hidden: true });
   const drawBrandMenu = placeItems => {
@@ -250,10 +250,12 @@ export function bar(o) {
   const place = guide.then(d => {
     const p = d && d.place;
     if (!p || window.self !== window.top) return;
-    // The workspace links to its start page on billet, as its name on the bar did.
-    const items = [p.home ? { label: `${p.workspace} workspace`, href: p.home, target: '_top', action: 'kit-workspace' } : { heading: `${p.workspace} workspace` }];
+    // The workspace links to its start page on billet, as its name on the bar
+    // did. A person's own machine is headed by its name alone, over its home page.
+    const items = [p.machine ? { heading: p.workspace } : p.home ? { label: `${p.workspace} workspace`, href: p.home, target: '_top', action: 'kit-workspace' } : { heading: `${p.workspace} workspace` }];
     const l = p.launcher;
-    if (l && l.href) items.push({ label: l.current ? here('⌂ Workspace tools') : '⌂ Workspace tools', href: l.href, target: '_top', current: !!l.current, action: 'kit-launcher' });
+    const home = p.machine ? '⌂ Home' : '⌂ Workspace tools';
+    if (l && l.href) items.push({ label: l.current ? here(home) : home, href: l.href, target: '_top', current: !!l.current, action: 'kit-launcher' });
     for (const t of p.tools || []) items.push({ label: t.current ? here(t.name) : t.name, href: t.href, target: '_top', current: !!t.current, action: 'kit-tool' });
     drawBrandMenu(items);
   });

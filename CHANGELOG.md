@@ -4,6 +4,14 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.221.0
+
+### Added
+- `localweb`: the addresses of a person's own machine, for opening its tools' pages from their other devices. `machine.json` in the subaud config folder holds the machine's name, its home page and each tool's address, which can have a port (`Machine`, `MachineFile`, `OwnMachine`, `WriteMachine`, `RemoveMachine`). With the file, `PublicOrigin` and `PublicTool` answer from it, `pageserve.PageURL` and a serve's entry give links with no `?t=` token, and the guide's place (`Place.Machine`) heads the brand's ▾ with the machine's name, over ⌂ Home. `PublicDomain` stays empty there. `PAGE_PUBLIC_DOMAIN` wins when both are set, and with neither nothing changes.
+- `localweb`: `AwayHeader` (`X-Subaud-Away`) and `Away(r)` say that a request came from another device than the machine itself.
+- splitpage: `Place.Machine`, for a host on a person's own machine; the ▾ is drawn as the kit's.
+- `pageserve/conformance`: `Server.Machine` checks a tool with a `machine.json`.
+
 ## 0.220.0
 
 ### Changed

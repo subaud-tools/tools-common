@@ -1173,6 +1173,19 @@ if (phone) {
     await post('/api/split/close', { session: 'asks', id: (await tabs_('asks')).tabs[0].id });
   });
 
+  test('on your own machine the ▾ has the machine\'s name alone, ⌂ Home and the tools, and nothing asks billet\'s feed', async () => {
+    await load('/?session=machine');
+    await until(() => brandMore(), 'the place is drawn');
+    const rows = await openMenu();
+    const want = [['head', 'Court Mini'], ['⌂ Home', 'https://mini.example.test/', '_top', null], ...['diazo', 'cast', 'galley'].map((n) => [n, tool[n], '_top', n === 'cast' ? 'here' : null])];
+    assert(JSON.stringify(rows) === JSON.stringify(want), `the ▾: ${JSON.stringify(rows)}`);
+    closeMenu();
+    await sleep(300);
+    const asked = win().performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.includes('/_billet/') || u.endsWith('/_kit/asks.js'));
+    assert(asked.length === 0, `asked ${asked.join(', ')}`);
+    assert(!doc().querySelector('.kit-sheet'), 'a sheet opened');
+  });
+
   // Last: a page whose billet sign-in ended stays that way.
   test('when billet’s sign-in ends, the bar says so once, the terminal keeps its output, and Sign in moves the whole tab', async () => {
     // A split page with no billet home (session s1's is "/") ignores every kit.signin.
