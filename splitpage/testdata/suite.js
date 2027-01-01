@@ -382,6 +382,68 @@ if (phone) {
     closeTerm().click();
     await until(() => splitOpen() && near(rect('term').width, 400), `the split at ${rect('term').width}, want 400`);
   });
+
+  // The row of keys, as a mouse (coarse: false) or a touch screen (coarse:
+  // true) draws it, whatever the host's own pointer: the page's split.css with
+  // its (pointer: coarse) rules made to hold or never to.
+  let sheet;
+  async function pointer(coarse) {
+    const css = (await (await fetch('/split.css')).text()).replaceAll('(pointer: coarse)', coarse ? 'all' : 'not all');
+    const next = Object.assign(doc().createElement('style'), { textContent: css });
+    (sheet ?? doc().querySelector('link[href="split.css"]')).replaceWith(next);
+    sheet = next;
+  }
+  const keys = () => [...doc().querySelectorAll('#term-keys button')];
+  const key = (name) => keys().find((b) => b.textContent === name);
+  const box = () => doc().querySelector('.xterm-helper-textarea');
+  // tap presses a key as a finger does, and says whether the press may move
+  // the focus.
+  function tap(name) {
+    const moves = ['pointerdown', 'mousedown'].filter((type) =>
+      key(name).dispatchEvent(new (win().PointerEvent)(type, { bubbles: true, cancelable: true })));
+    key(name).click();
+    return moves;
+  }
+
+  test('with a mouse the keys take no room, and on a touch screen all seven are in one line inside the terminal', async () => {
+    await until(() => split().canSend(), 'the replay is written');
+    for (const width of [1280, 390]) {
+      await pointer(false);
+      frame.style.width = `${width}px`;
+      await until(() => pageWidth() === width && shows('divider') === (width === 1280), `the page is ${width}px`);
+      if (!shows('term')) termToggle().click();
+      await until(() => shows('term') && fitsPanel(split().term), 'the terminal fits');
+      assert(rect('term-keys').height === 0 && near(rect('term-screen').bottom, rect('term').bottom), `${width}: the keys take room with a mouse`);
+      const rows = split().term.rows;
+      await pointer(true);
+      await until(() => split().term.rows < rows && fitsPanel(split().term), `${width}: the terminal has fewer rows`);
+      assert(keys().map((b) => b.textContent).join(' ') === 'Esc Ctrl Tab ← ↑ ↓ →', `the keys: ${keys().map((b) => b.textContent)}`);
+      const t = rect('term');
+      const top = keys()[0].getBoundingClientRect().top;
+      for (const b of keys()) {
+        const r = b.getBoundingClientRect();
+        assert(r.width >= 44 && r.height >= 44, `${width}: ${b.textContent} is ${r.width} x ${r.height}`);
+        assert(r.top === top && r.left >= t.left && r.right <= t.right && r.bottom <= t.bottom, `${width}: ${b.textContent} at ${r.left}..${r.right}, ${r.top}..${r.bottom}`);
+      }
+    }
+  });
+
+  test('the keys send what they say, Ctrl for one key, and a press leaves the focus where it was', async () => {
+    const before = await input();
+    box().focus();
+    let moves = [...tap('Esc'), ...tap('Ctrl')];
+    assert(key('Ctrl').getAttribute('aria-pressed') === 'true', 'Ctrl is not lit');
+    split().term.input('c');
+    assert(key('Ctrl').getAttribute('aria-pressed') === 'false', 'Ctrl stays lit after a character');
+    assert(doc().activeElement === box(), 'a key took the focus from the terminal');
+    box().blur();
+    moves = [...moves, ...tap('↑')];
+    assert(doc().activeElement !== box(), 'a key gave the terminal the focus');
+    assert(moves.length === 0, `a press may move the focus: ${moves}`);
+    await until(async () => (await input()).length >= before.length + 5, 'the keys arrive');
+    const got = (await input()).slice(before.length);
+    assert(got === '\x1b\x03\x1b[A', `sent ${JSON.stringify(got)}`);
+  });
 } else if (restart) {
   test('holds input until the replay is written', async () => {
     await pageReady();

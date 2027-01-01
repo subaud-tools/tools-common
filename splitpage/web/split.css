@@ -111,12 +111,53 @@ body {
   background: #333;
 }
 
-/* xterm opens here, and is fitted to it. */
+/* xterm opens here, and is fitted to it. A swipe is the page's own (swipe.ts). */
 #term-screen {
   flex: 1;
   min-height: 0;
   position: relative;
   overflow: hidden;
+  touch-action: none;
+}
+
+/* The keys a touch screen's keyboard lacks, in one row under the terminal. */
+#term-keys {
+  flex: none;
+  display: none;
+  gap: 6px;
+  padding: 6px;
+  background: #1a1a1a;
+  border-top: 1px solid #333;
+}
+
+@media (pointer: coarse) {
+  #term-keys {
+    display: flex;
+  }
+}
+
+#term-keys button {
+  flex: 1 1 0;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: #eee;
+  font: 14px var(--kit-mono);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#term-keys button:active {
+  background: #555;
+}
+
+#term-keys button[aria-pressed='true'] {
+  background: var(--kit-signal);
+  border-color: var(--kit-signal);
+  color: var(--kit-signal-ink);
 }
 
 /* Above xterm's layers, along the bottom so the last output stays readable. */

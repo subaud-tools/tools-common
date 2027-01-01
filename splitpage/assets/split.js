@@ -14261,6 +14261,14 @@ function goesBySelf(o2) {
   return o2.whole && o2.tabs === 0 && !o2.typed;
 }
 
+// swipe.ts
+var linesPerStep = 5;
+function steps(from, to, lineHeight) {
+  const step = lineHeight * linesPerStep;
+  const n = Math.trunc((from - to) / step) || 0;
+  return { steps: n, from: from - n * step };
+}
+
 // stream.ts
 var field = (frame, name) => new RegExp(`^${name}: ?(.*)$`, "m").exec(frame)?.[1];
 var SocketStream = class {
@@ -14472,6 +14480,24 @@ function startTabs(session2, socket, changed) {
   return { list: () => current, from, take: (l2) => render(l2), fresh, listen, end };
 }
 
+// touchkeys.ts
+var arrows = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" };
+function keyData(key, o2) {
+  if (key === "Esc") return "\x1B";
+  if (key === "Tab") return "	";
+  if (o2.ctrl) return `\x1B[1;5${arrows[key]}`;
+  return `\x1B${o2.application ? "O" : "["}${arrows[key]}`;
+}
+function typed(data) {
+  if (data.startsWith("\x1B")) return { data, ctrl: true };
+  if (data === " ") return { data: "\0", ctrl: false };
+  if (/^[@-_a-z]$/.test(data)) return { data: String.fromCharCode(data.charCodeAt(0) & 31), ctrl: false };
+  return { data, ctrl: false };
+}
+function shortHeight(v3, innerHeight2, focused) {
+  return focused && v3.scale === 1 && v3.height < innerHeight2 ? v3.height : null;
+}
+
 // entry.ts
 var fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
 var encoder = new TextEncoder();
@@ -14642,6 +14668,58 @@ function apply(next) {
   draw();
   if (!was && termShows(state)) termShown();
 }
+function keepAboveKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  let focused = false;
+  const fitPage = () => {
+    const height = shortHeight(view, innerHeight, focused);
+    body.style.height = height === null ? "" : `${height}px`;
+    if (height !== null) scrollTo(0, 0);
+  };
+  const term = document.getElementById("term");
+  for (const type of ["focusin", "focusout"]) {
+    term.addEventListener(type, () => {
+      focused = type === "focusin";
+      fitPage();
+    });
+  }
+  view.addEventListener("resize", fitPage);
+  view.addEventListener("scroll", fitPage);
+}
+function startSwipe(term) {
+  const panel = document.getElementById("term-screen");
+  let from = null;
+  const start = (ev) => {
+    from = ev.touches.length === 1 ? ev.touches[0].clientY : null;
+  };
+  for (const type of ["touchstart", "touchend", "touchcancel"]) panel.addEventListener(type, start, { passive: true });
+  panel.addEventListener(
+    "touchmove",
+    (ev) => {
+      const finger = ev.touches[0];
+      const screen = panel.querySelector(".xterm-screen");
+      if (from === null || !finger || !screen) return;
+      const moved = steps(from, finger.clientY, screen.clientHeight / term.rows);
+      from = moved.from;
+      if (moved.steps === 0) return;
+      ev.preventDefault();
+      for (let i8 = 0; i8 < Math.abs(moved.steps); i8++) {
+        screen.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaY: Math.sign(moved.steps) * linesPerStep,
+            deltaMode: WheelEvent.DOM_DELTA_LINE,
+            clientX: finger.clientX,
+            clientY: finger.clientY,
+            bubbles: true,
+            cancelable: true
+          })
+        );
+      }
+    },
+    { passive: false }
+  );
+}
 function startTerminal() {
   const term = new Dl({
     fontFamily,
@@ -14687,7 +14765,32 @@ function startTerminal() {
     }
     return handleKey(ev, send);
   });
-  term.onData(send);
+  const keys = document.getElementById("term-keys");
+  const ctrlKey = keys.querySelector("[aria-pressed]");
+  let ctrl = false;
+  const lightCtrl = (on3) => {
+    ctrl = on3;
+    ctrlKey.setAttribute("aria-pressed", String(on3));
+  };
+  for (const type of ["pointerdown", "mousedown"]) keys.addEventListener(type, (ev) => ev.preventDefault());
+  keys.addEventListener("click", (ev) => {
+    const button = ev.target.closest("button");
+    if (button === ctrlKey) lightCtrl(!ctrl);
+    const key = button?.dataset.key;
+    if (!key) return;
+    const data = keyData(key, { ctrl, application: term.modes.applicationCursorKeysMode });
+    lightCtrl(false);
+    term.input(data);
+  });
+  term.onData((data) => {
+    if (ctrl) {
+      const next = typed(data);
+      data = next.data;
+      lightCtrl(next.ctrl);
+    }
+    send(data);
+  });
+  startSwipe(term);
   term.onBinary((data) => {
     if (canSend()) {
       ws3.send(Uint8Array.from(data, (c) => c.charCodeAt(0)));
@@ -14895,6 +14998,7 @@ tabs = startTabs(session, body.dataset.stream ?? "", (prev, next, again) => {
 });
 bar = startBar(session, leave, signedOut);
 draw();
+keepAboveKeyboard();
 startTerminal();
 startDivider();
 if (script !== "") {

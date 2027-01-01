@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.226.0
+
+### Added
+- Split page: on a touch screen, a row of keys sits under the terminal: Esc, Ctrl, Tab and the arrows. Ctrl stays lit for one key, so Ctrl, then c, sends Ctrl-C. The row stays above the on-screen keyboard, with the line you type on above it. With a mouse nothing changes. Tools need no change beyond taking this version.
+- Split page: a swipe up or down in the terminal scrolls it, as a mouse wheel does. Before, a swipe did nothing.
+
 ## 0.225.0
 
 ### Added
