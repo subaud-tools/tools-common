@@ -305,3 +305,54 @@ test('bar fold: the primary\'s open menu stays in the window at 390', async () =
     assert(r.width > 0 && r.right <= 382 && r.left >= 8, `${r.left} to ${r.right}`);
   } finally { fixture().replaceChildren(); }
 });
+
+// A tool's page beside the terminal in cast's split page (framedbar.html): its
+// bar is its sections and its main button.
+const FIVE = ['Configured', 'Layers', 'Versions', 'Update', 'Doctor'];
+async function framedPage(w, sections, primary = '') {
+  const win = document.createElement('iframe');
+  win.style.cssText = `width:${w}px; height:300px; border:0; display:block`;
+  win.src = '/framedbar.html?' + new URLSearchParams({ guide: 'data:application/json,{}', sections, primary });
+  fixture().append(win);
+  const end = Date.now() + 3000;
+  while (!win.contentWindow?.barDone) {
+    assert(Date.now() < end, 'the framed bar never drew');
+    await sleep(20);
+  }
+  await sleep(50);
+  return { doc: win.contentDocument, b: win.contentWindow.bar };
+}
+const PARTS = { brand: '.kit-brand', status: '.kit-status', live: '.kit-live', guide: '.kit-guide-btn', more: '.kit-bar-more',
+  sections: '.kit-bar-sections button', pick: '.kit-bar-section-pick', primary: '.kit-primary', ways: '.kit-primary-more' };
+const showing = b => Object.keys(PARTS).filter(k => { const n = b.el.querySelector(PARTS[k]); return n && shown(n); });
+
+for (const [w, as] of [[760, 'sections'], [420, 'pick']]) {
+  test(`bar fold: framed at ${w}px: ${as === 'pick' ? 'the sections\' one menu' : 'the sections'} and the main button with its ▾, at the bar's end, and nothing else`, async () => {
+    const { b } = await framedPage(w, FIVE, 'Update all');
+    try {
+      eq(showing(b), [as, 'primary', 'ways']);
+      const box = b.el.getBoundingClientRect();
+      const [p, m, s] = [PARTS.primary, PARTS.ways, PARTS[as]].map(q => b.el.querySelector(q).getBoundingClientRect());
+      assert(Math.abs(m.left - p.right) <= 0.5, `the ▾ is joined (${p.right}, ${m.left})`);
+      assert(s.right < p.left, `the button is after the sections (${s.right}, ${p.left})`);
+      eq(box.right - m.right, parseFloat(getComputedStyle(b.el).paddingRight), 'it ends at the bar\'s own edge');
+      eq(box.height, 52, 'one line');
+    } finally { fixture().replaceChildren(); }
+  });
+}
+
+test('bar fold: framed with no main button the bar is its sections, a row for as long as they fit; with one section it is hidden, main button or not', async () => {
+  const { doc, b } = await framedPage(600, FIVE);
+  try {
+    eq(showing(b), ['sections']);
+    const last = [...b.el.querySelectorAll(PARTS.sections)].at(-1).getBoundingClientRect().right;
+    const need = Math.ceil(last + parseFloat(getComputedStyle(b.el).paddingRight));
+    assert(need < 600, `a phone's width, as it was measured at (${need})`);
+    await resize(doc, need);
+    eq(showing(b), ['sections'], `a row at ${need}, where they just fit`);
+  } finally { fixture().replaceChildren(); }
+  const one = await framedPage(760, ['Update'], 'Update all');
+  try {
+    assert(one.b.el.hidden && one.b.el.getBoundingClientRect().height === 0, 'one section: no bar');
+  } finally { fixture().replaceChildren(); }
+});

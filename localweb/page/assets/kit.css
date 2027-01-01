@@ -234,8 +234,10 @@ code { font: .88em var(--kit-mono); }
   overflow-x: auto; /* three columns from 1320px; narrower, narrowMode shows one or two, and without it the page scrolls sideways once the columns no longer fit */
 }
 .kit-app > .kit-bar { grid-column: 1 / -1; }
-/* inside a frame with sections to show (dom.js bar) the bar is them alone */
-.kit-bar[data-framed] > :not(.kit-bar-sections, .kit-bar-section-pick) { display: none !important; }
+/* inside a frame with sections to show (dom.js bar) the bar is them and the
+   main button with its ▾, which the spacer holds at the bar's end: with no
+   main button there is no spacer, whose gap would count as width */
+.kit-bar[data-framed] > :not(.kit-bar-sections, .kit-bar-section-pick, .kit-sp:has(~ .kit-primary:not([hidden])), .kit-primary, .kit-primary-ways) { display: none !important; }
 /* a bar hidden inside a frame (dom.js bar) keeps its grid cell at no height,
    so a page's rows after it (the kit's, or a tool's own template) don't move
    up into the bar's auto row */
