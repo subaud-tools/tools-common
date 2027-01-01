@@ -18,17 +18,26 @@ import (
 	"github.com/subaud-tools/tools-common/receipt"
 )
 
-// SelfUpdate implements the /dl family download contract:
+// SelfUpdate updates the running binary to the newest finished version, the
+// one the site's latest names: SelfUpdateFrom("latest", out, errw).
+func (a *App) SelfUpdate(out, errw io.Writer) (updated bool, newVersion string, err error) {
+	return a.SelfUpdateFrom("latest", out, errw)
+}
+
+// SelfUpdateFrom implements the /dl family download contract. pointer is the
+// site's file that names the version to take: "latest", the newest finished
+// version, or "early", the newest version of either sort, an rc included.
 //
-//  1. GET <dlHost>/dl/<Name>/latest → bare semver (leading "v" tolerated).
+//  1. GET <dlHost>/dl/<Name>/<pointer> → one version, X.Y.Z or X.Y.Z-rc.N
+//     (leading "v" tolerated). No other pointer is asked for.
 //  2. If it equals the current version, or is older than it (receipt.Older:
-//     an rc or a local build ahead of the latest release) → (false, latest,
+//     an rc or a local build ahead of the version named) → (false, version,
 //     nil): nothing is downloaded and nothing replaced, so an old release
-//     offered as the latest rolls nobody back. A build whose version does not
+//     offered as the newest rolls nobody back. A build whose version does not
 //     parse, such as a dev build, is never newer and goes on to update.
 //  3. Otherwise download <base>/<asset> and <base>/<asset>.sha256 where
 //     asset = "<Name>_<goos>_<goarch>.tar.gz" and
-//     base  = <dlHost>/dl/<Name>/<latest>.
+//     base  = <dlHost>/dl/<Name>/<version>.
 //  4. Fail-closed sha256 verify against the sidecar's first field.
 //  5. Download <asset>.receipt and <asset>.receipt.sig; the receipt must be
 //     signed by a key the family trusts and name this tool, this version,
@@ -48,18 +57,18 @@ import (
 // A gated tool fetches each file through a signed link the access service
 // gives this machine's token (auth.Link, asked for Config.Product), instead
 // of from <dlHost>/dl.
-func (a *App) SelfUpdate(out, errw io.Writer) (updated bool, newVersion string, err error) {
-	latest, err := a.fetchLatest()
+func (a *App) SelfUpdateFrom(pointer string, out, errw io.Writer) (updated bool, newVersion string, err error) {
+	version, err := a.fetchPointer(pointer)
 	if err != nil {
 		return false, "", err
 	}
 	current := strings.TrimPrefix(a.version.Number, "v")
-	if latest == current || receipt.Older(latest, current) {
-		return false, latest, nil
+	if version == current || receipt.Older(version, current) {
+		return false, version, nil
 	}
 
 	asset := fmt.Sprintf("%s_%s_%s.tar.gz", a.name, runtime.GOOS, runtime.GOARCH)
-	base := a.name + "/" + latest
+	base := a.name + "/" + version
 
 	assetBytes, err := a.fetch(base + "/" + asset)
 	if err != nil {
@@ -84,7 +93,7 @@ func (a *App) SelfUpdate(out, errw io.Writer) (updated bool, newVersion string, 
 	if err != nil {
 		return false, "", fmt.Errorf("update refused: no receipt signature for %s: %w", asset, err)
 	}
-	if err := a.checkReceipt(receiptBytes, sigBytes, assetBytes, a.name, latest, asset); err != nil {
+	if err := a.checkReceipt(receiptBytes, sigBytes, assetBytes, a.name, version, asset); err != nil {
 		return false, "", fmt.Errorf("update refused: %w", err)
 	}
 
@@ -103,11 +112,12 @@ func (a *App) SelfUpdate(out, errw io.Writer) (updated bool, newVersion string, 
 	if err := stageAndRename(exe, a.name, binBytes, a.checkSigner); err != nil {
 		return false, "", err
 	}
-	return true, latest, nil
+	return true, version, nil
 }
 
-func (a *App) fetchLatest() (string, error) {
-	body, err := a.fetch(a.name + "/latest")
+// fetchPointer returns the version the site's pointer file names.
+func (a *App) fetchPointer(pointer string) (string, error) {
+	body, err := a.fetch(a.name + "/" + pointer)
 	var se *statusError
 	if !a.gated && errors.As(err, &se) && (se.code == http.StatusForbidden || se.code == http.StatusNotFound) {
 		// A gated site's /dl refuses an unsigned request with 403 or 404; a 404

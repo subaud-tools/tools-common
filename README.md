@@ -183,6 +183,11 @@ When 5, 6 or 7 fails, `update` prints one line,
 running binary as it was. No flag, environment variable or config skips a
 check.
 
+`SelfUpdateFrom("early", …)` does the same from
+`https://<domain>/dl/<tool>/early`, which names the newest version of either
+sort, `X.Y.Z` or `X.Y.Z-rc.N`. `SelfUpdate` and the built-in `update` read
+`latest`.
+
 A gated tool (`Config.Gated`) asks for each of the five files as a signed
 link instead of a fixed URL.
 
