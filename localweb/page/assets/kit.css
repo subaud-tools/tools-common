@@ -1422,6 +1422,7 @@ a.kit-index-main { text-decoration: none; }
    its toggle in a strip of its own, and a folded one only the toggle. */
 /* the row stays in sight while its tab scrolls under it, as the toggle does */
 .kit-rail-tabs { padding-top: 16px; }
+.kit-right-col:has(> .kit-col-body > .kit-rail-tabs), .kit-right-col > .kit-col-body:has(> .kit-rail-tabs) { scroll-padding-top: 57px; } /* a row scrolled to stops under it */
 .kit-rail-tabrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -16px; padding: 16px 16px 14px; position: sticky; top: 0; z-index: 2; background: var(--kit-bg); }
 :not(.kit-narrow, .kit-two) > .kit-right-col:not(.kit-collapsed):has(> .kit-col-body > .kit-rail-tabs) > .kit-col-toggle,
 .kit-two-right > .kit-right-col:has(> .kit-col-body > .kit-rail-tabs) > .kit-col-toggle { margin-top: 17px; top: 17px; }

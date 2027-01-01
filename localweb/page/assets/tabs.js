@@ -22,7 +22,15 @@ export function railTabs({ name, tabs, open, onOpen }) {
     const panel = h('div', { class: 'kit-rail-panel', role: 'tabpanel', 'aria-label': t.label }, t.body);
     return [t.id, { tab, panel, n }];
   }));
+  // Another tab starts at its top: the column, or its body where that scrolls,
+  // goes back before show returns, so a caller can scroll to a row after it.
+  let shown;
   const show = id => {
+    if (shown !== undefined && id !== shown) {
+      const col = el.closest('.kit-right-col');
+      for (const s of col ? [col, el.parentElement] : []) s.scrollTop = 0;
+    }
+    shown = id;
     for (const [each, p] of parts) {
       p.tab.classList.toggle('on', each === id);
       p.tab.setAttribute('aria-selected', String(each === id));
