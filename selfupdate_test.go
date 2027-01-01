@@ -49,27 +49,29 @@ func assetName(name string) string {
 	return fmt.Sprintf("%s_%s_%s.tar.gz", name, runtime.GOOS, runtime.GOARCH)
 }
 
-// dlServer returns an httptest.Server serving the /dl contract.
-func dlServer(t *testing.T, name, latest string, tarball []byte, sidecar string) *httptest.Server {
+// dlServer returns an httptest.Server serving the /dl contract. With early,
+// the site names that version at early beside latest, with the same tarball.
+func dlServer(t *testing.T, name, latest string, tarball []byte, sidecar string, early ...string) *httptest.Server {
 	t.Helper()
 	asset := assetName(name)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/dl/"+name+"/latest", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, latest)
-	})
-	mux.HandleFunc("/dl/"+name+"/"+latest+"/"+asset, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(tarball)
-	})
-	mux.HandleFunc("/dl/"+name+"/"+latest+"/"+asset+".sha256", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprint(w, sidecar)
-	})
-	rcpt := receiptFor(name, latest, asset, tarball)
-	mux.HandleFunc("/dl/"+name+"/"+latest+"/"+asset+".receipt", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(rcpt)
-	})
-	mux.HandleFunc("/dl/"+name+"/"+latest+"/"+asset+".receipt.sig", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write(signReceipt(testReleaseKey, rcpt))
-	})
+	serve := func(path string, body []byte) {
+		mux.HandleFunc("/dl/"+name+"/"+path, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write(body)
+		})
+	}
+	release := func(pointer, version string) {
+		rcpt := receiptFor(name, version, asset, tarball)
+		serve(pointer, []byte(version+"\n"))
+		serve(version+"/"+asset, tarball)
+		serve(version+"/"+asset+".sha256", []byte(sidecar))
+		serve(version+"/"+asset+".receipt", rcpt)
+		serve(version+"/"+asset+".receipt.sig", signReceipt(testReleaseKey, rcpt))
+	}
+	release("latest", latest)
+	for _, version := range early {
+		release("early", version)
+	}
 	return httptest.NewServer(mux)
 }
 
@@ -273,6 +275,44 @@ func TestAGatedToolUpdatesThroughSignedLinks(t *testing.T) {
 	want := []string{"kempt/latest", file, file + ".sha256", file + ".receipt", file + ".receipt.sig"}
 	if fmt.Sprint(*asked) != fmt.Sprint(want) {
 		t.Fatalf("asked %v, want %v", *asked, want)
+	}
+}
+
+// A program that follows early takes the version early names, an rc too, and
+// never asks for latest; a finished version is newer than its own rc.
+func TestSelfUpdateFromEarly(t *testing.T) {
+	const early = "1.3.0-rc.2"
+	file := "kempt/" + early + "/" + assetName("kempt")
+	for _, c := range []struct {
+		installed string
+		updated   bool
+		onDisk    string
+		asked     []string
+	}{
+		{"1.2.0", true, "early binary", []string{"kempt/early", file, file + ".sha256", file + ".receipt", file + ".receipt.sig"}},
+		{"1.3.0", false, "old", []string{"kempt/early"}},
+	} {
+		t.Run("on "+c.installed, func(t *testing.T) {
+			tarball := makeTarGz(t, "kempt", []byte("early binary"))
+			files := dlServer(t, "kempt", "1.2.0", tarball, sidecarFor("kempt", tarball), early)
+			defer files.Close()
+			links, asked := linksServer(t, files, "kempt", http.StatusOK)
+			exe := filepath.Join(t.TempDir(), "kempt")
+			_ = os.WriteFile(exe, []byte("old"), 0o755)
+			a := gatedApp(t, true, links, true, exe)
+			a.version.Number = c.installed
+
+			updated, ver, err := a.SelfUpdateFrom("early", io.Discard, io.Discard)
+			if err != nil || updated != c.updated || ver != early {
+				t.Errorf("updated %v, ver %q, err %v; want %v, %q", updated, ver, err, c.updated, early)
+			}
+			if b, _ := os.ReadFile(exe); string(b) != c.onDisk {
+				t.Errorf("on disk %q, want %q", b, c.onDisk)
+			}
+			if fmt.Sprint(*asked) != fmt.Sprint(c.asked) {
+				t.Errorf("asked %v, want %v", *asked, c.asked)
+			}
+		})
 	}
 }
 

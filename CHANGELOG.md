@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.225.0
+
+### Added
+- `App.SelfUpdateFrom(pointer, out, errw)`: a tool can update itself from another name than `latest`, such as `early`, which names the newest version of either sort, an rc included. Every check is the same. `SelfUpdate` reads `latest` as before, so tools need no change.
+
 ## 0.224.0
 
 ### Added
