@@ -148,7 +148,7 @@ func (s *Server) cookieName() string {
 }
 
 // ServeHTTP applies the host guard, the first-load token exchange, API auth,
-// and otherwise serves Assets.
+// and otherwise serves Assets, compressed for a browser that takes it.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, port, _ := net.SplitHostPort(s.Addr())
 	if r.Host != "127.0.0.1:"+port && r.Host != "localhost:"+port {
@@ -189,7 +189,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.FileServerFS(s.cfg.Assets).ServeHTTP(w, r)
+	Compress(http.FileServerFS(s.cfg.Assets)).ServeHTTP(w, r)
 }
 
 func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {

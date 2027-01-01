@@ -4,6 +4,19 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.226.0
+
+### Added
+- `localweb.Compress(next)`: sends a handler's answers gzipped to a browser that takes gzip: status 200, text, JavaScript, JSON or SVG, with no `Content-Encoding` yet. A tool can put it around an API route with a large answer; it is not for event streams.
+
+### Changed
+- `localweb`: a page's own files (`Config.Assets`) are sent compressed, so a page opens faster over a slow line. `/api/` is as before. Tools need no change beyond taking this version.
+
+## store 0.29.0
+
+### Added
+- `join.Options.Wait`: how long `Open` waits for a store that another process of the tool still holds, such as the old one stopping after an update. It tries every 100 ms until it has the store, the time has passed or the context ends, and then refuses with the same words as before. Zero refuses at once, as before.
+
 ## 0.225.0
 
 ### Added
