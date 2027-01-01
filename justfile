@@ -1,8 +1,9 @@
 # ---- .tools family standard: identical in every family repo ----------------
-# `just verify` is exactly what CI runs: this tool's `prepare` (files the build
+# `just verify` is what CI runs, but for the race check: this tool's `prepare` (files the build
 # needs, e.g. an embedded asset), the family gate (tools-actions go-ci, at the
 # version .github/workflows/ci.yml pins), then this tool's `verify-extra`.
-# The pre-push hook (lefthook.yml) runs it too, so local and CI never differ.
+# The pre-push hook (lefthook.yml) runs it too. The race check about doubles the
+# work, so it runs in CI; `RACE=true just gate` runs it here.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 default: verify
@@ -13,7 +14,7 @@ verify: prepare gate verify-extra
 # CI runs as their own required jobs.
 verify-all: verify verify-slow
 
-# The family Go gate: gofmt, vet, golangci-lint (family config), race tests,
+# The family Go gate: gofmt, vet, golangci-lint (family config), tests,
 # cross-build. Fetched once per tools-actions version into ~/.cache.
 gate:
     #!/usr/bin/env bash
