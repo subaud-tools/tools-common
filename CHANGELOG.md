@@ -7,11 +7,11 @@ tags and PRs.
 ## 0.228.0
 
 ### Changed
-- Page kit: one look for what every tool draws. Tools need no change beyond taking this version: no function changes its name or its arguments.
-- Page kit, `card`: a card's name is bold and as typed, and a badge beside it is in small letters. Heads are no longer in capitals, so a tool that wrote one in small letters now shows it so: give it a capital first.
+- Page kit: one look for what every tool draws. No function changes its name or its arguments.
+- Page kit, `card`: a card's name is bold and as typed, and a badge beside it is in small letters. Heads are no longer in capitals, so a tool that wrote one in small letters now shows it so: give it a capital first. A head made of nodes is bold where its name is in `.kit-card-crumb`, as `card` puts a head given as text.
 - Page kit, `sheet` and `confirm`: 16px over the buttons of every dialog. It was 8px under a question alone and 12px under a line or a list.
 - Page kit, `confirmBox`: 16px over its buttons, and 12px above and below the box, with none at a card's top or foot.
-- Page kit, `band`: a page's title stands at one height, with a second line or without. A page that added an empty second line for this can take it out.
+- Page kit, `band`: a page's title stands at one height, with a second line or without (on a phone with words under the title and a second line, as high as they leave room for). A page that added an empty second line for this can take it out.
 - Page kit, `recordPage`: a Record's band is as high as every page's, on the same ground, so the columns start at one place. A tool that puts the kit's own `band` in it sees no change.
 - Page kit, `guideAsks`: in the middle column an empty page's asks stand where a card does.
 - Page kit, `shareMenu`: the Share menu looks as a row's ⋯ menu does. `--share-hover` is now a row's hover fill, and was its outline; `--share-font` is the sans face when left out.

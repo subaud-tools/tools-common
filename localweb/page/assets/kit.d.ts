@@ -438,7 +438,7 @@ export interface BandFold {
  * The strip under the bar with the page's title, measured from diazo's: 104px
  * high at every width, a phone included, with or without its second line, and a
  * line higher only when badges under a title on a phone need one, so a tool
- * sets no height of its own. The title stands at one height either way. An 18px bold title, then on its line beside
+ * sets no height of its own. The title stands at one height either way (on a phone with words under the title and a second line, as high as they leave room for). An 18px bold title, then on its line beside
  * (a state pill, a size, an email), fold, and at the line's right end
  * (div.kit-band-end) the fold entries with at: 'end', end (the page's actions),
  * search (input.kit-band-search, 240px when there is room, never under 96px,

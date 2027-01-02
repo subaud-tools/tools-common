@@ -1795,8 +1795,9 @@ export function chipPick(o) {
   return el;
 }
 
-// confirmBox is a tinted box inside a card that asks before something happens:
-// its words, then a row of buttons. tone signal (the default) or danger.
+// confirmBox is a tinted box inside a card for an error, or for something an
+// agent proposes: its words, then a row of buttons. A question that removes or
+// stops something is confirm's (sheet.js). tone signal (the default) or danger.
 export function confirmBox(o) {
   const tone = o.tone === 'danger' ? 'danger' : 'signal';
   return h('div', { class: 'kit-confirm ' + tone, role: 'group' },

@@ -494,7 +494,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-app:has(> .kit-band) > :not(.kit-bar, .kit-band) { grid-row: -2; }
 /* its title line starts 17.5px under its top, with a second line or without,
    so the title is at one height on every page; two lines leave as much room
-   under them as above */
+   under them as above. Only a phone's band with words under its title and a
+   second line has less room, and sits in the middle (below) */
 .kit-band {
   box-sizing: border-box; min-height: 104px; padding: 17.5px 24px 6px; min-width: 0; overflow: hidden;
   display: flex; flex-direction: column;
@@ -1085,10 +1086,12 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 .kit-tag-field > .kit-chip-pick, .kit-tag-adder > .kit-chip-pick { margin-top: 0; }
 
 /* a confirm box inside a card (dom.js confirmBox): a signal or danger tint,
-   --kit-gap above and below it, none at a card's top or foot */
+   --kit-gap above and below it, none at a card's top or foot, nor alone in a
+   stack's part, which has the stack's gap */
 .kit-confirm { margin-block: var(--kit-gap); padding: 12px 14px; border-radius: var(--kit-radius-control); font-size: 14.5px; }
 .kit-card > .kit-confirm:first-child { margin-top: 0; }
 .kit-card > .kit-confirm:last-child { margin-bottom: 0; }
+.kit-stack > * > .kit-confirm:only-child { margin-block: 0; }
 .kit-confirm.signal { background: var(--kit-signal-soft); }
 .kit-confirm.danger { background: color-mix(in srgb, var(--kit-danger) 6%, transparent); }
 .kit-confirm-body p { margin: 0 0 8px; }
