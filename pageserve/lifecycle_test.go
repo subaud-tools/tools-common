@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -54,6 +55,29 @@ func TestStartPassesDetachedFlags(t *testing.T) {
 			_ = pr.Kill()
 		}
 		_ = os.Remove(p.Live.ServePath())
+	}
+}
+
+// A serve that ends at once says why in its log: the error carries the last
+// lines of this start, none of an earlier one's, and where the log is.
+func TestStartSaysWhatAServeThatEndedWrote(t *testing.T) {
+	p := cullProcess(t)
+	log := filepath.Join(tools.StateDir("cull"), "serve.log")
+	if err := os.WriteFile(log, []byte("an earlier start's words\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	orig := newCommand
+	defer func() { newCommand = orig }()
+	newCommand = func(string, ...string) *exec.Cmd {
+		return exec.Command("sh", "-c", `seq 1 9; echo "cull is not initialized on this device"; echo; echo "  cull init" >&2; exit 1`)
+	}
+	_, err := p.Start("/bin/cull", 0)
+	if err == nil {
+		t.Fatal("no error from a serve that ended at once")
+	}
+	_, said, _ := strings.Cut(err.Error(), "exited before it started; see "+log)
+	if want := "\n7\n8\n9\ncull is not initialized on this device\n  cull init"; said != want {
+		t.Errorf("after the log's path the error says %q, want %q\n(all of it: %v)", said, want, err)
 	}
 }
 
