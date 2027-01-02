@@ -54,6 +54,10 @@ type Options struct {
 	// Progress, when set, is called with how many items the copy's first
 	// fill has applied, as it goes, so a tool can show how far it has got.
 	Progress func(items int)
+	// Wait is how long Open waits for a store that another process of the
+	// tool holds, such as one still stopping after an update. Zero refuses at
+	// once. A store this process holds itself is waited for too.
+	Wait time.Duration
 	// Local configures the local backend; Billet the billet backend.
 	Local  local.Options
 	Billet billet.StoreOptions
@@ -112,7 +116,8 @@ type Options struct {
 //
 // The store holds the lock of the path it opened, <path>.lock, until it is
 // closed: a second open of the same store on this machine, in this process
-// or another, is refused with "<tool> is already running on this machine",
+// or another, is refused with "<tool> is already running on this machine"
+// once opts.Wait has passed (at once when it is zero),
 // so no two processes import or eject at once. A copy per join and the
 // plain database each have their own lock, so one process can hold them
 // all. A process should open its stores one after another, not at once: a
@@ -161,7 +166,7 @@ func Open(ctx context.Context, tool wire.Tool, localPath string, opts Options) (
 			}
 		}
 		path = at
-		if unlock, err = lockTool(tool, path); err != nil {
+		if unlock, err = lockTool(ctx, tool, path, opts.Wait); err != nil {
 			if ejecting || ejected {
 				return nil, fmt.Errorf("%w: %w", ErrEjected, err)
 			}
@@ -310,7 +315,7 @@ func moveOldCopy(ctx context.Context, tool wire.Tool, localPath, cp string, f lo
 	if ok, err := exists(localPath); err != nil || !ok {
 		return
 	}
-	unlock, err := lockTool(tool, localPath)
+	unlock, err := lockTool(ctx, tool, localPath, 0)
 	if err != nil {
 		return
 	}
@@ -526,9 +531,12 @@ func (h *held) Close() error {
 	return err
 }
 
-// lockTool takes the lock of a store's path, <localPath>.lock, without
-// waiting.
-func lockTool(tool wire.Tool, localPath string) (func(), error) {
+// lockEvery is how often lockTool tries a held lock again.
+const lockEvery = 100 * time.Millisecond
+
+// lockTool takes the lock of a store's path, <localPath>.lock, waiting up to
+// wait for one that is held.
+func lockTool(ctx context.Context, tool wire.Tool, localPath string, wait time.Duration) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(localPath), 0o700); err != nil {
 		return nil, err
 	}
@@ -537,7 +545,20 @@ func lockTool(tool wire.Tool, localPath string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	until := time.Now().Add(wait)
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) || !time.Now().Before(until) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			_ = f.Close()
+			return nil, ctx.Err()
+		case <-time.After(lockEvery):
+		}
+	}
+	if err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, fmt.Errorf("%s is already running on this machine (%s is held): stop it first", tool, path)

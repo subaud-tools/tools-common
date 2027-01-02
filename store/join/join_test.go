@@ -524,6 +524,27 @@ func TestASecondOpenWhileTheStoreIsHeldIsRefused(t *testing.T) {
 	}
 }
 
+// After an update the new process starts while the old one still stops: with
+// Wait it opens the store once the old one lets go, and without, it is refused
+// at once.
+func TestOpenWaitsForAHeldStore(t *testing.T) {
+	t.Setenv("BILLET_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "diazo.db")
+	old := open(t, wire.Diazo, path, join.Options{})
+	began := time.Now()
+	err := openErr(wire.Diazo, path, join.Options{})
+	if err == nil || !strings.Contains(err.Error(), "is already running on this machine") {
+		t.Fatalf("open with no Wait = %v, want it refused as already running", err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Errorf("open with no Wait took %s to be refused", took)
+	}
+	time.AfterFunc(300*time.Millisecond, func() { _ = old.Close() })
+	if err := openErr(wire.Diazo, path, join.Options{Wait: 5 * time.Second}); err != nil {
+		t.Fatalf("open with Wait: %v", err)
+	}
+}
+
 // Two processes starting a joined tool at once: one imports, the other is
 // told the tool is already running; neither breaks the import.
 func TestTwoConcurrentOpensOneSucceeds(t *testing.T) {
