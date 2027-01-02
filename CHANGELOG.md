@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Added
+- Page kit: `goesByItself`, `draftWords`, `askDiscard` and `pressPicked`, the rules for leaving a page with typed text, unsaved words, and the questions before drafts or ticked rows go, each apart from what draws it. Nothing on a page changes.
+- `just demo` serves the kit's parts and the Guide to look at.
+
 ## 0.228.0
 
 ### Changed
