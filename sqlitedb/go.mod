@@ -2,7 +2,10 @@ module github.com/subaud-tools/tools-common/sqlitedb
 
 go 1.26
 
-require modernc.org/sqlite v1.59.0
+require (
+	github.com/subaud-tools/tools-common v0.229.0
+	modernc.org/sqlite v1.59.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect

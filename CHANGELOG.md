@@ -4,6 +4,12 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## Unreleased
+
+### Changed
+
+- The next versions of `sqlitedb`, `mermaidkit`, `store` and `threadstore` need root v0.229.0 or later, for their tests: a program that takes one gets what changed in the root since its own version with it.
+
 ## 0.230.0
 
 ### Added
