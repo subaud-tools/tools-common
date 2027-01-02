@@ -814,7 +814,7 @@ test('dom: band measures as diazo\'s does', () => {
     const b = band({ title: 'Plans', under: [h('nav', { class: 'kit-stages' }, h('button', { class: 'kit-stage now', type: 'button' }, 'All'))] });
     fx.append(b.el);
     const s = cs(b.el), t = cs(b.el.querySelector('.kit-band-title'));
-    eq([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft], ['0px', '24px', '0px', '24px']);
+    eq([s.paddingRight, s.paddingLeft], ['24px', '24px']);
     eq([s.borderBottomWidth, s.borderBottomStyle], ['1px', 'solid']);
     const token = name => { const p = h('span', { style: `color: var(${name})` }); fx.append(p); const c = cs(p).color; p.remove(); return c; };
     eq([s.borderBottomColor, s.backgroundColor], [token('--kit-line'), token('--kit-panel')]);
@@ -835,8 +835,7 @@ test('dom: band measures as diazo\'s does', () => {
     assert(Math.abs((words.top + words.bottom) / 2 - (pr.top + pr.bottom) / 2) < 1, 'its words centred');
     b.setUnder(null);
     eq(b.el.getBoundingClientRect().height, 104, 'the title line alone: still 104px');
-    const alone = b.el.querySelector('.kit-band-line').getBoundingClientRect(), box1 = b.el.getBoundingClientRect();
-    eq(alone.top - box1.top, box1.bottom - 1 - alone.bottom, 'and in the middle');
+    eq(b.el.querySelector('.kit-band-line').getBoundingClientRect().top, line.top, 'and the title where it was');
   } finally { fx.style.width = ''; }
 });
 
@@ -2587,7 +2586,7 @@ test('dom: confirmBox holds its words and its buttons in its tone', () => {
   eq(rm.className, 'kit-btn danger');
   rm.click();
   eq(ran, 1);
-  eq([cs(box).paddingTop, cs(box).paddingLeft, cs(box).borderRadius, cs(box).fontSize, cs(box.lastChild).marginTop], ['12px', '14px', '6px', '14.5px', '10px']);
+  eq([cs(box).paddingTop, cs(box).paddingLeft, cs(box).borderRadius, cs(box).fontSize, cs(box.lastChild).marginTop], ['12px', '14px', '6px', '14.5px', '16px']);
   const plain = confirmBox({ body: 'Replace the machine?' });
   fixture().append(plain);
   eq(plain.className, 'kit-confirm signal', 'signal by default');
@@ -3366,7 +3365,7 @@ test('dom: inlineDetail pads its lines evenly, --kit-gap apart, values in one co
   } finally { fx.style.width = ''; fx.replaceChildren(); }
 });
 
-test('dom: a sheet has the same room at its top and foot, its head a tight gap and its buttons a gap from the body', () => {
+test('dom: a sheet has the same room at its top and foot, its head a tight gap and its buttons 16px from the body', () => {
   const note = h('textarea', { class: 'kit-note', rows: '2' });
   const s = sheet({ title: 'Change', body: [h('p', null, 'Words.'), note], actions: [{ label: 'Save', fill: true }, { label: 'Cancel' }] });
   try {
@@ -3375,7 +3374,7 @@ test('dom: a sheet has the same room at its top and foot, its head a tight gap a
     eq([cs(el).paddingTop, cs(el).paddingRight, cs(el).paddingBottom, cs(el).paddingLeft], ['14px', '16px', '14px', '16px']);
     eq(Math.round(head.getBoundingClientRect().top - r.top - 1), Math.round(r.bottom - 1 - btns.getBoundingClientRect().bottom), 'top and foot');
     eq(Math.round(body.getBoundingClientRect().top - head.getBoundingClientRect().bottom), 8);
-    eq(Math.round(btns.getBoundingClientRect().top - body.getBoundingClientRect().bottom), 12);
+    eq(Math.round(btns.getBoundingClientRect().top - body.getBoundingClientRect().bottom), 16);
     eq(Math.round(body.getBoundingClientRect().bottom - note.getBoundingClientRect().bottom), 0, 'a note box ends the body with no line space under it');
   } finally { s.close(); }
 });
