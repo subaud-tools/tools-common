@@ -1,4 +1,5 @@
 // A person's key goes to billet's vault and nowhere else. Run by `just kit-tests`.
+import './fakedom.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -70,7 +71,9 @@ test('removing a key deletes that one name, and a refusal is not taken for done'
 test('a page asks for a key only where its value would travel over https', () => {
   const f = fakeFetch();
   for (const home of [undefined, '', '/', 'http://billet.example.test/']) {
-    assert.equal(listenForAsks({ home, fetch: f.fetch }), null, String(home));
+    const asks = listenForAsks({ home, fetch: f.fetch, setTimeout() {}, clearTimeout() {} });
+    asks?.stop();
+    assert.equal(asks, null, `it asks at ${home}`);
   }
   assert.equal(f.calls.length, 0);
 });
