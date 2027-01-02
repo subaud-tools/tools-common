@@ -96,6 +96,15 @@ function alsoOpen() {
   };
 }
 
+// tabIcon is the page's own tab icon (its link rel="icon"), drawn before the
+// name in the bar: decoration, so it has no words. A page links one icon, for
+// light and dark alike: the first is taken. With no such link there is none,
+// and one that doesn't load goes, so the name stands alone.
+function tabIcon() {
+  const link = document.querySelector('link[rel~="icon"][href]');
+  return link && h('img', { alt: '', src: link.href, onerror: e => e.currentTarget.remove() });
+}
+
 // bar is the top bar: brand and its ▾, section controls with counts, status
 // text, the "also open" button, the live pill, Guide, and the one filled
 // primary button. Light or dark is set in Kempt, for every page (theme.js). The brand links home; its ▾ lists the tool's own
@@ -222,7 +231,7 @@ export function bar(o) {
   };
   primary.addEventListener('click', () => asked?.run?.());
 
-  const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || null, o.brand.name);
+  const brand = h(o.brand.href ? 'a' : 'span', { class: 'kit-brand', href: o.brand.href || null }, o.brand.mark || tabIcon(), o.brand.name);
   // The brand's ▾, right after it: a menu of the tool's own lists (o.lists),
   // then, on a hosted machine or a person's own, its ⌂ and its tools, this one
   // marked here. With neither there is no ▾ and the brand is as it was.

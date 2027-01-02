@@ -13982,6 +13982,8 @@ function startBar(session2, leave2, signedOut2) {
   let place = null;
   let pending = "";
   let last = { list: { session: session2, tabs: [], selected: "" }, pagesShow: false };
+  let named = "";
+  const noIcon = /* @__PURE__ */ new Set();
   let noteFor = "";
   let signInPill = null;
   const say = (text) => {
@@ -14052,6 +14054,22 @@ function startBar(session2, leave2, signedOut2) {
     });
   };
   onPress(brand, () => brandTool(place?.tools ?? [], last.list, last.pagesShow, location.origin));
+  const showName = (tool) => {
+    if (tool === named) return;
+    named = tool;
+    if (noIcon.has(tool)) {
+      brand.replaceChildren(tool);
+      return;
+    }
+    const icon = document.createElement("img");
+    icon.alt = "";
+    icon.addEventListener("error", () => {
+      noIcon.add(tool);
+      icon.remove();
+    });
+    icon.src = `/_kit/icons/${encodeURIComponent(tool)}.svg`;
+    brand.replaceChildren(icon, tool);
+  };
   const view = {
     draw(list, pagesShow) {
       last = { list, pagesShow };
@@ -14061,7 +14079,7 @@ function startBar(session2, leave2, signedOut2) {
       brand.hidden = !b2;
       brandMenu.hidden = !b2 || !more;
       if (!b2) return;
-      brand.textContent = b2.name;
+      showName(b2.name);
       if (b2.href !== "") brand.href = b2.href;
       else brand.removeAttribute("href");
       more?.setAttribute("aria-label", `${b2.name}: workspace and tools`);

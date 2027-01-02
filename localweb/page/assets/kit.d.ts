@@ -371,7 +371,7 @@ export interface BarList {
 }
 
 export function bar(o: {
-  /** With href, the brand links there (the tool's home page, one click); without it, plain text. It always shows. */
+  /** With href, the brand links there (the tool's home page, one click); without it, plain text. It always shows. Before the name stands the page's own tab icon (link rel="icon", read when the bar is made), 18px square; with no such link, or when it doesn't load, the name stands alone. mark draws another in its place: leave it out. */
   brand: { name: string; mark?: Node; href?: string };
   /** The tool's own lists (diazo: Plans, the front page, and Later), first in the brand's ▾: span.kit-bar-brand-menu right after the brand, joined to it, holding a rowMenu whose button is button.kit-ctl.kit-bar-brand-more reading ▾. On a hosted machine the workspace's ⌂ and tools follow (see place). With no lists and no place there is no ▾ and the brand is plain. */
   lists?: BarList[];

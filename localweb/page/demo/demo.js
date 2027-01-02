@@ -1,13 +1,6 @@
 import { demoRecord, DEMO } from './record.js';
 import { h, bar, band, cardLine, settingLine, textField, pickField, chipPick, confirmBox, emptyCard, list, facts, card, buttons, codeBlock, fold, noteField, messagePill, MESSAGE_STATES, createKeys, initTheme, frame, narrowMode, lineTip, wireTip, indexRow, indexSection, thread, railTabs, draftList, stageTrack, workingLine, waitBadges, createDrafts, questionButton, QUESTIONS, sendBar, keepElsewhere, filterRow, statusPills, groupList, sortedList, needsPill, nextLine, arrive, renderMarkdown, decisionCard, repoPick, sheet, tagField, tags, createSelection, rowSlots, comboButton, copyButton, addWorkspaceForm, liveCard, joinedSwitch, screenPick, pinLayer, noteAt } from '/_kit/kit.js';
 
-const MARK = `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14161d"/><path d="M13 22H28M13 32H26M13 42H28" stroke="#9aa0ab" stroke-width="3.6" stroke-linecap="round"/><path d="M13 22H28" stroke="#d98f66" stroke-width="3.6" stroke-linecap="round"/><path d="M33 17V47" stroke="#d98f66" stroke-width="2.4"/><rect x="38" y="18" width="14" height="28" rx="3" fill="none" stroke="#d98f66" stroke-width="2.4"/></svg>`;
-const mark = () => {
-  const s = h('span');
-  s.innerHTML = MARK; // a fixed, trusted literal
-  return s.firstChild;
-};
-
 const app = document.getElementById('app');
 const view = new URLSearchParams(location.search).get('view') || 'attention';
 
@@ -819,8 +812,10 @@ function livePage() {
 }
 
 // ------------------------------------------------------------------- the page
+const tool = view === 'label' ? 'cull' : 'casebook';
+document.querySelector('link[rel="icon"]').href = `/_kit/icons/${tool}.svg`;
 const b = bar({
-  brand: { name: view === 'label' ? 'cull' : 'casebook', mark: mark() },
+  brand: { name: tool },
   sections: view === 'label'
     ? [{ id: 'label', label: 'label', count: '' }, { id: 'eval', label: 'eval' }]
     : [{ id: 'attention', label: 'attention', count: 46 }, { id: 'rules', label: 'rules', count: 6 }, { id: 'apply', label: 'to apply', count: '1,166' }],

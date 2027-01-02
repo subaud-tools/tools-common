@@ -46,6 +46,8 @@ export function needsPill({ items, open }) {
     document.body.append(menu);
     const r = el.getBoundingClientRect();
     menu.style.top = `${r.bottom + 4}px`;
+    // a long one scrolls inside itself, down to the window's foot
+    menu.style.maxHeight = `calc(100dvh - ${Math.round(r.bottom) + 12}px)`;
     menu.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
     el.setAttribute('aria-expanded', 'true');
     document.addEventListener('keydown', onKey, true);

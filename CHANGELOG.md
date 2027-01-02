@@ -4,7 +4,18 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.230.0
+
+### Added
+- Page kit, `bar`: the page's own tab icon (`<link rel="icon">`) stands before the tool's name, 18px square, in a Record opened from a file too. With no such link, or when the picture doesn't load, the name stands alone. A `brand.mark` still wins: a tool that gives one can take it out.
+- Page kit: each tool's icon at `/_kit/icons/<tool>.svg`, for billet, casebook, cast, cull, diazo, galley, hail, kempt, muda, muster and sift. A page with no tab icon can link its own.
+- Split page: the bar shows the icon of the tool in front beside its name, and changes it with the name. A tool the kit has no icon of shows its name alone. The page has cast's tab icon. Tools need no change beyond taking this version.
+
+### Changed
+- PAGE-STANDARD.md and the laying-out-a-page skill: each page has a tab icon, and the kit draws it beside the name; a tool draws none of its own.
+
+### Fixed
+- Page kit, `needsPill` and the bar's list of other pages: a long menu scrolls inside itself. Its end was below the window, out of reach.
 
 ## 0.229.0
 
