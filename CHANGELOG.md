@@ -4,24 +4,28 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## 0.229.0
-
-## 0.229.0
+## 0.230.0
 
 ### Added
 - Page kit, `bar`: the page's own tab icon (`<link rel="icon">`) stands before the tool's name, 18px square, in a Record opened from a file too. With no such link, or when the picture doesn't load, the name stands alone. A `brand.mark` still wins: a tool that gives one can take it out.
 - Page kit: each tool's icon at `/_kit/icons/<tool>.svg`, for billet, casebook, cast, cull, diazo, galley, hail, kempt, muda, muster and sift. A page with no tab icon can link its own.
 - Split page: the bar shows the icon of the tool in front beside its name, and changes it with the name. A tool the kit has no icon of shows its name alone. The page has cast's tab icon. Tools need no change beyond taking this version.
-- Page kit: `goesByItself`, `draftWords`, `askDiscard`, `pressPicked` and `safeHref`, the rules for leaving a page with typed text, unsaved words, the questions before drafts or ticked rows go, and which addresses may be a link, each apart from what draws it. Nothing on a page changes.
-- `just demo` serves the kit's parts and the Guide to look at.
-- Page kit, `sheet`: `start` says where its focus starts, and comes back to when it leaves. Left out, its first control, as before.
 
 ### Changed
 - PAGE-STANDARD.md and the laying-out-a-page skill: each page has a tab icon, and the kit draws it beside the name; a tool draws none of its own.
 
 ### Fixed
-- Page kit, `confirm`: a question that takes something away (tone `danger`) starts on Cancel, or in the field its body has. It started on the action, so an Enter pressed again by habit deleted. The focus comes back there when it leaves the dialog, and after a refusal. Its action doesn't answer to the second press of a double press, which landed on it where it opened under the pointer. Any other question starts on its action, as before. Tools need no change.
 - Page kit, `needsPill` and the bar's list of other pages: a long menu scrolls inside itself. Its end was below the window, out of reach.
+
+## 0.229.0
+
+### Added
+- Page kit: `goesByItself`, `draftWords`, `askDiscard`, `pressPicked` and `safeHref`, the rules for leaving a page with typed text, unsaved words, the questions before drafts or ticked rows go, and which addresses may be a link, each apart from what draws it. Nothing on a page changes.
+- `just demo` serves the kit's parts and the Guide to look at.
+- Page kit, `sheet`: `start` says where its focus starts, and comes back to when it leaves. Left out, its first control, as before.
+
+### Fixed
+- Page kit, `confirm`: a question that takes something away (tone `danger`) starts on Cancel, or in the field its body has. It started on the action, so an Enter pressed again by habit deleted. The focus comes back there when it leaves the dialog, and after a refusal. Its action doesn't answer to the second press of a double press, which landed on it where it opened under the pointer. Any other question starts on its action, as before. Tools need no change.
 
 ### Changed
 - `testenv`: `Main` and `Env` also drop the settings that name a person's live files and don't end in `_HOME`: `CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, `CASEBOOK_CONFIG`, `GALLEY_LEDGER_DIR`, `GALLEY_LIVE_DIR`, `SCRATCH_DIR` and `SCRATCH_FILE`. On a device that sets one, a test could reach the real files. A test that needs one sets it itself, after `Main` has started (`t.Setenv`), or adds it to what `Env` returns; a `TestMain` that sets one before it calls `Main` loses it. The server check in `pageserve/conformance` starts a tool with `Env`, so a tool that needs one there sets it in `Server.Env`, as before.
