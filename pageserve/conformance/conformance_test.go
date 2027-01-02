@@ -103,9 +103,9 @@ func TestAServerThatIgnoresTheMachineFileFails(t *testing.T) {
 // Each rule fails on a server that breaks it, which proves the check can fail:
 // delivering has a server for each way a message goes wrong.
 func TestEachRuleFailsOnAServerThatBreaksIt(t *testing.T) {
-	was := staleWait
-	staleWait = 2 * time.Second
-	t.Cleanup(func() { staleWait = was })
+	stale, arrive := staleWait, arriveWait
+	staleWait, arriveWait = 2*time.Second, 2*time.Second
+	t.Cleanup(func() { staleWait, arriveWait = stale, arrive })
 	s := scratchServer(t)
 	for _, tc := range []struct {
 		rule  string

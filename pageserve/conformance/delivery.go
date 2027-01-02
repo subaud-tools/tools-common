@@ -18,12 +18,11 @@ import (
 	"github.com/subaud-tools/tools-common/pageserve"
 )
 
-// arriveWait is how long a Send may take to reach a session; settleWait how long
-// the rule watches for a second copy.
-const (
-	arriveWait = 5 * time.Second
-	settleWait = time.Second
-)
+// arriveWait is how long a Send may take to reach a session; tests shorten it.
+var arriveWait = 5 * time.Second
+
+// settleWait is how long the rule watches for a second copy of a Send.
+const settleWait = time.Second
 
 // watcher is one session: the tool's `watch` running in the project's folder,
 // and the Sends it printed.
@@ -171,7 +170,7 @@ func delivers(t *testing.T, c *scratch) error {
 	if err := c.s.Send(e, folder); err != nil {
 		return fmt.Errorf("recording a Send: %w", err)
 	}
-	if err := arrived([]*watcher{other}, had+1, ttl+5*time.Second, "a Send after the session that took the last one was killed"); err != nil {
+	if err := arrived([]*watcher{other}, had+1, ttl+arriveWait, "a Send after the session that took the last one was killed"); err != nil {
 		return err
 	}
 	if err := c.stop(); err != nil {
@@ -184,7 +183,7 @@ func delivers(t *testing.T, c *scratch) error {
 		return fmt.Errorf("recording a Send after a restart: %w", err)
 	}
 	// The session finds the new serve and claims on connect.
-	if err := arrived([]*watcher{other}, had+2, arriveWait+5*time.Second, "a Send recorded as serve restarted"); err != nil {
+	if err := arrived([]*watcher{other}, had+2, 2*arriveWait, "a Send recorded as serve restarted"); err != nil {
 		return err
 	}
 	return c.stop()
