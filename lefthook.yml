@@ -6,7 +6,3 @@ pre-commit:
       glob: "*.go"
       run: |
         test -z "$(gofmt -l {staged_files})" || { gofmt -l {staged_files}; echo "gofmt needed; run just fmt"; exit 1; }
-pre-push:
-  commands:
-    verify:
-      run: just verify

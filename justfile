@@ -1,8 +1,8 @@
 # ---- .tools family standard: identical in every family repo ----------------
-# `just verify` is what CI runs, but for the race check: this tool's `prepare` (files the build
+# `just verify` runs the tests CI runs: this tool's `prepare` (files the build
 # needs, e.g. an embedded asset), the family gate (tools-actions go-ci, at the
 # version .github/workflows/ci.yml pins), then this tool's `verify-extra`.
-# The pre-push hook (lefthook.yml) runs it too. The race check about doubles the
+# No hook runs it: run it to know sooner than CI. The race check about doubles the
 # work, so it runs in CI; `RACE=true just gate` runs it here.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
