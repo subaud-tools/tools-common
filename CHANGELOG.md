@@ -4,6 +4,11 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.232.0
+
+### Fixed
+- Page kit, `frame` with `narrowMode`: on a touch screen under 1000px wide, a side column that starts folded, or was left folded on a wide page, opens at its full width. It opened 44px wide, so what was in it couldn't be read: in casebook, Notes and Chat on a phone. Tools need no change.
+
 ## 0.231.0
 
 ### Added
