@@ -44,7 +44,9 @@ func run() error {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(data)
 	})
-	mux.Handle("/", http.FileServerFS(page.With(os.DirFS("localweb/page"))))
+	files := http.FileServerFS(page.With(os.DirFS("localweb/page")))
+	mux.Handle("GET /demo/", files)
+	mux.Handle("GET /_kit/", files)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err

@@ -1707,7 +1707,7 @@ export interface SortedPickAction<T = unknown> {
 }
 
 /** A press on a pick action for the ids mine() gives: a danger one asks first ("Remove 3 sessions?", one or many after the count) and runs only once answered, on the ids it named that mine() still gives. ask is the kit's confirm (another in tests). */
-export function pressPicked(a: Pick<SortedPickAction, 'label' | 'danger' | 'confirm' | 'run'>, o: { mine(): string[]; one: string; many: string; ask?: (o: Parameters<typeof confirm>[0]) => unknown }): void | Promise<unknown>;
+export function pressPicked(a: Pick<SortedPickAction, 'label' | 'danger' | 'confirm' | 'run'>, o: { mine(): string[]; one: string; many: string; ask?: (o: Omit<Parameters<typeof confirm>[0], 'run'> & { run(): void | Promise<unknown> }) => unknown }): void | Promise<unknown>;
 
 /**
  * One grouping a sorted list offers on its group switch: a chip reading label, and the groups it draws (SortedGroups), or null for one card of every row.

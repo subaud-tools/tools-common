@@ -96,9 +96,20 @@ test('a page whose sign-in ended stays while a box holds typed text', () => {
   assert.ok(!stays(), 'no boxes');
   assert.ok(stays({ value: 'a note', drawn: '' }), 'a text box');
   assert.ok(stays({ value: 'same', drawn: 'same' }, { type: 'search', value: 'q2', drawn: 'q' }), 'any one box');
+  assert.ok(stays({ type: '', value: 'x', drawn: '' }), 'an input without a type');
   assert.ok(stays({ value: '', drawn: 'all deleted' }), 'emptied');
   assert.ok(!stays({ value: 'as drawn', drawn: 'as drawn' }), 'as drawn');
   assert.ok(!stays({ type: 'hidden', value: 'y', drawn: 'x' }, { off: true, value: 'y', drawn: 'x' }, { value: 'never focused' }), 'set by the page');
+});
+
+test('a page is not left by itself when its sign-in ends with a box typed in', async () => {
+  const win = place();
+  win.document = { querySelectorAll: () => [{ localName: 'textarea', value: 'a note', defaultValue: '' }] };
+  const f = fakeFetch();
+  f.queue.push(signInAnswer);
+  await assert.rejects(createApi({ fetch: f.fetch, window: win }).get('/plan'));
+  assert.deepEqual(win.went, []);
+  assert.deepEqual(signInEnded(win), { to: HOME, going: false, framed: false });
 });
 
 test('live updates stop for good once billet\'s sign-in ended, and none starts after', async () => {

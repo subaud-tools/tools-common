@@ -8,7 +8,7 @@ import { createDrafts } from '../assets/drafts.js';
 import { submitOnEnter } from '../assets/enter.js';
 import { fakeFetch } from './fakes.js';
 
-test('a draft taken to be sent is taken once, and a refused send puts it back', () => {
+test('a draft is taken once to be sent, and can be put back', () => {
   const d = createDrafts();
   d.restore('note:a', 'my words');
   assert.equal(d.take('note:a'), 'my words');
@@ -41,7 +41,9 @@ test('discarding drops the choices and the drafts it is for, and no other draft'
 test('an update from the tool never replaces words not saved yet', () => {
   const w = draftWords('first');
   assert.equal(w.arrive('from elsewhere', 'first'), 'from elsewhere', 'nothing unsaved');
+  assert.equal(w.saved(), 'from elsewhere');
   assert.equal(w.arrive('again from elsewhere', 'mine'), 'mine');
+  assert.equal(w.saved(), 'again from elsewhere', 'what Esc puts back');
   assert.equal(w.changed('mine'), true, 'still to be saved');
 });
 

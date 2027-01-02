@@ -446,7 +446,7 @@ function tickBoxes({ selection, id }, el, onPaint) {
 // ids it named that mine() still gives, since the list may have changed while
 // the sheet was open.
 export function pressPicked(a, { mine, one, many, ask = confirm }) {
-  const ids = mine();
+  const ids = [...mine()];
   if (!ids.length) return undefined;
   if (!a.danger) return a.run(ids);
   const verb = a.label.replace(/ picked$/, '');

@@ -36,7 +36,7 @@ test('a key\'s name can\'t lead the value to another address', async () => {
   assert.equal(f.calls[0].url, 'https://billet.example.test/api/me/secrets/..%2F..%2Fx%3Fy');
 });
 
-test('a save that fails says why and never repeats the value', async () => {
+test('a save that fails says why: billet\'s reason, or that it didn\'t answer, without the value', async () => {
   const f = fakeFetch();
   f.queue.push(f.json({ error: 'that name is not allowed' }, 400));
   assert.deepEqual(await save(f), { ok: false, error: 'that name is not allowed' });

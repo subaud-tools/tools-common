@@ -21,7 +21,7 @@ test('Discard drafts asks first, naming how many, and discards only once answere
 function remove(ticked) {
   const removed = [], asked = [];
   const a = { label: 'Remove picked', danger: true, run: ids => { removed.push(...ids); } };
-  pressPicked(a, { mine: () => [...ticked], one: 'plan', many: 'plans', ask: q => asked.push(q) });
+  pressPicked(a, { mine: () => ticked, one: 'plan', many: 'plans', ask: q => asked.push(q) });
   return { removed, asked };
 }
 
@@ -39,4 +39,14 @@ test('removing takes only the rows its question named that are still ticked', ()
   ticked.splice(0, 2, 'b', 'c');
   asked[0].run();
   assert.deepEqual(removed, ['b']);
+});
+
+test('removing does nothing when no row its question named is ticked any more', () => {
+  const ticked = ['a'];
+  let ran = 0;
+  let q;
+  pressPicked({ label: 'Remove picked', danger: true, run: () => { ran++; } }, { mine: () => ticked, one: 'plan', many: 'plans', ask: o => { q = o; } });
+  ticked.length = 0;
+  q.run();
+  assert.equal(ran, 0);
 });
