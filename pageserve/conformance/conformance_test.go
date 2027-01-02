@@ -95,28 +95,36 @@ func TestAServerThatIgnoresTheMachineFileFails(t *testing.T) {
 	}
 }
 
-// Each rule fails on a server that breaks it, which proves the check can fail.
+// Each rule fails on a server that breaks it, which proves the check can fail:
+// delivering has a server for each way a message goes wrong.
 func TestEachRuleFailsOnAServerThatBreaksIt(t *testing.T) {
 	was := staleWait
 	staleWait = 2 * time.Second
 	t.Cleanup(func() { staleWait = was })
 	s := scratchServer(t)
 	for _, tc := range []struct {
-		rule string
-		want string // in the failure
+		rule  string
+		want  string // in the failure
+		broke string // what the server breaks; "": the rule's own name
 	}{
-		{"token", "changed across a restart"},
-		{"idle", "exited"},
-		{"stale", "never marked stale"},
-		{"tabs", "tabs.json"},
-		{"build", "X-Tool-Build"},
-		{"skills", "skills install"},
-		{"stop", "cookie alone"},
-		{"delivers", "more than one session"},
+		{rule: "token", want: "changed across a restart"},
+		{rule: "idle", want: "exited"},
+		{rule: "stale", want: "never marked stale"},
+		{rule: "tabs", want: "tabs.json"},
+		{rule: "build", want: "X-Tool-Build"},
+		{rule: "skills", want: "skills install"},
+		{rule: "stop", want: "cookie alone"},
+		{rule: "delivers", want: "more than one session", broke: "twice"},
+		{rule: "delivers", want: "queued before the sessions connected: 2 of 3 Sends never arrived", broke: "lost"},
+		{rule: "delivers", want: "was killed: 1 of . Sends never arrived", broke: "gone"},
+		{rule: "delivers", want: "as serve restarted: 1 of . Sends never arrived", broke: "restart"},
 	} {
-		t.Run(tc.rule, func(t *testing.T) {
+		if tc.broke == "" {
+			tc.broke = tc.rule
+		}
+		t.Run(tc.rule+" "+tc.broke, func(t *testing.T) {
 			broken := s
-			broken.Env = []string{"SCRATCH_BREAK=" + tc.rule}
+			broken.Env = []string{"SCRATCH_BREAK=" + tc.broke}
 			err := runRule(t, broken, tc.rule)
 			if err == nil {
 				t.Fatal("the rule passed on a server that breaks it")
@@ -157,7 +165,7 @@ func TestASkillNamedApartIsCheckedUnderItsName(t *testing.T) {
 func TestAToolWithNoChannelIsNotCheckedForDelivery(t *testing.T) {
 	s := scratchServer(t)
 	s.Channel = false
-	s.Env = []string{"SCRATCH_BREAK=delivers"}
+	s.Env = []string{"SCRATCH_BREAK=twice"}
 	if err := runRule(t, s, "delivers"); err != nil {
 		t.Fatal(err)
 	}

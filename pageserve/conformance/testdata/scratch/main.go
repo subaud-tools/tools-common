@@ -65,7 +65,13 @@ func serve(ctx context.Context, broke string) error {
 		return err
 	}
 	o := pageserve.Options{Live: pageserve.LiveFor(tool), Assets: assets, Version: "1.2.3", Events: pageserve.NewEvents()}
-	o.API = deliveryAPI(o.Events, broke == "delivers")
+	again := filepath.Join(state, "served-before")
+	_, err := os.Stat(again)
+	restarted := err == nil
+	if err := os.WriteFile(again, nil, 0o600); err != nil {
+		return err
+	}
+	o.API = deliveryAPI(o.Events, broke, restarted)
 	switch broke {
 	case "token": // a tool that makes a new token each start
 		_ = os.Remove(filepath.Join(state, "token"))
@@ -146,10 +152,13 @@ const presenceTTL = 2 * time.Second
 
 // deliveryAPI is scratch's agent routes over an in-memory queue per folder.
 // The last session to claim from a folder owns it, and while its owner is
-// present nobody else claims there. twice (SCRATCH_BREAK=delivers) hands
-// each Send to every session that claims, as a claim that isn't exclusive
-// would.
-func deliveryAPI(ev *pageserve.Events, twice bool) http.Handler {
+// present nobody else claims there. Of SCRATCH_BREAK's ways to break it, twice
+// hands each Send to every session that claims, as a claim that isn't exclusive
+// would; lost keeps only the newest of the Sends that wait; gone keeps a folder
+// for its owner once that is gone; and restart loses what is sent to a serve
+// that isn't the first.
+func deliveryAPI(ev *pageserve.Events, broke string, restarted bool) http.Handler {
+	twice := broke == "twice"
 	var mu sync.Mutex
 	var next int64
 	queued, owner := map[string][]int64{}, map[string]string{}
@@ -172,7 +181,7 @@ func deliveryAPI(ev *pageserve.Events, twice bool) http.Handler {
 					}
 					continue
 				}
-				if o := owner[f]; o != "" && o != session && slices.Contains(present, o) {
+				if o := owner[f]; o != "" && o != session && (broke == "gone" || slices.Contains(present, o)) {
 					continue
 				}
 				if q := queued[f]; len(q) > 0 {
@@ -199,7 +208,12 @@ func deliveryAPI(ev *pageserve.Events, twice bool) http.Handler {
 		f := realPath(r.URL.Query().Get("folder"))
 		mu.Lock()
 		next++
-		queued[f] = append(queued[f], next)
+		if broke == "lost" {
+			queued[f] = nil
+		}
+		if broke != "restart" || !restarted {
+			queued[f] = append(queued[f], next)
+		}
 		mu.Unlock()
 		d.Deliver()
 		w.WriteHeader(http.StatusNoContent)

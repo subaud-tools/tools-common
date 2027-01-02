@@ -488,6 +488,9 @@ func TestAssertCurrentCatchesDrift(t *testing.T) {
 			t.Fatalf("drift report lacks %q:\n%s", want, all)
 		}
 	}
+	if len(r.errs) != 2 {
+		t.Fatalf("%d reports for two files that differ:\n%s", len(r.errs), all)
+	}
 }
 
 func TestAssertCurrentRegeneratesWhenAsked(t *testing.T) {
