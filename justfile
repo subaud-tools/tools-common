@@ -67,6 +67,11 @@ verify-slow:
     fi
     KIT_BROWSER=required go test ./splitpage/...
 
+# The kit's parts to look at, with its files read from this checkout at every
+# load: prints the address and runs until Ctrl-C.
+demo:
+    SUBAUD_KIT_DIR="$PWD/localweb/page/assets" go run ./localweb/page/demo
+
 # The kit's rules about a person's words, secrets, sign-in and questions before
 # deleting, tested in node with no page (no npm install).
 kit-tests:
