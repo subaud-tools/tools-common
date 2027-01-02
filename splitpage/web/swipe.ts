@@ -1,7 +1,9 @@
 // A swipe in the terminal, as wheel steps.
 
-// How many lines a finger moves for one wheel step: what tmux scrolls for one.
-export const linesPerStep = 5;
+// How many lines a finger moves for one wheel step. tmux scrolls five for one, so
+// its text runs ahead of the finger: at the finger's own speed the owner found
+// it too slow on an iPad.
+export const linesPerStep = 2;
 
 // steps says how many wheel steps a finger's move from `from` to `to` makes
 // (negative scrolls back, as deltaY does), and where the next move counts from.
