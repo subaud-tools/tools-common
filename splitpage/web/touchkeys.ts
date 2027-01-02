@@ -1,6 +1,5 @@
 // The row of keys under the terminal on a touch screen, and the page's height
-// while an on-screen keyboard covers it, apart from the DOM so a test can run
-// them.
+// while an on-screen keyboard covers it, apart from the DOM.
 
 export type TouchKey = 'Esc' | 'Tab' | 'ArrowLeft' | 'ArrowUp' | 'ArrowDown' | 'ArrowRight';
 

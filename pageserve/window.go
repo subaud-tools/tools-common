@@ -185,8 +185,8 @@ const (
 	ShowOpened = "opened"
 )
 
-// showLog is where Show says why cast gave no window: stderr, which is serve's
-// log. Tests replace it.
+// showLog is where Show says why cast gave no window: the stderr this process
+// started with, which is serve's log, whatever os.Stderr is set to later.
 var showLog io.Writer = os.Stderr
 
 // Show puts page, at url, as a tab of the split page of the session at w when

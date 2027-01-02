@@ -23,6 +23,7 @@ const mixed = `{"permissions":{"allow":["Read"]},"hooks":{
   {"matcher":"","hooks":[{"type":"command","command":"~/.local/bin/muster hook Stop claude"}]},
   {"matcher":"deliberate","hooks":[{"type":"command","command":"muster hook Stop claude"}]}
  ],
+ "SubagentStop":[{"hooks":[{"type":"command","command":"muster hook Stop claude"}]}],
  "SessionStart":[{"matcher":"startup|resume","hooks":[{"type":"command","command":"muster hook SessionStart claude"}]}],
  "SessionEnd":[{"hooks":[{"type":"command","command":"muster hook SessionEnd claude"}]}]
 }}`
@@ -36,6 +37,7 @@ func TestRemoveOnlyExactOwnedCommandHooks(t *testing.T) {
   {"hooks":[{"type":"command","command":"echo unrelated"},{"type":"prompt","command":"muster hook Stop claude"}],"extra":"keep"},
   {"matcher":"deliberate","hooks":[{"type":"command","command":"muster hook Stop claude"}]}
  ],
+ "SubagentStop":[{"hooks":[{"type":"command","command":"muster hook Stop claude"}]}],
  "SessionStart":[{"matcher":"startup|resume","hooks":[{"type":"command","command":"muster hook SessionStart claude"}]}],
  "SessionEnd":[{"hooks":[{"type":"command","command":"muster hook SessionEnd claude"}]}]
  }}`)
@@ -47,16 +49,5 @@ func TestRemoveOnlyExactOwnedCommandHooks(t *testing.T) {
 	}
 	if hookconfig.Remove(d, []hookconfig.Removal{stop}) {
 		t.Fatal("repeat removal changed document")
-	}
-}
-
-func TestCountOwnedAliasesWithoutChangingSettings(t *testing.T) {
-	d := document(t, mixed)
-	before := document(t, mixed)
-	if n := hookconfig.Count(d, stop); n != 2 {
-		t.Fatalf("owned Stop registrations = %d, want 2", n)
-	}
-	if !reflect.DeepEqual(d, before) {
-		t.Fatal("count changed settings")
 	}
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // guideInstalled reports whether a tool is installed: its command is on PATH.
-var guideInstalled = func(name string) bool {
+func guideInstalled(name string) bool {
 	_, err := exec.LookPath(name)
 	return err == nil
 }

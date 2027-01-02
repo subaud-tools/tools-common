@@ -8,10 +8,6 @@ import (
 	"strings"
 )
 
-// osascript is the command PutFile runs; a test points it at a fake so it
-// never touches the real clipboard.
-var osascript = "osascript"
-
 // CanShare reports whether this machine can put a file on the clipboard for
 // a paste to attach: macOS only (from galley).
 func CanShare() bool { return runtime.GOOS == "darwin" }
@@ -22,7 +18,7 @@ func CanShare() bool { return runtime.GOOS == "darwin" }
 func PutFile(path string) error {
 	// G702: gosec traces /signin's request into Config.Open, a func value it
 	// can't resolve; nothing passes a request here, and path is an argument.
-	out, err := exec.Command(osascript, //nolint:gosec // G702: see above
+	out, err := exec.Command("osascript", //nolint:gosec // G702: see above
 		"-e", "on run argv",
 		"-e", "set the clipboard to (POSIX file (item 1 of argv))",
 		"-e", "end run",

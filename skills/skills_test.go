@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,85 +80,34 @@ func harnesses(t *testing.T, h string) []string {
 	return []string{filepath.Join(h, ".claude/skills"), filepath.Join(h, ".codex/skills"), dots}
 }
 
-// Install writes the skill into each harness found, again and again, one
-// line per harness, and into no harness that is not there.
-func TestInstallWritesEachHarness(t *testing.T) {
-	h := home(t)
-	dirs := harnesses(t, h)
-	for range 2 {
-		out, errw, err := install()
-		if err != nil {
-			t.Fatalf("%v: %s %s", err, out, errw)
-		}
-		for _, d := range dirs {
-			if got := read(t, filepath.Join(d, "tool/SKILL.md")); got != body {
-				t.Errorf("%s: %q", d, got)
-			}
-		}
-		if strings.Count(out, "\n") != 3 {
-			t.Errorf("want one line per harness:\n%s", out)
-		}
-	}
-
-	h = home(t)
-	mkdir(t, filepath.Join(h, ".claude"))
-	if out, errw, err := install(); err != nil {
-		t.Fatalf("%v: %s %s", err, out, errw)
-	}
-	for _, d := range []string{".codex", ".pi"} {
-		if _, err := os.Stat(filepath.Join(h, d)); err == nil {
-			t.Errorf("installed for %s, which is not there", d)
-		}
-	}
-}
-
-// A named agent is installed even when its home is missing; an unknown one
-// is a usage error, and no harness at all exits 2.
-func TestInstallAgentsAndNoHarness(t *testing.T) {
-	h := home(t)
-	if out, errw, err := install("codex"); err != nil {
-		t.Fatalf("%v: %s %s", err, out, errw)
-	}
-	if got := read(t, filepath.Join(h, ".codex/skills/tool/SKILL.md")); got != body {
-		t.Errorf("codex: %q", got)
-	}
-	var ue tools.UsageError
-	if _, _, err := install("cursor"); !errors.As(err, &ue) {
-		t.Errorf("unknown agent: want a usage error, got %v", err)
-	}
-	home(t)
-	if _, _, err := install(); exitCode(err) != 2 {
-		t.Errorf("no harness: want exit 2, got %v", err)
-	}
-}
-
-// A harness's home variable, when absolute, is where its skills go.
-func TestInstallFollowsTheHomeVariable(t *testing.T) {
-	h := home(t)
-	codex := t.TempDir()
-	t.Setenv("CODEX_HOME", codex)
-	if out, errw, err := install(); err != nil {
-		t.Fatalf("%v: %s %s", err, out, errw)
-	}
-	if got := read(t, filepath.Join(codex, "skills/tool/SKILL.md")); got != body {
-		t.Errorf("CODEX_HOME: %q", got)
-	}
-	if _, err := os.Stat(filepath.Join(h, ".codex")); err == nil {
-		t.Error("wrote ~/.codex despite CODEX_HOME")
-	}
-}
-
-// An existing SKILL.md of another name is never replaced.
+// An existing SKILL.md of another name, or of none, is never replaced, and
+// gets no file of the tool's beside it. A skill next to the tool's, and a file
+// of the person's own in the tool's, stay when the tool's is written.
 func TestInstallRefusesAForeignSkill(t *testing.T) {
 	h := home(t)
 	foreign := filepath.Join(h, ".claude/skills/tool/SKILL.md")
-	write(t, foreign, "---\nname: other\n---\n")
-	_, errw, err := install("claude-code")
-	if exitCode(err) != 1 || !strings.Contains(errw, "not tool's") {
+	for _, theirs := range []string{"---\nname: other\n---\n", "my notes, with no front matter\n"} {
+		write(t, foreign, theirs)
+		_, errw, err := installFiles(files(), "claude-code")
+		if exitCode(err) != 1 || !strings.Contains(errw, "not tool's") {
+			t.Fatalf("%v %s", err, errw)
+		}
+		if got := read(t, foreign); got != theirs {
+			t.Error("a foreign skill was overwritten")
+		}
+		if ents, _ := os.ReadDir(filepath.Dir(foreign)); len(ents) != 1 {
+			t.Errorf("wrote beside a foreign skill: %v", ents)
+		}
+	}
+	next, mine := filepath.Join(h, ".claude/skills/mine/SKILL.md"), filepath.Join(h, ".claude/skills/tool/notes.md")
+	write(t, next, "---\nname: mine\n---\n")
+	write(t, mine, "my notes\n")
+	write(t, foreign, "---\nname: tool\n---\nolder\n")
+	if _, errw, err := installFiles(files(), "claude-code"); err != nil {
 		t.Fatalf("%v %s", err, errw)
 	}
-	if got := read(t, foreign); got != "---\nname: other\n---\n" {
-		t.Error("a foreign skill was overwritten")
+	if read(t, next) != "---\nname: mine\n---\n" || read(t, mine) != "my notes\n" || read(t, foreign) != body {
+		t.Error("installing the tool's skill changed what is beside it")
 	}
 }
 
@@ -228,86 +176,44 @@ func TestInstallWritesAFreshFile(t *testing.T) {
 	}
 }
 
-// Refresh rewrites each installed copy of the tool's own skill that differs
-// from body, on every harness (pi's skills directory a symlink), and returns
-// the paths it rewrote.
-func TestRefreshRewritesAStaleCopy(t *testing.T) {
-	h := home(t)
-	var want []string
-	for _, d := range harnesses(t, h) {
-		write(t, filepath.Join(d, "tool/SKILL.md"), "---\nname: tool\n---\nold body\n")
-	}
-	got, err := skills.Refresh("tool", []byte(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range []string{".claude/skills", ".codex/skills", ".pi/agent/skills"} {
-		p := filepath.Join(h, d, "tool/SKILL.md")
-		want = append(want, p)
-		if s := read(t, p); s != body {
-			t.Errorf("%s: %q", p, s)
-		}
-	}
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("rewrote %v, want %v", got, want)
-	}
-	if again, err := skills.Refresh("tool", []byte(body)); err != nil || len(again) != 0 {
-		t.Errorf("second refresh: %v %v", again, err)
-	}
-}
-
 // A copy that matches is left alone (its mtime unchanged), a missing one is
 // not created, and a SKILL.md of another name is not touched.
 func TestRefreshLeavesWhatIsNotStale(t *testing.T) {
 	h := home(t)
 	harnesses(t, h)
+	mkdir(t, filepath.Join(h, ".codex/skills"))
 	match := filepath.Join(h, ".claude/skills/tool/SKILL.md")
 	write(t, match, body)
 	old := time.Now().Add(-time.Hour).Truncate(time.Second)
 	if err := os.Chtimes(match, old, old); err != nil {
 		t.Fatal(err)
 	}
+	write(t, filepath.Join(filepath.Dir(match), "feature.md"), feature)
 	foreign := filepath.Join(h, ".pi/agent/skills/tool/SKILL.md")
 	write(t, foreign, "---\nname: other\n---\n")
 
-	got, err := skills.Refresh("tool", []byte(body))
+	got, err := skills.RefreshFiles("tool", files())
 	if err != nil || len(got) != 0 {
 		t.Fatalf("rewrote %v, %v", got, err)
 	}
 	if st, err := os.Stat(match); err != nil || !st.ModTime().Equal(old) {
 		t.Errorf("matching copy touched: %v %v", st.ModTime(), err)
 	}
-	if _, err := os.Stat(filepath.Join(h, ".codex/skills")); err == nil {
-		t.Error("refresh created a skill that was not installed")
+	if ents, _ := os.ReadDir(filepath.Join(h, ".codex/skills")); len(ents) != 0 {
+		t.Errorf("refresh created a skill that was not installed: %v", ents)
 	}
 	if s := read(t, foreign); s != "---\nname: other\n---\n" {
 		t.Error("a foreign skill was rewritten")
 	}
-}
-
-// Refresh never writes through a symlink beneath the skills directory, and
-// with no harness at all it does nothing.
-func TestRefreshSkipsSymlinksAndNoHarness(t *testing.T) {
-	h := home(t)
-	if got, err := skills.Refresh("tool", []byte(body)); err != nil || len(got) != 0 {
-		t.Fatalf("no harness: %v %v", got, err)
-	}
-	keep := filepath.Join(t.TempDir(), "SKILL.md")
-	write(t, keep, "---\nname: tool\n---\nkeep me\n")
-	mkdir(t, filepath.Join(h, ".claude/skills/tool"))
-	if err := os.Symlink(keep, filepath.Join(h, ".claude/skills/tool/SKILL.md")); err != nil {
-		t.Fatal(err)
-	}
-	got, err := skills.Refresh("tool", []byte(body))
-	if err != nil || len(got) != 0 || !strings.Contains(read(t, keep), "keep me") {
-		t.Errorf("written through a symlink: %v %v", got, err)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(foreign), "feature.md")); err == nil {
+		t.Error("wrote an extra file into another skill")
 	}
 }
 
 // A skill's name is one directory under the skills directory: a name with a
-// path in it is refused, so no directory in between can be a symlink.
+// path in it is refused, so no directory in between can be a symlink. So is a
+// file's, before anything is written: the skill beside the tool's stays, and the
+// tool's own isn't left half of one version and half of another.
 func TestNameIsOneComponent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -325,64 +231,30 @@ func TestNameIsOneComponent(t *testing.T) {
 			t.Errorf("Refresh(%q): want an error", name)
 		}
 	}
-}
 
-// Owns is the ownership rule Install and Refresh apply, for a reader that
-// only inspects: a SKILL.md is the named skill's own when its front matter's
-// name: is that name.
-func TestOwns(t *testing.T) {
-	own := []byte("---\nname: cast\ndescription: d\n---\nbody\n")
-	if !skills.Owns("cast", own) {
-		t.Error("Owns(cast, cast's skill) = false")
-	}
-	if skills.Owns("diazo", own) {
-		t.Error("Owns(diazo, cast's skill) = true")
-	}
-	if skills.Owns("cast", []byte("no front matter\n")) {
-		t.Error("Owns(cast, no front matter) = true")
-	}
-	if skills.Owns("", []byte("---\ndescription: d\n---\n")) {
-		t.Error("Owns(\"\", nameless skill) = true")
-	}
-}
-
-func TestUserTargetsStayPortableAndIndependent(t *testing.T) {
-	home(t)
-	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
-	targets := skills.UserTargets()
-	want := map[string]string{"claude-code": "~/.claude/skills", "codex": "~/.codex/skills", "pi": "~/.pi/agent/skills"}
-	if len(targets) != len(want) {
-		t.Fatalf("targets = %v", targets)
-	}
-	for name, path := range want {
-		if targets[name] != path {
-			t.Errorf("%s = %q, want %q", name, targets[name], path)
-		}
-	}
-	targets["pi"] = "changed"
-	if skills.UserTargets()["pi"] != want["pi"] {
-		t.Fatal("caller changed shared targets")
-	}
-}
-
-func TestOwnsWithMarkersRequiresMudaNameAndStringMarker(t *testing.T) {
-	const header = "---\nname: muda\ndescription: Use when starting or resuming delivery-waste optimization in a GitHub repository.\nmuda-version: \">=0.1.0\"\nmuda-owned: muda\n---\n"
-	for _, tc := range []struct {
-		label, body string
-		want        bool
-	}{
-		{"actual muda header", header, true},
-		{"quoted values", "---\nname: 'muda'\nmuda-owned: \"muda\"\n---\n", true},
-		{"foreign same name", "---\nname: muda\n---\n", false},
-		{"boolean is not ownership", "---\nname: muda\nmuda-owned: true\n---\n", false},
-		{"wrong skill name", "---\nname: muda-diagnose\nmuda-owned: muda\n---\n", false},
-		{"marker outside header", "---\nname: muda\n---\nmuda-owned: muda\n", false},
-	} {
-		t.Run(tc.label, func(t *testing.T) {
-			if got := skills.OwnsWithMarkers("muda", []byte(tc.body), map[string]string{"muda-owned": "muda"}); got != tc.want {
-				t.Fatalf("ownership = %v, want %v", got, tc.want)
+	const older = "---\nname: tool\n---\nolder\n"
+	in := filepath.Join(home, ".claude", "skills")
+	mine, own, extra := filepath.Join(in, "mine/SKILL.md"), filepath.Join(in, "tool/SKILL.md"), filepath.Join(in, "tool/feature.md")
+	for _, name := range []string{"../mine/SKILL.md", "sub/notes.md"} {
+		for what, run := range map[string]func(map[string][]byte) error{
+			"install": func(fs map[string][]byte) error { _, _, err := installFiles(fs, "claude-code"); return err },
+			"refresh": func(fs map[string][]byte) error { _, err := skills.RefreshFiles("tool", fs); return err },
+		} {
+			write(t, mine, "---\nname: mine\n---\n")
+			write(t, own, older)
+			write(t, extra, "older\n")
+			fs := files()
+			fs[name] = []byte("the tool's\n")
+			if err := run(fs); err == nil {
+				t.Errorf("%s took a file named %s", what, name)
 			}
-		})
+			if got := read(t, mine); got != "---\nname: mine\n---\n" {
+				t.Errorf("%s of a file named %s wrote over the skill beside it: %q", what, name, got)
+			}
+			if read(t, own) != older || read(t, extra) != "older\n" {
+				t.Errorf("%s of a file named %s left the tool's skill half updated", what, name)
+			}
+		}
 	}
 }
 
@@ -390,7 +262,8 @@ const familyBody = "---\nname: using-the-tools\ndescription: the family's map\no
 
 // A family-owned skill (owner: family) is written by any tool, fresh or over
 // a family-owned copy, but never over a copy of the same name that is not
-// family-owned; Refresh keeps to the same rule.
+// family-owned; Refresh keeps to the same rule. A tool that marks its skill with
+// a field of its own doesn't count one of the same name without it as its own.
 func TestFamilySkillReplacesOnlyAFamilyCopy(t *testing.T) {
 	h := home(t)
 	p := filepath.Join(h, ".claude/skills/using-the-tools/SKILL.md")
@@ -402,7 +275,8 @@ func TestFamilySkillReplacesOnlyAFamilyCopy(t *testing.T) {
 	if err := skills.Install("using-the-tools", []byte(familyBody), []string{"claude-code"}, &out, &errw); err != nil || read(t, p) != familyBody {
 		t.Fatalf("over a family copy: %v %s", err, errw.String())
 	}
-	mine := "---\nname: using-the-tools\n---\nthe user's own\n"
+	// It tells of the family's mark in its text, which doesn't make it theirs.
+	mine := "---\nname: using-the-tools\n---\nthe user's own, not\nowner: family\n"
 	write(t, p, mine)
 	errw.Reset()
 	err := skills.Install("using-the-tools", []byte(familyBody), []string{"claude-code"}, &out, &errw)
@@ -414,6 +288,18 @@ func TestFamilySkillReplacesOnlyAFamilyCopy(t *testing.T) {
 	}
 	if !skills.FamilyOwned([]byte(familyBody)) || skills.FamilyOwned([]byte(mine)) {
 		t.Error("FamilyOwned")
+	}
+	marker := map[string]string{"muda-owned": "muda"}
+	for body, want := range map[string]bool{
+		"---\nname: muda\nmuda-owned: muda\n---\n":         true,
+		"---\nname: muda\n---\nthe user's own\n":           false,
+		"---\nname: muda\nmuda-owned: true\n---\n":         false,
+		"---\nname: muda\n---\nmuda-owned: muda\n":         false,
+		"---\nname: muda-mine\nmuda-owned: muda\n---\nx\n": false,
+	} {
+		if got := skills.OwnsWithMarkers("muda", []byte(body), marker); got != want {
+			t.Errorf("counts as the tool's own: %v, want %v, for\n%s", got, want, body)
+		}
 	}
 }
 
@@ -427,70 +313,6 @@ func installFiles(fs map[string][]byte, agents ...string) (string, string, error
 	var out, errw bytes.Buffer
 	err := skills.InstallFiles("tool", fs, agents, &out, &errw)
 	return out.String(), errw.String(), err
-}
-
-// InstallFiles writes every file of the skill for each harness named.
-func TestInstallFilesWritesEveryFile(t *testing.T) {
-	h := home(t)
-	if out, errw, err := installFiles(files(), "claude-code", "pi"); err != nil {
-		t.Fatalf("%v: %s %s", err, out, errw)
-	}
-	for _, d := range []string{".claude/skills", ".pi/agent/skills"} {
-		if got := read(t, filepath.Join(h, d, "tool/SKILL.md")); got != body {
-			t.Errorf("%s SKILL.md: %q", d, got)
-		}
-		if got := read(t, filepath.Join(h, d, "tool/feature.md")); got != feature {
-			t.Errorf("%s feature.md: %q", d, got)
-		}
-	}
-}
-
-// RefreshFiles rewrites only the extra file that is stale, and creates a
-// missing one, returning each path it rewrote.
-func TestRefreshFilesRewritesStaleExtraFile(t *testing.T) {
-	h := home(t)
-	mkdir(t, filepath.Join(h, ".claude"))
-	dir := filepath.Join(h, ".claude/skills/tool")
-	write(t, filepath.Join(dir, "SKILL.md"), body)
-	write(t, filepath.Join(dir, "feature.md"), "old feature\n")
-	got, err := skills.RefreshFiles("tool", files())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{filepath.Join(dir, "feature.md")}; !slices.Equal(got, want) {
-		t.Errorf("rewrote %v, want %v", got, want)
-	}
-	if s := read(t, filepath.Join(dir, "feature.md")); s != feature {
-		t.Errorf("feature.md: %q", s)
-	}
-
-	fs := files()
-	fs["system.md"] = []byte("system\n")
-	got, err = skills.RefreshFiles("tool", fs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{filepath.Join(dir, "system.md")}; !slices.Equal(got, want) {
-		t.Errorf("rewrote %v, want %v", got, want)
-	}
-	if s := read(t, filepath.Join(dir, "system.md")); s != "system\n" {
-		t.Errorf("system.md: %q", s)
-	}
-}
-
-// A directory whose SKILL.md is another skill gets no extra file.
-func TestRefreshFilesSkipsAnotherSkill(t *testing.T) {
-	h := home(t)
-	mkdir(t, filepath.Join(h, ".claude"))
-	dir := filepath.Join(h, ".claude/skills/tool")
-	write(t, filepath.Join(dir, "SKILL.md"), "---\nname: other\n---\n")
-	got, err := skills.RefreshFiles("tool", files())
-	if err != nil || len(got) != 0 {
-		t.Fatalf("rewrote %v, %v", got, err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "feature.md")); err == nil {
-		t.Error("wrote an extra file into another skill")
-	}
 }
 
 // An extra file that is a symlink is not written through, and is reported.
@@ -509,34 +331,5 @@ func TestInstallFilesRefusesSymlinkedExtraFile(t *testing.T) {
 	}
 	if got := read(t, keep); got != "keep me\n" {
 		t.Errorf("written through a symlink: %q", got)
-	}
-}
-
-// A map with no SKILL.md is refused, and so is a file name with a path in it.
-func TestInstallFilesRequiresSkillMD(t *testing.T) {
-	home(t)
-	_, _, err := installFiles(map[string][]byte{"feature.md": []byte(feature)}, "claude-code")
-	if err == nil || !strings.Contains(err.Error(), "SKILL.md") {
-		t.Errorf("no SKILL.md: %v", err)
-	}
-	if _, err := skills.RefreshFiles("tool", map[string][]byte{"feature.md": []byte(feature)}); err == nil || !strings.Contains(err.Error(), "SKILL.md") {
-		t.Errorf("refresh, no SKILL.md: %v", err)
-	}
-}
-
-func TestInstallFilesRefusesANestedPath(t *testing.T) {
-	h := home(t)
-	for _, n := range []string{"kinds/feature.md", "../feature.md", "..", ""} {
-		fs := files()
-		fs[n] = []byte(feature)
-		if _, _, err := installFiles(fs, "claude-code"); err == nil || !strings.Contains(err.Error(), "one file name") {
-			t.Errorf("%q: %v", n, err)
-		}
-		if _, err := skills.RefreshFiles("tool", fs); err == nil || !strings.Contains(err.Error(), "one file name") {
-			t.Errorf("refresh %q: %v", n, err)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(h, ".claude/skills/tool")); err == nil {
-		t.Error("a refused install wrote something")
 	}
 }

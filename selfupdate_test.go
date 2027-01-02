@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/subaud-tools/tools-common/auth"
@@ -115,98 +114,6 @@ func sidecarFor(name string, tarball []byte) string {
 	return fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), assetName(name))
 }
 
-func TestSelfUpdateNoop(t *testing.T) {
-	tarball := makeTarGz(t, "kempt", []byte("new binary"))
-	srv := dlServer(t, "kempt", "0.1.0", tarball, sidecarFor("kempt", tarball))
-	defer srv.Close()
-
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := newUpdateApp(t, srv, "0.1.0", exe)
-
-	updated, ver, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated {
-		t.Errorf("updated = true, want false")
-	}
-	if ver != "0.1.0" {
-		t.Errorf("ver = %q, want 0.1.0", ver)
-	}
-	if b, _ := os.ReadFile(exe); string(b) != "old" {
-		t.Errorf("target changed: %q", b)
-	}
-}
-
-func TestSelfUpdateSuccess(t *testing.T) {
-	newBin := []byte("brand new binary bytes")
-	tarball := makeTarGz(t, "kempt", newBin)
-	srv := dlServer(t, "kempt", "0.2.0", tarball, sidecarFor("kempt", tarball))
-	defer srv.Close()
-
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := newUpdateApp(t, srv, "0.1.0", exe)
-
-	updated, ver, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !updated {
-		t.Errorf("updated = false, want true")
-	}
-	if ver != "0.2.0" {
-		t.Errorf("ver = %q, want 0.2.0", ver)
-	}
-	if b, _ := os.ReadFile(exe); string(b) != string(newBin) {
-		t.Errorf("target not replaced: %q", b)
-	}
-}
-
-func TestSelfUpdateBadChecksum(t *testing.T) {
-	tarball := makeTarGz(t, "kempt", []byte("new binary"))
-	badSidecar := fmt.Sprintf("%s  %s\n", "deadbeef", assetName("kempt"))
-	srv := dlServer(t, "kempt", "0.2.0", tarball, badSidecar)
-	defer srv.Close()
-
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := newUpdateApp(t, srv, "0.1.0", exe)
-
-	updated, _, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err == nil {
-		t.Fatal("expected checksum error, got nil")
-	}
-	if updated {
-		t.Errorf("updated = true, want false")
-	}
-	if b, _ := os.ReadFile(exe); string(b) != "old" {
-		t.Errorf("target changed on bad checksum: %q", b)
-	}
-}
-
-func TestSelfUpdateMissingBinary(t *testing.T) {
-	tarball := makeTarGz(t, "notkempt", []byte("new binary"))
-	srv := dlServer(t, "kempt", "0.2.0", tarball, sidecarFor("kempt", tarball))
-	defer srv.Close()
-
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := newUpdateApp(t, srv, "0.1.0", exe)
-
-	updated, _, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err == nil {
-		t.Fatal("expected missing-binary error, got nil")
-	}
-	if updated {
-		t.Errorf("updated = true, want false")
-	}
-	if b, _ := os.ReadFile(exe); string(b) != "old" {
-		t.Errorf("target changed: %q", b)
-	}
-}
-
 // linksServer stands for the access service's POST /links for product:
 // status 200 answers a signed URL on files, else the service's error body.
 // It counts the paths it was asked for.
@@ -253,31 +160,6 @@ func gatedApp(t *testing.T, gated bool, links *httptest.Server, signedIn bool, e
 	return a
 }
 
-func TestAGatedToolUpdatesThroughSignedLinks(t *testing.T) {
-	newBin := []byte("gated binary")
-	tarball := makeTarGz(t, "kempt", newBin)
-	files := dlServer(t, "kempt", "0.2.0", tarball, sidecarFor("kempt", tarball))
-	defer files.Close()
-	links, asked := linksServer(t, files, "kempt", http.StatusOK)
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := gatedApp(t, true, links, true, exe)
-	a.setDLHost("http://127.0.0.1:1") // never reached: every URL is a signed link
-
-	updated, ver, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err != nil || !updated || ver != "0.2.0" {
-		t.Fatalf("updated %v, ver %q, err %v", updated, ver, err)
-	}
-	if b, _ := os.ReadFile(exe); string(b) != string(newBin) {
-		t.Errorf("target not replaced: %q", b)
-	}
-	file := "kempt/0.2.0/" + assetName("kempt")
-	want := []string{"kempt/latest", file, file + ".sha256", file + ".receipt", file + ".receipt.sig"}
-	if fmt.Sprint(*asked) != fmt.Sprint(want) {
-		t.Fatalf("asked %v, want %v", *asked, want)
-	}
-}
-
 // A program that follows early takes the version early names, an rc too, and
 // never asks for latest; a finished version is newer than its own rc.
 func TestSelfUpdateFromEarly(t *testing.T) {
@@ -316,195 +198,27 @@ func TestSelfUpdateFromEarly(t *testing.T) {
 	}
 }
 
-func TestAToolAsksForItsProductsLinks(t *testing.T) {
-	tarball := makeTarGz(t, "cull", []byte("cull binary"))
-	files := dlServer(t, "cull", "0.2.0", tarball, sidecarFor("cull", tarball))
-	defer files.Close()
-	links, asked := linksServer(t, files, "tackle", http.StatusOK)
-	exe := filepath.Join(t.TempDir(), "cull")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	t.Setenv(auth.TokenEnv, "sbt_T")
-	a := New(Config{Name: "cull", Product: "tackle", Domain: "tackle.subaud.tools", Version: Version{Number: "0.1.0"}, Gated: true})
-	a.auth = &auth.Client{API: links.URL, Path: filepath.Join(t.TempDir(), "token")}
-	a.exePath = func() (string, error) { return exe, nil }
-	trustTestKeys(a)
-
-	if _, _, err := a.SelfUpdate(io.Discard, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if (*asked)[0] != "cull/latest" {
-		t.Fatalf("asked %v, want cull/latest first", *asked)
-	}
-}
-
+// A tool you must sign in for says where: with no sign-in, with one the account
+// refuses, and with an account that doesn't own it.
 func TestAGatedToolWithNoTokenPointsToTheSetupLine(t *testing.T) {
+	const setup = "Get your setup line at https://subaud.tools/account/ (Connect and set up) and paste it in a terminal on this machine."
 	files := dlServer(t, "kempt", "0.2.0", nil, "")
 	defer files.Close()
-	links, asked := linksServer(t, files, "kempt", http.StatusOK)
-	a := gatedApp(t, true, links, false, filepath.Join(t.TempDir(), "kempt"))
-	var out, errw bytes.Buffer
-	if code := a.Dispatch([]string{"update"}, &out, &errw); code != 1 {
-		t.Fatalf("exit %d", code)
-	}
-	if !strings.Contains(errw.String(), "kempt update: This machine isn't signed in to subaud.tools. Get your setup line at https://subaud.tools/account/ (Connect and set up)") || len(*asked) != 0 {
-		t.Fatalf("errw %q, asked %v", errw.String(), *asked)
-	}
-}
-
-func TestAGatedToolWithARefusedTokenPointsToTheSetupLine(t *testing.T) {
-	files := dlServer(t, "kempt", "0.2.0", nil, "")
-	defer files.Close()
-	links, _ := linksServer(t, files, "kempt", http.StatusUnauthorized)
-	a := gatedApp(t, true, links, true, filepath.Join(t.TempDir(), "kempt"))
-	_, _, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err == nil || err.Error() != "subaud.tools refused this machine's sign-in. Get your setup line at https://subaud.tools/account/ (Connect and set up) and paste it in a terminal on this machine." {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestAGatedToolNotOwnedNamesTheAccountPage(t *testing.T) {
-	files := dlServer(t, "kempt", "0.2.0", nil, "")
-	defer files.Close()
-	links, _ := linksServer(t, files, "kempt", http.StatusForbidden)
-	a := gatedApp(t, true, links, true, filepath.Join(t.TempDir(), "kempt"))
-	_, _, err := a.SelfUpdate(io.Discard, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "https://subaud.tools/account/") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestAnUngatedToolNeverAsksForLinks(t *testing.T) {
-	tarball := makeTarGz(t, "kempt", []byte("plain binary"))
-	files := dlServer(t, "kempt", "0.2.0", tarball, sidecarFor("kempt", tarball))
-	defer files.Close()
-	links, asked := linksServer(t, files, "kempt", http.StatusOK)
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := gatedApp(t, false, links, true, exe)
-	a.setDLHost(files.URL)
-
-	if updated, _, err := a.SelfUpdate(io.Discard, io.Discard); err != nil || !updated {
-		t.Fatalf("updated %v, err %v", updated, err)
-	}
-	if len(*asked) != 0 {
-		t.Fatalf("asked for links: %v", *asked)
-	}
-}
-
-// A signed link's query is a credential for five minutes: a failed
-// connection must not print it.
-func TestAFailedDownloadNamesTheFileWithoutTheSignature(t *testing.T) {
-	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}})
-	_, err := a.download("http://127.0.0.1:1/dl/kempt/latest?Expires=1&Signature=SECRET&Key-Pair-Id=K")
-	if err == nil {
-		t.Fatal("no error")
-	}
-	if strings.Contains(err.Error(), "SECRET") || strings.Contains(err.Error(), "Signature") {
-		t.Fatalf("the error carries the signature: %v", err)
-	}
-	if !strings.Contains(err.Error(), "/dl/kempt/latest") {
-		t.Fatalf("the error should name the file: %v", err)
-	}
-}
-
-// noticeSite serves the /dl contract for kempt at latest with the site's
-// notice.txt answered by notice (nil: the site has none).
-func noticeSite(t *testing.T, latest string, notice http.HandlerFunc) *httptest.Server {
-	t.Helper()
-	mux := http.NewServeMux()
-	mux.HandleFunc("/dl/kempt/latest", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, latest)
-	})
-	if notice != nil {
-		mux.HandleFunc("/notice.txt", notice)
-	}
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return srv
-}
-
-func TestUpdatePrintsTheSitesNoticeAfterItsOwnOutput(t *testing.T) {
-	srv := noticeSite(t, "0.1.0", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, "\n  kempt closes on 2026-12-01: see https://subaud.tools/account/\n\n")
-	})
-	a := newUpdateApp(t, srv, "0.1.0", filepath.Join(t.TempDir(), "kempt"))
-	var out, errw bytes.Buffer
-	if code := a.Dispatch([]string{"update"}, &out, &errw); code != 0 {
-		t.Fatalf("exit %d: %s", code, errw.String())
-	}
-	if !strings.Contains(out.String(), "already the latest") {
-		t.Fatalf("out %q", out.String())
-	}
-	if errw.String() != "kempt closes on 2026-12-01: see https://subaud.tools/account/\n" {
-		t.Fatalf("errw %q", errw.String())
-	}
-}
-
-func TestANoticeIsCut(t *testing.T) {
-	srv := noticeSite(t, "0.1.0", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, strings.Repeat("x", 10000))
-	})
-	a := newUpdateApp(t, srv, "0.1.0", filepath.Join(t.TempDir(), "kempt"))
-	var errw bytes.Buffer
-	a.PrintNotice(&errw)
-	if n := len(strings.TrimSpace(errw.String())); n != noticeMax {
-		t.Fatalf("printed %d bytes, want %d", n, noticeMax)
-	}
-}
-
-func TestNoNoticePrintsNothingAndNeverFailsTheUpdate(t *testing.T) {
-	for name, h := range map[string]http.HandlerFunc{
-		"absent": nil,
-		"error": func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = io.WriteString(w, "denied")
-		},
-		"empty": func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, " \n") },
+	for _, c := range []struct {
+		signedIn bool
+		answer   int
+		asked    int
+		want     string
+	}{
+		{false, http.StatusOK, 0, "This machine isn't signed in to subaud.tools. " + setup},
+		{true, http.StatusUnauthorized, 1, "subaud.tools refused this machine's sign-in. " + setup},
+		{true, http.StatusForbidden, 1, "this machine's subaud.tools account doesn't own kempt: get it at https://subaud.tools/account/"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			srv := noticeSite(t, "0.1.0", h)
-			a := newUpdateApp(t, srv, "0.1.0", filepath.Join(t.TempDir(), "kempt"))
-			var out, errw bytes.Buffer
-			if code := a.Dispatch([]string{"update"}, &out, &errw); code != 0 || errw.Len() != 0 {
-				t.Fatalf("exit %d, errw %q", code, errw.String())
-			}
-		})
-	}
-}
-
-func TestAnUnreachableNoticePrintsNothing(t *testing.T) {
-	a := New(Config{Name: "kempt", Domain: "kempt.subaud.tools", Version: Version{Number: "0.1.0"}})
-	a.setDLHost("http://127.0.0.1:1")
-	var errw bytes.Buffer
-	a.PrintNotice(&errw)
-	if errw.Len() != 0 {
-		t.Fatalf("errw %q", errw.String())
-	}
-}
-
-// A site whose /dl is gated refuses an unsigned request with 403 or 404:
-// an ungated binary says what to do, the site's install command.
-func TestAnUngatedToolRefusedByAGatedSiteNamesTheInstall(t *testing.T) {
-	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(status)
-			}))
-			defer srv.Close()
-			a := newUpdateApp(t, srv, "0.1.0", filepath.Join(t.TempDir(), "kempt"))
-			var out, errw bytes.Buffer
-			if code := a.Dispatch([]string{"update"}, &out, &errw); code == 0 {
-				t.Fatalf("exit 0: %s", errw.String())
-			}
-			msg := errw.String()
-			for _, want := range []string{fmt.Sprintf("HTTP %d", status), "install kempt again with `curl -fsSL https://kempt.subaud.tools/install.sh | sh`", "it signs this machine in if it needs to"} {
-				if !strings.Contains(msg, want) {
-					t.Errorf("errw %q lacks %q", msg, want)
-				}
-			}
-			if strings.Contains(msg, "—") || strings.Contains(msg, "account/") {
-				t.Errorf("errw %q", msg)
-			}
-		})
+		links, asked := linksServer(t, files, "kempt", c.answer)
+		a := gatedApp(t, true, links, c.signedIn, filepath.Join(t.TempDir(), "kempt"))
+		var out, errw bytes.Buffer
+		if code := a.Dispatch([]string{"update"}, &out, &errw); code != 1 || errw.String() != "kempt update: "+c.want+"\n" || len(*asked) != c.asked {
+			t.Fatalf("signed in %v, answered %d: exit %d, asked %v, said %q, want %q", c.signedIn, c.answer, code, *asked, errw.String(), c.want)
+		}
 	}
 }

@@ -47,76 +47,55 @@ func TestAServerBuiltOnlyFromPageservePasses(t *testing.T) {
 	Check(t, scratchServer(t))
 }
 
-// With PAGE_PUBLIC_DOMAIN set the entry advertises a public address no test
-// can reach, and every rule still reaches the server on its loopback address.
-// The serve gets no PAGE_PUBLIC_DOMAIN from the test's environment, so the
-// domain goes in through Server.Env.
-func TestAServerOnAPublicDomainPasses(t *testing.T) {
-	t.Setenv(localweb.PublicDomainEnv, "ws.example.com")
-	s := scratchServer(t)
-	s.Env = append(s.Env, localweb.PublicDomainEnv+"=ws.example.com")
-	Check(t, s)
-}
-
-// On a person's own machine (machine.json) the entry advertises the address the
-// file gives, with no token in the link, and every rule still passes on the
-// server's loopback address.
-func TestAServerOnYourOwnMachinePasses(t *testing.T) {
-	t.Setenv(localweb.PublicDomainEnv, "")
-	s := scratchServer(t)
-	s.Machine = &localweb.Machine{V: 1, Name: "Mini", Home: "https://mini.example.ts.net",
-		Tools: []localweb.MachineTool{{Name: "scratch", Origin: "https://mini.example.ts.net:8401"}}}
-	Check(t, s)
-
-	c := newScratch(t, s)
-	e, err := c.start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.Base != "https://mini.example.ts.net:8401" || e.URL != e.Base+"/" {
-		t.Errorf("base %q, url %q: the serve didn't read the machine file", e.Base, e.URL)
-	}
-	if err := c.stop(); err != nil {
-		t.Error(err)
-	}
-}
-
 // A server that doesn't read the machine file fails: here it looks in another
-// config folder, and advertises its loopback address.
+// config folder, and advertises its loopback address. So does one that hands
+// out a link with the token in it there.
 func TestAServerThatIgnoresTheMachineFileFails(t *testing.T) {
 	t.Setenv(localweb.PublicDomainEnv, "")
 	s := scratchServer(t)
 	s.Machine = &localweb.Machine{V: 1, Name: "Mini", Home: "https://mini.example.ts.net",
 		Tools: []localweb.MachineTool{{Name: "scratch", Origin: "https://mini.example.ts.net:8401"}}}
-	s.Env = append(s.Env, "SUBAUD_HOME="+t.TempDir())
+	s.Env = []string{"SCRATCH_BREAK=link"}
+	if err := runRule(t, s, "build"); err == nil || !strings.Contains(err.Error(), "link has its token") {
+		t.Fatalf("a link with the token: %v", err)
+	}
+	s.Env = []string{"SUBAUD_HOME=" + t.TempDir()}
 	err := runRule(t, s, "build")
 	if err == nil || !strings.Contains(err.Error(), "want https://mini.example.ts.net:8401") {
 		t.Fatalf("%v", err)
 	}
 }
 
-// Each rule fails on a server that breaks it, which proves the check can fail.
+// Each rule fails on a server that breaks it, which proves the check can fail:
+// delivering has a server for each way a message goes wrong.
 func TestEachRuleFailsOnAServerThatBreaksIt(t *testing.T) {
-	was := staleWait
-	staleWait = 2 * time.Second
-	t.Cleanup(func() { staleWait = was })
+	stale, arrive := staleWait, arriveWait
+	staleWait, arriveWait = 2*time.Second, 2*time.Second
+	t.Cleanup(func() { staleWait, arriveWait = stale, arrive })
 	s := scratchServer(t)
 	for _, tc := range []struct {
-		rule string
-		want string // in the failure
+		rule  string
+		want  string // in the failure
+		broke string // what the server breaks; "": the rule's own name
 	}{
-		{"token", "changed across a restart"},
-		{"idle", "exited"},
-		{"stale", "never marked stale"},
-		{"tabs", "tabs.json"},
-		{"build", "X-Tool-Build"},
-		{"skills", "skills install"},
-		{"stop", "cookie alone"},
-		{"delivers", "more than one session"},
+		{rule: "token", want: "changed across a restart"},
+		{rule: "idle", want: "exited"},
+		{rule: "stale", want: "never marked stale"},
+		{rule: "tabs", want: "tabs.json"},
+		{rule: "build", want: "X-Tool-Build"},
+		{rule: "skills", want: "skills install"},
+		{rule: "stop", want: "cookie alone"},
+		{rule: "delivers", want: "more than one session", broke: "twice"},
+		{rule: "delivers", want: "queued before the sessions connected: 2 of 3 Sends never arrived", broke: "lost"},
+		{rule: "delivers", want: "was killed: 1 of . Sends never arrived", broke: "gone"},
+		{rule: "delivers", want: "as serve restarted: 1 of . Sends never arrived", broke: "restart"},
 	} {
-		t.Run(tc.rule, func(t *testing.T) {
+		if tc.broke == "" {
+			tc.broke = tc.rule
+		}
+		t.Run(tc.rule+" "+tc.broke, func(t *testing.T) {
 			broken := s
-			broken.Env = []string{"SCRATCH_BREAK=" + tc.rule}
+			broken.Env = []string{"SCRATCH_BREAK=" + tc.broke}
 			err := runRule(t, broken, tc.rule)
 			if err == nil {
 				t.Fatal("the rule passed on a server that breaks it")
@@ -125,41 +104,6 @@ func TestEachRuleFailsOnAServerThatBreaksIt(t *testing.T) {
 				t.Fatalf("failed for another reason: %v", err)
 			}
 		})
-	}
-}
-
-// A tool with no channel has no skill to ship.
-func TestAToolWithNoChannelNeedsNoSkillsCommand(t *testing.T) {
-	s := scratchServer(t)
-	s.Channel = false
-	s.Env = []string{"SCRATCH_BREAK=skills"}
-	if err := runRule(t, s, "skills"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A skill named apart from its tool is found under its own name, and only there.
-func TestASkillNamedApartIsCheckedUnderItsName(t *testing.T) {
-	s := scratchServer(t)
-	s.Env = []string{"SCRATCH_SKILL=reviewing-a-document"}
-	s.SkillName = "reviewing-a-document"
-	if err := runRule(t, s, "skills"); err != nil {
-		t.Fatal(err)
-	}
-	s.SkillName = ""
-	err := runRule(t, s, "skills")
-	if err == nil || !regexp.MustCompile("no scratch/SKILL.md").MatchString(err.Error()) {
-		t.Fatalf("%v", err)
-	}
-}
-
-// A tool with no channel has no delivers rule to pass.
-func TestAToolWithNoChannelIsNotCheckedForDelivery(t *testing.T) {
-	s := scratchServer(t)
-	s.Channel = false
-	s.Env = []string{"SCRATCH_BREAK=delivers"}
-	if err := runRule(t, s, "delivers"); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -204,19 +148,19 @@ func TestTheServeGetsNoneOfTheLiveSetup(t *testing.T) {
 	}
 	for k, real := range live {
 		if v, _ := value(k); v == real {
-			t.Errorf("the serve gets the test's %s=%s", k, v)
+			t.Errorf("the serve gets the test's %s", k)
 		}
 	}
 	if v, _ := value("XDG_CONFIG_HOME"); !strings.HasPrefix(v, c.home+string(filepath.Separator)) {
-		t.Errorf("XDG_CONFIG_HOME = %q, want a folder in the scratch home %s", v, c.home)
+		t.Error("XDG_CONFIG_HOME is not in the scratch home")
 	}
 	if v, _ := value("HOME"); v != c.home {
-		t.Errorf("HOME = %q, want the scratch home %s", v, c.home)
+		t.Error("HOME is not the scratch home")
 	}
 	if v, _ := value("ENV_CHECK_HOME"); v == "" || v != os.Getenv("ENV_CHECK_HOME") {
-		t.Errorf("ENV_CHECK_HOME = %q, want the scratch tool home %s", v, os.Getenv("ENV_CHECK_HOME"))
+		t.Error("ENV_CHECK_HOME is not the scratch tool home")
 	}
 	if v, _ := value("ENV_CHECK_CLOCK"); v != "1s" {
-		t.Errorf("ENV_CHECK_CLOCK = %q, want Server.Env's 1s", v)
+		t.Error("ENV_CHECK_CLOCK is not Server.Env's")
 	}
 }

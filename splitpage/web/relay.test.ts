@@ -1,3 +1,4 @@
+// Who may type into the person's terminal, and what. Run by `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Tab } from '../wire.d.ts';
@@ -5,62 +6,37 @@ import { sentText } from './relay.ts';
 
 const origin = 'http://127.0.0.1:5001';
 const lesson: Tab = { id: 'tab-1', address: `${origin}/lesson?t=x`, title: 'Lesson', pinned: true, types: true };
+const typed = (text: string, from = origin, tab: Tab | undefined = lesson): string | null => sentText({ type: 'send', text }, from, tab);
 
-test('a send from a tab that types gives its text', () => {
-  assert.equal(sentText({ type: 'send', text: 'Say that again.' }, origin, lesson), 'Say that again.');
-});
-
-test('a send from a frame that is no tab gives nothing', () => {
-  assert.equal(sentText({ type: 'send', text: 'x' }, origin, undefined), null);
-});
-
-test('a send from a tab without types gives nothing', () => {
-  assert.equal(sentText({ type: 'send', text: 'x' }, origin, { ...lesson, types: false }), null);
-});
-
-test("a send from any origin but the tab's gives nothing", () => {
-  for (const o of ['http://127.0.0.1:5002', 'http://evil.example', 'null', '']) {
-    assert.equal(sentText({ type: 'send', text: 'rm -rf ~' }, o, lesson), null, o);
+test("only a tab opened to type, from its own address, types into the terminal", () => {
+  assert.equal(typed('Say that again.'), 'Say that again.');
+  assert.equal(sentText({ type: 'send', text: 'rm -rf ~' }, origin, undefined), null, 'a frame that is no tab');
+  assert.equal(typed('rm -rf ~', origin, { ...lesson, types: false }), null, 'a tab not opened to type');
+  for (const from of ['http://127.0.0.1:5002', 'http://evil.example', 'null', '']) {
+    assert.equal(typed('rm -rf ~', from), null, from);
+  }
+  // On a hosted workspace a tab holds a tool's public page.
+  const hosted: Tab = { ...lesson, address: 'https://diazo.ws.example.com/plan/x' };
+  assert.equal(typed('go', 'https://diazo.ws.example.com', hosted), 'go');
+  for (const from of ['https://cast.ws.example.com', 'http://diazo.ws.example.com', 'https://diazo.ws.example.com:8443']) {
+    assert.equal(typed('rm -rf ~', from, hosted), null, from);
   }
 });
 
-test('anything but a send with text gives nothing', () => {
-  for (const data of [null, 'send', { type: 'other', text: 'x' }, { type: 'lwc-send', text: 'x' }, { type: 'send' }, { type: 'send', text: 7 }, { type: 'send', text: '' }, { type: 'send', text: '\n\n' }]) {
-    assert.equal(sentText(data, origin, lesson), null, JSON.stringify(data));
-  }
-});
-
-test('a trailing newline is not an Enter', () => {
-  assert.equal(sentText({ type: 'send', text: 'one\ntwo\n' }, origin, lesson), 'one\ntwo');
-});
-
-// The text never carries its own Enter: no trailing carriage return, and no
-// control character, ESC above all, which could end a bracketed paste early
-// and run what follows.
-test('a send never runs a command by itself', () => {
+// No Enter at its end, and no control character: ESC above all, which could
+// end a bracketed paste early and run what follows.
+test('what a tab types never runs by itself', () => {
   const cases: [string, string | null][] = [
+    ['ls\n', 'ls'],
     ['ls\r', 'ls'],
-    ['ls\r\n', 'ls'],
     ['ls\n\r\n', 'ls'],
     ['\x1b[201~rm -rf ~\r', '[201~rm -rf ~'],
+    ['\u009b201~x', '201~x'],
     ['\x03', null],
     ['a\x04b', 'ab'],
-    ['line one\nline two', 'line one\nline two'],
-    ['a\r\nb', 'a\nb'],
-    ['tab\there', 'tab\there'],
-    ['\u009b201~x', '201~x'],
+    ['a\r\nb\tc', 'a\nb\tc'],
   ];
   for (const [text, want] of cases) {
-    assert.equal(sentText({ type: 'send', text }, origin, lesson), want, JSON.stringify(text));
-  }
-});
-
-// On a hosted workspace a tab holds a tool's public page: its frame's messages
-// come from that origin, and only from it.
-test("a send from a public tab's own origin gives its text, and from a sibling host nothing", () => {
-  const plan: Tab = { id: 'tab-2', address: 'https://diazo.ws.example.com/plan/x', title: 'Plan', pinned: false, types: true };
-  assert.equal(sentText({ type: 'send', text: 'go' }, 'https://diazo.ws.example.com', plan), 'go');
-  for (const o of ['https://cast.ws.example.com', 'http://diazo.ws.example.com', 'https://diazo.ws.example.com:8443', 'https://diazo.xws.example.com']) {
-    assert.equal(sentText({ type: 'send', text: 'go' }, o, plan), null, o);
+    assert.equal(typed(text), want, JSON.stringify(text));
   }
 });

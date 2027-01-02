@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
-	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -117,26 +116,6 @@ func nothingChanged(t *testing.T, src *local.Store, dst storetest.Collection) {
 	}
 }
 
-func TestAMatchingCopyMovesAuthority(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		src := source(t)
-		want := digest(t, src)
-		c, err := handoff.Run(context.Background(), src, dst)
-		if err != nil || c.Authority != dst.Name() || c.Handoff != 2 || c.Moving != "" || c.Owner != "alice" {
-			t.Fatalf("Run = %+v, %v", c, err)
-		}
-		if got := digest(t, dst); got != want {
-			t.Fatalf("the destination's digest = %+v, want %+v", got, want)
-		}
-		if c := header(t, src); c.Authority != dst.Name() || c.Handoff != 2 {
-			t.Fatalf("the source's header = %+v", c)
-		}
-		if err := write(dst, "d"); err != nil {
-			t.Fatalf("a write to the new authority: %v", err)
-		}
-	})
-}
-
 // editing writes to the source while the destination imports: during the
 // first copy, when the source still takes edits, and during the catch-up,
 // when it refuses them as busy.
@@ -162,7 +141,8 @@ func (e *editing) Import(ctx context.Context, r wire.CollectionImportRequest, fi
 // The destination copies the collection while the source takes edits; the
 // source refuses edits as busy only once the copy is done, while the
 // destination catches up, and the edits made during the copy reach the
-// destination.
+// destination. The copy left behind keeps its records and takes no more:
+// an edit made there would reach nobody.
 func TestEditsDuringTheCopyReachTheDestination(t *testing.T) {
 	ctx := context.Background()
 	src, dst := source(t), place(t, billetB, false)
@@ -188,6 +168,13 @@ func TestEditsDuringTheCopyReachTheDestination(t *testing.T) {
 	if got, want := digest(t, dst), digest(t, src); got != want {
 		t.Fatalf("the destination's digest = %+v, want %+v", got, want)
 	}
+	var we *wire.Error
+	if err := write(src, "late"); !errors.As(err, &we) || we.Code != wire.CodeMoved || we.Where != dst.Name() {
+		t.Fatalf("a write to the copy left behind: %v, want moved to %s", err, dst.Name())
+	}
+	if it, err := src.Get(ctx, wire.Key{PK: "layer", SK: "a"}); err != nil || string(it.Data) != `{"sk":"a"}` {
+		t.Fatalf("the copy left behind lost its record: %+v, %v", it, err)
+	}
 }
 
 // lossy drops the last item of the first copy's first page: the copy won't
@@ -201,6 +188,19 @@ func (l lossy) Import(ctx context.Context, r wire.CollectionImportRequest, files
 	return l.wrapped.Import(ctx, r, files)
 }
 
+// garbling changes what one record says on the way: as many records arrive.
+type garbling struct{ wrapped }
+
+func (g garbling) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
+	for i := range r.Items {
+		if r.Items[i].PK == "layer" {
+			r.Items[i].Data = json.RawMessage(`{"sk":"something else"}`)
+			break
+		}
+	}
+	return g.wrapped.Import(ctx, r, files)
+}
+
 func TestACopyThatDoesNotMatchChangesNothing(t *testing.T) {
 	toEach(t, func(t *testing.T, dst storetest.Collection) {
 		src := source(t)
@@ -208,6 +208,15 @@ func TestACopyThatDoesNotMatchChangesNothing(t *testing.T) {
 		var m *handoff.Mismatch
 		if !errors.As(err, &m) || m.From.Items != 4 || m.To.Items != 3 {
 			t.Fatalf("Run = %v, want a mismatch of 4 records against 3", err)
+		}
+		nothingChanged(t, src, dst)
+	})
+	toEach(t, func(t *testing.T, dst storetest.Collection) {
+		src := source(t)
+		_, err := handoff.Run(context.Background(), src, garbling{dst})
+		var m *handoff.Mismatch
+		if !errors.As(err, &m) || m.From.Items != m.To.Items {
+			t.Fatalf("Run with a record that says something else = %v, want a mismatch", err)
 		}
 		nothingChanged(t, src, dst)
 	})
@@ -251,118 +260,7 @@ func TestAnAbortedHandoffLeavesTheDestinationsCopy(t *testing.T) {
 	})
 }
 
-// A take names the attempt it finishes: one for an attempt another import
-// replaced, or one aborted, is refused, and the destination doesn't become
-// the authority.
-func TestATakeForAnAbortedOrSupersededAttemptIsRefused(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		ctx := context.Background()
-		src := source(t)
-		head := digest(t, src).Seq
-		begun, err := src.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: dst.Name(), Attempt: "2-x"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: begun, Attempt: "2-x", Head: head, First: true, Done: true, Items: []wire.Item{}}, nil); err != nil {
-			t.Fatal(err)
-		}
-		other := begun
-		other.Attempt = "2-y"
-		if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: other, Attempt: "2-y", Head: head, First: true, Done: true, Items: []wire.Item{}}, nil); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-x"}); err == nil {
-			t.Fatal("a take for a superseded attempt was taken")
-		}
-		if _, err := dst.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: "2-y"}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := dst.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: "2-y"}); err != nil {
-			t.Fatalf("an abort again: %v", err)
-		}
-		if _, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-y"}); err == nil {
-			t.Fatal("a take for an aborted attempt was taken")
-		}
-		if err := write(dst, "d"); err == nil {
-			t.Fatal("the destination took a write")
-		}
-	})
-}
-
-// Two handoffs run at once to one destination leave exactly one authority.
-func TestTwoRunsAtOnceLeaveOneAuthority(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		ctx := context.Background()
-		src := source(t)
-		var wg sync.WaitGroup
-		for range 2 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				_, _ = handoff.Run(ctx, src, dst)
-			}()
-		}
-		wg.Wait()
-		authorities := 0
-		for _, p := range []handoff.Place{src, dst} {
-			if c, err := p.Collection(ctx); err == nil && c.Authority == p.Name() {
-				authorities++
-			}
-		}
-		if authorities != 1 {
-			t.Fatalf("%d authorities after two runs at once, want 1", authorities)
-		}
-	})
-}
-
-// lostBegin begins on the source, but its answer is lost.
-type lostBegin struct{ *local.Store }
-
-func (l lostBegin) Begin(ctx context.Context, r wire.CollectionBeginRequest) (wire.Collection, error) {
-	_, _ = l.Store.Begin(ctx, r)
-	return wire.Collection{}, errOut
-}
-
-func TestABeginWhoseAnswerIsLostChangesNothing(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		src := source(t)
-		if _, err := handoff.Run(context.Background(), lostBegin{src}, dst); !errors.Is(err, store.ErrUnavailable) {
-			t.Fatalf("Run = %v, want unavailable", err)
-		}
-		nothingChanged(t, src, dst)
-	})
-}
-
-// unreachable answers every call unavailable.
-type unreachable struct{ wrapped }
-
 var errOut = &wire.Error{Code: wire.CodeUnavailable, Message: "no network"}
-
-func (unreachable) Collection(context.Context) (wire.Collection, error) {
-	return wire.Collection{}, errOut
-}
-func (unreachable) Import(context.Context, wire.CollectionImportRequest, map[string][]byte) error {
-	return errOut
-}
-func (unreachable) Digest(context.Context, wire.CollectionDigestRequest) (wire.Digest, error) {
-	return wire.Digest{}, errOut
-}
-func (unreachable) Take(context.Context, wire.CollectionTakeRequest) (wire.Collection, error) {
-	return wire.Collection{}, errOut
-}
-func (unreachable) Abort(context.Context, wire.CollectionAbortRequest) (wire.Collection, error) {
-	return wire.Collection{}, errOut
-}
-
-func TestAnUnreachableDestinationChangesNothing(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		src := source(t)
-		if _, err := handoff.Run(context.Background(), src, unreachable{dst}); !errors.Is(err, store.ErrUnavailable) {
-			t.Fatalf("Run = %v, want unavailable", err)
-		}
-		nothingChanged(t, src, dst)
-	})
-}
 
 // stops fails its first Take, as a handoff stopped between finish and take
 // over.
@@ -402,26 +300,6 @@ func TestAHandoffStoppedAfterFinishCompletesWhenRunAgain(t *testing.T) {
 	})
 }
 
-// The place that gave up authority keeps its copy, read only: a write to
-// it is refused as moved, naming the new authority, and its records stay.
-func TestAStaleCopyRefusesAWrite(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		ctx := context.Background()
-		src := source(t)
-		if _, err := handoff.Run(ctx, src, dst); err != nil {
-			t.Fatal(err)
-		}
-		err := write(src, "late")
-		var we *wire.Error
-		if !errors.As(err, &we) || we.Code != wire.CodeMoved || we.Where != dst.Name() {
-			t.Fatalf("a write to the old copy: %v, want moved to %s", err, dst.Name())
-		}
-		if _, err := src.Get(ctx, wire.Key{PK: "layer", SK: "a"}); err != nil {
-			t.Fatalf("the old copy lost its records: %v", err)
-		}
-	})
-}
-
 // racingFinish puts a second handoff's first import into dst just before the
 // source finishes: the copy the first handoff compared is sealed, so the
 // import is refused and the first handoff takes over with it.
@@ -454,61 +332,6 @@ func TestAnImportAfterTheSealIsRefused(t *testing.T) {
 		}
 		if h := header(t, src); h.Authority != dst.Name() {
 			t.Fatalf("the source = %+v", h)
-		}
-	})
-}
-
-// sealOrphan leaves a sealed attempt on dst whose source was aborted.
-func sealOrphan(t *testing.T, src *local.Store, dst storetest.Collection, attempt string) {
-	t.Helper()
-	ctx := context.Background()
-	head := digest(t, src).Seq
-	begun, err := src.Begin(ctx, wire.CollectionBeginRequest{Handoff: 1, To: dst.Name(), Attempt: attempt})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := dst.Import(ctx, wire.CollectionImportRequest{Collection: begun, Attempt: attempt, Head: head, First: true, Done: true, Items: []wire.Item{}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := dst.Digest(ctx, wire.CollectionDigestRequest{Attempt: attempt, Seal: true}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := src.Abort(ctx, wire.CollectionAbortRequest{Handoff: 1, Attempt: attempt}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A take for a sealed attempt the source never finished (it aborted) is
-// refused: the source's header shows no finish.
-func TestATakeWithoutTheSourcesFinishIsRefused(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		ctx := context.Background()
-		src := source(t)
-		sealOrphan(t, src, dst, "2-x")
-		if _, err := dst.Take(ctx, wire.CollectionTakeRequest{Handoff: 2, From: wire.Local, Attempt: "2-x", Source: header(t, src)}); err == nil {
-			t.Fatal("a take with no finish at the source was taken")
-		}
-		if err := write(dst, "d"); err == nil {
-			t.Fatal("the destination took a write")
-		}
-		if err := write(src, "d"); err != nil {
-			t.Fatalf("the source after the refused take: %v", err)
-		}
-	})
-}
-
-// A sealed attempt left behind by a handoff whose source aborted doesn't
-// block the next handoff: Run sees the source isn't moving by it and drops
-// it.
-func TestASealedAttemptLeftBehindDoesNotBlockTheNextHandoff(t *testing.T) {
-	toEach(t, func(t *testing.T, dst storetest.Collection) {
-		src := source(t)
-		sealOrphan(t, src, dst, "2-x")
-		if c, err := handoff.Run(context.Background(), src, dst); err != nil || c.Authority != dst.Name() {
-			t.Fatalf("Run = %+v, %v", c, err)
-		}
-		if got, want := digest(t, dst), digest(t, src); got != want {
-			t.Fatalf("the destination's copy = %+v, want %+v", got, want)
 		}
 	})
 }

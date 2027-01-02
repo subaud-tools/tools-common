@@ -253,7 +253,7 @@ func (s SharedChannel) start(exe, sock string) error {
 		return err
 	}
 	defer func() { _ = logf.Close() }()
-	cmd := newCommand(exe, s.Args...)
+	cmd := exec.Command(exe, s.Args...)
 	cmd.Dir = dir
 	cmd.Env = withoutSession(os.Environ())
 	cmd.Stdout, cmd.Stderr = logf, logf

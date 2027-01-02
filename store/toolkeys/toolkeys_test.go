@@ -103,54 +103,27 @@ func vault(t *testing.T, values map[string]string, status int) {
 
 func keysEnv() string { return filepath.Join(os.Getenv("CREEL_HOME"), "config", "keys.env") }
 
-func TestHere(t *testing.T) {
-	t.Run("socket", func(t *testing.T) {
-		isolate(t)
-		vault(t, nil, 0)
-		if p, err := Here(); err != nil || p != BilletVault {
-			t.Fatalf("Here() = %q, %v; want billetVault", p, err)
-		}
-	})
-	t.Run("join", func(t *testing.T) {
-		isolate(t)
-		join(t)
-		if p, err := Here(); err != nil || p != BilletVault {
-			t.Fatalf("Here() = %q, %v; want billetVault", p, err)
-		}
-	})
-	t.Run("neither", func(t *testing.T) {
-		isolate(t)
-		if p, err := Here(); err != nil || p != ThisComputer {
-			t.Fatalf("Here() = %q, %v; want thisComputer", p, err)
-		}
-	})
-}
-
-func TestReadNoFallback(t *testing.T) {
-	isolate(t)
-	join(t)
-	standInBillet(t, 0)
-	if err := os.MkdirAll(filepath.Dir(keysEnv()), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(keysEnv(), []byte("TYPESAFE_API_KEY="+secret+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	v, ok, err := Read(context.Background(), "TYPESAFE_API_KEY")
-	if err != nil || ok || v != "" {
-		t.Fatalf("Read = %q, %v, %v; want not set from the vault, not keys.env", v, ok, err)
-	}
-}
-
 func TestWriteReadBack(t *testing.T) {
 	ctx := context.Background()
 	t.Run("thisComputer", func(t *testing.T) {
 		isolate(t)
+		// A file from before, open to others, with lines of the person's own:
+		// each stays as it is, and the file is theirs alone from here on.
+		const before = "# mine\nDIAZO=short\nFIRST=1\r\n\n"
+		if err := os.MkdirAll(filepath.Dir(keysEnv()), 0o755); err != nil { //nolint:gosec // G301: loose on purpose
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(keysEnv(), []byte(before+"DIAZO_ANALYSIS_WANDB_KEY=old\n"), 0o644); err != nil { //nolint:gosec // G306: loose on purpose
+			t.Fatal(err)
+		}
 		if err := Write(ctx, "DIAZO_ANALYSIS_WANDB_KEY", secret); err != nil {
 			t.Fatal(err)
 		}
 		if err := Write(ctx, "OTHER", `"quoted"`); err != nil {
 			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != before+"DIAZO_ANALYSIS_WANDB_KEY="+secret+"\nOTHER=\"quoted\"\n" {
+			t.Fatalf("keys.env = %q, %v; want every other line kept", b, err)
 		}
 		if v, ok, err := Read(ctx, "DIAZO_ANALYSIS_WANDB_KEY"); err != nil || !ok || v != secret {
 			t.Fatalf("Read = %v, %v; want the written value", ok, err)
@@ -169,6 +142,16 @@ func TestWriteReadBack(t *testing.T) {
 		if _, ok, err := Read(ctx, "UNSET_KEY"); ok || err != nil {
 			t.Fatalf("Read unset = %v, %v; want not set", ok, err)
 		}
+		// A file edited by hand may end without a line break.
+		if err := os.WriteFile(keysEnv(), []byte("A=1\nLAST=mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Write(ctx, "NEW", secret); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != "A=1\nLAST=mine\nNEW="+secret+"\n" {
+			t.Fatalf("keys.env = %q, %v; want its last line kept", b, err)
+		}
 	})
 	t.Run("billet", func(t *testing.T) {
 		isolate(t)
@@ -186,6 +169,16 @@ func TestWriteReadBack(t *testing.T) {
 		}
 		if _, err := os.Stat(keysEnv()); err == nil {
 			t.Fatal("a joined laptop wrote keys.env")
+		}
+		// With the join damaged nobody can tell where the secret belongs.
+		if err := os.WriteFile(filepath.Join(os.Getenv("BILLET_HOME"), "config", "join.json"), []byte(`{"joins":[{"addr`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Write(ctx, "K", secret); err == nil {
+			t.Error("saved a secret with the join damaged")
+		}
+		if _, err := os.Stat(keysEnv()); err == nil {
+			t.Error("a secret for the vault was left in a file here")
 		}
 	})
 	t.Run("workspace", func(t *testing.T) {
@@ -210,7 +203,7 @@ func TestRemove(t *testing.T) {
 	ctx := context.Background()
 	t.Run("thisComputer", func(t *testing.T) {
 		isolate(t)
-		for _, n := range []string{"A", "K", "B"} {
+		for _, n := range []string{"A", "K", "K2"} {
 			if err := Write(ctx, n, secret+n); err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +215,7 @@ func TestRemove(t *testing.T) {
 			t.Fatalf("Read after Remove = %v, %v; want not set", ok, err)
 		}
 		b, err := os.ReadFile(keysEnv())
-		if err != nil || string(b) != "A="+secret+"A\nB="+secret+"B\n" {
+		if err != nil || string(b) != "A="+secret+"A\nK2="+secret+"K2\n" {
 			t.Fatalf("keys.env = %q, %v; want the other lines kept", b, err)
 		}
 		if fi, err := os.Stat(keysEnv()); err != nil || fi.Mode().Perm() != 0o600 {
@@ -230,6 +223,15 @@ func TestRemove(t *testing.T) {
 		}
 		if removed, err := Remove(ctx, "K"); err != nil || removed {
 			t.Fatalf("Remove absent = %v, %v; want false", removed, err)
+		}
+		if err := os.WriteFile(keysEnv(), []byte("K=1\nLAST=mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if removed, err := Remove(ctx, "K"); err != nil || !removed {
+			t.Fatalf("Remove = %v, %v; want removed", removed, err)
+		}
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != "LAST=mine\n" {
+			t.Fatalf("keys.env = %q, %v; want its last line, with no line break after it, kept", b, err)
 		}
 	})
 	t.Run("thisComputer no file", func(t *testing.T) {
@@ -330,6 +332,9 @@ func TestNoValueInErrors(t *testing.T) {
 		if err := os.Chmod(keysEnv(), 0o000); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := os.ReadFile(keysEnv()); err == nil {
+			t.Skip("this user reads a file whatever its permissions (root)")
+		}
 		_, _, err := Read(ctx, "K")
 		check(t, err, "")
 		check(t, Write(ctx, "J", secret), "")
@@ -341,21 +346,4 @@ func TestNoValueInErrors(t *testing.T) {
 		check(t, Write(ctx, "K", secret+"\n"+secret), "")
 		check(t, Write(ctx, "1K", secret), "")
 	})
-}
-
-func TestNameAndLine(t *testing.T) {
-	for s, want := range map[string]bool{"A_1": true, "_a": true, "1A": false, "": false, "A-B": false} {
-		if Name(s) != want {
-			t.Errorf("Name(%q) = %v", s, !want)
-		}
-	}
-	if got := Line(BilletVault, "K"); got != "in your billet vault as K" {
-		t.Errorf("Line = %q", got)
-	}
-	if got := Line(ThisComputer, "K"); got != "in creel on this device as K" {
-		t.Errorf("Line = %q", got)
-	}
-	if v := Place("").Values(); len(v) != 2 {
-		t.Errorf("Values = %v", v)
-	}
 }

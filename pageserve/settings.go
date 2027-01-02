@@ -16,9 +16,6 @@ import (
 // address that starts a process must not answer any site that links to it.
 const SettingsPath = "/api/kit/settings"
 
-// startKempt ensures kempt's serve; a seam for the tests.
-var startKempt = func() (Entry, error) { return StartTool("kempt") }
-
 // plainSection is a section's name: lower-case letters, digits and hyphens.
 var plainSection = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
@@ -31,7 +28,7 @@ func SettingsAddress(section string) (string, error) {
 	if !plainSection.MatchString(section) {
 		return "", fmt.Errorf("%w: %q", errNotASection, section)
 	}
-	e, err := startKempt()
+	e, err := StartTool("kempt")
 	if err != nil {
 		return "", fmt.Errorf("kempt's page did not start: %w", err)
 	}

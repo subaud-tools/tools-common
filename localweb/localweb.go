@@ -26,9 +26,6 @@ import (
 	tools "github.com/subaud-tools/tools-common"
 )
 
-// openBrowser is /signin's opener when Config.Open is nil; tests replace it.
-var openBrowser = OpenBrowser
-
 // TokenHeader is how non-browser clients (CLI, channel process) authenticate.
 const TokenHeader = "X-Local-Token" //nolint:gosec // G101: an HTTP header name, not a credential
 
@@ -252,7 +249,7 @@ func (s *Server) serveSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	opener := s.cfg.Open
 	if opener == nil {
-		opener = openBrowser
+		opener = OpenBrowser
 	}
 	if err := opener(open); err != nil {
 		http.Error(w, "the browser did not open", http.StatusInternalServerError)

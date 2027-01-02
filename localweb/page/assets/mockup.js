@@ -17,7 +17,7 @@
 //   <section data-step="open" data-title="Open the plan" data-where="Your device"
 //            data-say="Or say: open the plan"> ...the screen... </section>
 (function () {
-  // frame.js's KIT_WIDTHS; page_test.go fails when the two differ.
+  // frame.js's KIT_WIDTHS: change the two together.
   var WIDTHS = { oneAtATime: 999, twoColumns: 1319 };
 
   function columns() {

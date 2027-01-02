@@ -226,7 +226,7 @@ func Run(ctx context.Context, o Options) error {
 		open = openerFrom(ctx)
 	}
 	if open == nil {
-		open = func(u string) error { return openBrowser(u) }
+		open = localweb.OpenBrowser
 	}
 	srv, err := localweb.Start(ctx, localweb.Config{Tool: tool, Assets: o.Assets, API: api, Port: o.Port, Token: token, Open: open, OtherHosts: o.OtherHosts, Page: o.Page})
 	if err != nil {
