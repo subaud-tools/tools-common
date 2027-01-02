@@ -74,7 +74,7 @@ const REFLECTED = { type: 'type', id: 'id', title: 'title', href: 'href', src: '
 
 class FakeElement extends FakeNode {
   childNodes = [];
-  style = { setProperty() {} };
+  style = { setProperty() {}, removeProperty() {} };
   disabled = false;
   hidden = false;
   readOnly = false;

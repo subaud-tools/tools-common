@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -222,6 +223,9 @@ type rotatingCognito struct {
 
 func (r *rotatingCognito) Refresh(_ context.Context, region, clientID, refresh string) (Tokens, error) {
 	r.record("refresh " + region + " " + clientID + " " + refresh)
+	if r.during != nil {
+		r.during()
+	}
 	time.Sleep(r.slow)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -236,11 +240,23 @@ func (r *rotatingCognito) Refresh(_ context.Context, region, clientID, refresh s
 
 // Several processes whose token runs low at once refresh it once: the rest
 // wait on session.json's lock and use the tokens the first stored, so no
-// rotated refresh token is lost and none is spent twice.
+// rotated refresh token is lost and none is spent twice. The lock is the file's,
+// so it holds for another program too.
 func TestRefreshesAtOnceSpendTheRefreshTokenOnce(t *testing.T) {
 	t.Setenv("BILLET_HOME", t.TempDir())
 	r := &rotatingCognito{current: "refresh-1"}
 	r.slow = 50 * time.Millisecond
+	r.during = func() {
+		f, err := os.OpenFile(sessionsPath()+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = f.Close() }()
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+			t.Error("another program could refresh at the same time")
+		}
+	}
 	if err := saveSessions(sessionFile{Default: "b.example", Sessions: map[string]Session{"b.example": {
 		Email: "court@subaud.io", Region: "eu-west-1", ClientID: "client-9",
 		Access: "access-1", Refresh: "refresh-1", Expires: time.Now().Add(2 * time.Minute), Ends: time.Now().Add(24 * time.Hour),

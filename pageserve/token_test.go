@@ -2,6 +2,7 @@ package pageserve
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,40 +11,68 @@ import (
 	"testing"
 
 	tools "github.com/subaud-tools/tools-common"
-	"github.com/subaud-tools/tools-common/localweb"
 )
 
-// A tab opened before a restart holds the old token: it still authorises.
+// A page opened before a restart keeps working after it: the tool is at the same
+// address and takes the page's cookie, a page that kept its place in the events
+// is told to read everything again, and a newer build says it is another one.
 func TestATokenSurvivesARestart(t *testing.T) {
 	t.Setenv("CULL_HOME", t.TempDir())
 	live := LiveFor("cull")
-	r := runHere(t, Options{})
+	r := runHere(t, Options{Version: "1.0.0"})
 	first, err := live.Running()
 	if err != nil {
 		t.Fatal(err)
+	}
+	page := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	opened, err := page.Get(first.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = opened.Body.Close()
+	poll := func(since string) (status int, build string, got struct {
+		Cursor string
+		Reset  bool
+	}) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", first.Base+"/api/poll?since="+since, nil)
+		for _, c := range opened.Cookies() {
+			req.AddCookie(c)
+		}
+		resp, err := page.Do(req)
+		if err != nil {
+			t.Fatalf("the page's own address: %v", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		_ = json.NewDecoder(resp.Body).Decode(&got)
+		return resp.StatusCode, resp.Header.Get(BuildHeader), got
+	}
+	status, build, before := poll("")
+	if status != http.StatusOK || before.Cursor == "" {
+		t.Fatalf("before the restart: %d, cursor %q", status, before.Cursor)
 	}
 	if err := Stop(context.Background(), live); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, r)
 
-	r = runHere(t, Options{})
+	r = runHere(t, Options{Version: "1.1.0"})
 	second, err := live.Running()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second.Token != first.Token {
-		t.Fatalf("the token changed across a restart: %q, then %q", first.Token, second.Token)
+	if second.Base != first.Base {
+		t.Fatalf("the address changed across a restart: %s, then %s", first.Base, second.Base)
 	}
-	req, _ := http.NewRequest("GET", second.Base+"/api/ping", nil)
-	req.Header.Set(localweb.TokenHeader, first.Token)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	status, newer, after := poll(before.Cursor)
+	if status != http.StatusOK {
+		t.Fatalf("the page's sign-in from before the restart got %d", status)
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("the old token got %d", resp.StatusCode)
+	if !after.Reset {
+		t.Fatal("a page that kept its place isn't told to read everything again")
+	}
+	if newer == build {
+		t.Fatalf("the newer version says it is the same build, %q", build)
 	}
 	if err := Stop(context.Background(), live); err != nil {
 		t.Fatal(err)

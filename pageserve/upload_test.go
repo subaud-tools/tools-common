@@ -162,8 +162,10 @@ func TestStageUploadKeepsADocumentsNameAndUnstageMovesEachIntoItsFolder(t *testi
 			t.Errorf("Unstage(%s): %q, %v, want %q", p, got, err, want)
 		}
 	}
-	if b, err := os.ReadFile(filepath.Join(folder, "documents", "Notes.pdf")); err != nil || !bytes.Equal(b, pdf) {
-		t.Fatalf("documents/Notes.pdf holds %q, %v", b, err)
+	for name, want := range map[string]string{"Notes.pdf": string(pdf), "Notes-2.pdf": "%PDF-1.7 other"} {
+		if b, err := os.ReadFile(filepath.Join(folder, "documents", name)); err != nil || string(b) != want {
+			t.Fatalf("documents/%s holds %q (%v), want its own %q", name, b, err, want)
+		}
 	}
 }
 

@@ -337,17 +337,28 @@ func TestAToolAsksForItsProductsLinks(t *testing.T) {
 	}
 }
 
+// A tool you must sign in for says where: with no sign-in, with one the account
+// refuses, and with an account that doesn't own it.
 func TestAGatedToolWithNoTokenPointsToTheSetupLine(t *testing.T) {
+	const setup = "Get your setup line at https://subaud.tools/account/ (Connect and set up) and paste it in a terminal on this machine."
 	files := dlServer(t, "kempt", "0.2.0", nil, "")
 	defer files.Close()
-	links, asked := linksServer(t, files, "kempt", http.StatusOK)
-	a := gatedApp(t, true, links, false, filepath.Join(t.TempDir(), "kempt"))
-	var out, errw bytes.Buffer
-	if code := a.Dispatch([]string{"update"}, &out, &errw); code != 1 {
-		t.Fatalf("exit %d", code)
-	}
-	if !strings.Contains(errw.String(), "kempt update: This machine isn't signed in to subaud.tools. Get your setup line at https://subaud.tools/account/ (Connect and set up)") || len(*asked) != 0 {
-		t.Fatalf("errw %q, asked %v", errw.String(), *asked)
+	for _, c := range []struct {
+		signedIn bool
+		answer   int
+		asked    int
+		want     string
+	}{
+		{false, http.StatusOK, 0, "This machine isn't signed in to subaud.tools. " + setup},
+		{true, http.StatusUnauthorized, 1, "subaud.tools refused this machine's sign-in. " + setup},
+		{true, http.StatusForbidden, 1, "this machine's subaud.tools account doesn't own kempt: get it at https://subaud.tools/account/"},
+	} {
+		links, asked := linksServer(t, files, "kempt", c.answer)
+		a := gatedApp(t, true, links, c.signedIn, filepath.Join(t.TempDir(), "kempt"))
+		var out, errw bytes.Buffer
+		if code := a.Dispatch([]string{"update"}, &out, &errw); code != 1 || errw.String() != "kempt update: "+c.want+"\n" || len(*asked) != c.asked {
+			t.Fatalf("signed in %v, answered %d: exit %d, asked %v, said %q, want %q", c.signedIn, c.answer, code, *asked, errw.String(), c.want)
+		}
 	}
 }
 

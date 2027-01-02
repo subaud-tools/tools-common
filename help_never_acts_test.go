@@ -2,6 +2,7 @@ package tools_test
 
 import (
 	"bytes"
+	"flag"
 	"io"
 	"slices"
 	"strings"
@@ -13,8 +14,8 @@ import (
 )
 
 // Asking for a command's help prints it and never runs the command: every
-// command the module makes, and a tool's own in a built-in's place that declares
-// no help text.
+// command the module makes, a tool's own in a built-in's place that declares
+// no help text, and one that reads its own flags.
 func TestHelpNeverActs(t *testing.T) {
 	skillRead := false
 	pages := pageserve.Commands{
@@ -30,6 +31,7 @@ func TestHelpNeverActs(t *testing.T) {
 		pages.SkillsCommand(),
 		setupbundle.BundleCommand("demo", "1.0.0", setupbundle.Source{}),
 		{Name: "update", Run: func([]string, io.Writer, io.Writer) error { return nil }},
+		{Name: "send", Aliases: []string{"post"}, Summary: "send it", Synopsis: "TEXT", Run: func([]string, io.Writer, io.Writer) error { return nil }},
 		{Name: "routed"}, // self-routed: the tool answers its -h, not Dispatch
 	} {
 		a.Register(c)
@@ -39,6 +41,23 @@ func TestHelpNeverActs(t *testing.T) {
 	var out, errw bytes.Buffer
 	if code := a.Dispatch([]string{"skills", "install", "-h"}, &out, &errw); code != 0 || skillRead || !strings.Contains(out.String(), "Usage: demo skills install") {
 		t.Errorf("skills install -h: exit %d, read the skill %v, printed %q %q", code, skillRead, out.String(), errw.String())
+	}
+
+	// A command with no help declared answers -h as it reads its flags.
+	wiped := false
+	own := tools.New(tools.Config{Name: "demo", Domain: "demo.example"})
+	own.Register(tools.Command{Name: "wipe", Run: func(args []string, out, _ io.Writer) error {
+		fs := flag.NewFlagSet("wipe", flag.ContinueOnError)
+		fs.Bool("all", false, "every one")
+		if err := tools.ParseFlags(fs, args, out); err != nil {
+			return err
+		}
+		wiped = true
+		return nil
+	}})
+	out.Reset()
+	if code := own.Dispatch([]string{"wipe", "-all", "-h"}, &out, &errw); code != 0 || wiped || !strings.Contains(out.String(), "every one") {
+		t.Errorf("wipe -all -h: exit %d, ran %v, printed %q %q", code, wiped, out.String(), errw.String())
 	}
 
 	var ran []string
@@ -77,4 +96,5 @@ func TestHelpNeverActs(t *testing.T) {
 	check("serve", "serve", "--stop", "-h")
 	check("logout", "logout", "now", "--help")
 	check("logout", "help", "logout", "-h")
+	check("send", "post", "hello", "-h")
 }
