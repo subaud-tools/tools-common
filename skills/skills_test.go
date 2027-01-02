@@ -280,6 +280,7 @@ func TestRefreshRewritesAStaleCopy(t *testing.T) {
 func TestRefreshLeavesWhatIsNotStale(t *testing.T) {
 	h := home(t)
 	harnesses(t, h)
+	mkdir(t, filepath.Join(h, ".codex/skills"))
 	match := filepath.Join(h, ".claude/skills/tool/SKILL.md")
 	write(t, match, body)
 	old := time.Now().Add(-time.Hour).Truncate(time.Second)
@@ -297,8 +298,8 @@ func TestRefreshLeavesWhatIsNotStale(t *testing.T) {
 	if st, err := os.Stat(match); err != nil || !st.ModTime().Equal(old) {
 		t.Errorf("matching copy touched: %v %v", st.ModTime(), err)
 	}
-	if _, err := os.Stat(filepath.Join(h, ".codex/skills")); err == nil {
-		t.Error("refresh created a skill that was not installed")
+	if ents, _ := os.ReadDir(filepath.Join(h, ".codex/skills")); len(ents) != 0 {
+		t.Errorf("refresh created a skill that was not installed: %v", ents)
 	}
 	if s := read(t, foreign); s != "---\nname: other\n---\n" {
 		t.Error("a foreign skill was rewritten")
