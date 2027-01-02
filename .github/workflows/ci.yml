@@ -24,6 +24,9 @@ jobs:
       - uses: subaud-tools/tools-actions/go-ci@v0.43.0
         with:
           setup-go: "false"
+          # Seconds, every package's tests added up. Over it, clear tests out
+          # (docs/promises.md says what they are for); raising it needs the owner's yes.
+          test-limit: "80"
   extra:
     runs-on: ubuntu-26.04
     steps:
