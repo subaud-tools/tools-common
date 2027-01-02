@@ -9,11 +9,9 @@ import (
 	"io"
 	"net/http"
 	"os"
-
 	"strconv"
 	"strings"
 	"sync"
-
 	"testing"
 	"testing/fstest"
 	"time"
@@ -141,4 +139,16 @@ func TestAdvertPrivateAndRemovedOnExit(t *testing.T) {
 	if l := r.log.String(); !strings.Contains(l, "cull serve: started") || !strings.Contains(l, "cull serve: stopped") {
 		t.Fatalf("log %q", l)
 	}
+}
+
+// waitFor polls cond every 10ms for up to d.
+func waitFor(d time.Duration, cond func() bool) bool {
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return cond()
 }

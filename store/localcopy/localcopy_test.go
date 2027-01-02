@@ -3,9 +3,7 @@ package localcopy_test
 import (
 	"context"
 	"encoding/json"
-
 	"net/http"
-
 	"testing"
 	"time"
 

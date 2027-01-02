@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-
 	"testing"
 
 	"github.com/subaud-tools/tools-common/auth"

@@ -6,10 +6,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"testing"
-
 	"net/http"
 	"net/http/httptest"
+	"testing"
 
 	"github.com/subaud-tools/tools-common/store/storetest"
 	"github.com/subaud-tools/tools-common/store/wire"

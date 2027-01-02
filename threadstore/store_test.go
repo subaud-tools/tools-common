@@ -2,9 +2,7 @@ package threadstore
 
 import (
 	"context"
-
 	"path/filepath"
-
 	"testing"
 	"time"
 

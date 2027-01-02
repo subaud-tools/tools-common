@@ -2,9 +2,7 @@ package pageserve
 
 import (
 	"context"
-
 	"slices"
-
 	"sync"
 	"testing"
 	"time"

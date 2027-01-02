@@ -1,9 +1,7 @@
 package pageserve
 
-// Moved from cull's internal/cull/channel tests (channel_test.go, report_test.go,
-// watch_test.go) and diazo's fresh_test.go. cull's ran its channel against
-// its real serve; the agent routes stay each tool's, so these run against
-// fakeServe, which answers presence, wait and report the way cull's serve does.
+// The agent routes are each tool's, so these run against fakeServe, which
+// answers presence, wait and report the way a tool's serve does.
 
 import (
 	"bufio"
@@ -12,13 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-
 	"net/http"
 	"net/http/httptest"
 	"os"
-
 	"path/filepath"
-
 	"strconv"
 	"strings"
 	"sync"

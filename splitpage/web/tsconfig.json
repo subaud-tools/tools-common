@@ -13,6 +13,5 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "paths": { "/_kit/asks.js": ["../../localweb/page/assets/kit.d.ts"] }
   },
-  "include": ["*.ts", "../wire.d.ts"],
-  "exclude": ["*.test.ts"]
+  "include": ["*.ts", "../wire.d.ts"]
 }

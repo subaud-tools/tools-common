@@ -32,9 +32,6 @@ type Process struct {
 	Dir string
 }
 
-// newCommand builds the detached process; tests replace it.
-var newCommand = exec.Command
-
 // Start runs exe with p.Args in a session of its own (so in its own process
 // group, holding no controlling terminal: a channel started from a terminal
 // session doesn't hand serve that terminal, and serve gets no SIGHUP when it
@@ -63,7 +60,7 @@ func (p Process) Start(exe string, port int) (Entry, error) {
 	if port > 0 {
 		args = append(args, "--port", strconv.Itoa(port))
 	}
-	cmd := newCommand(exe, args...)
+	cmd := exec.Command(exe, args...)
 	cmd.Dir = p.Dir
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -155,9 +152,8 @@ func (p Process) Ensure(exe string) (Entry, error) {
 var ErrOtherUsersServe = errors.New("another user's serve")
 
 // stateOwner is the uid that owns dir, ok false when dir can't be stat'ed
-// (most often, it doesn't exist yet). A seam so a test can say another user
-// owns it without a second account.
-var stateOwner = func(dir string) (uid int, ok bool) {
+// (most often, it doesn't exist yet).
+func stateOwner(dir string) (uid int, ok bool) {
 	fi, err := os.Stat(dir)
 	if err != nil {
 		return 0, false

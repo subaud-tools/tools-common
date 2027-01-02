@@ -48,7 +48,7 @@ var billetCommand = "billet"
 
 // billetSecretTimeout is how long `billet secret` may take (a token refresh
 // with the network down must not hang the caller).
-var billetSecretTimeout = 30 * time.Second
+const billetSecretTimeout = 30 * time.Second
 
 // errSignIn is billet signed out: never read as not set.
 func errSignIn(name string) error {

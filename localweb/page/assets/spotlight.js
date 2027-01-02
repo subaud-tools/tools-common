@@ -24,7 +24,7 @@
 // instruction): once that is there the note shows the title and note, still
 // with no ring or ok button and placed as the waiting note is, and the ring
 // lands when the control appears. A note never scrolls inside itself: the
-// walks' texts are short enough (guide/walk_test.go holds them to it).
+// walks' texts are kept short enough.
 //
 // after: { title, note } is a second note, for a press that opens something
 // to see: the press reaches the tool as always, the note changes to these

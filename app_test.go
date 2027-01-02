@@ -2,13 +2,11 @@ package tools
 
 import (
 	"bytes"
-
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-
 	"testing"
 
 	"github.com/subaud-tools/tools-common/auth"

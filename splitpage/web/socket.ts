@@ -1,5 +1,5 @@
 // The terminal socket's scheme, and how the page tells billet's sign-in
-// answer from the server's own, apart from the DOM so a test can run them.
+// answer from the server's own, apart from the DOM.
 
 // socketScheme is the websocket scheme for a page served over protocol
 // (location.protocol): wss: on an https page, since a browser blocks a ws:

@@ -168,10 +168,6 @@ type Store struct {
 	// subscriber's backlog read with both, so a feed sees every change once.
 	mu   sync.Mutex
 	subs map[*feed]struct{}
-
-	// afterHeaderRead, set only by tests, runs inside Collection between
-	// its reads.
-	afterHeaderRead func()
 }
 
 var _ store.Store = (*Store)(nil)

@@ -2,9 +2,7 @@ package pageserve
 
 import (
 	"context"
-
 	"net/http/httptest"
-
 	"strings"
 	"testing"
 	"time"

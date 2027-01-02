@@ -2,7 +2,6 @@ package channelmcp
 
 import (
 	"bufio"
-
 	"encoding/json"
 	"errors"
 	"io"

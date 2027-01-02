@@ -1,4 +1,4 @@
-// The page's layout and its rules, apart from the DOM so a test can run them.
+// The page's layout and its rules, apart from the DOM.
 // Wide, the page is split, or has one side closed (the terminal or the tabs);
 // narrow, it shows one side at a time, the view, and never changes the wide
 // layout, so widening brings the split back as it was left.

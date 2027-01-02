@@ -178,9 +178,6 @@ func (s *Store) Collection(ctx context.Context) (wire.Collection, error) {
 		if err != nil {
 			return err
 		}
-		if s.afterHeaderRead != nil {
-			s.afterHeaderRead()
-		}
 		if ok {
 			c = h
 			return nil

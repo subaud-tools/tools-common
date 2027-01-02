@@ -1,4 +1,4 @@
-// What a tab asks of this page, apart from the DOM so a test can run it.
+// What a tab asks of this page, apart from the DOM.
 
 import type { Tab } from '../wire.d.ts';
 

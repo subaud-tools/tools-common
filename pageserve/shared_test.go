@@ -3,10 +3,8 @@ package pageserve
 import (
 	"context"
 	"encoding/json"
-
 	"net"
 	"os"
-
 	"testing"
 	"time"
 )

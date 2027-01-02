@@ -78,9 +78,6 @@ type Help struct {
 	Synopsis, Summary, Long string
 }
 
-// openBrowser opens the page; tests replace it.
-var openBrowser = localweb.OpenBrowser
-
 func (c Commands) tool() string { return c.Spec.Tool }
 
 func (c Commands) skillName() string {
@@ -180,7 +177,7 @@ func (c Commands) ServeCommand(h Help) tools.Command {
 			_, _ = fmt.Fprintln(out, note)
 		}
 		if !boolFlag(fs, "no-open") {
-			open := openBrowser
+			open := localweb.OpenBrowser
 			if c.Open != nil {
 				open = c.Open
 			}

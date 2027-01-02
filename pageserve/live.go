@@ -35,9 +35,8 @@ import (
 // deletion and this build cannot judge the liveness of a record whose rules it
 // does not know.
 //
-// What makes a rename loud here is not the decoder, which cannot see a key it
-// was never told about: it is TestTheEntryKeysAreTheContract, which pins the
-// key set and goes red on the commit that renames one.
+// Nothing makes a rename loud here: the decoder cannot see a key it was never
+// told about, and no test pins the key set. So who renames one raises Version.
 //
 // A file with no `v` is generation 1 — the shape the field was added to.
 const Version = 1
@@ -471,7 +470,7 @@ func (l Live) Inspect() ([]Entry, []Problem, error) {
 //
 // ID IS SPELLED `session` ON DISK, so the Go name and the key differ and a
 // rename on either side looks harmless from the other — which is precisely the
-// case the golden key-set test exists for. A record whose `session` key moved
+// case that goes unseen. A record whose `session` key moved
 // decodes to an empty ID, SessionLive's closing equality fails, and every
 // page that session owns quietly stops being seen as owned.
 type Session struct {

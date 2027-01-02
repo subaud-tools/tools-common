@@ -1,4 +1,4 @@
-// The page's own key bindings, apart from xterm so a test can run them.
+// The page's own key bindings, apart from xterm.
 
 export interface KeyLike {
   type: string;

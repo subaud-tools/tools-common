@@ -5,9 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-
 	"path/filepath"
-
 	"testing"
 
 	"github.com/subaud-tools/tools-common/sqlitedb"

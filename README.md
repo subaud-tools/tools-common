@@ -492,6 +492,10 @@ seq, err := st.Write(ctx, wire.WriteRequest{Ops: []wire.Op{
 if errors.Is(err, store.ErrConditionFailed) { /* someone changed it: read again */ }
 ```
 
+## Tests
+
+What the tests hold, and how many each promise keeps, is in [docs/promises.md](docs/promises.md): a new test serves one of them.
+
 ## License
 
 [Apache-2.0](LICENSE) © 2026 Court Schuett. tools-common is permissively

@@ -2,12 +2,9 @@ package local_test
 
 import (
 	"context"
-
 	"encoding/json"
-
 	"path/filepath"
 	"strconv"
-
 	"testing"
 	"time"
 

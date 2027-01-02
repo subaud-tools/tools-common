@@ -3,7 +3,6 @@ package localcopy_test
 import (
 	"context"
 	"encoding/json"
-
 	"fmt"
 	"path/filepath"
 	"sync/atomic"

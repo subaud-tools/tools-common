@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
-
 	"sync/atomic"
 	"testing"
 

@@ -2,7 +2,6 @@ package billet
 
 import (
 	"context"
-
 	"testing"
 	"time"
 )
