@@ -3,20 +3,39 @@
 import { buttons, h } from './dom.js';
 import { submitOnEnter } from './enter.js';
 
+// draftWords keeps the words of one draft last saved. changed(shown) says
+// whether what the box shows is new, and counts it as saved; arrive(next, shown)
+// takes the tool's words and returns what the box should show: next, or the
+// reader's own when they haven't saved them.
+export function draftWords(text) {
+  let saved = text;
+  return {
+    saved: () => saved,
+    changed(shown) {
+      if (shown === saved) return false;
+      saved = shown;
+      return true;
+    },
+    arrive(next, shown) {
+      const show = shown === saved ? next : shown;
+      saved = next;
+      return show;
+    },
+  };
+}
+
 // makeRow is one draft ({ id, quote, text, meta }): the item it quotes, its words
 // in a box, edit and discard. Escape in the box puts back the words last saved. The row marks itself when pressed, so onSelect needn't
 // redraw. update takes what the tool now says of the draft without touching
 // words the reader hasn't saved; forget lets the words go unsaved when the row leaves.
 function makeRow({ draft, on, onEdit, onDelete, onSelect }) {
   const { id } = draft;
-  let saved = draft.text;
+  const words = draftWords(draft.text);
   const save = () => {
-    if (box.value === saved) return;
-    saved = box.value;
-    if (onEdit) onEdit(id, saved);
+    if (words.changed(box.value) && onEdit) onEdit(id, box.value);
   };
   const forget = () => {
-    saved = box.value;
+    words.changed(box.value);
   };
   const select = () => {
     for (const r of li.parentElement?.querySelectorAll('.kit-draft-row.on') ?? []) r.classList.remove('on');
@@ -31,7 +50,7 @@ function makeRow({ draft, on, onEdit, onDelete, onSelect }) {
   box.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
-    box.value = saved;
+    box.value = words.saved();
     forget();
     box.blur();
   });
@@ -78,8 +97,8 @@ function makeRow({ draft, on, onEdit, onDelete, onSelect }) {
       meta.remove();
       meta = null;
     }
-    if (box.value === saved && box.value !== next.text) box.value = next.text;
-    saved = next.text;
+    const show = words.arrive(next.text, box.value);
+    if (box.value !== show) box.value = show;
   };
   return { li, update, forget };
 }

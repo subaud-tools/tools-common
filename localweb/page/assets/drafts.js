@@ -18,8 +18,9 @@ export function questionButton({ label, asked, run }) {
   return asked ? { label: `✓ Sent: ${label}`, disabled: true, run: () => {} } : { label, run };
 }
 
+// The boxes drawn for key: none where there is no page (node).
 function boxesOf(key) {
-  return document.querySelectorAll(`[data-draft="${CSS.escape(key)}"]`);
+  return globalThis.document?.querySelectorAll(`[data-draft="${CSS.escape(key)}"]`) ?? [];
 }
 
 // createDrafts keeps text by key and choices in picks, apart from the page, so
@@ -65,17 +66,22 @@ export function createDrafts(o = {}) {
   };
 }
 
+// askDiscard asks before the drafts go, naming how many: o.discard runs only
+// once the question is answered with Discard.
+export function askDiscard(o, ask = confirm) {
+  return ask({
+    title: `Discard ${o.sends} draft${o.sends === 1 ? '' : 's'}?`,
+    action: { label: 'Discard', tone: 'danger' },
+    run: async () => o.discard(),
+  });
+}
+
 // sendBar is the bar at the foot of a page of drafts: count and hint are its
 // words, sends how many go. discard and send are the caller's; extra buttons go
 // before Send. Discard drafts stands apart from Send and asks first, naming how
 // many go. frame's foot places it, locked to the centre's bottom edge.
 export function sendBar(o) {
-  const ask = () => confirm({
-    title: `Discard ${o.sends} draft${o.sends === 1 ? '' : 's'}?`,
-    action: { label: 'Discard', tone: 'danger' },
-    run: async () => o.discard(),
-  });
-  const discard = buttons([{ label: 'Discard drafts', disabled: o.sends === 0, run: ask }]);
+  const discard = buttons([{ label: 'Discard drafts', disabled: o.sends === 0, run: () => askDiscard(o) }]);
   discard.classList.add('kit-sendbar-discard');
   return h('div', { class: 'kit-sendbar' },
     h('span', { class: 'kit-sendbar-count' }, o.count),

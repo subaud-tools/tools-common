@@ -64,24 +64,35 @@ export function signInAddress(header, to) {
 
 const TEXT_TYPES = new Set(['', 'text', 'search', 'url', 'tel', 'email', 'password', 'number']);
 
+// boxesOf is what typing could have changed on the page: each box's value, what
+// it was drawn with (undefined for a contenteditable that never took the
+// focus), an input's type, and off when the reader can't type in it.
+function boxesOf(doc = globalThis.document) {
+  if (!doc) return [];
+  return [...doc.querySelectorAll('textarea, input, [contenteditable]')].map(el => {
+    const off = !!(el.disabled || el.readOnly);
+    if (el.localName === 'textarea') return { off, value: el.value, drawn: el.defaultValue };
+    if (el.localName === 'input') return { off, type: (el.getAttribute('type') || '').toLowerCase(), value: el.value, drawn: el.defaultValue };
+    return { off, value: el.textContent, drawn: el.isContentEditable ? focusedText.get(el) : undefined };
+  });
+}
+
+const typed = b => !b.off && (b.type === undefined || TEXT_TYPES.has(b.type)) && b.drawn !== undefined && b.value !== b.drawn;
+
+// goesByItself says whether a page whose sign-in ended goes to sign in by
+// itself: never from a frame, and never while a box holds typed text, which
+// leaving would lose.
+export function goesByItself({ framed, boxes }) {
+  return !framed && !boxes.some(typed);
+}
+
 // typedText says whether a box on the page holds text that differs from what
 // it was drawn with: a textarea or text-like input (value against
 // defaultValue; read-only and disabled ones aside), or a contenteditable
 // whose text changed since it first took the focus (one never focused holds
 // what the page drew).
 export function typedText(doc = globalThis.document) {
-  if (!doc) return false;
-  for (const el of doc.querySelectorAll('textarea, input, [contenteditable]')) {
-    if (el.disabled || el.readOnly) continue;
-    if (el.localName === 'textarea') {
-      if (el.value !== el.defaultValue) return true;
-    } else if (el.localName === 'input') {
-      if (TEXT_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && el.value !== el.defaultValue) return true;
-    } else if (el.isContentEditable && focusedText.has(el) && el.textContent !== focusedText.get(el)) {
-      return true;
-    }
-  }
-  return false;
+  return boxesOf(doc).some(typed);
 }
 
 // signInEnded is the window's state once an answer carried the header
@@ -125,7 +136,7 @@ export function endSignIn(header, win) {
   } catch {
     framed = true;
   }
-  const st = { to: header, going: !framed && !typedText(w.document), framed };
+  const st = { to: header, going: goesByItself({ framed, boxes: boxesOf(w.document) }), framed };
   states.set(w, st);
   if (framed) {
     try {

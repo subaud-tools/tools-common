@@ -128,6 +128,8 @@ export function signInHeader(res: Response | null | undefined): string | null;
 export function signInAddress(header: string, to: string): string;
 /** Whether a box on the page holds text that differs from what it was drawn with: a textarea or text-like input whose value differs from its defaultValue (read-only and disabled ones aside), or a contenteditable whose text changed since it first took the focus (one never focused counts as drawn). */
 export function typedText(doc?: Pick<Document, 'querySelectorAll'>): boolean;
+/** Whether a page whose sign-in ended goes to sign in by itself: never from a frame, and never while a box holds typed text. boxes are the page's: value, what each was drawn with (undefined for a contenteditable that never took the focus), an input's type, and off when it can't be typed in. */
+export function goesByItself(o: { framed: boolean; boxes: { value: string; drawn?: string; type?: string; off?: boolean }[] }): boolean;
 /** The window's state once an answer carried the header, else null. */
 export function signInEnded(win?: SignInWindow): SignInState | null;
 /** Calls fn when the window's sign-in ends, at once when it already has; returns a function that stops it. */
@@ -1543,6 +1545,9 @@ export interface SendBarOptions {
   extra?: Button[];
 }
 
+/** sendBar's question before the drafts go ("Discard 3 drafts?"): discard runs only once it is answered with Discard. ask is the kit's confirm (another in tests). */
+export function askDiscard(o: Pick<SendBarOptions, 'sends' | 'discard'>, ask?: (o: Parameters<typeof confirm>[0]) => unknown): unknown;
+
 /** The bar at the foot of a page of drafts; place it with frame's foot, which locks it to the centre's bottom edge. Discard drafts stands apart from Send, after the count. */
 export function sendBar(o: SendBarOptions): HTMLElement;
 
@@ -1566,6 +1571,9 @@ export interface DraftCallbacks {
   /** Hears a press on the row, or the focus moving into its box: show the item. The row marks itself, so it needn't redraw. */
   onSelect?(id: string): void;
 }
+
+/** The words of one draft last saved (draftRow's). changed says whether what the box shows is new, and counts it as saved; arrive takes the tool's words and returns what the box should show: them, or the reader's own while those are unsaved. */
+export function draftWords(text: string): { saved(): string; changed(shown: string): boolean; arrive(next: string, shown: string): string };
 
 /** One draft's row, an <li>: its quote, its words in a box, Edit and Discard. Edit focuses the box with the caret at the end and marks the row `editing` while it has the focus; Escape in the box puts back the words last saved and saves nothing. */
 export function draftRow(o: DraftCallbacks & { draft: DraftListItem; on?: boolean }): HTMLElement;
@@ -1697,6 +1705,9 @@ export interface SortedPickAction<T = unknown> {
   /** Which rows the action is for (Restore picked: the stopped ones). Given, its count, its enabled state, the ids run gets and those a danger sheet names cover only the ticked rows showing whose item it is true for; left out, every ticked row showing. */
   applies?(item: T): boolean;
 }
+
+/** A press on a pick action for the ids mine() gives: a danger one asks first ("Remove 3 sessions?", one or many after the count) and runs only once answered, on the ids it named that mine() still gives. ask is the kit's confirm (another in tests). */
+export function pressPicked(a: Pick<SortedPickAction, 'label' | 'danger' | 'confirm' | 'run'>, o: { mine(): string[]; one: string; many: string; ask?: (o: Omit<Parameters<typeof confirm>[0], 'run'> & { run(): void | Promise<unknown> }) => unknown }): void | Promise<unknown>;
 
 /**
  * One grouping a sorted list offers on its group switch: a chip reading label, and the groups it draws (SortedGroups), or null for one card of every row.

@@ -441,6 +441,28 @@ function tickBoxes({ selection, id }, el, onPaint) {
   };
 }
 
+// pressPicked is a press on a pick action for the ids mine() gives now. A
+// danger one asks first, naming how many, and runs only once answered: on the
+// ids it named that mine() still gives, since the list may have changed while
+// the sheet was open.
+export function pressPicked(a, { mine, one, many, ask = confirm }) {
+  const ids = [...mine()];
+  if (!ids.length) return undefined;
+  if (!a.danger) return a.run(ids);
+  const verb = a.label.replace(/ picked$/, '');
+  ask({
+    title: `${verb} ${ids.length} ${ids.length === 1 ? one : many}?`,
+    body: a.confirm ? a.confirm(ids) : undefined,
+    action: { label: verb, tone: 'danger' },
+    run: () => {
+      const now = new Set(mine());
+      const go = ids.filter(i => now.has(i));
+      return go.length ? a.run(go) : undefined;
+    },
+  });
+  return undefined;
+}
+
 // pickActions puts pick.actions in the band: refresh relabels them from
 // picked() (the ids ticked and showing), setting the band again only when a
 // label or its state changed; hide takes them out of the band. With
@@ -449,26 +471,7 @@ function pickActions({ actions, noun = 'item', actionsMenu = false }, band, pick
   const [one, many] = Array.isArray(noun) ? noun : [noun, `${noun}s`];
   // the ticked ids showing that an action applies to (all of them without applies)
   const mine = a => picked().filter(i => !a.applies || a.applies(itemOf(i)));
-  const press = a => {
-    const ids = mine(a);
-    if (!ids.length) return undefined;
-    if (!a.danger) return a.run(ids);
-    const verb = a.label.replace(/ picked$/, '');
-    const what = `${ids.length} ${ids.length === 1 ? one : many}`;
-    confirm({
-      title: `${verb} ${what}?`,
-      body: a.confirm ? a.confirm(ids) : undefined,
-      action: { label: verb, tone: 'danger' },
-      // the list may have changed while the sheet was open: only the ids it
-      // named that are still ticked and showing
-      run: () => {
-        const now = new Set(mine(a));
-        const go = ids.filter(i => now.has(i));
-        return go.length ? a.run(go) : undefined;
-      },
-    });
-    return undefined;
-  };
+  const press = a => pressPicked(a, { mine: () => mine(a), one, many });
   // the item an action is in a menu: the band's ⋯ on a phone, or the
   // actions' own menu (actionsMenu), where its label has no …
   const item = (a, n, label) => ({ label, action: a.action, danger: a.danger, detail: a.detail, disabled: n === 0, run: () => press(a) });
