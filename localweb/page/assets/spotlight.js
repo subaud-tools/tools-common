@@ -36,7 +36,9 @@
 // ring while the step waits (galley's Add instruction in the box, before
 // Revise is there); prepare is then what to do meanwhile, and a press on that
 // control is not the step's done. A control in a closed kit menu (the bar's
-// sections where they don't fit) has the menu's button ringed until it opens.
+// sections where they don't fit) has the menu's button ringed until it opens,
+// and the title then says to open it first ("Open Configured, then press
+// Update.").
 //
 // A walk's intro card is { intro: { tool, title, text } }: centred, no ring,
 // the tool, the title and the text, and one filled button, Start, which
@@ -174,7 +176,14 @@ export async function spotlight(step) {
   const menus = () => [...document.querySelectorAll(MENUS)].filter(e => e !== card && isShown(e));
   // target is the control; opener the button of the closed menu it is in.
   const target = () => shownEl(sel);
-  const opener = () => [...document.querySelectorAll(sel)].map(e => e.closest('.kit-row-menu')?.querySelector(':scope > button')).find(e => e && isShown(e)) || null;
+  const opener = () => [...document.querySelectorAll(sel)].map(e => e.closest('.kit-row-menu')?.querySelector(':scope > button[aria-haspopup="menu"]')).find(e => e && isShown(e)) || null;
+  // openFirst is the title while the control is in a closed menu: it names the
+  // menu as its button shows it, or by its label where that is only a sign (⋯).
+  const openFirst = btn => {
+    const shows = btn.innerText.replace('▾', '').trim();
+    const name = /[\p{L}\p{N}]/u.test(shows) ? shows : btn.getAttribute('aria-label') || 'the menu';
+    return `Open ${name}, then ${step.title.charAt(0).toLowerCase()}${step.title.slice(1)}`;
+  };
   // ready: the step is ready though its control isn't on the page yet.
   const ready = () => !!step.ready && !!shownEl(hook(step.ready));
   const ringAt = e => {
@@ -231,6 +240,8 @@ export async function spotlight(step) {
     // While preparing, a prepare line stands alone; with none, the title
     // shows above "getting this ready". The ok button waits for the control.
     title.hidden = !doing && !!step.prepare;
+    const words = t && !real && step.title ? openFirst(t) : step.title || '';
+    if (title.textContent !== words) title.textContent = words;
     if (note) note.hidden = !doing;
     if (acts) acts.hidden = !t;
     const lights = t || (step.wait_ring ? shownEl(hook(step.wait_ring)) : null);
@@ -457,6 +468,8 @@ function clipper(view) {
 // of every text node, and every field or editable document, leaving out the
 // note itself and the control's own label, and cut to what the containers
 // that clip them (a scroller, a box with overflow hidden) leave in sight.
+// Words under an open side column keep their place but are hidden
+// (visibility, kit.css .kit-narrow-left): nobody sees them, so they don't count.
 // near marks those in the control's context.
 function textBoxes(view, t, card) {
   const out = [];
@@ -464,8 +477,9 @@ function textBoxes(view, t, card) {
   const clipOf = clipper(view);
   const cut = (b, c) => ({ left: Math.max(b.left, c.left), top: Math.max(b.top, c.top), right: Math.min(b.right, c.right), bottom: Math.min(b.bottom, c.bottom) });
   const seen = b => b.right - b.left >= 1 && b.bottom - b.top >= 1 && b.bottom > 0 && b.top < view.height && b.right > 0 && b.left < view.width;
+  const unseen = e => getComputedStyle(e).visibility !== 'visible';
   for (const e of document.querySelectorAll(FIELDS)) {
-    if (card.contains(e) || (t && t.contains(e))) continue;
+    if (unseen(e) || card.contains(e) || (t && t.contains(e))) continue;
     const b = cut(e.getBoundingClientRect(), clipOf(e.parentElement));
     if (seen(b)) out.push({ b, near: !!ctx && ctx.contains(e) });
   }
@@ -475,7 +489,7 @@ function textBoxes(view, t, card) {
   });
   for (let n = walk.nextNode(), k = 0; n && k < 4000; n = walk.nextNode(), k++) {
     const p = n.parentElement;
-    if (p && (p.closest('script, style, template, [hidden]'))) continue;
+    if (p && (p.closest('script, style, template, [hidden]') || unseen(p))) continue;
     range.selectNodeContents(n);
     const near = !!ctx && ctx.contains(n);
     const c = clipOf(p);

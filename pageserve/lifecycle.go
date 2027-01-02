@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -37,7 +38,8 @@ var newCommand = exec.Command
 // Start runs exe with p.Args in a session of its own (so in its own process
 // group, holding no controlling terminal: a channel started from a terminal
 // session doesn't hand serve that terminal, and serve gets no SIGHUP when it
-// closes), logging to StateDir/serve.log, and waits for its entry.
+// closes), logging to StateDir/serve.log, and waits for its entry. When serve
+// ends first, the error carries the last lines it logged.
 func (p Process) Start(exe string, port int) (Entry, error) {
 	tool := p.Live.Tool
 	if exe == "" {
@@ -53,6 +55,10 @@ func (p Process) Start(exe string, port int) (Entry, error) {
 		return Entry{}, err
 	}
 	defer func() { _ = logf.Close() }()
+	before, err := logf.Seek(0, io.SeekEnd)
+	if err != nil {
+		return Entry{}, err
+	}
 	args := append([]string(nil), p.Args...)
 	if port > 0 {
 		args = append(args, "--port", strconv.Itoa(port))
@@ -79,11 +85,37 @@ func (p Process) Start(exe string, port int) (Entry, error) {
 			if e, err := p.Live.Running(); err == nil {
 				return e, nil
 			}
-			return Entry{}, fmt.Errorf("%s serve (pid %d) exited before it started; see %s", tool, pid, logPath)
+			return Entry{}, fmt.Errorf("%s serve (pid %d) exited before it started; see %s%s", tool, pid, logPath, lastLines(logPath, before))
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
 	return Entry{}, fmt.Errorf("%s serve (pid %d) didn't start; see %s", tool, pid, logPath)
+}
+
+// lastLines is what the log at path holds from byte from on, its last five
+// lines with words at most, on one line after ": "; "" when there are none. One
+// line, because callers show an error's last line alone, or have room for one.
+func lastLines(path string, from int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	const most = 2000
+	if fi, err := f.Stat(); err == nil {
+		from = max(from, fi.Size()-most)
+	}
+	b, _ := io.ReadAll(io.NewSectionReader(f, from, most))
+	var lines []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(lines[max(0, len(lines)-5):], " · ")
 }
 
 // Ensure returns the live serve's entry, starting serve from exe when none
