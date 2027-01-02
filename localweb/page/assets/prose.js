@@ -24,7 +24,9 @@ export function slug(text) {
     .replace(/^-+|-+$/g, '');
 }
 
-const safeHref = href => /^(https?:\/\/|#)/i.test(href);
+// safeHref says whether an address an agent wrote may be a link: the web or a
+// fragment, never a script.
+export const safeHref = href => /^(https?:\/\/|#)/i.test(href);
 
 // One parser per heading rule: the renderer can't see parse options.
 const parser = ids => new Marked({

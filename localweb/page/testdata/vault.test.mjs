@@ -61,7 +61,9 @@ test('removing a key deletes that one name, and a refusal is not taken for done'
   f.queue.push(f.text(null, 204), f.json({ error: 'no such secret' }, 404));
   const remove = () => vaultRemove({ home: HOME, name: 'WANDB_API_KEY', fetch: f.fetch });
   assert.deepEqual(await remove(), { ok: true });
-  assert.deepEqual([f.calls[0].url, f.calls[0].init.method], [KEY_URL, 'DELETE']);
+  const { url, init } = f.calls[0];
+  assert.deepEqual([url, init.method, init.credentials, init.body ?? ''], [KEY_URL, 'DELETE', 'include', '']);
+  assert.deepEqual([init.headers['X-Billet'], init.headers['x-amz-content-sha256']], ['1', sha('')]);
   assert.deepEqual(await remove(), { ok: false, error: 'no such secret' });
 });
 

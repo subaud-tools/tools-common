@@ -69,6 +69,8 @@ test('a file that was not saved stops the send and is named', async () => {
   const files = [file('a.pdf'), file('big.pdf')];
   f.queue.push(f.json({ path: 'documents/a.pdf' }), f.json({ path: 'documents/big.pdf' }));
   assert.deepEqual(await uploadAttachments(f.fetch, '/api/files', files), ['documents/a.pdf', 'documents/big.pdf']);
+  assert.deepEqual(f.calls.map(c => [c.url, c.init.method, c.init.headers['Content-Type']]),
+    [['/api/files?name=a.pdf', 'POST', 'application/pdf'], ['/api/files?name=big.pdf', 'POST', 'application/pdf']]);
   f.queue.push(f.json({ path: 'documents/a.pdf' }), f.json({ error: 'a file is at most 10 MB' }, 413));
   await assert.rejects(uploadAttachments(f.fetch, '/api/files', files), { message: 'big.pdf not saved: a file is at most 10 MB' });
   f.queue.push(f.json({}));
