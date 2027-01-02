@@ -29,7 +29,8 @@ export function typed(data: string): { data: string; ctrl: boolean } {
 // null for its usual one. v is the window's visualViewport: Safari leaves
 // innerHeight as it was when its keyboard opens. A zoomed page sees less of
 // itself with no keyboard, and a keyboard for a box elsewhere isn't the
-// terminal's.
+// terminal's. innerHeight is a whole number, so at some of the browser's zooms
+// height is a part of a pixel less with no keyboard.
 export function shortHeight(v: { height: number; scale: number }, innerHeight: number, focused: boolean): number | null {
-  return focused && v.scale === 1 && v.height < innerHeight ? v.height : null;
+  return focused && v.scale === 1 && innerHeight - v.height > 1 ? v.height : null;
 }

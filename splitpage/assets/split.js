@@ -14495,7 +14495,7 @@ function typed(data) {
   return { data, ctrl: false };
 }
 function shortHeight(v3, innerHeight2, focused) {
-  return focused && v3.scale === 1 && v3.height < innerHeight2 ? v3.height : null;
+  return focused && v3.scale === 1 && innerHeight2 - v3.height > 1 ? v3.height : null;
 }
 
 // entry.ts
