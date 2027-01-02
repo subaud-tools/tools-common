@@ -67,6 +67,11 @@ verify-slow:
     fi
     KIT_BROWSER=required go test ./splitpage/...
 
+# The kit's rules about a person's words, secrets, sign-in and questions before
+# deleting, tested in node with no page (no npm install).
+kit-tests:
+    node --test 'localweb/page/testdata/*.test.mjs'
+
 # Checks beyond the root Go gate (CI runs this too): the root module must stay
 # stdlib-only, and the separate sqlitedb, threadstore, mermaidkit and store modules (own
 # go.mod and <module>/vX.Y.Z tags, so the gate's ./... never reaches them) get
@@ -77,6 +82,7 @@ verify-extra:
     # A tool that imports tools-common must never pull in a third-party module.
     deps="$(go list -m all | tail -n +2)"
     if [ -n "$deps" ]; then echo "root module gained dependencies:"; echo "$deps"; exit 1; fi
+    just kit-tests
     # sqlitedb, threadstore, mermaidkit and store are their own modules: gofmt, vet, race tests, build.
     for m in sqlitedb threadstore mermaidkit store; do
         (
