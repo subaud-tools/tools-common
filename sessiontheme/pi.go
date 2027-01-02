@@ -8,8 +8,7 @@ import (
 )
 
 // PiTheme renders a pi 1.4 custom theme without touching settings or files.
-// Tokens are explicitly mapped to shared roles; the pinned upstream schema
-// checks completeness without becoming a second palette definition.
+// Tokens are explicitly mapped to shared roles.
 func PiTheme(name string, p Palette) ([]byte, error) {
 	if name == "" || strings.Contains(name, "/") {
 		return nil, fmt.Errorf("invalid pi theme name %q: must be nonempty and contain no slash", name)

@@ -246,7 +246,7 @@ func TestSignInRefusesAPageOffThisServer(t *testing.T) {
 			t.Errorf("origin %q: status %d", origin, r.Status)
 		}
 	}
-	for _, body := range []string{`{"page":"p/3"}`, `{"page":"//evil.example/"}`, `{"page":"/\\evil.example"}`, `{"page":""}`, `{"page":"http://evil.example/"}`, `{"page":"/%2Fevil.example/"}`, `{"page":"/%5Cevil.example"}`, `{"page":"/a/%5Cb"}`, `not json`, ``} {
+	for _, body := range []string{`{"page":"p/3"}`, `{"page":"//evil.example/"}`, `{"page":"/\\evil.example"}`, `{"page":""}`, `{"page":"http://evil.example/"}`, `{"page":"/%2Fevil.example/"}`, `{"page":"/%5Cevil.example"}`, `{"page":"/a/%5Cb"}`, `{"page":"/api/x"}`, `{"page":"/a/../API/x"}`, `{"page":"/signin"}`, `not json`, ``} {
 		if r := signin(t, s, "POST", "http://"+s.Addr(), body); r.Status != http.StatusBadRequest {
 			t.Errorf("body %q: status %d", body, r.Status)
 		}

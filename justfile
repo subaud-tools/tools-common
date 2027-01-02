@@ -48,7 +48,7 @@ kit-tests:
 # stdlib-only, and the separate sqlitedb, threadstore, mermaidkit and store modules (own
 # go.mod and <module>/vX.Y.Z tags, so the gate's ./... never reaches them) get
 # the family gate's Go checks. Then what needs node: the kit's rules, and
-# splitpage/web's types and build, which must equal the committed
+# splitpage/web's types, tests and build, which must equal the committed
 # splitpage/assets (nothing at runtime needs node).
 verify-extra:
     #!/usr/bin/env bash
@@ -67,7 +67,7 @@ verify-extra:
             go build ./...
         )
     done
-    (cd splitpage/web && npm ci && npm run typecheck && npm run build)
+    (cd splitpage/web && npm ci && npm run typecheck && npm test && npm run build)
     if ! git diff --quiet -- splitpage/assets || [ -n "$(git ls-files --others --exclude-standard -- splitpage/assets)" ]; then
         echo "splitpage/assets differs from a build of splitpage/web; run npm run build there and commit it."
         git diff -- splitpage/assets | head -40

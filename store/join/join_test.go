@@ -374,7 +374,8 @@ func followRecord(t *testing.T, path string) (local.Follow, bool, error) {
 }
 
 // Eject never overwrites a local database that is already there: an older
-// version's own, whose items go into billet once the folder is joined.
+// version's own, whose items go into billet once the folder is joined, or what
+// SQLite kept beside one that is gone, which can hold changes never saved into it.
 func TestEjectRefusesToOverwriteALocalDatabase(t *testing.T) {
 	srv := storetest.NewServer(t)
 	signedIn(t, srv.URL)
@@ -401,6 +402,24 @@ func TestEjectRefusesToOverwriteALocalDatabase(t *testing.T) {
 	open(t, wire.Diazo, filepath.Join(dir, "diazo.db"), join.Options{})
 	if it, err := get(t, onServer(t, srv, wire.Diazo), "old"); err != nil || string(it.Data) != `"kept"` {
 		t.Fatalf("once joined, billet has %+v, %v; want the local database's item", it, err)
+	}
+
+	for _, beside := range []string{"-wal", "-shm"} {
+		dir := t.TempDir()
+		left := copyAt(dir, srv.URL, "ws") + beside
+		if err := os.MkdirAll(filepath.Dir(left), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(left, []byte("unsaved"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		joined(t, srv.URL, wire.Diazo)
+		if err := openErr(wire.Diazo, filepath.Join(dir, "diazo.db"), join.Options{}); err == nil || !strings.Contains(err.Error(), left) {
+			t.Errorf("Open = %v, want a refusal naming %s", err, left)
+		}
+		if b, err := os.ReadFile(left); err != nil || string(b) != "unsaved" {
+			t.Errorf("what was left at %s is now %q, %v", left, b, err)
+		}
 	}
 }
 
@@ -563,7 +582,9 @@ func TestACopyAtTheOldPathMovesToItsJoinsPath(t *testing.T) {
 // database, which stays at its path with the rest; the database kept aside
 // holds everything, and never takes the place of one kept before. An item
 // edited here after it was read stays. With no Belongs, nothing comes and
-// nothing is kept aside.
+// nothing is kept aside. While a store is open no second one opens it, so no two
+// import at once. Once the join's folder changes, what belongs to the new one
+// comes too.
 func TestTheFirstJoinBringsInOnlyWhatBelongs(t *testing.T) {
 	srv := storetest.NewServer(t)
 	signedIn(t, srv.URL)
@@ -654,4 +675,20 @@ func TestTheFirstJoinBringsInOnlyWhatBelongs(t *testing.T) {
 		t.Errorf("billet lacks a1: %v", err)
 	}
 	wantFile(t, remote, "plans/acme.md", "# acme", "c1")
+
+	for what, opts := range map[string]join.Options{"acme's": {Folder: acmeWeb, Belongs: belongs}, "the plain": {Plain: true}} {
+		if err := openErr(wire.Diazo, path, opts); err == nil || !strings.Contains(err.Error(), "already running") {
+			t.Errorf("%s store opened a second time while it is open: %v", what, err)
+		}
+	}
+	if err := errors.Join(acme.Close(), plain.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := billet.ChangeJoins(func(js *billet.Joins) error { (*js)[0].Folder = "/elsewhere"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	open(t, wire.Diazo, path, join.Options{Folder: "/elsewhere", Belongs: belongs})
+	if _, err := get(t, remote, "o1"); err != nil {
+		t.Errorf("acme's folder is now o1's, and billet lacks o1: %v", err)
+	}
 }

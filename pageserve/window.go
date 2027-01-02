@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -184,12 +185,15 @@ const (
 	ShowOpened = "opened"
 )
 
+// showLog is where Show says why cast gave no window: the stderr this process
+// started with, which is serve's log, whatever os.Stderr is set to later.
+var showLog io.Writer = os.Stderr
+
 // Show puts page, at url, as a tab of the split page of the session at w when
 // it has a window, and otherwise in a browser tab: one that shows it, a front-page tab asked through
 // events to move to it, or tabs on other pages, which list it in their bar. It
 // opens nothing itself: on ShowOpened the caller's channel opens the browser. A
-// cast that fails costs the window only, and is said on stderr, which is serve's
-// log.
+// cast that fails costs the window only, and is logged.
 func Show(w Where, url string, events *Events, page string) string {
 	if showInWindow(w, url) {
 		return ShowWindow
@@ -214,7 +218,7 @@ func showInWindow(w Where, url string) bool {
 		}
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "the session's window: %v\n", err)
+		_, _ = fmt.Fprintf(showLog, "the session's window: %v\n", err)
 	}
 	return false
 }

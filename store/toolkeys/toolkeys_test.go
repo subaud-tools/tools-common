@@ -332,6 +332,9 @@ func TestNoValueInErrors(t *testing.T) {
 		if err := os.Chmod(keysEnv(), 0o000); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := os.ReadFile(keysEnv()); err == nil {
+			t.Skip("this user reads a file whatever its permissions (root)")
+		}
 		_, _, err := Read(ctx, "K")
 		check(t, err, "")
 		check(t, Write(ctx, "J", secret), "")

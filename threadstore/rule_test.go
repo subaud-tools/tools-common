@@ -130,3 +130,65 @@ func TestClaimTakesOverEveryUnansweredMessage(t *testing.T) {
 		t.Fatalf("answered became %s", st)
 	}
 }
+
+// Two projects with an agent each: naming one's agent, or sending its drafts,
+// leaves the other's alone, and neither agent answers for the other.
+func TestTwoProjectsAreKeptApart(t *testing.T) {
+	s, c := newStore(t)
+	const a, b = "project:web", "project:app"
+	// b's draft is the older one and b's name comes first, so a lookup that forgets
+	// the project finds it before a's. b has no agent yet.
+	later := draft(t, s, thread(t, s, b, "t", ""), "not done with this one")
+	th := thread(t, s, a, "t", "s1")
+	read := post(t, s, th, "the agent has it")
+	if _, err := s.Landed(ctx, "s1", claim(t, s, "s1", "s1").Token); err != nil {
+		t.Fatal(err)
+	}
+	onItsWay := post(t, s, th, "on its way")
+	way := claim(t, s, "s1", "s1")
+
+	if moved, err := s.SetOwner(ctx, b, "s2"); err != nil || len(moved) != 0 {
+		t.Errorf("naming b's agent took %v from a's, %v", moved, err)
+	}
+	if d := claim(t, s, "s1", "s1", "s2"); d != nil {
+		t.Errorf("once b's agent was named, a's got its message a second time: %+v", d)
+	}
+	if st := stateOf(t, s, read.ID); st != msgstate.WithAgent {
+		t.Errorf("once b's agent was named, the message a's has is %s", st)
+	}
+
+	draft(t, s, th, "ready")
+	batch, ready, err := s.DraftBatch(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ready) != 1 || ready[0].Body != "ready" {
+		t.Errorf("a's drafts are %+v, want its own one", ready)
+	}
+	if _, err := s.SendBatch(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if st := stateOf(t, s, later.ID); st != Draft {
+		t.Errorf("Send in a took b's unfinished draft: it is %s", st)
+	}
+
+	refused := func(session string, m Message, when string) {
+		t.Helper()
+		was := stateOf(t, s, m.ID)
+		if _, err := s.Reply(ctx, session, []int64{m.ID}, msgstate.Answered, "done", nil); err == nil || stateOf(t, s, m.ID) != was {
+			t.Errorf("%s answered a message of another agent's %s: %v, now %s", session, when, err, stateOf(t, s, m.ID))
+		}
+	}
+	refused("s2", read, "in another project")
+	refused("s2", onItsWay, "in another project")
+	// s1 is gone, and s2 gets what it left.
+	c.add(DefaultPresenceTTL + time.Second)
+	if _, err := s.Landed(ctx, "s1", way.Token); err != nil {
+		t.Fatal(err)
+	}
+	c.add(DefaultPresenceTTL + time.Second)
+	if d := claim(t, s, "s2", "s2"); d == nil || !sameIDs(ids(d.Messages), []int64{read.ID}) {
+		t.Fatalf("s2 took over %+v", d)
+	}
+	refused("s1", read, "after it was taken over")
+}

@@ -2,10 +2,12 @@ package billet_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	tools "github.com/subaud-tools/tools-common"
 	"github.com/subaud-tools/tools-common/store/billet"
@@ -33,10 +35,12 @@ func writeJoinJSON(t *testing.T, body string) {
 }
 
 // join.json in the single form billet wrote before reads as one join whose
-// folder is ~/<workspace>, and the next change writes the list. A folder
-// beside the joined one isn't in it, a workspace left goes alone, and a file
-// that can't be read, or a join that names no workspace, is an error: taken
-// for no join, a tool would write where billet never gets it.
+// folder is ~/<workspace>, or the whole machine on a workspace machine, and the
+// next change writes the list. A folder beside the joined one isn't in it, one
+// reached through a link is, a workspace left goes alone, also while another
+// tool changes the list, and a file that can't be read, or a join that names no
+// workspace, is an error: taken for no join, a tool would write where billet
+// never gets it.
 func TestTheOldSingleFormReadsAsOneJoin(t *testing.T) {
 	home := configured(t)
 	writeJoinJSON(t, `{"address":"https://billet.example","workspace":"acme","ejecting":true,"toCopy":["muster"],"joined":["diazo","muster"]}`)
@@ -72,15 +76,46 @@ func TestTheOldSingleFormReadsAsOneJoin(t *testing.T) {
 	if _, ok := js.For(filepath.Join(home, "acme-private")); ok {
 		t.Error("a folder beside the joined one counts as inside it")
 	}
-	tools2 := billet.Join{Address: "https://billet.example", Workspace: "tools", Folder: filepath.Join(home, "tools")}
-	if err := billet.ChangeJoins(func(js *billet.Joins) error { *js = append(*js, tools2); return nil }); err != nil {
+	link := filepath.Join(home, "link")
+	if err := errors.Join(os.MkdirAll(filepath.Join(home, "acme", "web"), 0o700), os.Symlink(filepath.Join(home, "acme"), link)); err != nil {
 		t.Fatal(err)
 	}
-	if err := billet.DoneEjecting("acme", wire.Muster); err != nil {
+	for _, folder := range []string{filepath.Join(link, "web"), filepath.Join(link, "new")} {
+		if _, ok := js.For(folder); !ok {
+			t.Errorf("%s, in the joined folder through a link, counts as outside it", folder)
+		}
+	}
+	if _, ok := (billet.Joins{{Workspace: "acme", Folder: link}}).For(filepath.Join(home, "acme", "web")); !ok {
+		t.Error("a folder in one joined through a link counts as outside it")
+	}
+	// Muster is done leaving acme while tools is being joined: neither change is
+	// lost. Without the lock it would be done well before the other writes.
+	tools2 := billet.Join{Address: "https://billet.example", Workspace: "tools", Folder: filepath.Join(home, "tools")}
+	var left chan error
+	err = billet.ChangeJoins(func(js *billet.Joins) error {
+		left = make(chan error, 1)
+		go func() { left <- billet.DoneEjecting("acme", wire.Muster) }()
+		time.Sleep(200 * time.Millisecond)
+		*js = append(*js, tools2)
+		return nil
+	})
+	if left != nil {
+		err = errors.Join(err, <-left)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	if left, err := billet.LoadJoins(); err != nil || len(left) != 1 || !sameJoin(left[0], tools2) {
 		t.Fatalf("after leaving acme: %+v, %v; want the join of tools left", left, err)
+	}
+
+	writeJoinJSON(t, `{"address":"https://billet.example","workspace":"acme","agent":"/run/billet/state.sock"}`)
+	js, err = billet.LoadJoins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, ok := js.For("/work/project"); !ok || j.Folder != "/" || j.Agent != "/run/billet/state.sock" {
+		t.Errorf("a workspace machine's old form holds /work/project: %v, by %+v; want the whole machine, through its agent", ok, j)
 	}
 
 	path := filepath.Join(tools.ConfigDir("billet"), "join.json")
@@ -94,6 +129,10 @@ func TestTheOldSingleFormReadsAsOneJoin(t *testing.T) {
 		if what == "a file that can't be read" {
 			if err := os.Chmod(path, 0); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := os.ReadFile(path); err == nil {
+				t.Log("skipped: this user reads a file whatever its permissions (root)")
+				continue
 			}
 		}
 		if js, err := billet.LoadJoins(); err == nil {

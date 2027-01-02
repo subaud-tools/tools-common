@@ -152,6 +152,10 @@ func TestSigninStoresTheTokensPrivately(t *testing.T) {
 		if err := errors.Join(os.WriteFile(sessionsPath(), []byte(c.body), 0o600), os.Chmod(sessionsPath(), c.mode)); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := os.ReadFile(sessionsPath()); err == nil && c.mode == 0 {
+			t.Log("skipped: this user reads a file whatever its permissions (root)")
+			continue
+		}
 		p, err := a.StartSignIn(ctx, srv.URL, "ann@example.com")
 		if err != nil {
 			t.Fatal(err)

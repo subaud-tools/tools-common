@@ -211,7 +211,9 @@ func TestRefreshLeavesWhatIsNotStale(t *testing.T) {
 }
 
 // A skill's name is one directory under the skills directory: a name with a
-// path in it is refused, so no directory in between can be a symlink.
+// path in it is refused, so no directory in between can be a symlink. So is a
+// file's, before anything is written: the skill beside the tool's stays, and the
+// tool's own isn't left half of one version and half of another.
 func TestNameIsOneComponent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -229,13 +231,39 @@ func TestNameIsOneComponent(t *testing.T) {
 			t.Errorf("Refresh(%q): want an error", name)
 		}
 	}
+
+	const older = "---\nname: tool\n---\nolder\n"
+	in := filepath.Join(home, ".claude", "skills")
+	mine, own, extra := filepath.Join(in, "mine/SKILL.md"), filepath.Join(in, "tool/SKILL.md"), filepath.Join(in, "tool/feature.md")
+	for _, name := range []string{"../mine/SKILL.md", "sub/notes.md"} {
+		for what, run := range map[string]func(map[string][]byte) error{
+			"install": func(fs map[string][]byte) error { _, _, err := installFiles(fs, "claude-code"); return err },
+			"refresh": func(fs map[string][]byte) error { _, err := skills.RefreshFiles("tool", fs); return err },
+		} {
+			write(t, mine, "---\nname: mine\n---\n")
+			write(t, own, older)
+			write(t, extra, "older\n")
+			fs := files()
+			fs[name] = []byte("the tool's\n")
+			if err := run(fs); err == nil {
+				t.Errorf("%s took a file named %s", what, name)
+			}
+			if got := read(t, mine); got != "---\nname: mine\n---\n" {
+				t.Errorf("%s of a file named %s wrote over the skill beside it: %q", what, name, got)
+			}
+			if read(t, own) != older || read(t, extra) != "older\n" {
+				t.Errorf("%s of a file named %s left the tool's skill half updated", what, name)
+			}
+		}
+	}
 }
 
 const familyBody = "---\nname: using-the-tools\ndescription: the family's map\nowner: family\n---\nnew map\n"
 
 // A family-owned skill (owner: family) is written by any tool, fresh or over
 // a family-owned copy, but never over a copy of the same name that is not
-// family-owned; Refresh keeps to the same rule.
+// family-owned; Refresh keeps to the same rule. A tool that marks its skill with
+// a field of its own doesn't count one of the same name without it as its own.
 func TestFamilySkillReplacesOnlyAFamilyCopy(t *testing.T) {
 	h := home(t)
 	p := filepath.Join(h, ".claude/skills/using-the-tools/SKILL.md")
@@ -260,6 +288,18 @@ func TestFamilySkillReplacesOnlyAFamilyCopy(t *testing.T) {
 	}
 	if !skills.FamilyOwned([]byte(familyBody)) || skills.FamilyOwned([]byte(mine)) {
 		t.Error("FamilyOwned")
+	}
+	marker := map[string]string{"muda-owned": "muda"}
+	for body, want := range map[string]bool{
+		"---\nname: muda\nmuda-owned: muda\n---\n":         true,
+		"---\nname: muda\n---\nthe user's own\n":           false,
+		"---\nname: muda\nmuda-owned: true\n---\n":         false,
+		"---\nname: muda\n---\nmuda-owned: muda\n":         false,
+		"---\nname: muda-mine\nmuda-owned: muda\n---\nx\n": false,
+	} {
+		if got := skills.OwnsWithMarkers("muda", []byte(body), marker); got != want {
+			t.Errorf("counts as the tool's own: %v, want %v, for\n%s", got, want, body)
+		}
 	}
 }
 
