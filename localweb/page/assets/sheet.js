@@ -139,23 +139,32 @@ export function startsOn(tone, hasField) {
   return hasField ? 'field' : 'cancel';
 }
 
-// oneAnswer runs a question's action, one press at a time. hold(true) comes
-// before run() and hold(false) once it failed, then failed(why); done() when it
-// worked. busy() says it is on its way.
-export function oneAnswer({ run, hold, done, failed }) {
-  let busy = false;
+// How long a question holds for its action's answer.
+const HOLD_MS = 10_000;
+
+// oneAnswer runs a question's action, one press at a time. Its state, given to
+// show as it changes: open (nothing on its way), held (run is on its way),
+// late (still, after HOLD_MS) or, with stoppable, stoppable in place of both.
+// Once run failed it is open and failed(why) follows; done() when it worked.
+export function oneAnswer({ run, stoppable, show, done, failed }) {
+  let state = 'open';
+  const turn = to => {
+    state = to;
+    show(to);
+  };
   return {
-    busy: () => busy,
+    state: () => state,
     async press() {
-      if (busy) return;
-      busy = true;
-      hold(true);
+      if (state !== 'open') return;
+      turn(stoppable ? 'stoppable' : 'held');
+      const wait = stoppable ? undefined : setTimeout(() => turn('late'), HOLD_MS);
       try {
         await run();
+        clearTimeout(wait);
         done();
       } catch (e) {
-        busy = false;
-        hold(false);
+        clearTimeout(wait);
+        turn('open');
         failed((e && e.message) || String(e));
       }
     },
@@ -168,11 +177,14 @@ export function oneAnswer({ run, hold, done, failed }) {
 // close it with nothing done: no test says so, so try the three when you change
 // this (`just demo`), before the action and while it runs, and with danger Enter
 // twice, a double press where the action will stand, and the focus pulled out.
-// Pressing the action awaits o.run(), and until it settles the question stays:
-// both buttons are off, and Esc and the backdrop do nothing (close() still
-// closes it). Resolved closes the sheet; rejected shows the reason in the error
-// spot and turns them on again. o.disabled and setDisabled(bool) turn the
-// action off and on (it stays off while run runs).
+// Pressing the action awaits o.run() with the action off, and the question
+// holds: Cancel is off, and Esc and the backdrop do nothing (close() still
+// closes it). With no answer after HOLD_MS it says so and lets go, Cancel now
+// reading Close, since it stops nothing. Resolved closes the sheet; rejected
+// shows the reason in the error spot and turns both on again. An answer after it
+// was closed is dropped. o.stoppable is for a run that stops when its sheet is
+// gone: Cancel, Esc and the backdrop work all along. o.disabled and
+// setDisabled(bool) turn the action off and on (it stays off while run runs).
 export function confirm(o) {
   let off = !!o.disabled;
   const danger = o.action.tone === 'danger';
@@ -182,13 +194,16 @@ export function confirm(o) {
   const safe = el => (startsOn(o.action.tone, !!field(el)) === 'field' ? field(el) : el.querySelectorAll(':scope > .kit-btns > .kit-btn')[1]);
   const answer = oneAnswer({
     run: () => o.run(),
-    hold(on) {
+    stoppable: o.stoppable,
+    show(state) {
       const at = document.activeElement;
+      const held = state === 'held';
       // A button that is turned off loses the focus: the sheet keeps it.
-      if (on && (at === btn || at === cancel)) s.el.focus();
-      btn.disabled = on || off;
-      cancel.disabled = on;
-      if (on) s.error();
+      if ((at === btn && state !== 'open') || (at === cancel && held)) s.el.focus();
+      btn.disabled = state !== 'open' || off;
+      cancel.disabled = held;
+      cancel.textContent = state === 'late' ? 'Close' : 'Cancel';
+      s.error(state === 'late' ? 'No answer yet' : '');
     },
     done: () => s.close(),
     failed(why) {
@@ -203,7 +218,7 @@ export function confirm(o) {
     body: o.body,
     start: danger ? safe : undefined,
     canDismiss() {
-      if (!answer.busy()) return true;
+      if (answer.state() !== 'held') return true;
       // A press on the backdrop took the focus out.
       if (!s.el.contains(document.activeElement)) s.el.focus();
       return false;
@@ -223,7 +238,7 @@ export function confirm(o) {
     close: () => s.close(),
     setDisabled(v) {
       off = !!v;
-      if (!answer.busy()) btn.disabled = off;
+      if (answer.state() === 'open') btn.disabled = off;
     },
   };
 }

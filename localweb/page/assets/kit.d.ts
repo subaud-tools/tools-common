@@ -238,10 +238,12 @@ export interface ConfirmHandle {
 
 /** Where a question's focus starts: one that takes something away (danger) on Cancel, or in the field its body has, and it comes back there when it leaves the sheet, so an Enter pressed again by habit takes nothing away; any other on its action. */
 export function startsOn(tone: 'danger' | 'fill', hasField: boolean): 'action' | 'cancel' | 'field';
-/** A question's action, one press at a time (confirm's): hold(true), run, then done; or once it failed hold(false) and failed with the reason. busy says it is on its way. */
-export function oneAnswer(o: { run(): unknown; hold(on: boolean): void; done(): void; failed(why: string): void }): { busy(): boolean; press(): Promise<void> };
-/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus starts where startsOn says; Esc, backdrop or Cancel close it with nothing done; the action awaits run(), and until it settles the question stays (both buttons off, Esc and backdrop do nothing): resolved closes, rejected shows the reason in `.kit-sheet-error` and turns the buttons on again. */
-export function confirm(o: { title: string; body?: Node | string; action: { label: string; tone: 'danger' | 'fill' }; run(): Promise<unknown>; disabled?: boolean }): ConfirmHandle;
+/** open: nothing on its way; held: run is on its way; late: still, after 10 seconds; stoppable: on its way, and the question never holds for it. */
+export type AnswerState = 'open' | 'held' | 'late' | 'stoppable';
+/** A question's action, one press at a time (confirm's): show hears each new state, done that run worked, failed (after open) why it didn't. */
+export function oneAnswer(o: { run(): unknown; stoppable?: boolean; show(state: AnswerState): void; done(): void; failed(why: string): void }): { state(): AnswerState; press(): Promise<void> };
+/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus starts where startsOn says; Esc, backdrop or Cancel close it with nothing done; the action awaits run() and is off meanwhile, and the question holds (Cancel off, Esc and backdrop do nothing): resolved closes, rejected shows the reason in `.kit-sheet-error` and turns the buttons on again. With no answer after 10 seconds it says No answer yet and can be closed, its Cancel reading Close; an answer after that is dropped. stoppable: for a run that stops once its sheet is gone; Cancel, Esc and backdrop work while it runs. */
+export function confirm(o: { title: string; body?: Node | string; action: { label: string; tone: 'danger' | 'fill' }; run(): Promise<unknown>; disabled?: boolean; stoppable?: boolean }): ConfirmHandle;
 
 /** Whether any sheet is open (the keyboard layer suspends page keys while one is). */
 export function sheetOpen(): boolean;

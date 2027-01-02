@@ -63,29 +63,58 @@ test('any other question starts on its action, as it did', () => {
   assert.equal(startsOn('fill', true), 'action');
 });
 
-test('a question holds while its action runs, and lets go with the reason once it fails', async () => {
-  let fail, ran = 0;
+// A question whose action settles when the test says, and what it showed.
+function asked(o) {
   const said = [];
+  let ran = 0, end;
   const a = oneAnswer({
-    run: () => { ran++; return new Promise((_, no) => { fail = no; }); },
-    hold: on => said.push(on ? 'held' : 'let go'),
+    ...o,
+    run: () => { ran++; return new Promise((ok, no) => { end = { ok, no }; }); },
+    show: state => said.push(state),
     done: () => said.push('closed'),
     failed: why => said.push(why),
   });
-  assert.equal(a.busy(), false);
   const out = a.press();
   a.press();
-  assert.deepEqual([a.busy(), ran, said], [true, 1, ['held']]);
-  fail(new Error('the vault is locked'));
-  await out;
-  assert.deepEqual([a.busy(), said], [false, ['held', 'let go', 'the vault is locked']]);
+  return { a, said, ran: () => ran, async settle(how, v) { end[how](v); await out; } };
+}
+
+test('a question holds while its action runs, and lets go with the reason once it fails', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const q = asked();
+  assert.deepEqual([q.a.state(), q.ran(), q.said], ['held', 1, ['held']]);
+  await q.settle('no', new Error('the vault is locked'));
+  t.mock.timers.tick(60_000);
+  assert.deepEqual([q.a.state(), q.said], ['open', ['held', 'open', 'the vault is locked']]);
 });
 
-test('a question whose action worked closes, and holds until it has', async () => {
-  const said = [];
-  const a = oneAnswer({ run: async () => {}, hold: on => said.push(on), done: () => said.push(`closed, ${a.busy() ? 'held' : 'let go'}`), failed: why => said.push(why) });
-  await a.press();
-  assert.deepEqual(said, [true, 'closed, held']);
+test('a question whose action worked closes, and says nothing after', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const q = asked();
+  await q.settle('ok');
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(q.said, ['held', 'closed']);
+});
+
+test('a question with no answer after 10 seconds lets go but sends nothing twice, and still takes the answer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const q = asked();
+  t.mock.timers.tick(9_999);
+  assert.equal(q.a.state(), 'held');
+  t.mock.timers.tick(1);
+  q.a.press();
+  assert.deepEqual([q.a.state(), q.ran(), q.said], ['late', 1, ['held', 'late']]);
+  await q.settle('no', new Error('refused'));
+  assert.deepEqual([q.a.state(), q.said], ['open', ['held', 'late', 'open', 'refused']]);
+});
+
+test('a run that can be stopped never holds its question, and is still pressed once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const q = asked({ stoppable: true });
+  t.mock.timers.tick(60_000);
+  assert.deepEqual([q.a.state(), q.ran(), q.said], ['stoppable', 1, ['stoppable']]);
+  await q.settle('ok');
+  assert.deepEqual(q.said, ['stoppable', 'closed']);
 });
 
 // node's own EventTarget takes the press. since is when the button came to

@@ -26,8 +26,8 @@ export function draftWords(text) {
 
 // makeRow is one draft ({ id, quote, text, meta }): the item it quotes, its words
 // in a box, edit and discard. Escape in the box puts back the words last saved. The row marks itself when pressed, so onSelect needn't
-// redraw. wentAt says when another row last went: this one may have moved up under
-// the pointer then. update takes what the tool now says of the draft without touching
+// redraw. wentAt says when a row above this one last went: this one moved up, maybe
+// under the pointer, then. update takes what the tool now says of the draft without touching
 // words the reader hasn't saved; forget lets the words go unsaved when the row leaves.
 function makeRow({ draft, on, onEdit, onDelete, onSelect, wentAt = () => -Infinity }) {
   const { id } = draft;
@@ -76,7 +76,7 @@ function makeRow({ draft, on, onEdit, onDelete, onSelect, wentAt = () => -Infini
     if (onDelete) onDelete(id);
   } }]);
   // The second press of a double press on the Discard of the row before this one.
-  notTwice(foot.lastElementChild, { since: wentAt });
+  notTwice(foot.lastElementChild, { since: () => wentAt(li) });
   // The box keeps the focus through the press: a save on its blur could redraw
   // the row between the button's press and its release, and lose the click.
   foot.addEventListener('mousedown', e => e.preventDefault());
@@ -135,7 +135,7 @@ function place(ul, lis) {
 // unsaved words, so a live update can arrive while the reader types.
 export function draftList({ drafts, empty, selected, onEdit, onDelete, onSelect }) {
   const rows = new Map();
-  let went = -Infinity;
+  const moved = new WeakMap();
   const ul = h('ul', { class: 'kit-draft-rows' });
   const none = h('p', { class: 'kit-empty' }, empty);
   const el = h('div', { class: 'kit-draft-list' });
@@ -144,14 +144,14 @@ export function draftList({ drafts, empty, selected, onEdit, onDelete, onSelect 
     for (const [id, row] of rows) {
       if (ids.has(id)) continue;
       row.forget(); // removing a focused box can fire its blur
+      for (let li = row.li.nextElementSibling; li; li = li.nextElementSibling) moved.set(li, performance.now());
       row.li.remove();
       rows.delete(id);
-      went = performance.now();
     }
     for (const draft of drafts) {
       const on = draft.id === selected;
       if (rows.has(draft.id)) rows.get(draft.id).update(draft, on);
-      else rows.set(draft.id, makeRow({ draft, on, onEdit, onDelete, onSelect, wentAt: () => went }));
+      else rows.set(draft.id, makeRow({ draft, on, onEdit, onDelete, onSelect, wentAt: li => moved.get(li) ?? -Infinity }));
     }
     if (!drafts.length) {
       el.replaceChildren(none);
