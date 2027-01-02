@@ -272,6 +272,8 @@ function keepAboveKeyboard(): void {
   const fitPage = (): void => {
     const height = shortHeight(view, innerHeight, focused);
     body.style.height = height === null ? '' : `${height}px`;
+    // Little is left above a keyboard: the terminal gets the bar's and its header's room.
+    body.classList.toggle('typing', height !== null);
     if (height !== null) scrollTo(0, 0); // Safari scrolls the page to the cursor
   };
   const term = document.getElementById('term')!;

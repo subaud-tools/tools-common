@@ -160,6 +160,14 @@ body {
   color: var(--kit-signal-ink);
 }
 
+/* With an on-screen keyboard open over the terminal: the terminal and its keys
+   alone, since little is left above the keyboard. */
+body.typing #bar,
+body.typing #term-head,
+body.typing #grip {
+  display: none;
+}
+
 /* Above xterm's layers, along the bottom so the last output stays readable. */
 #stopped {
   position: absolute;
