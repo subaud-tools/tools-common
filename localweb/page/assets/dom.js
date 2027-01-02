@@ -1045,6 +1045,21 @@ export function buttons(bs) {
   return h('div', { class: 'kit-btns' }, bs.map(button));
 }
 
+// notTwice keeps the second press of a double press off btn, when btn came to
+// stand where the first one landed: it runs nothing but ignored(). On a touch
+// screen each of two quick taps can count as one (detail 1), so there a tap
+// within half a second of since(), the time (performance.now()) btn came to
+// stand there, is ignored too. A key (detail 0) always presses.
+export function notTwice(btn, { since, ignored }) {
+  btn.addEventListener('click', e => {
+    const touch = () => (e.pointerType ? e.pointerType === 'touch' : matchMedia('(pointer: coarse)').matches);
+    if (e.detail > 1 || (e.detail === 1 && e.timeStamp - since() < 500 && touch())) {
+      e.stopImmediatePropagation();
+      if (ignored) ignored();
+    }
+  }, true);
+}
+
 // card is a colour-edged card that holds its own actions. edge: signal (needs
 // you), agent (the agent's), wait (queued / draft). A head that is a string is
 // its crumb, so it gets the header's ellipsis when it doesn't fit. stack puts

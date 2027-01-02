@@ -1898,7 +1898,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-sorted.kit-cols-list > * { grid-column: 1 / -1; min-width: 0; }
 .kit-sorted.kit-cols-list > .kit-card { display: grid; grid-template-columns: subgrid; max-width: none; }
 .kit-sorted.kit-cols-list > .kit-card > * { grid-column: 1 / -1; min-width: 0; }
-.kit-sorted.kit-cols-list > .kit-card > .kit-group-rows.kit-cols { display: grid; grid-template-columns: subgrid; }
+.kit-sorted.kit-cols-list > .kit-card:not(.kit-folded) > .kit-group-rows.kit-cols { display: grid; grid-template-columns: subgrid; }
 .kit-group-rows.kit-cols > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .kit-cols-head { position: relative; padding: 0 0 6px; }
 .kit-sorted:not(.kit-pick-ondemand) .kit-cols-head.kit-cols-pick { padding-left: 26px; }
