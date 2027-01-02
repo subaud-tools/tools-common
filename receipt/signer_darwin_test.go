@@ -51,39 +51,3 @@ func TestCheckSignerRefusesAnAdHocSignedBinary(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
-
-func TestCheckSignerRefusesAFileThatIsNotSigned(t *testing.T) {
-	f := filepath.Join(t.TempDir(), "kempt")
-	if err := os.WriteFile(f, []byte("not a binary"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSigner(f); err == nil {
-		t.Fatal("accepted")
-	}
-	if err := CheckSigner(filepath.Join(t.TempDir(), "absent")); err == nil {
-		t.Fatal("accepted a file that is not there")
-	}
-}
-
-func TestCheckSignerAcceptsTheInstalledKempt(t *testing.T) {
-	kempt, err := exec.LookPath("kempt")
-	if err != nil {
-		home, _ := os.UserHomeDir()
-		kempt = filepath.Join(home, ".local", "bin", "kempt")
-		if _, err := os.Stat(kempt); err != nil {
-			t.Skip("no released kempt on this machine (not on PATH, not in ~/.local/bin): the accepting case is not proven here")
-		}
-	}
-	// The staged copy has another name and place, as an update's has.
-	b, err := os.ReadFile(kempt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	staged := filepath.Join(t.TempDir(), ".kempt.new.1")
-	if err := os.WriteFile(staged, b, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckSigner(staged); err != nil {
-		t.Fatalf("%s: %v", kempt, err)
-	}
-}

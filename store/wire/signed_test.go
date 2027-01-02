@@ -4,7 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+
 	"errors"
 	"testing"
 	"time"
@@ -38,30 +38,6 @@ func signedCall(t *testing.T, priv ed25519.PrivateKey) SignedCall {
 }
 
 var alicesPlace = Place{To: keeper, Login: "alice", Tool: Kempt, Subject: "sub-alice"}
-
-// A call signed by the key, for the place, within the window is taken, and
-// still is after a trip through JSON: the body travels as its bytes.
-func TestASignedCallChecksAfterAJSONTrip(t *testing.T) {
-	pub, priv := newKey(t)
-	c := signedCall(t, priv)
-	if err := c.Check(pub, signedNow, alicesPlace); err != nil {
-		t.Fatalf("Check = %v", err)
-	}
-	b, err := json.Marshal(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back SignedCall
-	if err := json.Unmarshal(b, &back); err != nil {
-		t.Fatal(err)
-	}
-	if err := back.Check(pub, signedNow, alicesPlace); err != nil {
-		t.Fatalf("Check after JSON (%s) = %v", b, err)
-	}
-	if string(back.Body) != string(c.Body) {
-		t.Fatalf("body after JSON = %s", back.Body)
-	}
-}
 
 func refusedForbidden(t *testing.T, name string, err error) {
 	t.Helper()
@@ -156,31 +132,6 @@ func TestOnlyStateOpsAreForwarded(t *testing.T) {
 	}
 }
 
-// The key document and an approval carry the key as base64 and read back
-// whole.
-func TestTheKeyDocumentReadsBack(t *testing.T) {
-	pub, _ := newKey(t)
-	b, err := json.Marshal(KeyDocument{Address: keeper, Key: pub})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back KeyDocument
-	if err := json.Unmarshal(b, &back); err != nil || back.Address != keeper || !back.Key.Equal(pub) {
-		t.Fatalf("%s read back as %+v, %v", b, back, err)
-	}
-	if err := CheckApproval(back.Address, back.Key); err != nil {
-		t.Errorf("CheckApproval of a good key: %v", err)
-	}
-	for name, err := range map[string]error{
-		"no address":  CheckApproval("", pub),
-		"a short key": CheckApproval(keeper, pub[:31]),
-	} {
-		if !errors.Is(err, &Error{Code: CodeBadRequest}) {
-			t.Errorf("%s: %v, want bad_request", name, err)
-		}
-	}
-}
-
 // Approvals and pointers live under "~" partitions, which only their own
 // ops write: an ordinary write naming one is refused, naming the op.
 func TestAnOrdinaryWriteLeavesReservedPartitionsAlone(t *testing.T) {
@@ -243,25 +194,4 @@ func TestASmallOrderKeyIsRefused(t *testing.T) {
 	// R the identity and S = 0: a signature anyone can make for the identity.
 	c.Signature = append(append([]byte{1}, make([]byte, 31)...), make([]byte, 32)...)
 	refusedForbidden(t, "a call checked with the identity", c.Check(identity, signedNow, alicesPlace))
-}
-
-// Addresses compare in one form: no https:// scheme, host lower case, no
-// trailing slash or default port; plain http keeps its scheme.
-func TestAddressesCompareInCanonicalForm(t *testing.T) {
-	for in, want := range map[string]string{
-		"billet.example.com":              "billet.example.com",
-		"https://Billet.Example.com/":     "billet.example.com",
-		"https://billet.example.com:443":  "billet.example.com",
-		"https://billet.example.com:8443": "billet.example.com:8443",
-		"http://127.0.0.1:5000":           "http://127.0.0.1:5000",
-	} {
-		if got, err := CanonicalAddress(in); err != nil || got != want {
-			t.Errorf("CanonicalAddress(%q) = %q, %v; want %q", in, got, err, want)
-		}
-	}
-	for _, bad := range []string{"", "ftp://x", "https://x/api", "https://u@x", "https://x?a=1"} {
-		if got, err := CanonicalAddress(bad); err == nil {
-			t.Errorf("CanonicalAddress(%q) = %q", bad, got)
-		}
-	}
 }

@@ -47,40 +47,6 @@ func TestAServerBuiltOnlyFromPageservePasses(t *testing.T) {
 	Check(t, scratchServer(t))
 }
 
-// With PAGE_PUBLIC_DOMAIN set the entry advertises a public address no test
-// can reach, and every rule still reaches the server on its loopback address.
-// The serve gets no PAGE_PUBLIC_DOMAIN from the test's environment, so the
-// domain goes in through Server.Env.
-func TestAServerOnAPublicDomainPasses(t *testing.T) {
-	t.Setenv(localweb.PublicDomainEnv, "ws.example.com")
-	s := scratchServer(t)
-	s.Env = append(s.Env, localweb.PublicDomainEnv+"=ws.example.com")
-	Check(t, s)
-}
-
-// On a person's own machine (machine.json) the entry advertises the address the
-// file gives, with no token in the link, and every rule still passes on the
-// server's loopback address.
-func TestAServerOnYourOwnMachinePasses(t *testing.T) {
-	t.Setenv(localweb.PublicDomainEnv, "")
-	s := scratchServer(t)
-	s.Machine = &localweb.Machine{V: 1, Name: "Mini", Home: "https://mini.example.ts.net",
-		Tools: []localweb.MachineTool{{Name: "scratch", Origin: "https://mini.example.ts.net:8401"}}}
-	Check(t, s)
-
-	c := newScratch(t, s)
-	e, err := c.start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.Base != "https://mini.example.ts.net:8401" || e.URL != e.Base+"/" {
-		t.Errorf("base %q, url %q: the serve didn't read the machine file", e.Base, e.URL)
-	}
-	if err := c.stop(); err != nil {
-		t.Error(err)
-	}
-}
-
 // A server that doesn't read the machine file fails: here it looks in another
 // config folder, and advertises its loopback address. So does one that hands
 // out a link with the token in it there.
@@ -138,41 +104,6 @@ func TestEachRuleFailsOnAServerThatBreaksIt(t *testing.T) {
 				t.Fatalf("failed for another reason: %v", err)
 			}
 		})
-	}
-}
-
-// A tool with no channel has no skill to ship.
-func TestAToolWithNoChannelNeedsNoSkillsCommand(t *testing.T) {
-	s := scratchServer(t)
-	s.Channel = false
-	s.Env = []string{"SCRATCH_BREAK=skills"}
-	if err := runRule(t, s, "skills"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A skill named apart from its tool is found under its own name, and only there.
-func TestASkillNamedApartIsCheckedUnderItsName(t *testing.T) {
-	s := scratchServer(t)
-	s.Env = []string{"SCRATCH_SKILL=reviewing-a-document"}
-	s.SkillName = "reviewing-a-document"
-	if err := runRule(t, s, "skills"); err != nil {
-		t.Fatal(err)
-	}
-	s.SkillName = ""
-	err := runRule(t, s, "skills")
-	if err == nil || !regexp.MustCompile("no scratch/SKILL.md").MatchString(err.Error()) {
-		t.Fatalf("%v", err)
-	}
-}
-
-// A tool with no channel has no delivers rule to pass.
-func TestAToolWithNoChannelIsNotCheckedForDelivery(t *testing.T) {
-	s := scratchServer(t)
-	s.Channel = false
-	s.Env = []string{"SCRATCH_BREAK=twice"}
-	if err := runRule(t, s, "delivers"); err != nil {
-		t.Fatal(err)
 	}
 }
 

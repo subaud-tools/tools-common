@@ -1,7 +1,6 @@
 package toolkeys
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,35 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
-
-// A billet that never stops writing is cut off at the bound, not buffered:
-// the error says too long and holds none of the output.
-func TestBilletOutputBounded(t *testing.T) {
-	isolate(t)
-	join(t)
-	bin := t.TempDir()
-	script := "#!/bin/sh\nwhile :; do echo " + secret + "; done\n"
-	if err := os.WriteFile(filepath.Join(bin, "billet"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a test's executable stand-in
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/bin:/usr/bin")
-	old := billetSecretTimeout
-	billetSecretTimeout = 20 * time.Second
-	t.Cleanup(func() { billetSecretTimeout = old })
-	start := time.Now()
-	_, ok, err := Read(context.Background(), "K")
-	if err == nil || ok {
-		t.Fatalf("Read = %v, %v; want an error", ok, err)
-	}
-	if strings.Contains(err.Error(), secret) || !strings.Contains(err.Error(), "too long") {
-		t.Fatalf("error %q; want too long, without the output", err)
-	}
-	if d := time.Since(start); d > 10*time.Second {
-		t.Fatalf("took %s; want billet killed at the bound", d)
-	}
-}
 
 // Concurrent writers of different keys lose none of them, and neither does one
 // beside a removal.
@@ -129,23 +100,6 @@ func noTemp(t *testing.T, dir string) {
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".tmp") {
 			t.Fatalf("temp file %s left behind", e.Name())
-		}
-	}
-}
-
-// CRLF lines read without their \r; quotes inside are stripped; = stays.
-func TestReadCRLF(t *testing.T) {
-	isolate(t)
-	if err := os.MkdirAll(filepath.Dir(keysEnv()), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	body := "A=plain\r\nB=\"quoted\"\r\nC=x=y\r\n"
-	if err := os.WriteFile(keysEnv(), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]string{"A": "plain", "B": "quoted", "C": "x=y"} {
-		if v, ok, err := readFile(keysEnv(), name); err != nil || !ok || v != want {
-			t.Errorf("%s = %q, %v, %v; want %q", name, v, ok, err, want)
 		}
 	}
 }

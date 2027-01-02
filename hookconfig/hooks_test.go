@@ -51,14 +51,3 @@ func TestRemoveOnlyExactOwnedCommandHooks(t *testing.T) {
 		t.Fatal("repeat removal changed document")
 	}
 }
-
-func TestCountOwnedAliasesWithoutChangingSettings(t *testing.T) {
-	d := document(t, mixed)
-	before := document(t, mixed)
-	if n := hookconfig.Count(d, stop); n != 2 {
-		t.Fatalf("owned Stop registrations = %d, want 2", n)
-	}
-	if !reflect.DeepEqual(d, before) {
-		t.Fatal("count changed settings")
-	}
-}

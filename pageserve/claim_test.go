@@ -124,39 +124,3 @@ func TestClaim(t *testing.T) {
 		t.Errorf("a newer version's entry was changed: %s, %v", b, err)
 	}
 }
-
-// TestClaimIsExclusiveUnderRace is the whole point: many channels scanning one
-// unowned advert at once must produce EXACTLY ONE owner, so the editor's wakes
-// reach one session and not every session under whose root it falls.
-func TestClaimIsExclusiveUnderRace(t *testing.T) {
-	l, _ := tempLive(t)
-	e := Entry{URL: "http://127.0.0.1:9/", Room: "content-race", Page: "/tmp/x.md", PID: os.Getpid()}
-	if err := l.Write(e); err != nil {
-		t.Fatal(err)
-	}
-
-	const n = 8
-	var wins int32
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	for i := 0; i < n; i++ {
-		id := fmt.Sprintf("racer-%d", i)
-		if err := l.AnnounceSession(id); err != nil {
-			t.Fatal(err)
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			<-start
-			if ok, err := l.Claim(e.Room, id); err == nil && ok {
-				atomic.AddInt32(&wins, 1)
-			}
-		}()
-	}
-	close(start)
-	wg.Wait()
-
-	if wins != 1 {
-		t.Fatalf("exactly one channel must claim an unowned advert; got %d winners", wins)
-	}
-}

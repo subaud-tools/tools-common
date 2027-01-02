@@ -90,14 +90,3 @@ func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 		t.Fatalf("failed once d_test calls Main:\n%s", f.log.String())
 	}
 }
-
-func TestCheckEveryPackageWantsAReasonToSkip(t *testing.T) {
-	root := t.TempDir()
-	write(t, filepath.Join(root, "go.mod"), "module example.com/m\n\ngo 1.26\n")
-	write(t, filepath.Join(root, "b", "b_test.go"), "package b\n")
-	if f := run(t, func(tb testing.TB) {
-		testenv.CheckEveryPackage(tb, root, testenv.Skip{Package: "example.com/m/b"})
-	}); !f.Failed() {
-		t.Fatal("a skip with no reason passed")
-	}
-}

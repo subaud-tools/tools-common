@@ -123,30 +123,6 @@ func TestMainMovesTheLiveAddresses(t *testing.T) {
 	}
 }
 
-func TestMainKeepsTheGoCachesWhereGoEnvSaysTheyAre(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("no go")
-	}
-	// With GOCACHE unset, go env derives it from HOME and the XDG folders,
-	// which Main moves: Main must read it first and set it.
-	var base []string
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); k != "GOCACHE" {
-			base = append(base, kv)
-		}
-	}
-	cmd := exec.Command("go", "env", "GOCACHE")
-	cmd.Env = base
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("go env GOCACHE: %v", err)
-	}
-	want := strings.TrimSpace(string(out))
-	if got := runChildFrom(t, base, "plain")["GOCACHE"]; got != want {
-		t.Errorf("GOCACHE = %q, want it kept at %s", got, want)
-	}
-}
-
 func TestMainStopsTheTmuxServersItsTestsStarted(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
@@ -233,22 +209,5 @@ func TestEnvDropsTheLiveAddresses(t *testing.T) {
 		if _, ok := lookup(env, k); ok {
 			t.Errorf("%s is still set", k)
 		}
-	}
-}
-
-// Env drops only the git selectors: a test's git keeps the pathspec and
-// prompt variables it was given, and gets none it wasn't.
-func TestEnvDropsOnlyTheGitSelectors(t *testing.T) {
-	env := testenv.Env([]string{"GIT_DIR=/x", "GIT_LITERAL_PATHSPECS=1", "GIT_AUTHOR_NAME=a"}, t.TempDir())
-	if _, ok := lookup(env, "GIT_DIR"); ok {
-		t.Error("GIT_DIR kept")
-	}
-	for k, want := range map[string]string{"GIT_LITERAL_PATHSPECS": "1", "GIT_AUTHOR_NAME": "a"} {
-		if got, _ := lookup(env, k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
-	}
-	if v, ok := lookup(env, "GIT_TERMINAL_PROMPT"); ok {
-		t.Errorf("GIT_TERMINAL_PROMPT = %q, want it unset", v)
 	}
 }

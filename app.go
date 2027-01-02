@@ -292,8 +292,6 @@ func (a *App) commands() []Command {
 	return cmds
 }
 
-func (a *App) groupList() []Group { return a.groups }
-
 func (a *App) usage(w io.Writer) {
 	GroupedUsage(w, a.name, a.groups, a.commands())
 }

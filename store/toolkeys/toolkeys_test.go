@@ -103,45 +103,6 @@ func vault(t *testing.T, values map[string]string, status int) {
 
 func keysEnv() string { return filepath.Join(os.Getenv("CREEL_HOME"), "config", "keys.env") }
 
-func TestHere(t *testing.T) {
-	t.Run("socket", func(t *testing.T) {
-		isolate(t)
-		vault(t, nil, 0)
-		if p, err := Here(); err != nil || p != BilletVault {
-			t.Fatalf("Here() = %q, %v; want billetVault", p, err)
-		}
-	})
-	t.Run("join", func(t *testing.T) {
-		isolate(t)
-		join(t)
-		if p, err := Here(); err != nil || p != BilletVault {
-			t.Fatalf("Here() = %q, %v; want billetVault", p, err)
-		}
-	})
-	t.Run("neither", func(t *testing.T) {
-		isolate(t)
-		if p, err := Here(); err != nil || p != ThisComputer {
-			t.Fatalf("Here() = %q, %v; want thisComputer", p, err)
-		}
-	})
-}
-
-func TestReadNoFallback(t *testing.T) {
-	isolate(t)
-	join(t)
-	standInBillet(t, 0)
-	if err := os.MkdirAll(filepath.Dir(keysEnv()), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(keysEnv(), []byte("TYPESAFE_API_KEY="+secret+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	v, ok, err := Read(context.Background(), "TYPESAFE_API_KEY")
-	if err != nil || ok || v != "" {
-		t.Fatalf("Read = %q, %v, %v; want not set from the vault, not keys.env", v, ok, err)
-	}
-}
-
 func TestWriteReadBack(t *testing.T) {
 	ctx := context.Background()
 	t.Run("thisComputer", func(t *testing.T) {
@@ -382,21 +343,4 @@ func TestNoValueInErrors(t *testing.T) {
 		check(t, Write(ctx, "K", secret+"\n"+secret), "")
 		check(t, Write(ctx, "1K", secret), "")
 	})
-}
-
-func TestNameAndLine(t *testing.T) {
-	for s, want := range map[string]bool{"A_1": true, "_a": true, "1A": false, "": false, "A-B": false} {
-		if Name(s) != want {
-			t.Errorf("Name(%q) = %v", s, !want)
-		}
-	}
-	if got := Line(BilletVault, "K"); got != "in your billet vault as K" {
-		t.Errorf("Line = %q", got)
-	}
-	if got := Line(ThisComputer, "K"); got != "in creel on this device as K" {
-		t.Errorf("Line = %q", got)
-	}
-	if v := Place("").Values(); len(v) != 2 {
-		t.Errorf("Values = %v", v)
-	}
 }

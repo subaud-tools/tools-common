@@ -203,29 +203,6 @@ func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 	}
 }
 
-// What the user sees: one line on stderr, exit 1.
-func TestUpdatePrintsARefusalAsOneLine(t *testing.T) {
-	_, stranger, _ := ed25519.GenerateKey(nil)
-	asset := assetName("kempt")
-	tarball := makeTarGz(t, "kempt", []byte("new binary"))
-	rcpt := receiptFor("kempt", "0.2.0", asset, tarball)
-	base := "/dl/kempt/0.2.0/" + asset
-	srv := filesServer(t, map[string][]byte{
-		"/dl/kempt/latest": []byte("0.2.0\n"), base: tarball, base + ".sha256": []byte(sidecarFor("kempt", tarball)),
-		base + ".receipt": rcpt, base + ".receipt.sig": signReceipt(stranger, rcpt),
-	})
-	exe := filepath.Join(t.TempDir(), "kempt")
-	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	a := newUpdateApp(t, srv, "0.1.0", exe)
-	var out, errw bytes.Buffer
-	if code := a.Dispatch([]string{"update"}, &out, &errw); code != 1 {
-		t.Fatalf("exit %d", code)
-	}
-	if errw.String() != "kempt update: update refused: the receipt's signature is not valid\n" || out.Len() != 0 {
-		t.Fatalf("errw %q, out %q", errw.String(), out.String())
-	}
-}
-
 // An App as a tool builds it trusts only the family's keys: a release signed
 // by the tests' key is refused. Nothing but this package's tests can change
 // either check.

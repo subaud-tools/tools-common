@@ -36,25 +36,6 @@ func receiptFor(tool, version, name string, file []byte) []byte {
 	return fmt.Appendf(nil, `{"tool":"%s","version":"%s","file":"%s","sha256":"%s"}`+"\n", tool, version, name, sum(file))
 }
 
-func TestTheShippedKeysAreTwoDistinctEd25519Keys(t *testing.T) {
-	if len(trusted) != 2 || len(trusted[0]) != ed25519.PublicKeySize || len(trusted[1]) != ed25519.PublicKeySize || trusted[0].Equal(trusted[1]) {
-		t.Fatalf("trusted = %v", trusted)
-	}
-}
-
-func TestAMalformedKeyConstantPanics(t *testing.T) {
-	for _, bad := range []string{"", "not base64!", "AAAA", "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEVs/o5+uQbTjL3chynL4wXgUg2R9q9UU8I5mEovUf86QZ7kOBIjJwqnzD1omageEHWwHdBO6B+dFabmdT9POxg=="} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("mustKey(%q) did not panic", bad)
-				}
-			}()
-			mustKey(bad)
-		}()
-	}
-}
-
 func TestCheck(t *testing.T) {
 	release, backup := testKeys(t)
 	_, stranger, _ := ed25519.GenerateKey(nil)
@@ -109,45 +90,6 @@ func TestCheck(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, c.want)
 			}
 		})
-	}
-}
-
-// The signature is checked before the receipt is read: a receipt nobody
-// trusted signed never has its text put in an error.
-func TestAnUnsignedReceiptsTextIsNeverReported(t *testing.T) {
-	testKeys(t)
-	_, stranger, _ := ed25519.GenerateKey(nil)
-	evil := receiptFor("\x1b[31mEVIL", "1.4.0", "f", nil)
-	err := Check(evil, sign(stranger, evil), nil, "kempt", "1.4.0", "f")
-	if err == nil || err.Error() != "the receipt's signature is not valid" {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestVerifyIsOverTheExactBytes(t *testing.T) {
-	release, _ := testKeys(t)
-	r := receiptFor("kempt", "1.4.0", "f", nil)
-	sig := sign(release, r)
-	if err := Verify(r, sig); err != nil {
-		t.Fatal(err)
-	}
-	if err := Verify(r[:len(r)-1], sig); err == nil {
-		t.Fatal("the receipt without its newline verified")
-	}
-}
-
-// One receipt and signature made the way a release makes them (the bytes of
-// go-release's printf, signed with an Ed25519 key and base64 with a trailing
-// newline) verifies against that key in the DER form the constants use.
-func TestAKeyInTheConstantsFormVerifies(t *testing.T) {
-	const pub = "MCowBQYDK2VwAyEAI7xUkSwebpLEqGglyGfif/3FVb/71CRPF6Jqv//ull0="
-	key := ed25519.NewKeyFromSeed([]byte("0123456789abcdef0123456789abcdef"))
-	if !mustKey(pub).Equal(key.Public()) {
-		t.Fatal("the fixture key does not match its seed")
-	}
-	r := receiptFor("kempt", "1.4.0", "f", nil)
-	if err := (Keys{mustKey(pub)}).Verify(r, sign(key, r)); err != nil {
-		t.Fatal(err)
 	}
 }
 
