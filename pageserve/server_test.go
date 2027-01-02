@@ -152,7 +152,7 @@ func TestAdvertPrivateAndRemovedOnExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if e, err := live.Running(); !errors.Is(err, ErrNotRunning) {
-		t.Fatalf("a serve that is gone counts as running: %+v, %v", e, err)
+		t.Fatalf("a serve that is gone counts as running: pid %d, %v", e.PID, err)
 	}
 	if l := r.log.String(); !strings.Contains(l, "cull serve: started") || !strings.Contains(l, "cull serve: stopped") {
 		t.Fatalf("log %q", l)

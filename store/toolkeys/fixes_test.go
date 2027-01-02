@@ -80,6 +80,8 @@ func TestWriteConcurrent(t *testing.T) {
 		if v, ok, err := readFile(path, fmt.Sprintf("K%d", i)); err != nil || !ok || v != secret {
 			t.Fatalf("K%d = %v, %v; want kept", i, ok, err)
 		}
+	}
+	for i := range n {
 		if _, ok, err := readFile(path, fmt.Sprintf("OLD%d", i)); err != nil || ok {
 			t.Fatalf("OLD%d = %v, %v; want removed", i, ok, err)
 		}

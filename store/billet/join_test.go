@@ -100,6 +100,9 @@ func TestTheOldSingleFormReadsAsOneJoin(t *testing.T) {
 		if js, err := billet.LoadJoins(); err == nil {
 			t.Errorf("%s reads as the joins %+v, want an error", what, js)
 		}
+		if err := os.Chmod(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
