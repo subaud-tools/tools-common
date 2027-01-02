@@ -146,11 +146,23 @@ func TestWriteReadBack(t *testing.T) {
 	ctx := context.Background()
 	t.Run("thisComputer", func(t *testing.T) {
 		isolate(t)
+		// A file from before, open to others, with lines of the person's own:
+		// each stays as it is, and the file is theirs alone from here on.
+		const before = "# mine\nDIAZO=short\nFIRST=1\r\n\n"
+		if err := os.MkdirAll(filepath.Dir(keysEnv()), 0o755); err != nil { //nolint:gosec // G301: loose on purpose
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(keysEnv(), []byte(before+"DIAZO_ANALYSIS_WANDB_KEY=old\n"), 0o644); err != nil { //nolint:gosec // G306: loose on purpose
+			t.Fatal(err)
+		}
 		if err := Write(ctx, "DIAZO_ANALYSIS_WANDB_KEY", secret); err != nil {
 			t.Fatal(err)
 		}
 		if err := Write(ctx, "OTHER", `"quoted"`); err != nil {
 			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != before+"DIAZO_ANALYSIS_WANDB_KEY="+secret+"\nOTHER=\"quoted\"\n" {
+			t.Fatalf("keys.env = %q, %v; want every other line kept", b, err)
 		}
 		if v, ok, err := Read(ctx, "DIAZO_ANALYSIS_WANDB_KEY"); err != nil || !ok || v != secret {
 			t.Fatalf("Read = %v, %v; want the written value", ok, err)
@@ -210,7 +222,7 @@ func TestRemove(t *testing.T) {
 	ctx := context.Background()
 	t.Run("thisComputer", func(t *testing.T) {
 		isolate(t)
-		for _, n := range []string{"A", "K", "B"} {
+		for _, n := range []string{"A", "K", "K2"} {
 			if err := Write(ctx, n, secret+n); err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +234,7 @@ func TestRemove(t *testing.T) {
 			t.Fatalf("Read after Remove = %v, %v; want not set", ok, err)
 		}
 		b, err := os.ReadFile(keysEnv())
-		if err != nil || string(b) != "A="+secret+"A\nB="+secret+"B\n" {
+		if err != nil || string(b) != "A="+secret+"A\nK2="+secret+"K2\n" {
 			t.Fatalf("keys.env = %q, %v; want the other lines kept", b, err)
 		}
 		if fi, err := os.Stat(keysEnv()); err != nil || fi.Mode().Perm() != 0o600 {

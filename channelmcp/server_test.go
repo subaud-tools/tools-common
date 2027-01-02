@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -159,13 +160,30 @@ func TestNotifyEmitsChannelNotificationAndValidatesMetaKeys(t *testing.T) {
 	}
 }
 
+// oneAtATime is a client's input that breaks off when two writes meet in it.
+type oneAtATime struct {
+	*io.PipeWriter
+	in atomic.Int32
+}
+
+func (w *oneAtATime) Write(p []byte) (int, error) {
+	defer w.in.Add(-1)
+	if w.in.Add(1) > 1 {
+		err := errors.New("two writes at once")
+		_ = w.CloseWithError(err)
+		return 0, err
+	}
+	time.Sleep(100 * time.Microsecond) // long enough for another to come in
+	return w.PipeWriter.Write(p)
+}
+
 // Notifications from goroutines must never interleave bytes with request
 // answers: every line the client reads must parse on its own.
 func TestConcurrentNotifyNeverInterleaves(t *testing.T) {
 	clientOut, serverIn := io.Pipe()
 	serverOut, clientIn := io.Pipe()
 	s := New(Handler{Name: "m", Version: "1"})
-	go func() { _ = s.Run(clientOut, clientIn) }()
+	go func() { _ = s.Run(clientOut, &oneAtATime{PipeWriter: clientIn}) }()
 	defer func() { _ = serverIn.Close() }()
 	sc := bufio.NewScanner(serverOut)
 	sc.Buffer(make([]byte, 1<<20), 1<<24)
@@ -183,7 +201,7 @@ func TestConcurrentNotifyNeverInterleaves(t *testing.T) {
 	}()
 	for i := 0; i < 2*n; i++ {
 		if !sc.Scan() {
-			t.Fatalf("output closed after %d lines", i)
+			t.Fatalf("output closed after %d lines: %v", i, sc.Err())
 		}
 		var m map[string]any
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {

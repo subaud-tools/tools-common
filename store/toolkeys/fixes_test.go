@@ -72,15 +72,30 @@ func TestWriteConcurrent(t *testing.T) {
 	}
 }
 
-// A failed rename leaves no temp file holding the keys.
+// A save that fails at its last step leaves the keys as they were, and no
+// temp file holding them.
 func TestFailedRenameRemovesTemp(t *testing.T) {
 	isolate(t)
+	if err := writeFile(keysEnv(), "A", secret); err != nil {
+		t.Fatal(err)
+	}
 	old := rename
 	rename = func(string, string) error { return errors.New("rename failed") }
 	t.Cleanup(func() { rename = old })
 	if err := writeFile(keysEnv(), "K", secret); err == nil {
 		t.Fatal("want an error")
 	}
+	asItWas := func(after string) {
+		t.Helper()
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != "A="+secret+"\n" {
+			t.Fatalf("keys.env after %s = %q, %v; want it as it was", after, b, err)
+		}
+	}
+	asItWas("a failed save")
+	if _, err := removeFile(keysEnv(), "A"); err == nil {
+		t.Fatal("removing: want an error")
+	}
+	asItWas("a failed removal")
 	noTemp(t, filepath.Dir(keysEnv()))
 }
 

@@ -136,6 +136,10 @@ func TestInterruptSendsInFlightMessagesAgainInTheirOldOrder(t *testing.T) {
 	s, _ := newStore(t)
 	th, m1, m2 := sendTwo(t, s, "group:x")
 	d := claim(t, s, "s1", "s1")
+	// However far it got: nobody knows whether the agent saw it.
+	if _, err := s.Landed(ctx, "s1", d.Token); err != nil {
+		t.Fatal(err)
+	}
 	m3 := post(t, s, th, "three, queued behind")
 	got, err := s.Interrupt(ctx)
 	if err != nil || len(got) != 1 || got[0].Delivery != d.ID || got[0].Session != "s1" || !sameIDs(got[0].Messages, []int64{m1.ID, m2.ID}) {

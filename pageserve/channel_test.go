@@ -577,10 +577,12 @@ func TestWatchPrintsASendAsOneLine(t *testing.T) {
 	done := make(chan struct{})
 	go func() { _ = watch.Watch(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	f.send(root, "Court sent his answers")
+	words := strings.Repeat("a line, \"quoted\" <b>\n", 8000) + "the last line"
+	f.send(root, words)
 	lines := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(r)
+		sc.Buffer(nil, 1<<20)
 		if sc.Scan() {
 			lines <- sc.Text()
 		}
@@ -591,12 +593,18 @@ func TestWatchPrintsASendAsOneLine(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no line printed for the Send")
 	}
-	var ev pushed
-	if err := json.Unmarshal([]byte(line), &ev); err != nil {
-		t.Fatalf("not one JSON line: %q (%v)", line, err)
+	var ev struct {
+		pushed
+		Text string `json:"text"` // what the mod submits
 	}
-	if ev.Meta["source"] != "cull" || ev.Meta["project"] != root || ev.Meta["send_id"] == "" || !strings.Contains(ev.Content, "Court sent his answers") {
-		t.Fatalf("line = %+v", ev)
+	if err := json.Unmarshal([]byte(line), &ev); err != nil {
+		t.Fatalf("not one JSON line: %.200q (%v)", line, err)
+	}
+	if ev.Meta["source"] != "cull" || ev.Meta["project"] != root || ev.Meta["send_id"] == "" {
+		t.Fatalf("meta = %v", ev.Meta)
+	}
+	if ev.Content != words || !strings.HasSuffix(ev.Text, "\n"+words) {
+		t.Fatalf("the line holds %d and %d characters of the Send's %d", len(ev.Content), len(ev.Text), len(words))
 	}
 }
 
@@ -1062,19 +1070,29 @@ func awaitFailedPost(t *testing.T, ch *Channel, finds *atomic.Int32) {
 // ---- the stream and the claim ----------------------------------------------
 
 // A channel's spec names no delivery path: a Send recorded before it connected
-// arrives once it does, and one recorded after it is listening arrives too.
+// arrives once it does, and one recorded after it is listening arrives too:
+// each once, whole, and every one of several that wait.
 func TestAChannelGetsASendRecordedBeforeAndAfterItConnected(t *testing.T) {
 	f := newFakeServe(t)
 	root := t.TempDir()
-	f.queue(root, "before")
+	long := strings.Repeat("first line, \"quoted\" <b>\n", 8000) + "the last line"
+	f.queue(root, long, "before, too")
 	c := connect(t, New(cullSpec(), Identity{Session: "s-1", Harness: "pi", Label: "pi · a", CWD: root}, f.client()))
-	if ev, ok := c.expectEvent(5 * time.Second); !ok || ev.Content != "before" {
-		t.Fatalf("got %q %v, want the Send recorded before (logs %s)", ev.Content, ok, c.logs.String())
+	arrive := func(when string, want ...string) {
+		t.Helper()
+		for _, text := range want {
+			if ev, ok := c.expectEvent(5 * time.Second); !ok || ev.Content != text {
+				t.Fatalf("got %d characters (%v), want the %d of a Send recorded %s (logs %s)", len(ev.Content), ok, len(text), when, c.logs.String())
+			}
+		}
+		if ev, again := c.expectEvent(300 * time.Millisecond); again {
+			t.Fatalf("a Send recorded %s came again: %.40q", when, ev.Content)
+		}
 	}
-	f.send(root, "after")
-	if ev, ok := c.expectEvent(5 * time.Second); !ok || ev.Content != "after" {
-		t.Fatalf("got %q %v, want the Send recorded after (logs %s)", ev.Content, ok, c.logs.String())
-	}
+	arrive("before", long, "before, too")
+	f.queue(root, "after", "after, too")
+	f.d.Deliver()
+	arrive("after", "after", "after, too")
 }
 
 // One deliver event with two Sends queued pushes both: the channel claims

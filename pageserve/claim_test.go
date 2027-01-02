@@ -79,6 +79,31 @@ func TestClaim(t *testing.T) {
 	if ok, err := l.Claim("content-gone", "sess-A"); err != nil || ok {
 		t.Fatalf("claim of a missing advert: ok=%v err=%v, want false, nil", ok, err)
 	}
+
+	// Its owner gone, several sessions find it at once: one gets it.
+	if err := l.WithdrawSession("sess-B"); err != nil {
+		t.Fatal(err)
+	}
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range 8 {
+		id := fmt.Sprintf("racer-%d", i)
+		if err := l.AnnounceSession(id); err != nil {
+			t.Fatal(err)
+		}
+		wg.Go(func() {
+			<-start
+			if ok, err := l.Claim(e.Room, id); err == nil && ok {
+				wins.Add(1)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if n := wins.Load(); n != 1 {
+		t.Fatalf("%d sessions got the page, want 1", n)
+	}
 }
 
 // TestClaimIsExclusiveUnderRace is the whole point: many channels scanning one

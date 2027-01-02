@@ -246,6 +246,10 @@ func TestABatchIsNeverSplit(t *testing.T) {
 	if d := claim(t, s, "a", "a", "b"); d != nil {
 		t.Fatalf("a took part of it: %+v", d)
 	}
+	// c looked at who is present before b became the owner.
+	if d := claim(t, s, "c", "c"); d != nil {
+		t.Fatalf("c took it from an owner just named: %+v", d)
+	}
 	d := claim(t, s, "b", "a", "b")
 	if d == nil || !sameIDs(ids(d.Messages), []int64{d1.ID, d2.ID}) {
 		t.Fatalf("delivery %+v", d)
@@ -420,6 +424,8 @@ func TestClaimTakesOverAGoneOwnersWorkingSend(t *testing.T) {
 }
 
 // Everything unanswered moves, in its place in line; what was answered stays.
+// An owner that has just become one, or has just claimed, isn't taken for gone
+// by a session that looked at who is present before.
 func TestClaimTakesOverEveryUnansweredMessage(t *testing.T) {
 	s, c := newStore(t)
 	scope := "project:p"
@@ -443,7 +449,28 @@ func TestClaimTakesOverEveryUnansweredMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	waiting := post(t, s, th, "queued")
+	tooSoon := func(what string) {
+		t.Helper()
+		if d := claim(t, s, "b", "b"); d != nil {
+			t.Fatalf("b took from %s: %+v", what, d)
+		}
+	}
+	tooSoon("an owner just named")
 	c.add(DefaultPresenceTTL + time.Second)
+	if d := claim(t, s, "a", "a"); d == nil || !sameIDs(ids(d.Messages), []int64{waiting.ID}) {
+		t.Fatalf("the owner got %+v", d)
+	}
+	tooSoon("an owner that just claimed")
+	c.add(DefaultPresenceTTL + time.Second)
+	if d := claimIn(t, s, "b", []string{"project:other"}, "b"); d != nil {
+		t.Fatalf("a session of another project took %+v", d)
+	}
+	if owner := thread(t, s, scope, "t", "").Owner; owner != "a" {
+		t.Fatalf("a claim in another project made %s the owner", owner)
+	}
+	if d := claim(t, s, "b", "a", "b"); d != nil {
+		t.Fatalf("b took from an owner that is there: %+v", d)
+	}
 	var got []int64
 	for {
 		d := claim(t, s, "b", "b")

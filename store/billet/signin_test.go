@@ -97,6 +97,10 @@ func TestSigninStoresTheTokensPrivately(t *testing.T) {
 		_, _ = w.Write([]byte(`{"region":"eu-west-1","clientId":"client-9"}`))
 	}))
 	defer srv.Close()
+	// The sign-in to another deployment, from before, stays.
+	if err := saveSessions(sessionFile{Sessions: map[string]Session{"b.example": {Email: "b@subaud.io", Refresh: "refresh-b"}}}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := context.Background()
 	p, err := a.StartSignIn(ctx, srv.URL, " court@subaud.io ")
@@ -122,6 +126,9 @@ func TestSigninStoresTheTokensPrivately(t *testing.T) {
 	if s.Default != srv.URL || got.Access != "access-1" || got.Refresh != "refresh-1" || got.Email != "court@subaud.io" ||
 		got.Region != "eu-west-1" || got.ClientID != "client-9" || time.Until(got.Ends) < 29*24*time.Hour {
 		t.Fatalf("stored %+v", s)
+	}
+	if s.Sessions["b.example"].Refresh != "refresh-b" {
+		t.Fatalf("the sign-in to b.example is lost: %+v", s)
 	}
 }
 
