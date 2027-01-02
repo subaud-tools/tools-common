@@ -201,6 +201,14 @@ func TestEnvDropsTheLiveAddresses(t *testing.T) {
 		"SUBAUD_HOME=/real/subaud",
 		"PAGE_PUBLIC_DOMAIN=example.tools",
 		"DIAZO_HOME=/real/diazo",
+		"CLAUDE_CONFIG_DIR=/real/claude",
+		"PI_CODING_AGENT_DIR=/real/pi",
+		"PI_CODING_AGENT_SESSION_DIR=/real/pi-sessions",
+		"CASEBOOK_CONFIG=/real/casebook.toml",
+		"GALLEY_LEDGER_DIR=/real/ledger",
+		"GALLEY_LIVE_DIR=/real/live",
+		"SCRATCH_DIR=/real/pads",
+		"SCRATCH_FILE=/real/pad.md",
 		"JAVA_HOME=/opt/java",
 		"GIT_DIR=/real/.git",
 		"TMUX=/real/tmux-1000/cast-tools,42,0",
@@ -222,7 +230,7 @@ func TestEnvDropsTheLiveAddresses(t *testing.T) {
 			t.Errorf("%s = %q, want a folder in %s", k, got, home)
 		}
 	}
-	for _, k := range []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "DIAZO_HOME", "GIT_DIR", "TMUX", "TMUX_PANE"} {
+	for _, k := range []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "DIAZO_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "GIT_DIR", "TMUX", "TMUX_PANE"} {
 		if v, ok := lookup(env, k); ok {
 			t.Errorf("%s = %q, want it gone", k, v)
 		}

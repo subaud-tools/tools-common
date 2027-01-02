@@ -48,15 +48,24 @@ var set = []struct{ name, value string }{
 // derives a tool's home variable from its name), except the toolchain homes
 // in keep. A missing keep entry makes a test fail, never leak. TMUX goes
 // too: a tmux client with TMUX set talks to the server it names, the live
-// one when tests run inside a session, whatever TMUX_TMPDIR says.
-var blanked = []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "TMUX", "TMUX_PANE"}
+// one when tests run inside a session, whatever TMUX_TMPDIR says. The rest
+// name a person's live files without ending in _HOME: where Claude Code keeps
+// its files (CLAUDE_CONFIG_DIR) and pi its own and its sessions
+// (PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR), and casebook's config,
+// galley's ledger and live sessions, and scratch's pads. Without them each is
+// looked for under HOME or an XDG folder, which are moved.
+var blanked = []string{
+	"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "TMUX", "TMUX_PANE",
+	"CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR",
+	"CASEBOOK_CONFIG", "GALLEY_LEDGER_DIR", "GALLEY_LIVE_DIR", "SCRATCH_DIR", "SCRATCH_FILE",
+}
 
 var keep = []string{"CARGO_HOME", "RUSTUP_HOME", "JAVA_HOME", "PNPM_HOME"}
 
 // Env returns base with every live address moved under home (HOME is home
 // itself, XDG_CONFIG_HOME is home/.config, TMUX_TMPDIR is home/t, ...), the
-// git selectors, SUBAUD_TOKEN, PAGE_PUBLIC_DOMAIN and the tools' _HOME
-// variables dropped, and MUSTER_NO_AUTOSPAWN=1, for a child process a test
+// git selectors, the blanked variables and the tools' _HOME variables
+// dropped, and MUSTER_NO_AUTOSPAWN=1, for a child process a test
 // starts. It creates the folders it names (0700), best effort, so tmux and
 // the like find them.
 func Env(base []string, home string) []string {

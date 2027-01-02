@@ -14,6 +14,9 @@ tags and PRs.
 ### Fixed
 - Page kit, `confirm`: a question that takes something away (tone `danger`) starts on Cancel, or in the field its body has. It started on the action, so an Enter pressed again by habit deleted. The focus comes back there when it leaves the dialog, and after a refusal. Its action doesn't answer to the second press of a double press, which landed on it where it opened under the pointer. Any other question starts on its action, as before. Tools need no change.
 
+### Changed
+- `testenv`: `Main` and `Env` also drop the settings that name a person's live files and don't end in `_HOME`: `CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, `CASEBOOK_CONFIG`, `GALLEY_LEDGER_DIR`, `GALLEY_LIVE_DIR`, `SCRATCH_DIR` and `SCRATCH_FILE`. On a device that sets one, a test could reach the real files. A test that needs one sets it itself, after `Main` has started (`t.Setenv`), or adds it to what `Env` returns; a `TestMain` that sets one before it calls `Main` loses it. The server check in `pageserve/conformance` starts a tool with `Env`, so a tool that needs one there sets it in `Server.Env`, as before.
+
 ## 0.228.0
 
 ### Changed
