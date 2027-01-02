@@ -112,7 +112,9 @@ func wantReady(t *testing.T, st *local.Store, ref string) {
 }
 
 // A refusal whose key the refill's snapshot doesn't hold (billet's item
-// was made and deleted elsewhere) is handed on after the swap.
+// was made and deleted elsewhere) is handed on after the swap. A change made
+// after the swap comes after those made while the copy was filling, so a page
+// that has seen those still hears of it.
 func TestARefusalIsReadyAfterARefill(t *testing.T) {
 	ctx := context.Background()
 	cur := following(t, filepath.Join(t.TempDir(), "diazo.db"))
@@ -121,6 +123,8 @@ func TestARefusalIsReadyAfterARefill(t *testing.T) {
 	}
 	p := refuseAbsent(t, cur, "k", 0)
 	fresh := refill(t, cur)
+	stage(t, cur, "x", `1`, nil)
+	during := stage(t, cur, "y", `1`, nil)
 	snap := batch(5, item("a", 1, `1`))
 	snap.Snapshot = true
 	if _, err := fresh.Apply(ctx, snap, nil); err != nil {
@@ -130,6 +134,9 @@ func TestARefusalIsReadyAfterARefill(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantReady(t, fresh, p.Ref)
+	if next := stage(t, fresh, "z", `1`, nil); next.Seq <= during.Seq {
+		t.Fatalf("a change after the refill is at %d, not past %d made before it: a page that saw that one misses it", next.Seq, during.Seq)
+	}
 }
 
 // A refusal whose key billet's later changes never show (made and

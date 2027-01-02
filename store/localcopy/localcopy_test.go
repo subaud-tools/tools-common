@@ -89,9 +89,30 @@ func TestConformance(t *testing.T) {
 
 func key(sk string) wire.Key { return wire.Key{PK: "p", SK: sk} }
 
+// listed is the put of sk with data, in the list every item here belongs in.
+func listed(sk, data string) *wire.Item {
+	return &wire.Item{Key: key(sk), Index1: &wire.Key{PK: "list", SK: sk}, Data: json.RawMessage(data)}
+}
+
+// wantListed checks that the list shows sk with data: a tool draws its page
+// from such lists, so an item missing there is gone to the person.
+func wantListed(t *testing.T, st store.Store, sk, data string) {
+	t.Helper()
+	r, err := st.Query(context.Background(), wire.QueryRequest{Index: wire.Index1, PK: "list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range r.Items {
+		if it.SK == sk && string(it.Data) == data {
+			return
+		}
+	}
+	t.Fatalf("%s with %s isn't in the list it belongs in: %+v", sk, data, r.Items)
+}
+
 func put(t *testing.T, st store.Store, sk, data string) int64 {
 	t.Helper()
-	seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key(sk), Data: json.RawMessage(data)}}}})
+	seq, err := st.Write(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Put: listed(sk, data)}}})
 	if err != nil {
 		t.Fatalf("write %s: %v", sk, err)
 	}

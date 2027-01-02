@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ import (
 // send makes a change of one put of sk with the copy, conditioned on c.
 func send(t *testing.T, st store.Store, sk, data string, c *wire.Condition) store.Pending {
 	t.Helper()
-	p, err := st.Send(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Put: &wire.Item{Key: key(sk), Data: json.RawMessage(data)}, If: c}}})
+	p, err := st.Send(context.Background(), wire.WriteRequest{Ops: []wire.Op{{Put: listed(sk, data), If: c}}})
 	if err != nil {
 		t.Fatalf("Send %s: %v", sk, err)
 	}
@@ -244,13 +245,35 @@ func TestAChangeOnAWaitingChangesItemLands(t *testing.T) {
 	wantShows(t, st, "a", `2`, second.Seq)
 }
 
+// turnedAway answers the sender, until on, as what stands before billet does
+// when it takes nothing: a sign-in that ended, a guard, a proxy.
+type turnedAway struct {
+	on    atomic.Bool
+	tries atomic.Int32
+}
+
+func (a *turnedAway) RoundTrip(r *http.Request) (*http.Response, error) {
+	if a.on.Load() || !strings.HasSuffix(r.URL.Path, "/"+string(wire.OpWrite)) {
+		return http.DefaultTransport.RoundTrip(r)
+	}
+	codes := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusBadGateway}
+	w := httptest.NewRecorder()
+	w.WriteHeader(codes[int(a.tries.Add(1)-1)%len(codes)])
+	_, _ = w.WriteString("<title>Sign in</title>")
+	return w.Result(), nil
+}
+
 // Changes kept through a restart reach billet from the reopened copy, in the
-// order they were made: one that changes what an earlier one wrote lands.
+// order they were made: one that changes what an earlier one wrote lands, and
+// so does one of what billet held before. None is given up while the sign-in
+// has ended, and a change that doesn't wait goes after those that do.
 func TestAReopenedCopysChangeReachesBillet(t *testing.T) {
 	srv := storetest.NewServer(t, storetest.Delay(delay))
 	path := filepath.Join(t.TempDir(), "diazo.db")
 	st := filled(t, srv, path)
+	put(t, st, "c", `"before"`)
 	srv.Offline(true)
+	send(t, st, "c", `"edited"`, nil)
 	first := send(t, st, "a", `1`, &wire.Condition{Absent: true})
 	send(t, st, "b", `"other"`, nil)
 	p := send(t, st, "a", `2`, &wire.Condition{Seq: first.Seq})
@@ -258,13 +281,28 @@ func TestAReopenedCopysChangeReachesBillet(t *testing.T) {
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	st = reopen(t, srv, path)
+	var net turnedAway
+	st = reopenThrough(t, srv, path, &http.Client{Transport: &net})
+	st.OnRefused(func(_ context.Context, r store.Refusal) error {
+		t.Errorf("given up as refused, with only the sign-in gone: %+v", r)
+		return nil
+	})
 	wantShows(t, st, "a", `2`, p.Seq)
-	wantWaiting(t, st, 3)
+	wantListed(t, st, "a", `2`)
+	wantWaiting(t, st, 4)
 	srv.Offline(false)
+	wait(t, "each way to be turned away", func() bool { return net.tries.Load() >= 3 })
+	wantWaiting(t, st, 4)
+	net.on.Store(true)
+	put(t, st, "b", `"newest"`) // it doesn't wait, and the older one still does
 	online(t, srv, st, "a", `2`)
-	online(t, srv, st, "b", `"other"`)
+	online(t, srv, st, "c", `"edited"`)
 	wantShows(t, st, "a", `2`, p.Seq)
+	direct := remote(t, srv)
+	if it, err := direct.Get(context.Background(), key("b")); err != nil || string(it.Data) != `"newest"` {
+		t.Fatalf("b in billet = %s, %v; want the newest: an older change landed over it", it.Data, err)
+	}
+	wantListed(t, direct, "a", `2`)
 }
 
 // billet's answer coming before the change's echo ends the same.
@@ -373,11 +411,14 @@ func TestARefusedChangeIsHandedBack(t *testing.T) {
 	if it, err := st.Get(ctx, key("k")); err != nil || string(it.Data) != "1" {
 		t.Fatalf("k after the refusal = %+v, %v; want the copy's 1 back", it, err)
 	}
+	wantListed(t, st, "k", `1`)
 	select {
 	case h := <-got:
 		t.Fatalf("handed %+v before the copy held billet's version", h)
 	case <-time.After(200 * time.Millisecond):
 	}
+	// C landed; someone changes it after, and the copy hears of both at once.
+	put(t, remote(t, srv), "c", `8`)
 	see()
 	next := func() handed {
 		t.Helper()
@@ -412,10 +453,9 @@ func TestARefusedChangeIsHandedBack(t *testing.T) {
 	if fmt.Sprint(ks) != "[2 3 1]" {
 		t.Fatalf("the feed saw k at %v, want [2 3 1]", ks)
 	}
-	online(t, srv, st, "c", `4`)
-	wait(t, "c from billet", func() bool {
+	wait(t, "the newer c from billet, in place of this device's own", func() bool {
 		it, err := st.Get(ctx, key("c"))
-		return err == nil && string(it.Data) == "4"
+		return err == nil && string(it.Data) == "8"
 	})
 }
 
@@ -801,7 +841,7 @@ func TestAFileAndALaterPointerWriteGoInOrder(t *testing.T) {
 
 // A file sent with its commit's answer lost is found in billet by its
 // hash, and not committed twice; so is a record, which is not handed back as
-// refused for being there already.
+// refused for being there already, and so is a deletion.
 func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
 	srv := storetest.NewServer(t, storetest.Delay(delay))
 	l := &loseOne{op: wire.OpFileCommit, lost: true}
@@ -847,6 +887,21 @@ func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 	wantShows(t, st, "step", `1`, p.Seq)
+
+	l.mu.Lock()
+	l.lost = false
+	l.mu.Unlock()
+	srv.ResetCalls()
+	sendDelete(t, st, "step", &wire.Condition{Seq: p.Seq})
+	gone(t, srv, st, "step")
+	if n := srv.Calls()[wire.OpWrite]; n != 1 {
+		t.Fatalf("billet got %d writes, want the one deletion whose answer was lost", n)
+	}
+	select {
+	case r := <-refused:
+		t.Fatalf("handed back %+v, a deletion billet has", r)
+	case <-time.After(300 * time.Millisecond):
+	}
 }
 
 // A file waiting through a restart reaches billet from the reopened copy.
