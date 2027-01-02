@@ -424,7 +424,8 @@ func TestFamilySkillReplacesOnlyAFamilyCopy(t *testing.T) {
 	if err := skills.Install("using-the-tools", []byte(familyBody), []string{"claude-code"}, &out, &errw); err != nil || read(t, p) != familyBody {
 		t.Fatalf("over a family copy: %v %s", err, errw.String())
 	}
-	mine := "---\nname: using-the-tools\n---\nthe user's own\n"
+	// It tells of the family's mark in its text, which doesn't make it theirs.
+	mine := "---\nname: using-the-tools\n---\nthe user's own, not\nowner: family\n"
 	write(t, p, mine)
 	errw.Reset()
 	err := skills.Install("using-the-tools", []byte(familyBody), []string{"claude-code"}, &out, &errw)

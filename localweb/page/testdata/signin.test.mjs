@@ -1,4 +1,5 @@
 // Who is signed in, and what happens once that ends. Run by `just kit-tests`.
+import { show } from './fakedom.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApi } from '../assets/api.js';
@@ -126,6 +127,17 @@ test('a page is not left by itself when its sign-in ends with a box typed in', a
   await assert.rejects(createApi({ fetch: f.fetch, window: win }).get('/plan'));
   assert.deepEqual(win.went, []);
   assert.deepEqual(signInEnded(win), { to: HOME, going: false, framed: false });
+
+  // A box the page edits in place has its words as its text.
+  const inPlace = document.createElement('div');
+  inPlace.setAttribute('contenteditable', '');
+  inPlace.isContentEditable = true;
+  show(inPlace).focus();
+  inPlace.textContent = 'a paragraph';
+  const other = Object.assign(place(), { document });
+  f.queue.push(signInAnswer);
+  await assert.rejects(createApi({ fetch: f.fetch, window: other }).get('/plan'));
+  assert.deepEqual(other.went, []);
 });
 
 test('live updates stop for good once billet\'s sign-in ended, and none starts after', async () => {

@@ -49,7 +49,7 @@ func module(t *testing.T, root string) {
 }
 
 // A package with tests is named when it has no TestMain, and when its TestMain
-// runs them without Main.
+// runs them without Main. One whose tests are all in its _test package counts.
 func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 	root := t.TempDir()
 	module(t, root)
@@ -78,6 +78,16 @@ func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 	write(t, filepath.Join(root, "b", "main_test.go"), withMain("b"))
 	if f := run(t, func(tb testing.TB) { testenv.CheckEveryPackage(tb, root) }); f.Failed() {
 		t.Fatalf("failed once every package calls Main:\n%s", f.log.String())
+	}
+
+	write(t, filepath.Join(root, "d", "d.go"), "package d\n")
+	write(t, filepath.Join(root, "d", "d_test.go"), "package d_test\n\nimport \"testing\"\n\nfunc TestD(t *testing.T) {}\n")
+	if f := run(t, func(tb testing.TB) { testenv.CheckEveryPackage(tb, root) }); !strings.Contains(f.log.String(), "example.com/m/d") {
+		t.Fatalf("a package whose tests are all in d_test passed without the call:\n%s", f.log.String())
+	}
+	write(t, filepath.Join(root, "d", "main_test.go"), withMain("d_test"))
+	if f := run(t, func(tb testing.TB) { testenv.CheckEveryPackage(tb, root) }); f.Failed() {
+		t.Fatalf("failed once d_test calls Main:\n%s", f.log.String())
 	}
 }
 

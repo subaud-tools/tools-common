@@ -39,15 +39,31 @@ func TestBilletOutputBounded(t *testing.T) {
 	}
 }
 
-// Concurrent writers of different keys lose none of them.
+// Concurrent writers of different keys lose none of them, and neither does one
+// beside a removal.
 func TestWriteConcurrent(t *testing.T) {
 	isolate(t)
 	path := keysEnv()
 	const n = 40
 	var wg sync.WaitGroup
-	errs := make(chan error, n)
+	errs := make(chan error, 2*n)
+	var old strings.Builder
 	for i := range n {
-		wg.Add(1)
+		fmt.Fprintf(&old, "OLD%d=x\n", i)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(old.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_, err := removeFile(path, fmt.Sprintf("OLD%d", i))
+			errs <- err
+		}()
 		go func() {
 			defer wg.Done()
 			errs <- writeFile(path, fmt.Sprintf("K%d", i), secret)
@@ -63,6 +79,9 @@ func TestWriteConcurrent(t *testing.T) {
 	for i := range n {
 		if v, ok, err := readFile(path, fmt.Sprintf("K%d", i)); err != nil || !ok || v != secret {
 			t.Fatalf("K%d = %v, %v; want kept", i, ok, err)
+		}
+		if _, ok, err := readFile(path, fmt.Sprintf("OLD%d", i)); err != nil || ok {
+			t.Fatalf("OLD%d = %v, %v; want removed", i, ok, err)
 		}
 	}
 	noTemp(t, filepath.Dir(path))

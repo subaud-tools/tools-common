@@ -3,6 +3,8 @@ package pageserve
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,6 +26,8 @@ func ownerOf(t *testing.T, l Live, room string) string {
 	return ""
 }
 
+// A page has one session at a time: its own while that is there, and one of
+// those that ask once it is gone. A newer version's entry is left as it is.
 func TestClaim(t *testing.T) {
 	l, _ := tempLive(t)
 	e := Entry{URL: "http://127.0.0.1:9/", Room: "content-claim", Page: "/tmp/x.md", PID: os.Getpid()}
@@ -103,6 +107,21 @@ func TestClaim(t *testing.T) {
 	wg.Wait()
 	if n := wins.Load(); n != 1 {
 		t.Fatalf("%d sessions got the page, want 1", n)
+	}
+
+	path := filepath.Join(l.Dir, "content-newer.json")
+	newer := fmt.Sprintf(`{"v":%d,"url":"http://127.0.0.1:9/","room":"content-newer","page":"/tmp/y.md","pid":%d,"said_by_the_newer":"kept"}`, Version+1, os.Getpid())
+	if err := os.WriteFile(path, []byte(newer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := l.Claim("content-newer", "sess-A"); err != nil || ok {
+		t.Errorf("claimed a newer version's page: %v, %v", ok, err)
+	}
+	if got, err := l.List(); err != nil || slices.ContainsFunc(got, func(e Entry) bool { return e.Room == "content-newer" }) {
+		t.Errorf("a newer version's entry was read as this one's: %+v, %v", got, err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != newer {
+		t.Errorf("a newer version's entry was changed: %s, %v", b, err)
 	}
 }
 

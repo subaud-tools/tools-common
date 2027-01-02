@@ -181,6 +181,16 @@ func TestWriteReadBack(t *testing.T) {
 		if _, ok, err := Read(ctx, "UNSET_KEY"); ok || err != nil {
 			t.Fatalf("Read unset = %v, %v; want not set", ok, err)
 		}
+		// A file edited by hand may end without a line break.
+		if err := os.WriteFile(keysEnv(), []byte("A=1\nLAST=mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Write(ctx, "NEW", secret); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != "A=1\nLAST=mine\nNEW="+secret+"\n" {
+			t.Fatalf("keys.env = %q, %v; want its last line kept", b, err)
+		}
 	})
 	t.Run("billet", func(t *testing.T) {
 		isolate(t)
@@ -242,6 +252,15 @@ func TestRemove(t *testing.T) {
 		}
 		if removed, err := Remove(ctx, "K"); err != nil || removed {
 			t.Fatalf("Remove absent = %v, %v; want false", removed, err)
+		}
+		if err := os.WriteFile(keysEnv(), []byte("K=1\nLAST=mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if removed, err := Remove(ctx, "K"); err != nil || !removed {
+			t.Fatalf("Remove = %v, %v; want removed", removed, err)
+		}
+		if b, err := os.ReadFile(keysEnv()); err != nil || string(b) != "LAST=mine\n" {
+			t.Fatalf("keys.env = %q, %v; want its last line, with no line break after it, kept", b, err)
 		}
 	})
 	t.Run("thisComputer no file", func(t *testing.T) {

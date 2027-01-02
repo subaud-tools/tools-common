@@ -88,6 +88,9 @@ func readSessions(t *testing.T) sessionFile {
 	return s
 }
 
+// A sign-in is kept for this user alone, beside those to other deployments,
+// and goes only over https. Where the kept ones can't be read, nothing is
+// written over them.
 func TestSigninStoresTheTokensPrivately(t *testing.T) {
 	a, f := withFake(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +133,36 @@ func TestSigninStoresTheTokensPrivately(t *testing.T) {
 	}
 	if s.Sessions["b.example"].Refresh != "refresh-b" {
 		t.Fatalf("the sign-in to b.example is lost: %+v", s)
+	}
+	if _, err := a.StartSignIn(ctx, "http://127.0.0.2:1", "court@subaud.io"); err == nil || !strings.Contains(err.Error(), "only over https") {
+		t.Fatalf("a sign-in over plain http to another address: %v, want a refusal", err)
+	}
+
+	whole, err := os.ReadFile(sessionsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, c := range map[string]struct {
+		body string
+		mode os.FileMode
+	}{
+		"damaged":    {strings.Replace(string(whole), `"expires": "`, `"expires": "soon, `, 1), 0o600},
+		"unreadable": {string(whole), 0},
+	} {
+		if err := errors.Join(os.WriteFile(sessionsPath(), []byte(c.body), 0o600), os.Chmod(sessionsPath(), c.mode)); err != nil {
+			t.Fatal(err)
+		}
+		p, err := a.StartSignIn(ctx, srv.URL, "court@subaud.io")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Finish(ctx, "123456"); err == nil {
+			t.Errorf("signed in over a %s file", what)
+		}
+		_ = os.Chmod(sessionsPath(), 0o600)
+		if b, err := os.ReadFile(sessionsPath()); err != nil || string(b) != c.body {
+			t.Errorf("the %s file with the other sign-ins was written over (%v)", what, err)
+		}
 	}
 }
 

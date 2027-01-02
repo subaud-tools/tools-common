@@ -158,6 +158,8 @@ type modOpts struct {
 	WatchEnd string
 	// WatchMs is how long each watch runs on the mod's clock.
 	WatchMs int
+	// Cut, when set, has each watch print out in two pieces, cut there.
+	Cut int
 }
 
 // runMod runs a rendered register.js under node with a fake mods API: each
@@ -207,6 +209,7 @@ const restartFns = []
 const restart = async () => { const fn = restartFns.shift(); if (fn) await fn(); await settle() }
 const beatFns = []
 const tick = async () => { const fn = beatFns.shift(); if (fn) await fn(); await settle() }
+const cut = s => { const at = ` + strconv.Itoa(o.Cut) + `; return at ? [s.slice(0, at), s.slice(at)] : [s] }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function settle() {
   await sleep(200)
@@ -237,7 +240,7 @@ const $ = {
     }
     run.spawns++
     run.watches.push(argv)
-    return { result: Promise.resolve(` + watchEnd + `), return() {}, async *[Symbol.asyncIterator]() { yield { stream: 'stdout', text: out }; now += ` + strconv.Itoa(o.WatchMs) + ` } }
+    return { result: Promise.resolve(` + watchEnd + `), return() {}, async *[Symbol.asyncIterator]() { for (const text of cut(out)) yield { stream: 'stdout', text }; now += ` + strconv.Itoa(o.WatchMs) + ` } }
   } },
   prompt: { submit: ({ text }) => {
     run.submitted.push(text)
@@ -303,6 +306,38 @@ func TestModSubmitsTextVerbatim(t *testing.T) {
 	r := runMod(t, files["hooks/register.js"], line)
 	if len(r.Submitted) != 1 || r.Submitted[0] != "whatever  the binary\nsays" {
 		t.Fatalf("submitted %q", r.Submitted)
+	}
+}
+
+// TestAMessageClaudeCodePutsOffGoesAgain: messages that come together, one
+// of them in two pieces, are each submitted whole; those Claude Code puts off,
+// as its session was stopped, go again once a turn completes and are then
+// reported landed; and a watch that ends is started again, or the session
+// would hear nothing more.
+func TestAMessageClaudeCodePutsOffGoesAgain(t *testing.T) {
+	files, err := Render(galley)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := `{"text":"one","report":"t1"}` + "\n" + `{"text":"two","report":"t2"}` + "\n"
+	r := runModWith(t, files["hooks/register.js"], lines, modOpts{
+		Cut:          len(lines) - 10,
+		Submit:       `run.submitted.length <= 2 ? { drop: 'the session was stopped and nobody has sent input since' } : {}`,
+		TurnComplete: true,
+	})
+	if want := []string{"one", "two", "one", "two"}; !slices.Equal(r.Submitted, want) {
+		t.Fatalf("submitted %q, want %q: each put off once, then sent again", r.Submitted, want)
+	}
+	var landed []string
+	for _, p := range r.Reports {
+		landed = append(landed, strings.Join(p.Argv[1:], " "))
+	}
+	if want := []string{"report landed t1", "report landed t2"}; !slices.Equal(landed, want) {
+		t.Fatalf("reported %q, want %q", landed, want)
+	}
+	again := runModWith(t, files["hooks/register.js"], lines, modOpts{Events: "await restart()"})
+	if want := []string{"one", "two", "one", "two"}; !slices.Equal(again.Submitted, want) {
+		t.Fatalf("after watch ended and was due again, submitted %q, want what it printed each time", again.Submitted)
 	}
 }
 
@@ -490,6 +525,15 @@ func TestAssertCurrentCatchesDrift(t *testing.T) {
 	}
 	if len(r.errs) != 2 {
 		t.Fatalf("%d reports for two files that differ:\n%s", len(r.errs), all)
+	}
+	// A plugin that has no mod any more: Claude Code would still load one left
+	// behind, which takes the messages too.
+	s := galley
+	s.NoMod = true
+	r = &recorder{TB: t}
+	AssertCurrent(r, dir, s)
+	if all := strings.Join(r.errs, "\n"); !strings.Contains(all, "hooks directory") {
+		t.Fatalf("a mod left behind was not reported:\n%s", all)
 	}
 }
 

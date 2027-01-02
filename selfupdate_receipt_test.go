@@ -185,6 +185,9 @@ func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 				if c.noop != !updated || (c.noop && string(onDisk) != "old") || (!c.noop && string(onDisk) != "new binary") {
 					t.Fatalf("updated %v, on disk %q", updated, onDisk)
 				}
+				if info, err := os.Stat(exe); err != nil || info.Mode().Perm() != 0o755 {
+					t.Fatalf("the updated tool can't be run: %v, %v", info.Mode(), err)
+				}
 				return
 			}
 			want := bytes.ReplaceAll([]byte(c.want), []byte("SERVER"), []byte(srv.URL))
@@ -251,6 +254,7 @@ func TestAnAppTrustsOnlyTheFamilysKeys(t *testing.T) {
 func TestUpdateLeavesABuildNewerThanTheLatestRelease(t *testing.T) {
 	for _, c := range []struct{ installed, latest string }{
 		{"0.3.0", "0.2.0"},
+		{"v0.3.0", "0.2.0"}, // as a build stamped with its tag says it
 		{"0.2.0", "0.2.0-rc.3"},
 		{"0.120.0-rc.1", "0.119.3"},
 	} {

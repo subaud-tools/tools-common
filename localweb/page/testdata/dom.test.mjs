@@ -10,8 +10,10 @@ import { draftList } from '../assets/draftlist.js';
 import { createDrafts, sendBar } from '../assets/drafts.js';
 import { fileEditor } from '../assets/fileeditor.js';
 import { sortedList } from '../assets/frontpage.js';
+import { submitOnEnter } from '../assets/enter.js';
 import { noteAt } from '../assets/noteat.js';
 import { createSelection } from '../assets/selection.js';
+import { tagAdd } from '../assets/tags.js';
 import { fakeFetch, fakeTimers, flush } from './fakes.js';
 
 beforeEach(() => show());
@@ -73,13 +75,35 @@ test('a note whose send is refused stays open with its words and the reason, and
   const sent = [];
   const n = note(text => { sent.push(text); return answers.shift(); });
   type(n.box, 'make it shorter');
+  key(n.box, 'Enter', { isComposing: true });
+  key(n.box, 'Enter', { keyCode: 229 });
+  assert.deepEqual(sent, [], 'an Enter that picks a word sends nothing');
   n.send();
+  key(n.box, 'Escape');
   assert.ok(n.el.isConnected, 'still there while the send is out');
+  assert.ok(n.box.readOnly, 'and takes no words that would not go');
   await flush();
   assert.deepEqual([n.el.isConnected, n.box.value, n.box.readOnly, n.said()], [true, 'make it shorter', false, 'the plan changed']);
   n.send();
   await flush();
   assert.deepEqual([n.el.isConnected, sent], [false, ['make it shorter', 'make it shorter']]);
+
+  const box = show(document.createElement('textarea'));
+  let times = 0;
+  for (let i = 0; i < 2; i++) submitOnEnter(box, () => times++); // the page drew what is round it again
+  key(box, 'Enter');
+  assert.equal(times, 1, 'one Enter sends once');
+});
+
+test('a tag that is refused stays in its box, and goes from it once it is taken', async () => {
+  for (const [answer, left] of [[false, 'billet'], [Promise.resolve(false), 'billet'], [Promise.reject(new Error('no')), 'billet'], [Promise.resolve(), '']]) {
+    const el = show(tagAdd({ onAdd: () => answer }));
+    const box = el.querySelector('input');
+    type(box, 'billet');
+    button(el, 'Add').click();
+    await flush();
+    assert.equal(box.value, left);
+  }
 });
 
 test('an answer pressed takes the words in its box along and leaves them there, for the tool to clear once sent', () => {
@@ -117,6 +141,10 @@ test('Discard drafts does nothing until its question is answered with Discard: n
   button(s, 'Discard').click();
   await flush();
   assert.deepEqual([sheets().length, gone], [0, 1]);
+  show(sendBar({ count: '1 draft', hint: '', sends: 1, discard: () => gone++, send() {} }));
+  button(document.body, 'Discard drafts').click();
+  asked('Discard 1 draft?');
+  assert.equal(gone, 1, 'a single one too');
 });
 
 // A list with a box on each row and a Remove picked action, as a button in the
@@ -156,6 +184,11 @@ for (const menu of [false, true]) {
     button(sheets()[0], 'Remove').click();
     await flush();
     assert.deepEqual(p.removed, ['c']);
+    const one = picking(menu);
+    one.tick('a');
+    one.press();
+    asked('Remove 1 plan?');
+    assert.deepEqual(one.removed, [], 'a single one is asked about too');
   });
 }
 

@@ -3,6 +3,8 @@ package billet
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -317,13 +319,42 @@ func TestACopyCantApprove(t *testing.T) {
 	}
 }
 
+// swapping is a network that answers each file with other bytes, as many.
+type swapping struct{}
+
+func (swapping) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil || r.Method != http.MethodGet {
+		return resp, err
+	}
+	b, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", len(b))))
+	return resp, err
+}
+
 // Approve names the move the follower was shown: one billet doesn't hold
 // now (another place, commit or version, or moved back and elsewhere) is
-// refused moved, and nothing is approved.
+// refused moved, and nothing is approved. To follow names the version shown
+// too, and files that aren't that version's own are refused: what a person
+// takes into their setup is what they looked at.
 func TestApproveTakesOnlyTheMoveShown(t *testing.T) {
 	ctx := context.Background()
 	srv, c := moveFixture(t)
 	ref := wire.LayerRef{Owner: "ann", Name: "base"}
+	srv.CallAs("cy") // offered it at version 4
+	if _, err := c.FollowLayer(ctx, ref, 3); !isCode(err, wire.CodeNotShared) {
+		t.Fatalf("follow at a version it isn't offered at now: %v, want not shared", err)
+	}
+	if o, err := c.FollowLayer(ctx, ref, 4); err != nil || o.State != wire.LayerFollowing {
+		t.Fatalf("follow at the version shown: %+v, %v", o, err)
+	}
+	if files, _, err := c.LayerFiles(ctx, ref, 4); err != nil || string(files[0].Data) != "4" {
+		t.Fatalf("version 4's files: %+v, %v", files, err)
+	}
+	if files, _, err := Machine(srv.URL, unsigned, &http.Client{Transport: swapping{}}).LayerFiles(ctx, ref, 4); err == nil {
+		t.Fatalf("took %+v, which isn't what version 4 names", files)
+	}
 	srv.CallAs("ann")
 	if _, err := c.MoveLayer(ctx, "base", 4, toGit); err != nil {
 		t.Fatal(err)

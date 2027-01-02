@@ -127,6 +127,9 @@ func TestUpgradeAcrossTwoSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = d.Close()
+	if err := os.Chmod(p, 0o644); err != nil { // as an older tool left it
+		t.Fatal(err)
+	}
 
 	third := SQL(`CREATE TABLE notes (id INTEGER PRIMARY KEY)`)
 	d = open(t, p, Options{Migrations: []Step{stepA, stepB, third}})
@@ -139,6 +142,12 @@ func TestUpgradeAcrossTwoSteps(t *testing.T) {
 	}
 	if _, err := d.Exec("INSERT INTO notes(id) VALUES (1)"); err != nil {
 		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(p + "*")
+	for _, f := range append(files, filepath.Dir(p)) {
+		if info, err := os.Stat(f); err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("others on the computer can read %s: %v, %v", filepath.Base(f), info.Mode(), err)
+		}
 	}
 }
 
@@ -179,7 +188,8 @@ func TestFailingStepLeavesPreviousVersionIntact(t *testing.T) {
 }
 
 // A database a newer version of the tool wrote is refused and left as it is:
-// the newer version finds everything in it.
+// the newer version finds everything in it. So it is by a version from before
+// the tool had steps.
 func TestRefusesNewerDatabase(t *testing.T) {
 	p := dbPath(t)
 	d := open(t, p, Options{Migrations: []Step{stepA, stepB}})
@@ -198,6 +208,9 @@ func TestRefusesNewerDatabase(t *testing.T) {
 	}
 	if msg := err.Error(); !strings.Contains(msg, "2") || !strings.Contains(msg, "1") {
 		t.Fatalf("message %q must name both versions", msg)
+	}
+	if d, err := Open(ctx, p, Options{}); !errors.As(err, &newer) || newer.Known != 0 {
+		t.Fatalf("Open with no steps = %v, %v, want *NewerError", d, err)
 	}
 	d = open(t, p, Options{Migrations: []Step{stepA, stepB}})
 	var name string

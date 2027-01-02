@@ -137,7 +137,8 @@ func TestCoveredRunsOncePerSessionAcrossManyClaims(t *testing.T) {
 // gone owner's project can be taken over; nothing ticks before or after it.
 // A lapse emits deliver at once and again one TTL later: the store may still
 // hold a gone owner's project at the lapse (it touched a delivery after its
-// last check-in), and nothing else would try the takeover again.
+// last check-in), and nothing else would try the takeover again. While a
+// session is there, a claim by another tells the store so.
 func TestALapsedSessionCausesADeliverEventAndOneMoreATTLLater(t *testing.T) {
 	f := newClaimFixture(100 * time.Millisecond)
 	f.d.Touch("s-1")
@@ -162,6 +163,13 @@ func TestALapsedSessionCausesADeliverEventAndOneMoreATTLLater(t *testing.T) {
 	}
 	if f.d.Present("s-1") || len(f.d.Sessions()) != 0 {
 		t.Fatalf("s-1 still present after its lapse: %v", f.d.Sessions())
+	}
+	f.d.Touch("s-1")
+	if _, _, err := f.d.Take(context.Background(), "s-2", "/p"); err != nil {
+		t.Fatal(err)
+	}
+	if there := f.present[0]; !slices.Contains(there, "s-1") || !slices.Contains(there, "s-2") {
+		t.Fatalf("s-2's claim told the store that %v are there, not s-1: s-2 would take its messages", there)
 	}
 }
 

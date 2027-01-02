@@ -34,7 +34,10 @@ func writeJoinJSON(t *testing.T, body string) {
 }
 
 // join.json in the single form billet wrote before reads as one join whose
-// folder is ~/<workspace>, and the next change writes the list.
+// folder is ~/<workspace>, and the next change writes the list. A folder
+// beside the joined one isn't in it, a workspace left goes alone, and a file
+// that can't be read, or a join that names no workspace, is an error: taken
+// for no join, a tool would write where billet never gets it.
 func TestTheOldSingleFormReadsAsOneJoin(t *testing.T) {
 	home := configured(t)
 	writeJoinJSON(t, `{"address":"https://billet.example","workspace":"acme","ejecting":true,"toCopy":["muster"],"joined":["diazo","muster"]}`)
@@ -62,6 +65,41 @@ func TestTheOldSingleFormReadsAsOneJoin(t *testing.T) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(b, &top); err != nil || top["joins"] == nil || top["address"] != nil {
 		t.Fatalf("the change kept the old form:\n%s", b)
+	}
+
+	if _, ok := js.For(filepath.Join(home, "acme", "web")); !ok {
+		t.Error("a folder in the joined one counts as outside it")
+	}
+	if _, ok := js.For(filepath.Join(home, "acme-private")); ok {
+		t.Error("a folder beside the joined one counts as inside it")
+	}
+	tools2 := billet.Join{Address: "https://billet.example", Workspace: "tools", Folder: filepath.Join(home, "tools")}
+	if err := billet.ChangeJoins(func(js *billet.Joins) error { *js = append(*js, tools2); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := billet.DoneEjecting("acme", wire.Muster); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := billet.LoadJoins(); err != nil || len(left) != 1 || !sameJoin(left[0], tools2) {
+		t.Fatalf("after leaving acme: %+v, %v; want the join of tools left", left, err)
+	}
+
+	path := filepath.Join(tools.ConfigDir("billet"), "join.json")
+	for what, body := range map[string]string{
+		"a damaged file":                 `{"joins":[{"address":"https://billet.example","workspace":"ac`,
+		"a join of no workspace":         `{"joins":[{"address":"https://billet.example","folder":"/tmp"}]}`,
+		"an old form with nothing in it": `{"address":"","workspace":""}`,
+		"a file that can't be read":      `{"joins":[]}`,
+	} {
+		writeJoinJSON(t, body)
+		if what == "a file that can't be read" {
+			if err := os.Chmod(path, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if js, err := billet.LoadJoins(); err == nil {
+			t.Errorf("%s reads as the joins %+v, want an error", what, js)
+		}
 	}
 }
 

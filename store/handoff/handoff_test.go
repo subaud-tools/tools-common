@@ -209,6 +209,19 @@ func (l lossy) Import(ctx context.Context, r wire.CollectionImportRequest, files
 	return l.wrapped.Import(ctx, r, files)
 }
 
+// garbling changes what one record says on the way: as many records arrive.
+type garbling struct{ wrapped }
+
+func (g garbling) Import(ctx context.Context, r wire.CollectionImportRequest, files map[string][]byte) error {
+	for i := range r.Items {
+		if r.Items[i].PK == "layer" {
+			r.Items[i].Data = json.RawMessage(`{"sk":"something else"}`)
+			break
+		}
+	}
+	return g.wrapped.Import(ctx, r, files)
+}
+
 func TestACopyThatDoesNotMatchChangesNothing(t *testing.T) {
 	toEach(t, func(t *testing.T, dst storetest.Collection) {
 		src := source(t)
@@ -216,6 +229,15 @@ func TestACopyThatDoesNotMatchChangesNothing(t *testing.T) {
 		var m *handoff.Mismatch
 		if !errors.As(err, &m) || m.From.Items != 4 || m.To.Items != 3 {
 			t.Fatalf("Run = %v, want a mismatch of 4 records against 3", err)
+		}
+		nothingChanged(t, src, dst)
+	})
+	toEach(t, func(t *testing.T, dst storetest.Collection) {
+		src := source(t)
+		_, err := handoff.Run(context.Background(), src, garbling{dst})
+		var m *handoff.Mismatch
+		if !errors.As(err, &m) || m.From.Items != m.To.Items {
+			t.Fatalf("Run with a record that says something else = %v, want a mismatch", err)
 		}
 		nothingChanged(t, src, dst)
 	})

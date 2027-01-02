@@ -310,6 +310,15 @@ func TestCheckCommitted(t *testing.T) {
 		t.Fatalf("after update: %v", err)
 	}
 
+	// The tool may leave size out now, and the page still counts on it.
+	type changeView struct {
+		Text string  `json:"text"`
+		Size float64 `json:"size,omitzero"`
+	}
+	if err := CheckCommitted(path, []any{changeView{}}, opts, false); err == nil || !strings.Contains(err.Error(), "size?: number;") {
+		t.Errorf("a field the tool may leave out: got %v, want it named", err)
+	}
+
 	committed, _ := os.ReadFile(path)
 	stale := strings.Replace(string(committed), "size: number;", "bytes: number;", 1)
 	if err := os.WriteFile(path, []byte(stale), 0o644); err != nil {

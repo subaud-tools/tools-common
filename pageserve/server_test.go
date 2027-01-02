@@ -107,6 +107,8 @@ func get(t *testing.T, e Entry, path string) *http.Response {
 	return resp
 }
 
+// A serve's entry is private, and gone once it stops. One left behind is no
+// serve's, though another program has its process number by now.
 func TestAdvertPrivateAndRemovedOnExit(t *testing.T) {
 	r := startRun(t, Options{Version: "v"})
 	live := LiveFor("cull")
@@ -131,6 +133,10 @@ func TestAdvertPrivateAndRemovedOnExit(t *testing.T) {
 	if err := Run(context.Background(), Options{Live: live}); err == nil || err.Error() != "cull serve is already running (pid "+strconv.Itoa(e.PID)+", "+e.Base+")" {
 		t.Fatalf("second run: %v", err)
 	}
+	left, err := os.ReadFile(live.ServePath())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := Stop(context.Background(), live); err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +146,13 @@ func TestAdvertPrivateAndRemovedOnExit(t *testing.T) {
 	}
 	if _, err := live.Running(); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("running: %v", err)
+	}
+	left = []byte(strings.Replace(string(left), `"pid_start": "`, `"pid_start": "earlier than `, 1))
+	if err := os.WriteFile(live.ServePath(), left, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := live.Running(); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("a serve that is gone counts as running: %+v, %v", e, err)
 	}
 	if l := r.log.String(); !strings.Contains(l, "cull serve: started") || !strings.Contains(l, "cull serve: stopped") {
 		t.Fatalf("log %q", l)

@@ -1071,7 +1071,8 @@ func awaitFailedPost(t *testing.T, ch *Channel, finds *atomic.Int32) {
 
 // A channel's spec names no delivery path: a Send recorded before it connected
 // arrives once it does, and one recorded after it is listening arrives too:
-// each once, whole, and every one of several that wait.
+// each once, whole, and every one of several that wait. serve hears that it
+// arrived, or it would send it again when the session goes.
 func TestAChannelGetsASendRecordedBeforeAndAfterItConnected(t *testing.T) {
 	f := newFakeServe(t)
 	root := t.TempDir()
@@ -1093,6 +1094,17 @@ func TestAChannelGetsASendRecordedBeforeAndAfterItConnected(t *testing.T) {
 	f.queue(root, "after", "after, too")
 	f.d.Deliver()
 	arrive("after", "after", "after, too")
+	if _, err := io.WriteString(c.w, `{"jsonrpc":"2.0","method":"notifications/channels/report","params":{"event":"landed","report":"0123456789abcdef"}}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	for landed := false; !landed; {
+		select {
+		case r := <-f.reports:
+			landed = r["session"] == "s-1" && r["event"] == "landed" && r["token"] == "0123456789abcdef"
+		case <-time.After(5 * time.Second):
+			t.Fatalf("serve never heard that the Send arrived (logs %s)", c.logs.String())
+		}
+	}
 }
 
 // One deliver event with two Sends queued pushes both: the channel claims

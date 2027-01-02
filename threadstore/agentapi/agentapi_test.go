@@ -163,7 +163,9 @@ func TestPresenceEmitsNoDeliver(t *testing.T) {
 }
 
 // Held and landed name the Send's token, turn_ended none; each reaches the
-// tool's ReportTx, and a reply reaches its ReplyTx, each 204.
+// tool's ReportTx, and a reply reaches its ReplyTx, each 204. One the tool
+// couldn't keep is never answered as kept: the agent would take its answer for
+// given.
 func TestReportsAndRepliesReachTheHooks(t *testing.T) {
 	f := newFx(t, false)
 	f.want("/api/agent/report", `{"session":"s1","event":"held","token":"tok"}`, 204)
@@ -177,6 +179,11 @@ func TestReportsAndRepliesReachTheHooks(t *testing.T) {
 	if fmt.Sprint(f.replies) != fmt.Sprint([]call{{session: "s1", ids: []int64{7, 8}, state: msgstate.Answered, text: "3 tests cut"}}) {
 		t.Fatalf("replies %v", f.replies)
 	}
+	f.err = errors.New("disk full")
+	f.want("/api/agent/report", `{"session":"s1","event":"landed","token":"tok"}`, 500)
+	f.want("/api/agent/reply", `{"session":"s1","ids":[7],"state":"answered","text":"x"}`, 500)
+	f.err = threadstore.Refused{Reason: "send 7: not delivered to s1"}
+	f.want("/api/agent/reply", `{"session":"s1","ids":[7],"state":"answered","text":"x"}`, 409)
 }
 
 func TestHeldAndLandedNeedTheSendsToken(t *testing.T) {
