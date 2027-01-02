@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,7 +117,19 @@ func TestAWaitingChangeOutlivesARestart(t *testing.T) {
 	wantWaiting(t, st, 1)
 }
 
-// A copy filled again from billet's snapshot keeps the changes that wait.
+// unsent is a network that carries every call but the sender's, until on.
+type unsent struct{ on atomic.Bool }
+
+func (u *unsent) RoundTrip(r *http.Request) (*http.Response, error) {
+	op := wire.StateOp(r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
+	if !u.on.Load() && (op == wire.OpWrite || strings.HasSuffix(r.URL.Path, "/"+string(wire.OpFilePut))) {
+		return nil, errors.New("no network")
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// A copy filled again from billet's snapshot keeps the changes that wait, a
+// file with its bytes too, and sends them on.
 func TestARefillKeepsAWaitingChange(t *testing.T) {
 	srv := storetest.NewServer(t, storetest.Delay(delay))
 	path := filepath.Join(t.TempDir(), "diazo.db")
@@ -125,6 +138,7 @@ func TestARefillKeepsAWaitingChange(t *testing.T) {
 	put(t, st, "b", `2`)
 	srv.Offline(true)
 	send(t, st, "w", `"waits"`, nil)
+	sendFile(t, st, "shots/w.png", "png")
 	_ = st.Close()
 	srv.Offline(false)
 	other := remote(t, srv)
@@ -143,7 +157,8 @@ func TestARefillKeepsAWaitingChange(t *testing.T) {
 		return nil
 	})
 
-	st = reopen(t, srv, path)
+	var net unsent // nothing that waits goes before the copy is filled again
+	st = reopenThrough(t, srv, path, &http.Client{Transport: &net})
 	ctx := context.Background()
 	wait(t, "the refilled copy", func() bool {
 		_, err := st.Get(ctx, key("b"))
@@ -152,6 +167,11 @@ func TestARefillKeepsAWaitingChange(t *testing.T) {
 	if it, err := st.Get(ctx, key("w")); err != nil || string(it.Data) != `"waits"` {
 		t.Fatalf("the waiting change after the refill = %+v, %v; want it shown", it, err)
 	}
+	wantFile(t, st, "shots/w.png", "png", 0)
+	wantWaiting(t, st, 2)
+	net.on.Store(true)
+	online(t, srv, st, "w", `"waits"`)
+	inBillet(t, srv, st, "shots/w.png", "png")
 }
 
 // online waits until billet holds sk with data, and the copy has nothing
@@ -224,21 +244,27 @@ func TestAChangeOnAWaitingChangesItemLands(t *testing.T) {
 	wantShows(t, st, "a", `2`, second.Seq)
 }
 
-// A change kept through a restart reaches billet from the reopened copy.
+// Changes kept through a restart reach billet from the reopened copy, in the
+// order they were made: one that changes what an earlier one wrote lands.
 func TestAReopenedCopysChangeReachesBillet(t *testing.T) {
 	srv := storetest.NewServer(t, storetest.Delay(delay))
 	path := filepath.Join(t.TempDir(), "diazo.db")
 	st := filled(t, srv, path)
 	srv.Offline(true)
-	p := send(t, st, "a", `1`, nil)
+	first := send(t, st, "a", `1`, &wire.Condition{Absent: true})
+	send(t, st, "b", `"other"`, nil)
+	p := send(t, st, "a", `2`, &wire.Condition{Seq: first.Seq})
 	time.Sleep(100 * time.Millisecond) // the sender tries, and fails
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	srv.Offline(false)
 	st = reopen(t, srv, path)
-	online(t, srv, st, "a", `1`)
-	wantShows(t, st, "a", `1`, p.Seq)
+	wantShows(t, st, "a", `2`, p.Seq)
+	wantWaiting(t, st, 3)
+	srv.Offline(false)
+	online(t, srv, st, "a", `2`)
+	online(t, srv, st, "b", `"other"`)
+	wantShows(t, st, "a", `2`, p.Seq)
 }
 
 // billet's answer coming before the change's echo ends the same.
@@ -353,7 +379,17 @@ func TestARefusedChangeIsHandedBack(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 	see()
-	first, second := <-got, <-got
+	next := func() handed {
+		t.Helper()
+		select {
+		case h := <-got:
+			return h
+		case <-time.After(5 * time.Second):
+			t.Fatal("the tool was never told of a refusal")
+			return handed{}
+		}
+	}
+	first, second := next(), next()
 	if first.r.Ref != a.Ref || !errors.Is(first.r.Err, store.ErrConditionFailed) || first.r.RestedOn != "" || first.k != "9" {
 		t.Fatalf("first refusal = %+v, want A's, refused by billet, handed once k is 9", first)
 	}
@@ -764,7 +800,8 @@ func TestAFileAndALaterPointerWriteGoInOrder(t *testing.T) {
 }
 
 // A file sent with its commit's answer lost is found in billet by its
-// hash, and not committed twice.
+// hash, and not committed twice; so is a record, which is not handed back as
+// refused for being there already.
 func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
 	srv := storetest.NewServer(t, storetest.Delay(delay))
 	l := &loseOne{op: wire.OpFileCommit, lost: true}
@@ -794,6 +831,22 @@ func TestAFileWithItsAnswerLostIsFound(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 	wantFile(t, st, "spec.md", "new", p.Seq)
+
+	l.mu.Lock()
+	l.op, l.lost = wire.OpWrite, false
+	l.mu.Unlock()
+	srv.ResetCalls()
+	p = send(t, st, "step", `1`, &wire.Condition{Absent: true})
+	online(t, srv, st, "step", `1`)
+	if n := srv.Calls()[wire.OpWrite]; n != 1 {
+		t.Fatalf("billet got %d writes, want the one whose answer was lost", n)
+	}
+	select {
+	case r := <-refused:
+		t.Fatalf("handed back %+v, a change billet has", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	wantShows(t, st, "step", `1`, p.Seq)
 }
 
 // A file waiting through a restart reaches billet from the reopened copy.

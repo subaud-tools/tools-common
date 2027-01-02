@@ -33,7 +33,13 @@ var fast = billet.StoreOptions{MinBackoff: 20 * time.Millisecond, MaxBackoff: 20
 // remote is the tool's store in workspace ws on srv, opened directly.
 func remote(t *testing.T, srv *storetest.Server) *billet.Store {
 	t.Helper()
-	st, err := billet.Open(billet.Machine(srv.URL, unsigned, nil), "ws", wire.Diazo, fast)
+	return remoteThrough(t, srv, nil)
+}
+
+// remoteThrough is remote with its calls through client.
+func remoteThrough(t *testing.T, srv *storetest.Server, client *http.Client) *billet.Store {
+	t.Helper()
+	st, err := billet.Open(billet.Machine(srv.URL, unsigned, client), "ws", wire.Diazo, fast)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +51,13 @@ func remote(t *testing.T, srv *storetest.Server) *billet.Store {
 // it to fill.
 func reopen(t *testing.T, srv *storetest.Server, path string) *localcopy.Store {
 	t.Helper()
-	st, err := localcopy.Open(context.Background(), path, wire.Diazo, remote(t, srv),
+	return reopenThrough(t, srv, path, nil)
+}
+
+// reopenThrough is reopen with the copy's calls through client.
+func reopenThrough(t *testing.T, srv *storetest.Server, path string, client *http.Client) *localcopy.Store {
+	t.Helper()
+	st, err := localcopy.Open(context.Background(), path, wire.Diazo, remoteThrough(t, srv, client),
 		local.Follow{Address: srv.URL, Workspace: "ws"},
 		localcopy.Options{Local: local.Options{Now: storetest.Clock(t).Now}, MinRetry: 20 * time.Millisecond, MaxRetry: 200 * time.Millisecond})
 	if err != nil {
