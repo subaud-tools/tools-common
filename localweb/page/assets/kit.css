@@ -467,9 +467,9 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-also-btn i, .kit-also-row i { width: 8px; height: 8px; border-radius: 50%; background: var(--kit-muted); flex: none; }
 .kit-also-btn[data-tone="you"] i, .kit-also-row[data-tone="you"] i { background: var(--kit-signal); }
 .kit-also-row[data-tone="working"] i { background: var(--kit-agent); }
-.kit-also-menu { display: flex; flex-direction: column; gap: 2px; padding: 6px; width: min(460px, 92vw); }
+.kit-also-menu { box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; width: min(472px, 92vw); max-height: calc(100dvh - 64px); overflow: hidden auto; overscroll-behavior: contain; }
 .kit-also-row {
-  display: grid; grid-template-columns: 8px 1fr; column-gap: 9px; row-gap: 2px; align-items: center; text-align: left;
+  flex: none; display: grid; grid-template-columns: 8px 1fr; column-gap: 9px; row-gap: 2px; align-items: center; text-align: left;
   font: var(--kit-size-control) var(--kit-sans); color: var(--kit-fg); background: transparent; border: 0; border-radius: var(--kit-radius-control); padding: 7px 9px; cursor: pointer;
 }
 .kit-also-row:hover, .kit-also-row:focus-visible { background: var(--kit-card); }
