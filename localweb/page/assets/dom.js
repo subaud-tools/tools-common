@@ -97,8 +97,9 @@ function alsoOpen() {
 }
 
 // tabIcon is the page's own tab icon (its link rel="icon"), drawn before the
-// name in the bar: decoration, so it has no words. With no such link there is
-// none, and one that doesn't load goes, so the name stands alone.
+// name in the bar: decoration, so it has no words. A page links one icon, for
+// light and dark alike: the first is taken. With no such link there is none,
+// and one that doesn't load goes, so the name stands alone.
 function tabIcon() {
   const link = document.querySelector('link[rel~="icon"][href]');
   return link && h('img', { alt: '', src: link.href, onerror: e => e.currentTarget.remove() });

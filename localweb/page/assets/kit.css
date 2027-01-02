@@ -469,14 +469,14 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-also-row[data-tone="working"] i { background: var(--kit-agent); }
 .kit-also-menu { box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; width: min(472px, 92vw); max-height: calc(100dvh - 64px); overflow: hidden auto; overscroll-behavior: contain; }
 .kit-also-row {
-  flex: none; display: grid; grid-template-columns: 8px 1fr; column-gap: 9px; row-gap: 2px; align-items: center; text-align: left;
+  flex: none; display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 9px; row-gap: 2px; align-items: center; text-align: left;
   font: var(--kit-size-control) var(--kit-sans); color: var(--kit-fg); background: transparent; border: 0; border-radius: var(--kit-radius-control); padding: 7px 9px; cursor: pointer;
 }
 .kit-also-row:hover, .kit-also-row:focus-visible { background: var(--kit-card); }
 .kit-also-name { grid-column: 2; font-weight: 600; overflow-wrap: anywhere; }
 .kit-also-row[aria-current="page"] { background: var(--kit-card); cursor: default; }
 .kit-also-here { margin-left: 8px; font: 11px var(--kit-mono); font-weight: 400; color: var(--kit-muted); border: 1px solid var(--kit-line); border-radius: var(--kit-radius-control); padding: 0 6px; }
-.kit-also-detail { grid-column: 2; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); }
+.kit-also-detail { grid-column: 2; font: var(--kit-size-meta) var(--kit-mono); color: var(--kit-muted); overflow-wrap: anywhere; }
 
 /* the band (dom.js band): the strip under the bar with the page's title.
    Measured from diazo's: 16px 24px padding on the panel ground over a
