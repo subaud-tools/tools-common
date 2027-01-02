@@ -230,7 +230,7 @@ export function sheet(o?: { title?: string; body?: Node | string; actions?: Butt
 
 export interface ConfirmHandle {
   el: HTMLElement;
-  /** Idempotent; closes it with run not called (or its result ignored). */
+  /** Idempotent; closes it with run not called (or its result ignored), also while run runs. */
   close(): void;
   /** Turns the action button off or on; it stays off while run runs. */
   setDisabled(disabled: boolean): void;
@@ -238,7 +238,9 @@ export interface ConfirmHandle {
 
 /** Where a question's focus starts: one that takes something away (danger) on Cancel, or in the field its body has, and it comes back there when it leaves the sheet, so an Enter pressed again by habit takes nothing away; any other on its action. */
 export function startsOn(tone: 'danger' | 'fill', hasField: boolean): 'action' | 'cancel' | 'field';
-/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus starts where startsOn says; Esc, backdrop or Cancel close it with nothing done; the action awaits run(): resolved closes, rejected shows the reason in `.kit-sheet-error` and enables the action again. */
+/** A question's action, one press at a time (confirm's): hold(true), run, then done; or once it failed hold(false) and failed with the reason. busy says it is on its way. */
+export function oneAnswer(o: { run(): unknown; hold(on: boolean): void; done(): void; failed(why: string): void }): { busy(): boolean; press(): Promise<void> };
+/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus starts where startsOn says; Esc, backdrop or Cancel close it with nothing done; the action awaits run(), and until it settles the question stays (both buttons off, Esc and backdrop do nothing): resolved closes, rejected shows the reason in `.kit-sheet-error` and turns the buttons on again. */
 export function confirm(o: { title: string; body?: Node | string; action: { label: string; tone: 'danger' | 'fill' }; run(): Promise<unknown>; disabled?: boolean }): ConfirmHandle;
 
 /** Whether any sheet is open (the keyboard layer suspends page keys while one is). */
@@ -575,6 +577,8 @@ export interface Button {
 export function button(b: Button): HTMLButtonElement;
 
 export function buttons(bs: Button[]): HTMLElement;
+/** Keeps the second press of a double press off btn, when btn came to stand where the first one landed: it runs nothing but ignored. On a touch screen a tap within half a second of since (performance.now() when btn came to stand there) is ignored too, as each of two quick taps can count as one. A key always presses. confirm's danger action and draftList's Discard have it. */
+export function notTwice(btn: HTMLElement, o: { since(): number; ignored?(): void }): void;
 
 /** A colour-edged card, `--kit-pad-y` by `--kit-pad-x` padding (14px by 16px). With stack, its body (div.kit-card-body.kit-stack) puts `--kit-gap` (12px) between its parts, gives its parts no margins and its card lines no padding of their own (a line's rule sits in the middle of the gap), and leaves no gap for a hidden part. end is a small control at the right of the head (a compact joinedSwitch). sticky 'top' keeps the card in view while a long page scrolls under it, at most 45% of the window high; stickyActions keeps its buttons in view at the foot of a card longer than the window. */
 export function card(o: { end?: Node; sticky?: 'top'; stickyActions?: boolean; edge?: 'signal' | 'agent' | 'wait'; head?: string; body?: Node | string | Array<Node | string>; actions?: Button[]; stack?: boolean }): HTMLElement;

@@ -12,7 +12,7 @@
 // that element is the only part that scrolls, so the head, the rest of the
 // body and the button row stay in view.
 
-import { h, buttons } from './dom.js';
+import { h, buttons, notTwice } from './dom.js';
 
 const stack = [];
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -139,64 +139,91 @@ export function startsOn(tone, hasField) {
   return hasField ? 'field' : 'cancel';
 }
 
+// oneAnswer runs a question's action, one press at a time. hold(true) comes
+// before run() and hold(false) once it failed, then failed(why); done() when it
+// worked. busy() says it is on its way.
+export function oneAnswer({ run, hold, done, failed }) {
+  let busy = false;
+  return {
+    busy: () => busy,
+    async press() {
+      if (busy) return;
+      busy = true;
+      hold(true);
+      try {
+        await run();
+        done();
+      } catch (e) {
+        busy = false;
+        hold(false);
+        failed((e && e.message) || String(e));
+      }
+    },
+  };
+}
+
 // confirm asks one question in a sheet: o.title asks it, o.body (text or a
 // node) says what it does, then the action (o.action.label, tone 'danger' or
 // 'fill') and Cancel. Focus starts where startsOn says. Esc, the backdrop or Cancel
 // close it with nothing done: no test says so, so try the three when you change
-// this (`just demo`), and with danger Enter twice, a double press where the
-// action will stand, and the focus pulled out. Pressing the action disables it and awaits
-// o.run(): resolved closes the sheet; rejected shows the reason in the error
-// spot and enables the action again. o.disabled and setDisabled(bool) turn
-// the action off and on (it stays off while run runs).
+// this (`just demo`), before the action and while it runs, and with danger Enter
+// twice, a double press where the action will stand, and the focus pulled out.
+// Pressing the action awaits o.run(), and until it settles the question stays:
+// both buttons are off, and Esc and the backdrop do nothing (close() still
+// closes it). Resolved closes the sheet; rejected shows the reason in the error
+// spot and turns them on again. o.disabled and setDisabled(bool) turn the
+// action off and on (it stays off while run runs).
 export function confirm(o) {
-  let off = !!o.disabled, busy = false;
-  const tone = o.action.tone === 'danger' ? { danger: true } : { fill: true };
+  let off = !!o.disabled;
+  const danger = o.action.tone === 'danger';
+  const tone = danger ? { danger: true } : { fill: true };
   // The body's first field, for a question that has one to fill in.
   const field = el => [...el.querySelectorAll(FIELD)].find(n => n.checkVisibility() && !n.matches(':disabled'));
   const safe = el => (startsOn(o.action.tone, !!field(el)) === 'field' ? field(el) : el.querySelectorAll(':scope > .kit-btns > .kit-btn')[1]);
-  const danger = o.action.tone === 'danger';
+  const answer = oneAnswer({
+    run: () => o.run(),
+    hold(on) {
+      const at = document.activeElement;
+      // A button that is turned off loses the focus: the sheet keeps it.
+      if (on && (at === btn || at === cancel)) s.el.focus();
+      btn.disabled = on || off;
+      cancel.disabled = on;
+      if (on) s.error();
+    },
+    done: () => s.close(),
+    failed(why) {
+      s.error(why);
+      if (off || !s.el.isConnected) return;
+      const at = document.activeElement;
+      if (at === s.el || !s.el.contains(at)) (danger ? safe(s.el) : btn).focus();
+    },
+  });
   const s = sheet({
     title: o.title,
     body: o.body,
     start: danger ? safe : undefined,
-    actions: [{ label: o.action.label, ...tone, disabled: off, run: go }, { label: 'Cancel', run: () => s.close() }],
+    canDismiss() {
+      if (!answer.busy()) return true;
+      // A press on the backdrop took the focus out.
+      if (!s.el.contains(document.activeElement)) s.el.focus();
+      return false;
+    },
+    actions: [{ label: o.action.label, ...tone, disabled: off, run: () => off || answer.press() }, { label: 'Cancel', run: () => s.close() }],
   });
-  const btn = s.el.querySelector('.kit-btns .kit-btn');
+  const opened = performance.now();
+  const [btn, cancel] = s.el.querySelectorAll(':scope > .kit-btns > .kit-btn');
   if (!off && !danger) btn.focus();
   // The second press of a double press on what opened a question can land on
-  // its action, where that now stands: it must not answer. The first press of
-  // one on the action itself does.
-  if (danger) {
-    btn.addEventListener('click', e => {
-      if (e.detail > 1) e.stopImmediatePropagation();
-    }, true);
-  }
-
-  async function go() {
-    if (off || busy) return;
-    busy = true;
-    btn.disabled = true;
-    s.error();
-    try {
-      await o.run();
-      s.close();
-    } catch (e) {
-      s.error((e && e.message) || String(e));
-      busy = false;
-      btn.disabled = off;
-      if (off || !s.el.isConnected) return;
-      const at = document.activeElement;
-      if (danger && (at === btn || !s.el.contains(at))) safe(s.el).focus();
-      else if (!s.el.contains(at)) btn.focus();
-    }
-  }
+  // its action, where that now stands: it must not answer, nor leave the focus
+  // there for an Enter. The first press of one on the action itself does.
+  if (danger) notTwice(btn, { since: () => opened, ignored: () => safe(s.el).focus() });
 
   return {
     el: s.el,
     close: () => s.close(),
     setDisabled(v) {
       off = !!v;
-      if (!busy) btn.disabled = off;
+      if (!answer.busy()) btn.disabled = off;
     },
   };
 }

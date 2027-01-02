@@ -4,7 +4,10 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
-## Unreleased
+## 0.231.0
+
+### Added
+- Page kit: `oneAnswer` and `notTwice`, the rules by which a question holds while its action runs and a button ignores the second press of a double press, each apart from what draws it.
 
 ### Changed
 
@@ -14,6 +17,10 @@ tags and PRs.
 - Page kit, `spotlight`: while the control a walk's step names is in a closed menu, the note says to open that menu first, by the name it shows ("Open Configured, then press Update."). It said "Press Update." beside a menu named Configured, and kempt's own Update button updates the device. Once the menu is open, the words are the step's own, as before. Tools need no change.
 - Page kit, `spotlight`: the note's place no longer counts words hidden under an open side column. On a narrow cast page with its list open, "Press Sessions." lay on the buttons beside it while the corner below was free.
 - `pageserve`: when a tool's serve ends before it started, the error of `Process.Start` and `Ensure` also carries the last lines that start logged, five at most, on the same line after the log's path. An agent's tool said only where the log is, so "casebook is not initialized on this device" stayed in it. Tools need no change.
+- Page kit, `confirm`: a question holds while its action runs. Cancel is off, and Esc and a press outside do nothing, until it is done or refused; the caller's own `close()` still closes it. Before, they closed it, the action still happened, and a refusal was said nowhere: in billet a workspace was deleted after Cancel. After a refusal they are on again, with the reason shown. A `run` that never settles now keeps its question open, so give a call that can hang a time limit. Tools need no other change.
+- Page kit, `confirm` with tone `danger`: when it ignores the second press of a double press, the focus goes back to Cancel, or to its field. It stayed on the red button, so an Enter after that answered. On a touch screen it also ignores a tap within half a second of opening, as each of two quick taps can count as one.
+- Page kit, `draftList`: a double press on one draft's Discard no longer discards the next one too, which moved up under the pointer. On a touch screen a tap within half a second of a row going is ignored.
+- Page kit, `sortedList` with columns: a folded group hides its rows, on a phone too. They stayed in view.
 
 ## 0.230.0
 
