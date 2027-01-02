@@ -604,8 +604,9 @@ function barMore(groups) {
   return { el, button, dot, close: () => pop.close(), get open() { return pop.open; } };
 }
 
-// band is the strip under the bar with the page's title, one height (104px)
-// at every width. Its places, the same on every page: on the title line, the
+// band is the strip under the bar with the page's title, 104px high at
+// every width; only badges under the title that wrap on a phone add a line.
+// Its places, the same on every page: on the title line, the
 // title, beside (a state pill, a size, an email), fold (beside nodes that move
 // into the band's ⋯ on a phone), then at the line's right end end (the page's
 // actions), search (a field: { placeholder, value, onInput }) and the one ⋯;

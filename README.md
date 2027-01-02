@@ -12,7 +12,7 @@ shell built on `channelmcp`, `harness`, `localweb` and `skills`, and
 `splitpage`, built on `localweb` and `pageserve`; `localweb`
 imports only the root, and `localweb/page` imports nothing from the module.
 
-A tool's server and page follow [`PAGE-STANDARD.md`](PAGE-STANDARD.md): each rule, the part that delivers it, and where each server stands.
+A tool's server and page follow [`PAGE-STANDARD.md`](PAGE-STANDARD.md): each rule and the part that delivers it.
 
 | Import | What |
 |---|---|
