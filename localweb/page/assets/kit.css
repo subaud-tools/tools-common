@@ -1290,7 +1290,7 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 @media (pointer: coarse) {
   .kit-col-toggle::before { content: ""; position: absolute; top: -9px; bottom: -12px; left: -10.5px; right: -10.5px; }
   .kit-tree .kit-tree-tw:not(:empty)::before { inset: -10px; }
-  .kit-col.kit-collapsed,
+  .kit-app:not(.kit-narrow, .kit-two) > .kit-col.kit-collapsed,
   .kit-narrow:not(.kit-narrow-left) > .kit-left-col, .kit-narrow:not(.kit-narrow-right) > .kit-right-col { width: 44px; }
   .kit-app:not(.kit-narrow, .kit-two) > .kit-col.kit-collapsed,
   .kit-narrow:not(.kit-narrow-left) > .kit-left-col, .kit-narrow:not(.kit-narrow-right) > .kit-right-col,
