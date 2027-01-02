@@ -1,6 +1,6 @@
 // A record file's entry: the demo's Record drawn from the data the file
 // carries, with no server. build/record-bundle.mjs bundles it with the kit
-// inlined; build_test.go writes the file and opens it from disk.
+// inlined (build_test.go does).
 import { bar, embeddedData, initTheme } from '/_kit/kit.js';
 import { demoRecord } from './record.js';
 

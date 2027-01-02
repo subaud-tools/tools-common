@@ -120,7 +120,8 @@ export function sheet(o = {}) {
 // confirm asks one question in a sheet: o.title asks it, o.body (text or a
 // node) says what it does, then the action (o.action.label, tone 'danger' or
 // 'fill') and Cancel. Focus starts on the action. Esc, the backdrop or Cancel
-// close it with nothing done. Pressing the action disables it and awaits
+// close it with nothing done: no test says so, so try the three when you change
+// this (`just demo`). Pressing the action disables it and awaits
 // o.run(): resolved closes the sheet; rejected shows the reason in the error
 // spot and enables the action again. o.disabled and setDisabled(bool) turn
 // the action off and on (it stays off while run runs).

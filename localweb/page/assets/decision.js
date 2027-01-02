@@ -7,7 +7,7 @@
 // drawn as it is, so a caller can keep plain text.
 import { answerBar } from './answers.js';
 import { buttons, fold, h } from './dom.js';
-import { renderMarkdown } from './prose.js';
+import { renderMarkdown, safeHref } from './prose.js';
 
 // text is v as a block: markdown in a div.kit-md for a string, a Node in a
 // <tag>. null for nothing.
@@ -35,9 +35,6 @@ function led(lead, v) {
   el.prepend(h('p', null, lead));
   return el;
 }
-
-// A url an entry may link to: the web or a fragment, as renderMarkdown's links.
-const safeHref = s => /^(https?:\/\/|#)/i.test(s);
 
 // An address in a source: http(s):// and what follows up to a space, less any
 // trailing , ; . ) ] (they stay words).

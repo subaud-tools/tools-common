@@ -64,6 +64,22 @@ test('live updates stop for good once the page is signed out', async () => {
   assert.deepEqual([timers.pending.size, es.made.length], [0, 1]);
 });
 
+test('a 401 that lands after the stream came back still signs the page out', async () => {
+  const { f, timers, es, statuses } = liveOn(place());
+  es.last().emitError();
+  f.queue.push(f.json({ cursor: '1', events: [] }));
+  timers.tick();
+  await flush();
+  let release;
+  f.queue.push(() => new Promise(r => { release = r; }));
+  timers.tick();
+  es.last().emitOpen();
+  release(new Response('token required', { status: 401 }));
+  await flush();
+  assert.equal(statuses.at(-1), 'stale');
+  assert.ok(es.made.every(e => e.closed));
+});
+
 test('only a web address counts as billet\'s sign-in page', () => {
   const header = v => signInHeader(new Response('', { headers: v ? { 'X-Billet-Signin': v } : {} }));
   assert.equal(header(HOME), HOME);

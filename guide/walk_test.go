@@ -113,8 +113,8 @@ func TestWalksAreCastDiazoGalleyKempt(t *testing.T) {
 		if !writing && s.Prepare != "" && !strings.HasSuffix(s.Prepare, " If it asks you something on the left, answer it there.") {
 			t.Errorf("%s: its preparing note doesn't say where to answer: %q", s.Target, s.Prepare)
 		}
-		// A note has no scrollbar: spotlight.test.js draws notes this long and
-		// holds them to the split page's half of a 1280 by 800 window.
+		// A note has no scrollbar: this long it still fits the split page's half of
+		// a 1280 by 800 window, which is looked at by hand.
 		if n := len([]rune(s.Title + s.Note)); n > 180 || len([]rune(s.Prepare)) > 180 || len([]rune(got.Title+got.Note)) > 180 {
 			t.Errorf("%s: a note is longer than 180 characters", s.Target)
 		}
