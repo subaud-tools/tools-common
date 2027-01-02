@@ -188,8 +188,12 @@ func TestOlder(t *testing.T) {
 
 // A real receipt and its signature, as published for kempt 0.119.3 by the
 // release key in AWS KMS: the shipped constants verify it. If this fails, the
-// release key constant is wrong and no installed tool could update.
+// release key constant is wrong and no installed tool could update. Two keys
+// are trusted, this one and the backup key, and no third.
 func TestTheShippedReleaseKeyVerifiesAPublishedReceipt(t *testing.T) {
+	if len(trusted) != 2 {
+		t.Fatalf("%d keys are trusted, want the release key and the backup key alone", len(trusted))
+	}
 	receipt := []byte(`{"tool":"kempt","version":"0.119.3","file":"kempt_linux_amd64.tar.gz","sha256":"eb17bfa34241242837cedd42fe615f39610fb881296ac0e365dea3a647b33af8"}` + "\n")
 	sig := []byte("zpywoOt9udgZUBnD4huz7ipnWwdYVHGqIlPLkxYEm2wW4INrXGMKuynrRzNq7BGsHqJy+DrrwBOCmJZi4xVPCQ==\n")
 	if err := Verify(receipt, sig); err != nil {

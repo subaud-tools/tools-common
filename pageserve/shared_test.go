@@ -35,18 +35,18 @@ func shortDir(t *testing.T) string {
 // own and returns the socket's path.
 func startShared(t *testing.T, f *fakeServe, spec Spec) string {
 	t.Helper()
-	sock := filepath.Join(shortDir(t), "channel.sock")
-	ln, err := net.Listen("unix", sock)
+	t.Setenv("CULL_HOME", shortDir(t))
+	log := &syncBuf{}
+	s := SharedChannel{Tool: spec.Tool, Run: Commands{Spec: spec}.runSession(f.client(), log), Log: log}
+	ln, err := s.Listen()
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := &syncBuf{}
-	s := SharedChannel{Tool: spec.Tool, Run: Commands{Spec: spec}.runSession(f.client(), log), Log: log}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { _ = s.Serve(ctx, ln); close(done) }()
 	t.Cleanup(func() { cancel(); _ = ln.Close(); <-done })
-	return sock
+	return s.Socket()
 }
 
 // dialShared connects to the shared channel at sock as the session hello
@@ -71,7 +71,7 @@ func dialShared(t *testing.T, sock string, hello Hello) *mcpClient {
 // The shared channel runs one Channel per connection, each with the identity
 // its hello names: two sessions on one shared channel each get only the Sends
 // claimed for their own session, and a tool call on each sees its own folder
-// and session.
+// and session. Nobody else on the computer can connect to it.
 func TestTwoSessionsOnOneSharedChannelEachGetTheirOwn(t *testing.T) {
 	f := newFakeServe(t)
 	bySession := map[string][]map[string]any{}
@@ -96,6 +96,9 @@ func TestTwoSessionsOnOneSharedChannelEachGetTheirOwn(t *testing.T) {
 		return ch.ID.Session + " " + root, err
 	}
 	sock := startShared(t, f, spec)
+	if st, err := os.Stat(sock); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("the sessions' socket: %v %v, want 0600", st.Mode().Perm(), err)
+	}
 	rootA, rootB := shortDir(t), shortDir(t)
 	a := dialShared(t, sock, Hello{Session: "s-a", CWD: rootA, Harness: "pi", PID: 11})
 	b := dialShared(t, sock, Hello{Session: "s-b", CWD: rootB, Harness: "pi", PID: 11})

@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,7 +32,21 @@ func builtBinary(t *testing.T) string {
 	return bin
 }
 
+// The requirement names an Apple Developer ID and the family's team: dropping
+// either would take anyone's. No binary signed by another team is at hand to
+// refuse, so the requirement's own terms are read.
 func TestCheckSignerRefusesAnAdHocSignedBinary(t *testing.T) {
+	terms := strings.Split(signerRequirement, " and ")
+	for _, want := range []string{
+		"anchor apple generic",
+		"certificate 1[field.1.2.840.113635.100.6.2.6] exists",
+		"certificate leaf[field.1.2.840.113635.100.6.1.13] exists",
+		`certificate leaf[subject.OU] = "9JA73SU683"`,
+	} {
+		if !slices.Contains(terms, want) {
+			t.Errorf("the requirement %q lacks %q: another signer's binary would pass", signerRequirement, want)
+		}
+	}
 	if err := CheckSigner(builtBinary(t)); err == nil || err.Error() != "the binary is not signed by the subaud tools' Apple Developer ID" {
 		t.Fatalf("err = %v", err)
 	}

@@ -54,7 +54,8 @@ func filesServer(t *testing.T, files map[string][]byte) *httptest.Server {
 
 // Every case offers kempt a release and says what update must do with it.
 // After a refusal the binary on disk is what it was and nothing is left
-// beside it.
+// beside it. Each release is offered both ways a tool takes one: latest from
+// an open site, and early through a gated site's signed links.
 func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 	_, stranger, _ := ed25519.GenerateKey(nil)
 	asset := assetName("kempt")
@@ -111,7 +112,7 @@ func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 		{what: "a binary the signer check refuses", signer: refuseSigner,
 			want: "update refused: the binary is not signed by the subaud tools' Apple Developer ID"},
 	} {
-		t.Run(c.what, func(t *testing.T) {
+		offered := func(t *testing.T, pointer string) {
 			installed, latest, file, key := c.installed, c.latest, c.file, c.key
 			if installed == "" {
 				installed = "0.1.0"
@@ -134,11 +135,11 @@ func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 			}
 			base := "/dl/kempt/" + latest + "/" + asset
 			files := map[string][]byte{
-				"/dl/kempt/latest":    []byte(latest + "\n"),
-				base:                  file,
-				base + ".sha256":      []byte(sidecarFor("kempt", file)),
-				base + ".receipt":     rcpt,
-				base + ".receipt.sig": signReceipt(key, rcpt),
+				"/dl/kempt/" + pointer: []byte(latest + "\n"),
+				base:                   file,
+				base + ".sha256":       []byte(sidecarFor("kempt", file)),
+				base + ".receipt":      rcpt,
+				base + ".receipt.sig":  signReceipt(key, rcpt),
 			}
 			if c.absent != "" {
 				delete(files, base+c.absent)
@@ -149,12 +150,28 @@ func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 			if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			// A tool that is running has its file open: an update puts a new file
+			// in its place and never writes into the one in use.
+			running, err := os.Open(exe)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = running.Close() }()
 			a := newUpdateApp(t, srv, installed, exe)
+			if pointer == "early" {
+				links, _ := linksServer(t, srv, "kempt", http.StatusOK)
+				a = gatedApp(t, true, links, true, exe)
+				a.version.Number = installed
+			}
 			if c.signer != nil {
 				a.checkSigner = c.signer
 			}
 
-			updated, _, err := a.SelfUpdate(io.Discard, io.Discard)
+			updated, _, err := a.SelfUpdateFrom(pointer, io.Discard, io.Discard)
+
+			if b, _ := io.ReadAll(running); string(b) != "old" {
+				t.Errorf("the file the running tool has open now reads %q", b)
+			}
 
 			onDisk, _ := os.ReadFile(exe)
 			entries, _ := os.ReadDir(dir)
@@ -177,7 +194,9 @@ func TestUpdateInstallsOnlyWhatItsReceiptCovers(t *testing.T) {
 			if updated || string(onDisk) != "old" {
 				t.Fatalf("updated %v, on disk %q: a refusal must leave the binary", updated, onDisk)
 			}
-		})
+		}
+		t.Run(c.what, func(t *testing.T) { offered(t, "latest") })
+		t.Run(c.what+", early on a gated site", func(t *testing.T) { offered(t, "early") })
 	}
 }
 

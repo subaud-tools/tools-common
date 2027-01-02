@@ -56,11 +56,29 @@ func do(t *testing.T, s *Server, method, path string, mut func(*http.Request)) r
 	return result{Status: resp.StatusCode, Header: resp.Header, Cookies: resp.Cookies(), Body: string(b)}
 }
 
+// Whichever way the port is chosen (free, the one remembered, one asked for),
+// only this computer can reach the page.
 func TestBindsLoopbackOnly(t *testing.T) {
-	s, _ := start(t, 0)
-	host, _, _ := net.SplitHostPort(s.Addr())
-	if host != "127.0.0.1" || !strings.HasPrefix(s.URL, "http://127.0.0.1:") || !strings.Contains(s.URL, "?t="+s.Token) {
-		t.Fatalf("addr %s url %s", s.Addr(), s.URL)
+	free, err := FreePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, c := range []struct {
+		what string
+		port int
+	}{{"a free port", 0}, {"the remembered port", 0}, {"a port asked for", free}} {
+		ctx, cancel := context.WithCancel(context.Background())
+		s, err := Start(ctx, Config{Tool: "lwtest", Port: c.port})
+		if err != nil {
+			t.Fatalf("%s: %v", c.what, err)
+		}
+		host, _, _ := net.SplitHostPort(s.Addr())
+		if host != "127.0.0.1" || !strings.HasPrefix(s.URL, "http://127.0.0.1:") || !strings.Contains(s.URL, "?t="+s.Token) {
+			t.Errorf("%s: addr %s url %s", c.what, s.Addr(), s.URL)
+		}
+		cancel()
+		_ = s.Wait()
 	}
 }
 
@@ -72,10 +90,35 @@ func TestServesAssetsWithoutToken(t *testing.T) {
 	}
 }
 
+// Reading and writing both need the token, this server's own, and the page's
+// own address: a site that points its name at this computer gets nothing even
+// with the token.
 func TestAPIRequiresToken(t *testing.T) {
 	s, _ := start(t, 0)
-	if r := do(t, s, "GET", "/api/x", nil); r.Status != 401 {
-		t.Fatalf("no token: %d", r.Status)
+	wrong := strings.Repeat("0", len(s.Token))
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		for what, mut := range map[string]func(*http.Request){
+			"no token":       nil,
+			"a wrong token":  func(q *http.Request) { q.Header.Set(TokenHeader, wrong) },
+			"a wrong cookie": func(q *http.Request) { q.AddCookie(&http.Cookie{Name: s.cookieName(), Value: wrong}) },
+			"the token in the address": func(q *http.Request) {
+				if method != "GET" { // a GET with it is the page's first load
+					q.URL.RawQuery = "t=" + s.Token
+				}
+			},
+		} {
+			if r := do(t, s, method, "/api/x", mut); r.Status != 401 || strings.Contains(r.Body, "api:") {
+				t.Errorf("%s with %s: %d %q, want 401", method, what, r.Status, r.Body)
+			}
+		}
+		r := do(t, s, method, "/api/x", func(q *http.Request) {
+			q.Host = "evil.example:" + port(t, s)
+			q.Header.Set(TokenHeader, s.Token)
+			q.AddCookie(&http.Cookie{Name: s.cookieName(), Value: s.Token})
+		})
+		if r.Status != 403 || strings.Contains(r.Body, "api:") {
+			t.Errorf("%s under another site's name: %d %q, want 403", method, r.Status, r.Body)
+		}
 	}
 	r := do(t, s, "POST", "/api/x", func(q *http.Request) { q.Header.Set(TokenHeader, s.Token) })
 	if r.Status != 200 || r.Body != "api:POST" {
@@ -162,15 +205,18 @@ func TestTwoServesOnOneHostKeepTheirOwnSignIn(t *testing.T) {
 func TestCookieAuthNeedsSameOriginForWrites(t *testing.T) {
 	s, _ := start(t, 0)
 	withCookie := func(q *http.Request) { q.AddCookie(&http.Cookie{Name: "lwtest_token_" + port(t, s), Value: s.Token}) }
-	if r := do(t, s, "GET", "/api/x", withCookie); r.Status != 200 {
-		t.Fatalf("cookie GET: %d", r.Status)
-	}
-	if r := do(t, s, "POST", "/api/x", withCookie); r.Status != 403 {
-		t.Fatalf("cookie POST without Origin: %d", r.Status)
-	}
 	bad := func(q *http.Request) { withCookie(q); q.Header.Set("Origin", "http://evil.example") }
-	if r := do(t, s, "POST", "/api/x", bad); r.Status != 403 {
-		t.Fatalf("cross-origin POST: %d", r.Status)
+	// A browser hands another site no answer that doesn't name it.
+	if r := do(t, s, "GET", "/api/x", bad); r.Status != 200 || r.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("cookie GET: %d, open to %q", r.Status, r.Header.Get("Access-Control-Allow-Origin"))
+	}
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
+		if r := do(t, s, method, "/api/x", withCookie); r.Status != 403 {
+			t.Errorf("cookie %s without Origin: %d", method, r.Status)
+		}
+		if r := do(t, s, method, "/api/x", bad); r.Status != 403 {
+			t.Errorf("cross-origin %s: %d", method, r.Status)
+		}
 	}
 	good := func(q *http.Request) { withCookie(q); q.Header.Set("Origin", "http://"+s.Addr()) }
 	if r := do(t, s, "POST", "/api/x", good); r.Status != 200 {
@@ -421,9 +467,16 @@ func TestSignInRefusesAnotherOrigin(t *testing.T) {
 	}
 }
 
+// The page it opens carries the token: another site can't ask for one, and
+// none is opened anywhere but on this server.
 func TestSignInRefusesAPageOffThisServer(t *testing.T) {
 	var o opener
 	s := startWithOpener(t, o.open)
+	for _, origin := range []string{"", "http://evil.example", "http://localhost:" + port(t, s), "https://" + s.Addr(), "null"} {
+		if r := signin(t, s, "POST", origin, `{"page":"/"}`); r.Status != http.StatusForbidden {
+			t.Errorf("origin %q: status %d", origin, r.Status)
+		}
+	}
 	for _, body := range []string{`{"page":"p/3"}`, `{"page":"//evil.example/"}`, `{"page":"/\\evil.example"}`, `{"page":""}`, `{"page":"http://evil.example/"}`, `{"page":"/%2Fevil.example/"}`, `{"page":"/%5Cevil.example"}`, `{"page":"/a/%5Cb"}`, `not json`, ``} {
 		if r := signin(t, s, "POST", "http://"+s.Addr(), body); r.Status != http.StatusBadRequest {
 			t.Errorf("body %q: status %d", body, r.Status)
