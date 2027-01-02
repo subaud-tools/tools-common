@@ -43,7 +43,7 @@ tool: galley
 target: share
 after: Pass it on.
 after_note: Save it, or copy it to send to somebody.
-look: Share at the bottom of the document, beside the time you approved it
+look: Share at the top of the page, at the right end of the line with the document's name
 agent: Nothing: wait for the learner's click.
 prepare: Your agent hears that you approved. If it asks you something on the left, answer it there.
 
