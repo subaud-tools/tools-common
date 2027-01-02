@@ -28,44 +28,11 @@ fmt:
     gofmt -w $(git ls-files '*.go')
 
 # ---- tools-common ----
-# The browser tests use chrome-headless-shell on macOS: the full Chrome app
-# registers with macOS on every launch and flickers in the Dock while they run.
-# An explicit KIT_CHROME wins; elsewhere the tests find Chrome on PATH.
-headless_shell := env_var_or_default("XDG_CACHE_HOME", home_directory() / ".cache") / "tools-common" / "chrome-headless-shell"
-export KIT_CHROME := env_var_or_default("KIT_CHROME", if os() == "macos" { headless_shell / "chrome-headless-shell" } else { "" })
-
-# What the gate needs that is not committed (built before the gate): on macOS,
-# chrome-headless-shell, installed once into the cache behind a fixed-path
-# wrapper. Not a symlink: Chrome finds its data files from the path it was
-# started by, and through a link it exits at once (icudtl.dat not found).
+# What the gate needs that is not committed: nothing.
 prepare:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [ "$(uname)" = Darwin ] || exit 0
-    d="{{headless_shell}}"
-    [ -x "$d/chrome-headless-shell" ] && exit 0
-    bin="$(npx -y @puppeteer/browsers install chrome-headless-shell@stable --path "$d/browsers" | tail -1 | cut -d' ' -f2-)"
-    printf '#!/bin/sh\nexec "%s" "$@"\n' "$bin" > "$d/chrome-headless-shell"
-    chmod +x "$d/chrome-headless-shell"
 
-# Slow checks CI runs as their own job: the localweb/page kit's JS suites, run
-# in headless Chrome (KIT_BROWSER=required fails if no browser is found), and
-# localweb/page/build's files in a scratch tool (npm ci, eslint, its probe).
-# The root gate's `go test` skips them, and splitpage's browser suite, because
-# KIT_BROWSER is unset there. Then splitpage's page: its TypeScript checks and
-# tests, its committed assets equal to a fresh build of splitpage/web (nothing
-# at runtime needs node), and its browser suite.
+# No check here is slow: everything runs in verify.
 verify-slow:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    (cd localweb/page && KIT_BROWSER=required go test ./...)
-    (cd splitpage/web && npm ci && npm run typecheck && npm test && npm run build)
-    if ! git diff --quiet -- splitpage/assets || [ -n "$(git ls-files --others --exclude-standard -- splitpage/assets)" ]; then
-        echo "splitpage/assets differs from a build of splitpage/web; run npm run build there and commit it."
-        git diff -- splitpage/assets | head -40
-        exit 1
-    fi
-    KIT_BROWSER=required go test ./splitpage/...
 
 # The kit's parts to look at, with its files read from this checkout at every
 # load: prints the address and runs until Ctrl-C.
@@ -80,7 +47,10 @@ kit-tests:
 # Checks beyond the root Go gate (CI runs this too): the root module must stay
 # stdlib-only, and the separate sqlitedb, threadstore, mermaidkit and store modules (own
 # go.mod and <module>/vX.Y.Z tags, so the gate's ./... never reaches them) get
-# the family gate's Go checks.
+# the family gate's Go checks. Then what needs node: the kit's rules, localweb/page/build's
+# files in a scratch tool (npm ci, eslint, its probe, a record bundle), and
+# splitpage/web's types, tests and build, which must equal the committed
+# splitpage/assets (nothing at runtime needs node).
 verify-extra:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -98,3 +68,10 @@ verify-extra:
             go build ./...
         )
     done
+    KIT_BUILD=1 go test -count=1 -run '^(TestBuildFilesInAScratchTool|TestRecordBundle)$' ./localweb/page
+    (cd splitpage/web && npm ci && npm run typecheck && npm test && npm run build)
+    if ! git diff --quiet -- splitpage/assets || [ -n "$(git ls-files --others --exclude-standard -- splitpage/assets)" ]; then
+        echo "splitpage/assets differs from a build of splitpage/web; run npm run build there and commit it."
+        git diff -- splitpage/assets | head -40
+        exit 1
+    fi

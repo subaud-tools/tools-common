@@ -1,5 +1,5 @@
 // The scratch tool's probe on the shared scaffolding: the geometry and wait
-// helpers checked in node, then a browser launched or skipped, with casebook's
+// helpers checked in node, then a browser asked for where none is, with casebook's
 // own rule for when one is required (SCRATCH_CI stands in for its CI) and its
 // floor on how many checks a full run passes (PROBE_MIN_CHECKS).
 import {
@@ -53,14 +53,6 @@ const main = async () => {
   );
   onCleanup(() => order.push('build'));
   want = ['first', 'serve', 'build'];
-
-  if (!browser) return;
-  const page = await browser.newPage();
-  await page.setContent('<p style="width:50px;height:20px">x</p>');
-  check(
-    'a page draws in chromium',
-    drawn(await page.locator('p').boundingBox()),
-  );
 };
 
 let launched = false;

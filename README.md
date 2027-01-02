@@ -321,10 +321,10 @@ esbuild app.ts --bundle --format=esm --external:/_kit/*
     "paths": { "/_kit/kit.js": ["<dir>/localweb/page/assets/kit.d.ts"] } } }
 ```
 
-The kit's JS tests run in headless Chrome from `go test`, only when
-`KIT_BROWSER` is set (`just verify-slow` and CI's browser job set
-`KIT_BROWSER=required`, where a missing Chrome fails); the gate's `go test`
-skips them. `KIT_CHROME` names a binary.
+`just kit-tests` (part of `just verify`) tests the kit's rules about a person's
+words, secrets, sign-in and questions before deleting in node, with no page:
+`localweb/page/testdata/*.test.mjs`. How a page looks, and typing, focus and
+presses on it, are checked by hand: `just demo` serves the kit's parts.
 `localweb/page/demo/` rebuilds the approved casebook mock and a cull-shaped page
 for visual review.
 

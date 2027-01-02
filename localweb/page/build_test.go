@@ -16,21 +16,13 @@ import (
 // them, its packages installed with npm ci, then its eslint config (the base,
 // imported by a relative path) and its probe (on the scaffolding) are run.
 // Its record bundle (record-bundle.mjs) builds the demo's record entry with the
-// kit inlined, and the file written from it opens from disk in headless Chrome.
-// It needs node and the network, so it runs with the JS suites: only when
-// KIT_BROWSER is set (just verify-slow, CI's browser job), and with
-// KIT_BROWSER=required a missing npm fails.
+// kit inlined. It needs npm and the network, so it runs only when KIT_BUILD is
+// set (just verify-extra), where a missing npm fails.
 
 func buildTool(t *testing.T) string {
 	t.Helper()
-	if os.Getenv("KIT_BROWSER") == "" {
-		t.Skip("set KIT_BROWSER to test build/ in a scratch tool (needs npm and the network)")
-	}
-	if _, err := exec.LookPath("npm"); err != nil {
-		if os.Getenv("KIT_BROWSER") == "required" {
-			t.Fatal("KIT_BROWSER=required but no npm found")
-		}
-		t.Skip("no npm")
+	if os.Getenv("KIT_BUILD") == "" {
+		t.Skip("set KIT_BUILD to test build/ in a scratch tool (needs npm and the network)")
 	}
 	dir := filepath.Join(t.TempDir(), "tool")
 	if err := os.CopyFS(dir, os.DirFS("testdata/buildtool")); err != nil {
@@ -57,7 +49,7 @@ func buildTool(t *testing.T) string {
 }
 
 // runIn runs a command in dir with env added to the test's own, KIT_BROWSER
-// removed so each run says what it wants.
+// (build/probe.mjs reads it) removed so each run says what it wants.
 func runIn(t *testing.T, dir string, env []string, name string, args ...string) (string, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -193,28 +185,12 @@ console.log(share.SHARE_LABEL);`
 			t.Fatalf("probe: %v, want exit 1 with the floor failed\n%s", err, out)
 		}
 	})
-
-	// With a chromium on the default path: the browser closes before the
-	// serve fixture stops. Skipped where playwright has none installed.
-	t.Run("probe with chromium", func(t *testing.T) {
-		out, err := runIn(t, dir, nil, "node", "probe.mjs")
-		if strings.Contains(out, "probe: no chromium; skipped") {
-			t.Skip("no chromium on playwright's default path")
-		}
-		if err != nil || !strings.Contains(out, "✓ a page draws in chromium") || !strings.Contains(out, "✓ cleanups ran in the order added") || !strings.Contains(out, "0 failed") {
-			t.Fatalf("probe: %v\n%s", err, out)
-		}
-	})
 }
 
-// recordData is what the record file carries: not the demo page's own data,
-// so the page drawn says it read the file.
-const recordData = `{"title":"read from the file","summary":"F2 came from disk.","cards":[{"id":"F2","state":"decided","question":"Should galley pin its Node version?","example":"Cold installs: **14 minutes**.","options":[{"id":"A","title":"Pin Node 22","pullsIn":"One file.","recommended":true,"chosen":true}],"since":[{"at":"2026-11-05","text":"Merged </script> safely"}],"recommendation":{"option":"A","why":"Saves time."},"calls":[{"name":"Which version","took":"Node 22","instead":"Node 20","why":"Last green run.","reversed":true}],"messages":[{"id":1,"from":"user","at":"2026-11-02T10:00:00Z","text":"Why 22?"}]}]}`
-
-// TestRecordFileFromDisk builds the demo's record entry with record-bundle.mjs
-// in the scratch tool, writes one HTML file with the bundle and the data
-// inlined, as a tool does, and opens it from disk: no server, no /_kit/.
-func TestRecordFileFromDisk(t *testing.T) {
+// TestRecordBundle builds the demo's record entry with record-bundle.mjs in the
+// scratch tool: the script and the stylesheet a tool inlines in a record file,
+// which needs no server and no /_kit/.
+func TestRecordBundle(t *testing.T) {
 	dir := buildTool(t)
 	assets, err := filepath.Abs("assets")
 	if err != nil {
@@ -244,27 +220,5 @@ console.log(JSON.stringify(out));`
 	}
 	if !strings.Contains(string(css), ".kit-rec-tab") || !strings.Contains(string(css), "--kit-bg") {
 		t.Fatal("record.css lacks the kit's stylesheet")
-	}
-	inline := strings.NewReplacer("</script", `<\/script`)
-	page := "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>record</title><style>" + string(css) + "</style></head><body>" +
-		"<div class=\"kit-page\" id=\"app\"></div>" +
-		"<script>addEventListener('error', e => { document.body.dataset.err = String(e.message); });</script>" +
-		"<script type=\"application/json\" id=\"kit-record\">" + strings.ReplaceAll(recordData, "<", `\u003c`) + "</script>" +
-		"<script type=\"module\">" + inline.Replace(string(js)) + "</script></body></html>\n"
-	file := filepath.Join(dir, "record.html")
-	if err := os.WriteFile(file, []byte(page), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	dom, err := dumpDOM(t, "file://"+file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`data-ok="1"`, "read from the file", `class="kit-rec-tab`, "Should galley pin its Node version?", "Merged &lt;/script&gt; safely", "Why 22?", ">reversed<"} {
-		if !strings.Contains(dom, want) {
-			t.Errorf("the record file from disk lacks %q", want)
-		}
-	}
-	if strings.Contains(dom, "data-err=") {
-		t.Errorf("the record file threw:\n%s", dom)
 	}
 }

@@ -1,4 +1,4 @@
-// Fakes for the network and the clock, shared by the api and live suites.
+// Fakes for the network, the clock and the event stream, for the *.test.mjs beside this file.
 
 export function fakeFetch() {
   const calls = [];
@@ -40,9 +40,6 @@ export function fakeEventSource() {
     }
     close() { this.closed = true; }
     emitOpen() { this.onopen && this.onopen(new Event('open')); }
-    emitMessage(id, obj) {
-      this.onmessage && this.onmessage(new MessageEvent('message', { data: JSON.stringify(obj), lastEventId: id }));
-    }
     emitError() { this.onerror && this.onerror(new Event('error')); }
   }
   return { FakeES, made, last: () => made[made.length - 1] };

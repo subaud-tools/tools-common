@@ -144,8 +144,8 @@ addEventListener('message', (ev) => {
   if (to !== null) endSignIn(to);
 });
 
-// leave takes the whole tab to href. The browser suite stands in its own
-// (window.splitPageLeave) to see a leave the browser doesn't follow.
+// leave takes the whole tab to href, or hands it to window.splitPageLeave when
+// the page has one.
 function leave(href: string): void {
   const stand = (window as { splitPageLeave?: (href: string) => void }).splitPageLeave;
   if (stand) stand(href);
@@ -507,7 +507,7 @@ function startTerminal(): void {
       });
     };
     socket.onclose = (ev) => void closed(ev);
-    // What the browser tests read and wait on.
+    // What a tool's script may use.
     // fit sizes the terminal to its panel again: a tool's script that pads the
     // terminal (lwc's first-run note) calls it.
     Object.assign(window, { splitPage: { term, socket, canSend, tabs, fit: fitShown, ended: () => sessionEnded } });

@@ -1,7 +1,7 @@
 // The demo's Record: a small project's cards drawn read-only with recordPage.
 // ?view=record on the demo page draws it from DEMO below; record-entry.js
-// draws it from the data a record file carries, which is how the browser test
-// opens a built record from disk. What the data holds is the demo's own.
+// draws it from the data a record file carries. What the data holds is the
+// demo's own.
 import { h, decisionCard, recordCard, recordPage, renderMarkdown, thread } from '/_kit/kit.js';
 
 export const DEMO = {
