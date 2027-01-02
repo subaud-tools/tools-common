@@ -263,6 +263,42 @@ func TestFreePort(t *testing.T) {
 	}
 }
 
+func TestPageSeesEachAssetBeforeItIsServed(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LWTEST_HOME", "")
+	var seen []string
+	answer := false
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := Start(ctx, Config{
+		Tool: "lwtest", Assets: fstest.MapFS{"index.html": {Data: []byte("page")}},
+		API: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "api") }),
+		Page: func(w http.ResponseWriter, r *http.Request) bool {
+			seen = append(seen, r.URL.Path)
+			if answer {
+				_, _ = fmt.Fprint(w, "answered")
+			}
+			return answer
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cancel(); _ = s.Wait() })
+	if r := do(t, s, "GET", "/", nil); r.Body != "page" {
+		t.Fatalf("Page said false: %d %q, want the page", r.Status, r.Body)
+	}
+	if r := do(t, s, "GET", "/api/x", func(q *http.Request) { q.Header.Set(TokenHeader, s.Token) }); r.Body != "api" {
+		t.Fatalf("the API: %d %q", r.Status, r.Body)
+	}
+	answer = true
+	if r := do(t, s, "GET", "/", nil); r.Body != "answered" {
+		t.Fatalf("Page said true: %d %q, want its own answer", r.Status, r.Body)
+	}
+	if strings.Join(seen, " ") != "/ /" {
+		t.Fatalf("Page saw %q, want / twice and never /api/x", seen)
+	}
+}
+
 func TestNilAssetsServe404(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("LWTEST_HOME", "")

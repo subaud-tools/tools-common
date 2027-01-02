@@ -107,6 +107,9 @@ type Options struct {
 	// token header checked and taken out (localweb.Config.OtherHosts). nil:
 	// they are refused.
 	OtherHosts http.Handler
+	// Page sees each request for one of Assets before it is served, and says
+	// whether it answered it (localweb.Config.Page). nil: every one is served.
+	Page func(w http.ResponseWriter, r *http.Request) bool
 }
 
 type openerKey struct{}
@@ -225,7 +228,7 @@ func Run(ctx context.Context, o Options) error {
 	if open == nil {
 		open = func(u string) error { return openBrowser(u) }
 	}
-	srv, err := localweb.Start(ctx, localweb.Config{Tool: tool, Assets: o.Assets, API: api, Port: o.Port, Token: token, Open: open, OtherHosts: o.OtherHosts})
+	srv, err := localweb.Start(ctx, localweb.Config{Tool: tool, Assets: o.Assets, API: api, Port: o.Port, Token: token, Open: open, OtherHosts: o.OtherHosts, Page: o.Page})
 	if err != nil {
 		return err
 	}

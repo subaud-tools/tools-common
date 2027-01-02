@@ -32,7 +32,9 @@ import {
 } from './layout.ts';
 import { sentText } from './relay.ts';
 import { frameSignIn, goesBySelf, signInAddress, signInHeader, socketScheme, typedBox } from './socket.ts';
+import { linesPerStep, steps } from './swipe.ts';
 import { startTabs, type TabsView } from './tabs.ts';
+import { keyData, shortHeight, type TouchKey, typed } from './touchkeys.ts';
 
 const fontFamily =
   'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
@@ -260,6 +262,68 @@ function apply(next: State): void {
   if (!was && termShows(state)) termShown();
 }
 
+// keepAboveKeyboard gives the page the height an on-screen keyboard leaves
+// while the terminal is typed in, so the row of keys and the line under the
+// cursor stay above it. The terminal fits itself to what is left.
+function keepAboveKeyboard(): void {
+  const view = window.visualViewport;
+  if (!view) return;
+  let focused = false;
+  const fitPage = (): void => {
+    const height = shortHeight(view, innerHeight, focused);
+    body.style.height = height === null ? '' : `${height}px`;
+    // Little is left above a keyboard: the terminal gets the bar's and its header's room.
+    body.classList.toggle('typing', height !== null);
+    if (height !== null) scrollTo(0, 0); // Safari scrolls the page to the cursor
+  };
+  const term = document.getElementById('term')!;
+  for (const type of ['focusin', 'focusout']) {
+    term.addEventListener(type, () => {
+      focused = type === 'focusin';
+      fitPage();
+    });
+  }
+  view.addEventListener('resize', fitPage);
+  view.addEventListener('scroll', fitPage);
+}
+
+// startSwipe makes one finger's move up or down in the terminal wheel steps,
+// which xterm passes to the program as it does a mouse's.
+function startSwipe(term: Terminal): void {
+  const panel = document.getElementById('term-screen')!;
+  let from: number | null = null; // where the next step counts from
+  const start = (ev: TouchEvent): void => {
+    from = ev.touches.length === 1 ? ev.touches[0]!.clientY : null;
+  };
+  for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) panel.addEventListener(type, start, { passive: true });
+  panel.addEventListener(
+    'touchmove',
+    (ev) => {
+      const finger = ev.touches[0];
+      const screen = panel.querySelector('.xterm-screen');
+      // A terminal hidden mid-swipe has no lines to count.
+      if (from === null || !finger || !screen?.clientHeight) return;
+      const moved = steps(from, finger.clientY, screen.clientHeight / term.rows);
+      from = moved.from;
+      if (moved.steps === 0) return; // it may still be a tap
+      ev.preventDefault();
+      for (let i = 0; i < Math.abs(moved.steps); i++) {
+        screen.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: Math.sign(moved.steps) * linesPerStep,
+            deltaMode: WheelEvent.DOM_DELTA_LINE,
+            clientX: finger.clientX,
+            clientY: finger.clientY,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    },
+    { passive: false },
+  );
+}
+
 function startTerminal(): void {
   const term = new Terminal({
     fontFamily,
@@ -318,7 +382,34 @@ function startTerminal(): void {
     }
     return handleKey(ev, send);
   });
-  term.onData(send);
+  // The row of keys. Ctrl stays lit for one key, from the row or typed.
+  const keys = document.getElementById('term-keys')!;
+  const ctrlKey = keys.querySelector('[aria-pressed]')!;
+  let ctrl = false;
+  const lightCtrl = (on: boolean): void => {
+    ctrl = on;
+    ctrlKey.setAttribute('aria-pressed', String(on));
+  };
+  // A press never moves the focus: that would open or close the on-screen keyboard.
+  for (const type of ['pointerdown', 'mousedown']) keys.addEventListener(type, (ev) => ev.preventDefault());
+  keys.addEventListener('click', (ev) => {
+    const button = (ev.target as Element).closest('button');
+    if (button === ctrlKey) lightCtrl(!ctrl);
+    const key = button?.dataset.key as TouchKey | undefined;
+    if (!key) return;
+    const data = keyData(key, { ctrl, application: term.modes.applicationCursorKeysMode });
+    lightCtrl(false);
+    term.input(data);
+  });
+  term.onData((data) => {
+    if (ctrl) {
+      const next = typed(data);
+      data = next.data;
+      lightCtrl(next.ctrl);
+    }
+    send(data);
+  });
+  startSwipe(term);
   term.onBinary((data) => {
     if (canSend()) {
       ws.send(Uint8Array.from(data, (c) => c.charCodeAt(0)));
@@ -563,6 +654,7 @@ tabs = startTabs(session, body.dataset.stream ?? '', (prev, next, again) => {
 // page, as the terminal's × leaves it: the session keeps running.
 bar = startBar(session, leave, signedOut);
 draw();
+keepAboveKeyboard();
 startTerminal();
 startDivider();
 // The tool's own script (Config.Script), from its own assets, once

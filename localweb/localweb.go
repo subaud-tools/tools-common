@@ -54,6 +54,9 @@ type Config struct {
 	// cookie or ?t= doesn't do. One without it is refused as with none set. nil:
 	// every other Host is refused.
 	OtherHosts http.Handler
+	// Page, when set, sees each request for one of Assets before it is served,
+	// and says whether it answered it. nil: every one is served.
+	Page func(w http.ResponseWriter, r *http.Request) bool
 }
 
 // Server is a running local page server.
@@ -187,6 +190,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.cfg.Assets == nil {
 		http.NotFound(w, r)
+		return
+	}
+	if s.cfg.Page != nil && s.cfg.Page(w, r) {
 		return
 	}
 	Compress(http.FileServerFS(s.cfg.Assets)).ServeHTTP(w, r)
