@@ -236,7 +236,7 @@ export interface ConfirmHandle {
   setDisabled(disabled: boolean): void;
 }
 
-/** Where a question's focus starts, and comes back to: one that takes something away (danger) on Cancel, or in the field its body has, so an Enter pressed again by habit takes nothing away; any other on its action. */
+/** Where a question's focus starts: one that takes something away (danger) on Cancel, or in the field its body has, and it comes back there when it leaves the sheet, so an Enter pressed again by habit takes nothing away; any other on its action. */
 export function startsOn(tone: 'danger' | 'fill', hasField: boolean): 'action' | 'cancel' | 'field';
 /** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus starts where startsOn says; Esc, backdrop or Cancel close it with nothing done; the action awaits run(): resolved closes, rejected shows the reason in `.kit-sheet-error` and enables the action again. */
 export function confirm(o: { title: string; body?: Node | string; action: { label: string; tone: 'danger' | 'fill' }; run(): Promise<unknown>; disabled?: boolean }): ConfirmHandle;

@@ -12,7 +12,7 @@ tags and PRs.
 - Page kit, `sheet`: `start` says where its focus starts, and comes back to when it leaves. Left out, its first control, as before.
 
 ### Fixed
-- Page kit, `confirm`: a question that takes something away (tone `danger`) starts on Cancel, or in the field its body has. It started on the action, so an Enter pressed again by habit deleted. Any other question starts on its action, as before. Tools need no change.
+- Page kit, `confirm`: a question that takes something away (tone `danger`) starts on Cancel, or in the field its body has. It started on the action, so an Enter pressed again by habit deleted. The focus comes back there when it leaves the dialog, and after a refusal. Its action doesn't answer to the second press of a double press, which landed on it where it opened under the pointer. Any other question starts on its action, as before. Tools need no change.
 
 ## 0.228.0
 
