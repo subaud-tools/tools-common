@@ -14262,7 +14262,7 @@ function goesBySelf(o2) {
 }
 
 // swipe.ts
-var linesPerStep = 5;
+var linesPerStep = 1;
 function steps(from, to, lineHeight) {
   const step = lineHeight * linesPerStep;
   const n = Math.trunc((from - to) / step) || 0;
@@ -14675,6 +14675,7 @@ function keepAboveKeyboard() {
   const fitPage = () => {
     const height = shortHeight(view, innerHeight, focused);
     body.style.height = height === null ? "" : `${height}px`;
+    body.classList.toggle("typing", height !== null);
     if (height !== null) scrollTo(0, 0);
   };
   const term = document.getElementById("term");

@@ -7,7 +7,7 @@ tags and PRs.
 ## 0.226.0
 
 ### Added
-- Split page: on a touch screen, a row of keys sits under the terminal: Esc, Ctrl, Tab and the arrows. Ctrl stays lit for one key, so Ctrl, then c, sends Ctrl-C. The row stays above the on-screen keyboard, with the line you type on above it. With a mouse nothing changes. Tools need no change beyond taking this version.
+- Split page: on a touch screen, a row of keys sits under the terminal: Esc, Ctrl, Tab and the arrows. Ctrl stays lit for one key, so Ctrl, then c, sends Ctrl-C. The row stays above the on-screen keyboard, with the line you type on above it; while that keyboard is open, the bar and the terminal's header give their room to the terminal. With a mouse nothing changes. Tools need no change beyond taking this version.
 - Split page: a swipe up or down scrolls a program that takes the mouse, such as tmux with its mouse on, as a mouse wheel does. Before, a swipe did nothing. In a plain shell with no such program it still does nothing.
 - `localweb.Config.Page` and `pageserve.Options.Page`: a tool sees each request for one of its page's files before it is served, and can answer it itself, such as with a redirect. Left out, every file is served as before.
 

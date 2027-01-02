@@ -444,6 +444,23 @@ if (phone) {
     const got = (await input()).slice(before.length);
     assert(got === '\x1b\x03\x1b[A', `sent ${JSON.stringify(got)}`);
   });
+
+  test('with a keyboard open over the terminal, the terminal and its keys alone fill what is left', async () => {
+    const view = win().visualViewport;
+    const full = win().innerHeight;
+    const keyboard = (height) => {
+      Object.defineProperty(view, 'height', { configurable: true, get: () => height });
+      view.dispatchEvent(new (win().Event)('resize'));
+    };
+    box().focus();
+    keyboard(200);
+    await until(() => !shows('bar') && !shows('term-head') && rect('term-keys').bottom === 200 && fitsPanel(split().term), 'the keys sit at the keyboard, with no bar');
+    assert(rect('term-screen').top === 0 && rect('term-screen').height > 100, `the terminal at ${rect('term-screen').top}, ${rect('term-screen').height} high`);
+    keyboard(full);
+    await until(() => shows('bar') && shows('term-head') && rect('term-keys').bottom === full, 'the bar comes back');
+    delete view.height;
+    box().blur();
+  });
 } else if (restart) {
   test('holds input until the replay is written', async () => {
     await pageReady();

@@ -344,6 +344,11 @@ body {
   border-color: var(--kit-signal);
   color: var(--kit-signal-ink);
 }
+body.typing #bar,
+body.typing #term-head,
+body.typing #grip {
+  display: none;
+}
 #stopped {
   position: absolute;
   z-index: 10;
