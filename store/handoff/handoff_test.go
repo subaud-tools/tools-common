@@ -162,7 +162,8 @@ func (e *editing) Import(ctx context.Context, r wire.CollectionImportRequest, fi
 // The destination copies the collection while the source takes edits; the
 // source refuses edits as busy only once the copy is done, while the
 // destination catches up, and the edits made during the copy reach the
-// destination.
+// destination. The copy left behind keeps its records and takes no more:
+// an edit made there would reach nobody.
 func TestEditsDuringTheCopyReachTheDestination(t *testing.T) {
 	ctx := context.Background()
 	src, dst := source(t), place(t, billetB, false)
@@ -187,6 +188,13 @@ func TestEditsDuringTheCopyReachTheDestination(t *testing.T) {
 	}
 	if got, want := digest(t, dst), digest(t, src); got != want {
 		t.Fatalf("the destination's digest = %+v, want %+v", got, want)
+	}
+	var we *wire.Error
+	if err := write(src, "late"); !errors.As(err, &we) || we.Code != wire.CodeMoved || we.Where != dst.Name() {
+		t.Fatalf("a write to the copy left behind: %v, want moved to %s", err, dst.Name())
+	}
+	if it, err := src.Get(ctx, wire.Key{PK: "layer", SK: "a"}); err != nil || string(it.Data) != `{"sk":"a"}` {
+		t.Fatalf("the copy left behind lost its record: %+v, %v", it, err)
 	}
 }
 

@@ -2,6 +2,8 @@ package local_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -105,11 +107,37 @@ func TestApplyLandsABatchAtTheCopysNextSequence(t *testing.T) {
 	}
 }
 
+// schemaSum is the schema steps make in an empty database, as a short sum.
+func schemaSum(t *testing.T, steps []sqlitedb.Step) string {
+	t.Helper()
+	ctx := context.Background()
+	db, err := sqlitedb.Open(ctx, filepath.Join(t.TempDir(), "schema.db"), sqlitedb.Options{Migrations: steps})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var schema string
+	if err := db.QueryRowContext(ctx, `SELECT group_concat(sql, char(10)) FROM (SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name)`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(schema))
+	return hex.EncodeToString(sum[:4])
+}
+
 // A copy made before the copy kept its own sequence keeps every number it
 // has: its items read at the sequences they had, its cursor is its old
-// head, and billet's next batch lands at the head plus one.
+// head, and billet's next batch lands at the head plus one. A step that is
+// out has run on people's databases and is never changed: one edited in place
+// would leave theirs without what the new version expects. A new step goes at
+// the end, and its schema's sum after these.
 func TestACopyFromBeforeKeepsItsNumbers(t *testing.T) {
 	ctx := context.Background()
+	out := []string{"b6a793aa", "1f0c327b", "5f2b0322", "688ae539", "73a93921", "463a6296", "6e88e807", "5f786a4f"}
+	for i, want := range out {
+		if got := schemaSum(t, local.Migrations[:i+1]); got != want {
+			t.Errorf("step %d, which is out, was changed: its schema's sum is %s, was %s", i+1, got, want)
+		}
+	}
 	path := filepath.Join(t.TempDir(), "diazo.db")
 	db, err := sqlitedb.Open(ctx, path, sqlitedb.Options{Migrations: local.Migrations[:3]})
 	if err != nil {

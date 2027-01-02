@@ -145,10 +145,16 @@ func TestUpgradeAcrossTwoSteps(t *testing.T) {
 func TestFailingStepLeavesPreviousVersionIntact(t *testing.T) {
 	p := dbPath(t)
 	d := open(t, p, Options{Migrations: []Step{stepA}})
+	if _, err := d.Exec("INSERT INTO parent(id) VALUES (7)"); err != nil {
+		t.Fatal(err)
+	}
 	_ = d.Close()
 
 	boom := errors.New("boom")
 	failing := func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM parent`); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `CREATE TABLE half (id INTEGER)`); err != nil {
 			return err
 		}
@@ -167,11 +173,19 @@ func TestFailingStepLeavesPreviousVersionIntact(t *testing.T) {
 	if err := d.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'half'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("failed step's table survived (%d, %v)", n, err)
 	}
+	if n := count(t, d); n != 1 {
+		t.Fatalf("%d rows after a failed step, want the 1 from before", n)
+	}
 }
 
+// A database a newer version of the tool wrote is refused and left as it is:
+// the newer version finds everything in it.
 func TestRefusesNewerDatabase(t *testing.T) {
 	p := dbPath(t)
 	d := open(t, p, Options{Migrations: []Step{stepA, stepB}})
+	if _, err := d.Exec("INSERT INTO parent(id, name) VALUES (7, 'kept')"); err != nil {
+		t.Fatal(err)
+	}
 	_ = d.Close()
 
 	_, err := Open(ctx, p, Options{Migrations: []Step{stepA}})
@@ -184,6 +198,11 @@ func TestRefusesNewerDatabase(t *testing.T) {
 	}
 	if msg := err.Error(); !strings.Contains(msg, "2") || !strings.Contains(msg, "1") {
 		t.Fatalf("message %q must name both versions", msg)
+	}
+	d = open(t, p, Options{Migrations: []Step{stepA, stepB}})
+	var name string
+	if err := d.QueryRow("SELECT name FROM parent WHERE id = 7").Scan(&name); err != nil || name != "kept" || version(t, d) != 2 {
+		t.Fatalf("after the refusal: %q at version %d, %v", name, version(t, d), err)
 	}
 }
 
@@ -198,6 +217,11 @@ func TestRefusesUnversionedDatabaseByDefault(t *testing.T) {
 	_, err := Open(ctx, p, Options{Migrations: []Step{stepA}})
 	if !errors.Is(err, ErrUnversioned) {
 		t.Fatalf("Open error %v, want ErrUnversioned", err)
+	}
+	var tables, v int
+	raw = rawDB(t, p)
+	if err := errors.Join(raw.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&tables), raw.QueryRow("PRAGMA user_version").Scan(&v)); err != nil || tables != 1 || v != 0 {
+		t.Fatalf("after the refusal: %d tables at version %d, %v; want it as it was", tables, v, err)
 	}
 }
 

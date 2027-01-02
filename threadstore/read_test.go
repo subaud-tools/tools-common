@@ -1,6 +1,8 @@
 package threadstore
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"testing"
 	"time"
@@ -280,8 +282,13 @@ func TestTurnEndedForLandsWhatItNames(t *testing.T) {
 
 // sqlitedb numbers a database's steps by their place in the tool's list. A tool
 // takes the store's steps by position and adds a later one after its own, so a
-// database at any earlier version moves forward with nothing renumbered.
+// database at any earlier version moves forward with nothing renumbered. A step
+// that is out has run on people's databases and is never changed: one edited in
+// place would leave theirs without what the new version expects.
 func TestAToolTakesTheStoresStepsByPosition(t *testing.T) {
+	if sum := sha256.Sum256([]byte(schema)); hex.EncodeToString(sum[:4]) != "48ff9a09" {
+		t.Errorf("the first step, which is out, was changed: its sum is %x; put the change in a step of its own", sum[:4])
+	}
 	path := filepath.Join(t.TempDir(), "tool.db")
 	own1 := sqlitedb.SQL("CREATE TABLE decisions (id INTEGER PRIMARY KEY)")
 	own2 := sqlitedb.SQL("CREATE TABLE rounds (id INTEGER PRIMARY KEY)")
