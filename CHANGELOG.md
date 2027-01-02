@@ -9,6 +9,10 @@ tags and PRs.
 ### Added
 - Page kit: `goesByItself`, `draftWords`, `askDiscard`, `pressPicked` and `safeHref`, the rules for leaving a page with typed text, unsaved words, the questions before drafts or ticked rows go, and which addresses may be a link, each apart from what draws it. Nothing on a page changes.
 - `just demo` serves the kit's parts and the Guide to look at.
+- Page kit, `sheet`: `start` says where its focus starts, and comes back to when it leaves. Left out, its first control, as before.
+
+### Fixed
+- Page kit, `confirm`: a question that takes something away (tone `danger`) starts on Cancel, or in the field its body has. It started on the action, so an Enter pressed again by habit deleted. Any other question starts on its action, as before. Tools need no change.
 
 ## 0.228.0
 

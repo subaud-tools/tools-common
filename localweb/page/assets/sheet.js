@@ -16,6 +16,7 @@ import { h, buttons } from './dom.js';
 
 const stack = [];
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const FIELD = '.kit-sheet-body :is(input, select, textarea):not([disabled])';
 
 // sheetOpen reports whether any sheet is open (the keyboard layer's gate).
 export function sheetOpen() {
@@ -35,6 +36,8 @@ export function sheet(o = {}) {
   let open = true;
 
   const focusables = () => [...el.querySelectorAll(FOCUSABLE)].filter(n => !n.closest('[hidden]'));
+  // Where the focus starts, and comes back to when it leaves the sheet.
+  const start = () => (o.start && o.start(el)) || focusables()[0] || el;
   const top = () => stack[stack.length - 1] === handle;
 
   function onKey(e) {
@@ -61,7 +64,7 @@ export function sheet(o = {}) {
     }
   }
   function onFocus(e) {
-    if (top() && !el.contains(e.target)) (focusables()[0] || el).focus();
+    if (top() && !el.contains(e.target)) start().focus();
   }
 
   function dismiss() {
@@ -113,13 +116,22 @@ export function sheet(o = {}) {
   document.addEventListener('focusin', onFocus, true);
   stack.push(handle);
   document.body.append(backdrop, el);
-  (focusables()[0] || el).focus();
+  start().focus();
   return handle;
+}
+
+// startsOn says where a question's focus starts, and comes back to. One that
+// takes something away (danger) starts on Cancel, or in the field of its body
+// (a name to type): the Enter that opened it, pressed again by habit, must not
+// take it away. Any other starts on its action.
+export function startsOn(tone, hasField) {
+  if (tone !== 'danger') return 'action';
+  return hasField ? 'field' : 'cancel';
 }
 
 // confirm asks one question in a sheet: o.title asks it, o.body (text or a
 // node) says what it does, then the action (o.action.label, tone 'danger' or
-// 'fill') and Cancel. Focus starts on the action. Esc, the backdrop or Cancel
+// 'fill') and Cancel. Focus starts where startsOn says. Esc, the backdrop or Cancel
 // close it with nothing done: no test says so, so try the three when you change
 // this (`just demo`). Pressing the action disables it and awaits
 // o.run(): resolved closes the sheet; rejected shows the reason in the error
@@ -128,13 +140,18 @@ export function sheet(o = {}) {
 export function confirm(o) {
   let off = !!o.disabled, busy = false;
   const tone = o.action.tone === 'danger' ? { danger: true } : { fill: true };
+  // The body's first field, for a question that has one to fill in.
+  const field = el => [...el.querySelectorAll(FIELD)].find(n => !n.closest('[hidden]'));
+  const safe = el => (startsOn(o.action.tone, !!field(el)) === 'field' ? field(el) : el.querySelectorAll(':scope > .kit-btns > .kit-btn')[1]);
+  const danger = o.action.tone === 'danger';
   const s = sheet({
     title: o.title,
     body: o.body,
+    start: danger ? safe : undefined,
     actions: [{ label: o.action.label, ...tone, disabled: off, run: go }, { label: 'Cancel', run: () => s.close() }],
   });
   const btn = s.el.querySelector('.kit-btns .kit-btn');
-  if (!off) btn.focus();
+  if (!off && !danger) btn.focus();
 
   async function go() {
     if (off || busy) return;
@@ -148,7 +165,7 @@ export function confirm(o) {
       s.error((e && e.message) || String(e));
       busy = false;
       btn.disabled = off;
-      if (!off && s.el.isConnected && !s.el.contains(document.activeElement)) btn.focus();
+      if (!off && s.el.isConnected && !s.el.contains(document.activeElement)) (danger ? safe(s.el) : btn).focus();
     }
   }
 

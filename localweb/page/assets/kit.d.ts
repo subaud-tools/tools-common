@@ -225,7 +225,8 @@ export interface SheetHandle {
 /** canDismiss: asked before Esc or a backdrop click closes it; false keeps it open (a draft to keep). */
 /** With actions, the button row ends with an empty `.kit-sheet-error` (role alert) that error() fills. */
 /** wide: `.kit-sheet-wide`, min(720px, 92vw), for a sheet holding a list; an element in its body marked `.kit-sheet-scroll` is then the only part that scrolls, so the head, the rest of the body and the buttons stay in view. Without it the sheet is 480px. */
-export function sheet(o?: { title?: string; body?: Node | string; actions?: Button[]; onClose?(): void; returnFocus?: HTMLElement; canDismiss?(): boolean; wide?: boolean }): SheetHandle;
+/** start: given the sheet, where its focus starts and comes back to when it leaves (default: its first control). */
+export function sheet(o?: { title?: string; body?: Node | string; actions?: Button[]; onClose?(): void; returnFocus?: HTMLElement; canDismiss?(): boolean; wide?: boolean; start?(el: HTMLElement): HTMLElement | null | undefined }): SheetHandle;
 
 export interface ConfirmHandle {
   el: HTMLElement;
@@ -235,7 +236,9 @@ export interface ConfirmHandle {
   setDisabled(disabled: boolean): void;
 }
 
-/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus on the action; Esc, backdrop or Cancel close it with nothing done; the action awaits run(): resolved closes, rejected shows the reason in `.kit-sheet-error` and enables the action again. */
+/** Where a question's focus starts, and comes back to: one that takes something away (danger) on Cancel, or in the field its body has, so an Enter pressed again by habit takes nothing away; any other on its action. */
+export function startsOn(tone: 'danger' | 'fill', hasField: boolean): 'action' | 'cancel' | 'field';
+/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus starts where startsOn says; Esc, backdrop or Cancel close it with nothing done; the action awaits run(): resolved closes, rejected shows the reason in `.kit-sheet-error` and enables the action again. */
 export function confirm(o: { title: string; body?: Node | string; action: { label: string; tone: 'danger' | 'fill' }; run(): Promise<unknown>; disabled?: boolean }): ConfirmHandle;
 
 /** Whether any sheet is open (the keyboard layer suspends page keys while one is). */

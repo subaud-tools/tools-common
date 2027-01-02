@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { askDiscard } from '../assets/drafts.js';
 import { pressPicked } from '../assets/frontpage.js';
+import { startsOn } from '../assets/sheet.js';
 
 test('Discard drafts asks first, naming how many, and discards only once answered', async () => {
   let gone = 0;
@@ -49,4 +50,14 @@ test('removing does nothing when no row its question named is ticked any more', 
   ticked.length = 0;
   q.run();
   assert.equal(ran, 0);
+});
+
+test('a question that takes something away never starts on the button that does it, so Enter by habit does nothing', () => {
+  assert.equal(startsOn('danger', false), 'cancel');
+  assert.equal(startsOn('danger', true), 'field');
+});
+
+test('any other question starts on its action, as it did', () => {
+  assert.equal(startsOn('fill', false), 'action');
+  assert.equal(startsOn('fill', true), 'action');
 });
