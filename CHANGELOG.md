@@ -12,6 +12,7 @@ tags and PRs.
 
 ### Fixed
 - Page kit, `spotlight`: while the control a walk's step names is in a closed menu, the note says to open that menu first, by the name it shows ("Open Configured, then press Update."). It said "Press Update." beside a menu named Configured, and kempt's own Update button updates the device. Once the menu is open, the words are the step's own, as before. Tools need no change.
+- Page kit, `spotlight`: the note's place no longer counts words hidden under an open side column. On a narrow cast page with its list open, "Press Sessions." lay on the buttons beside it while the corner below was free.
 
 ## 0.230.0
 

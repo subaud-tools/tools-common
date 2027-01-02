@@ -468,6 +468,8 @@ function clipper(view) {
 // of every text node, and every field or editable document, leaving out the
 // note itself and the control's own label, and cut to what the containers
 // that clip them (a scroller, a box with overflow hidden) leave in sight.
+// Words under an open side column keep their place but are hidden
+// (visibility, kit.css .kit-narrow-left): nobody sees them, so they don't count.
 // near marks those in the control's context.
 function textBoxes(view, t, card) {
   const out = [];
@@ -475,8 +477,9 @@ function textBoxes(view, t, card) {
   const clipOf = clipper(view);
   const cut = (b, c) => ({ left: Math.max(b.left, c.left), top: Math.max(b.top, c.top), right: Math.min(b.right, c.right), bottom: Math.min(b.bottom, c.bottom) });
   const seen = b => b.right - b.left >= 1 && b.bottom - b.top >= 1 && b.bottom > 0 && b.top < view.height && b.right > 0 && b.left < view.width;
+  const unseen = e => getComputedStyle(e).visibility !== 'visible';
   for (const e of document.querySelectorAll(FIELDS)) {
-    if (card.contains(e) || (t && t.contains(e))) continue;
+    if (unseen(e) || card.contains(e) || (t && t.contains(e))) continue;
     const b = cut(e.getBoundingClientRect(), clipOf(e.parentElement));
     if (seen(b)) out.push({ b, near: !!ctx && ctx.contains(e) });
   }
@@ -486,7 +489,7 @@ function textBoxes(view, t, card) {
   });
   for (let n = walk.nextNode(), k = 0; n && k < 4000; n = walk.nextNode(), k++) {
     const p = n.parentElement;
-    if (p && (p.closest('script, style, template, [hidden]'))) continue;
+    if (p && (p.closest('script, style, template, [hidden]') || unseen(p))) continue;
     range.selectNodeContents(n);
     const near = !!ctx && ctx.contains(n);
     const c = clipOf(p);
