@@ -209,6 +209,16 @@ func TestWriteReadBack(t *testing.T) {
 		if _, err := os.Stat(keysEnv()); err == nil {
 			t.Fatal("a joined laptop wrote keys.env")
 		}
+		// With the join damaged nobody can tell where the secret belongs.
+		if err := os.WriteFile(filepath.Join(os.Getenv("BILLET_HOME"), "config", "join.json"), []byte(`{"joins":[{"addr`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Write(ctx, "K", secret); err == nil {
+			t.Error("saved a secret with the join damaged")
+		}
+		if _, err := os.Stat(keysEnv()); err == nil {
+			t.Error("a secret for the vault was left in a file here")
+		}
 	})
 	t.Run("workspace", func(t *testing.T) {
 		isolate(t)

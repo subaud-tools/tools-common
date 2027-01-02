@@ -162,6 +162,7 @@ class FakeElement extends FakeNode {
   hear(e, capture) { for (const x of [...this.#heard]) if (x.type === e.type && x.capture === capture && !e.stoppedNow) x.fn.call(this, e); }
   // Capture from the document down, then bubble up, as a page does.
   dispatchEvent(e) {
+    if (e instanceof Event) e = event(e.type, { bubbles: e.bubbles }); // node's own can't be given a target
     e.target = this;
     const path = [];
     for (let n = this; n; n = n.parentElement) path.push(n);

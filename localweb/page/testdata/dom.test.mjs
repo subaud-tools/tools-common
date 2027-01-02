@@ -96,8 +96,8 @@ test('a note whose send is refused stays open with its words and the reason, and
 });
 
 test('a tag that is refused stays in its box, and goes from it once it is taken', async () => {
-  for (const [answer, left] of [[false, 'billet'], [Promise.resolve(false), 'billet'], [Promise.reject(new Error('no')), 'billet'], [Promise.resolve(), '']]) {
-    const el = show(tagAdd({ onAdd: () => answer }));
+  for (const [answer, left] of [[() => false, 'billet'], [async () => false, 'billet'], [async () => { throw new Error('no'); }, 'billet'], [async () => {}, '']]) {
+    const el = show(tagAdd({ onAdd: answer }));
     const box = el.querySelector('input');
     type(box, 'billet');
     button(el, 'Add').click();
