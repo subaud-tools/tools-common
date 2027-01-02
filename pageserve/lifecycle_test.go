@@ -76,8 +76,14 @@ func TestStartSaysWhatAServeThatEndedWrote(t *testing.T) {
 		t.Fatal("no error from a serve that ended at once")
 	}
 	_, said, _ := strings.Cut(err.Error(), "exited before it started; see "+log)
-	if want := "\n7\n8\n9\ncull is not initialized on this device\n  cull init"; said != want {
+	if want := ": 7 · 8 · 9 · cull is not initialized on this device · cull init"; said != want {
 		t.Errorf("after the log's path the error says %q, want %q\n(all of it: %v)", said, want, err)
+	}
+	// Fewer lines than it takes: the earlier starts' still stay out.
+	newCommand = func(string, ...string) *exec.Cmd { return exec.Command("sh", "-c", "echo port in use; exit 1") }
+	_, err = p.Start("/bin/cull", 0)
+	if err == nil || !strings.HasSuffix(err.Error(), "; see "+log+": port in use") {
+		t.Errorf("a start that logged one line says %v", err)
 	}
 }
 

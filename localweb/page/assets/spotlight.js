@@ -176,11 +176,11 @@ export async function spotlight(step) {
   const menus = () => [...document.querySelectorAll(MENUS)].filter(e => e !== card && isShown(e));
   // target is the control; opener the button of the closed menu it is in.
   const target = () => shownEl(sel);
-  const opener = () => [...document.querySelectorAll(sel)].map(e => e.closest('.kit-row-menu')?.querySelector(':scope > button')).find(e => e && isShown(e)) || null;
+  const opener = () => [...document.querySelectorAll(sel)].map(e => e.closest('.kit-row-menu')?.querySelector(':scope > button[aria-haspopup="menu"]')).find(e => e && isShown(e)) || null;
   // openFirst is the title while the control is in a closed menu: it names the
   // menu as its button shows it, or by its label where that is only a sign (⋯).
   const openFirst = btn => {
-    const shows = btn.textContent.replace('▾', '').trim();
+    const shows = btn.innerText.replace('▾', '').trim();
     const name = /[\p{L}\p{N}]/u.test(shows) ? shows : btn.getAttribute('aria-label') || 'the menu';
     return `Open ${name}, then ${step.title.charAt(0).toLowerCase()}${step.title.slice(1)}`;
   };

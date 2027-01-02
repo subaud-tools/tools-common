@@ -93,7 +93,8 @@ func (p Process) Start(exe string, port int) (Entry, error) {
 }
 
 // lastLines is what the log at path holds from byte from on, its last five
-// lines with words at most, each after a newline; "" when there are none.
+// lines with words at most, on one line after ": "; "" when there are none. One
+// line, because callers show an error's last line alone, or have room for one.
 func lastLines(path string, from int64) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -107,11 +108,14 @@ func lastLines(path string, from int64) string {
 	b, _ := io.ReadAll(io.NewSectionReader(f, from, most))
 	var lines []string
 	for _, l := range strings.Split(string(b), "\n") {
-		if l = strings.TrimRight(l, " \r\t"); l != "" {
-			lines = append(lines, "\n"+l)
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
 		}
 	}
-	return strings.Join(lines[max(0, len(lines)-5):], "")
+	if len(lines) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(lines[max(0, len(lines)-5):], " · ")
 }
 
 // Ensure returns the live serve's entry, starting serve from exe when none

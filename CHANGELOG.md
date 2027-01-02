@@ -13,7 +13,7 @@ tags and PRs.
 ### Fixed
 - Page kit, `spotlight`: while the control a walk's step names is in a closed menu, the note says to open that menu first, by the name it shows ("Open Configured, then press Update."). It said "Press Update." beside a menu named Configured, and kempt's own Update button updates the device. Once the menu is open, the words are the step's own, as before. Tools need no change.
 - Page kit, `spotlight`: the note's place no longer counts words hidden under an open side column. On a narrow cast page with its list open, "Press Sessions." lay on the buttons beside it while the corner below was free.
-- `pageserve`: when a tool's serve ends before it started, the error of `Process.Start` and `Ensure` also carries the last lines that start logged, five at most, after the log's path. An agent's tool said only where the log is, so "casebook is not initialized on this device" stayed in it. Tools need no change.
+- `pageserve`: when a tool's serve ends before it started, the error of `Process.Start` and `Ensure` also carries the last lines that start logged, five at most, on the same line after the log's path. An agent's tool said only where the log is, so "casebook is not initialized on this device" stayed in it. Tools need no change.
 
 ## 0.230.0
 
