@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,9 +25,14 @@ func TestMainChild(t *testing.T) {
 	if os.Getenv(childEnv) == "" {
 		t.Skip("run by TestMainMovesTheLiveAddresses")
 	}
-	for _, k := range []string{"GIT_DIR", "XDG_CONFIG_HOME", "HOME", "TMUX_TMPDIR", "DIAZO_HOME", "CARGO_HOME", "MUSTER_NO_AUTOSPAWN", "SUBAUD_TOKEN", "GOCACHE"} {
+	for _, k := range []string{"XDG_CONFIG_HOME", "HOME", "TMUX_TMPDIR", "CARGO_HOME", "MUSTER_NO_AUTOSPAWN", "GOCACHE"} {
 		v, ok := os.LookupEnv(k)
 		fmt.Printf("%s=%v:%s\n", k, ok, v)
+	}
+	// Only whether these are set: a value could be a live one.
+	for _, k := range []string{"GIT_DIR", "DIAZO_HOME", "SUBAUD_TOKEN", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"} {
+		_, ok := os.LookupEnv(k)
+		fmt.Printf("%s=%v:set\n", k, ok)
 	}
 	if os.Getenv(childEnv) == "tmux" {
 		if err := exec.Command("tmux", "new-session", "-d", "-s", "child").Run(); err != nil {
@@ -55,7 +61,13 @@ func runChildFrom(t *testing.T, base []string, mode string, extra ...string) map
 	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("child: %v\n%s", err, out)
+		var said []string // its output less the variables
+		for _, l := range strings.Split(string(out), "\n") {
+			if !strings.Contains(l, "=true:") && !strings.Contains(l, "=false:") {
+				said = append(said, l)
+			}
+		}
+		t.Fatalf("child: %v\n%s", err, strings.Join(said, "\n"))
 	}
 	got := map[string]string{}
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
@@ -82,31 +94,29 @@ func TestMainMovesTheLiveAddresses(t *testing.T) {
 		"XDG_CONFIG_HOME="+filepath.Join(real, "config"),
 		"DIAZO_HOME="+filepath.Join(real, "diazo"),
 		"CARGO_HOME="+filepath.Join(real, "cargo"),
+		"CLAUDE_CONFIG_DIR="+filepath.Join(real, "claude"),
+		"PI_CODING_AGENT_DIR="+filepath.Join(real, "pi"),
 		"SUBAUD_TOKEN=secret")
-	if got["GIT_DIR"] != "<unset>" {
-		t.Errorf("GIT_DIR = %q, want unset", got["GIT_DIR"])
-	}
 	home := got["HOME"]
 	if home == "" || strings.HasPrefix(home, real) {
-		t.Fatalf("HOME = %q, want a temp folder of Main's", home)
+		t.Fatal("HOME is not a temp folder of Main's")
 	}
-	if c := got["XDG_CONFIG_HOME"]; !strings.HasPrefix(c, home+string(filepath.Separator)) {
-		t.Errorf("XDG_CONFIG_HOME = %q, want a folder in %s", c, home)
+	if !strings.HasPrefix(got["XDG_CONFIG_HOME"], home+string(filepath.Separator)) {
+		t.Error("XDG_CONFIG_HOME is not in Main's folder")
 	}
 	if got["TMUX_TMPDIR"] != filepath.Join(home, "t") {
-		t.Errorf("TMUX_TMPDIR = %q, want %s", got["TMUX_TMPDIR"], filepath.Join(home, "t"))
+		t.Error("TMUX_TMPDIR is not in Main's folder")
 	}
-	if got["DIAZO_HOME"] != "<unset>" {
-		t.Errorf("DIAZO_HOME = %q, want unset", got["DIAZO_HOME"])
-	}
-	if got["SUBAUD_TOKEN"] != "<unset>" {
-		t.Errorf("SUBAUD_TOKEN = %q, want unset", got["SUBAUD_TOKEN"])
+	for _, k := range []string{"GIT_DIR", "DIAZO_HOME", "SUBAUD_TOKEN", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"} {
+		if got[k] != "<unset>" {
+			t.Errorf("%s is still set", k)
+		}
 	}
 	if got["CARGO_HOME"] != filepath.Join(real, "cargo") {
-		t.Errorf("CARGO_HOME = %q, want it kept", got["CARGO_HOME"])
+		t.Error("CARGO_HOME was not kept")
 	}
 	if got["MUSTER_NO_AUTOSPAWN"] != "1" {
-		t.Errorf("MUSTER_NO_AUTOSPAWN = %q, want 1", got["MUSTER_NO_AUTOSPAWN"])
+		t.Error("MUSTER_NO_AUTOSPAWN is not 1")
 	}
 	if _, err := os.Stat(home); !os.IsNotExist(err) {
 		t.Errorf("Main left its temp folder %s: %v", home, err)
@@ -166,7 +176,7 @@ func TestMainStopsTheTmuxServersItsTestsStarted(t *testing.T) {
 	}
 	pid, err := strconv.Atoi(got["TMUXPID"])
 	if err != nil {
-		t.Fatalf("child printed no tmux pid: %v", got)
+		t.Fatal("child printed no tmux pid")
 	}
 	// The server is the child's grandchild: once it exits it is reaped by
 	// init, so a signal 0 that finds nothing means it stopped. kill-server
@@ -190,49 +200,38 @@ func lookup(env []string, k string) (string, bool) {
 	return v, ok
 }
 
+// Each variable that names a live place, or holds a secret, goes or is pointed
+// into the test's own folder. A failure names the variable, never its value.
 func TestEnvDropsTheLiveAddresses(t *testing.T) {
 	home := t.TempDir()
-	base := []string{
-		"PATH=/bin",
-		"HOME=/real/home",
-		"XDG_CONFIG_HOME=/real/config",
-		"BILLET_HOME=/real/billet",
-		"SUBAUD_TOKEN=secret",
-		"SUBAUD_HOME=/real/subaud",
-		"PAGE_PUBLIC_DOMAIN=example.tools",
-		"DIAZO_HOME=/real/diazo",
-		"CLAUDE_CONFIG_DIR=/real/claude",
-		"PI_CODING_AGENT_DIR=/real/pi",
-		"PI_CODING_AGENT_SESSION_DIR=/real/pi-sessions",
-		"CASEBOOK_CONFIG=/real/casebook.toml",
-		"GALLEY_LEDGER_DIR=/real/ledger",
-		"GALLEY_LIVE_DIR=/real/live",
-		"SCRATCH_DIR=/real/pads",
-		"SCRATCH_FILE=/real/pad.md",
-		"JAVA_HOME=/opt/java",
-		"GIT_DIR=/real/.git",
-		"TMUX=/real/tmux-1000/cast-tools,42,0",
-		"TMUX_PANE=%7",
+	moved := []string{"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
+		"BILLET_HOME", "SUBAUD_HOME", "MUSTER_HOME", "TMUX_TMPDIR"}
+	gone := []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "TMUX", "TMUX_PANE", "DIAZO_HOME", "CODEX_HOME", "A_LATER_TOOL_HOME",
+		"CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "CASEBOOK_CONFIG", "GALLEY_LEDGER_DIR",
+		"GALLEY_LIVE_DIR", "SCRATCH_DIR", "SCRATCH_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+	base := []string{"PATH=/bin", "JAVA_HOME=/opt/java"}
+	for _, k := range append(slices.Clone(moved), gone...) {
+		base = append(base, k+"=/real/"+k)
 	}
 	env := testenv.Env(base, home)
 	for _, kv := range env {
-		if strings.Contains(kv, "/real/") || strings.Contains(kv, "secret") || strings.Contains(kv, "example.tools") {
-			t.Errorf("Env kept %s", kv)
+		if k, v, _ := strings.Cut(kv, "="); strings.Contains(v, "/real/") {
+			t.Errorf("Env kept the live %s", k)
 		}
 	}
-	for k, want := range map[string]string{"PATH": "/bin", "HOME": home, "JAVA_HOME": "/opt/java", "TMUX_TMPDIR": filepath.Join(home, "t"), "MUSTER_NO_AUTOSPAWN": "1"} {
+	for k, want := range map[string]string{"PATH": "/bin", "JAVA_HOME": "/opt/java", "MUSTER_NO_AUTOSPAWN": "1", "HOME": home, "TMUX_TMPDIR": filepath.Join(home, "t")} {
 		if got, _ := lookup(env, k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
+			t.Errorf("%s is not as it should be", k)
 		}
 	}
-	for _, k := range []string{"XDG_CONFIG_HOME", "BILLET_HOME", "SUBAUD_HOME"} {
-		if got, _ := lookup(env, k); !strings.HasPrefix(got, home+string(filepath.Separator)) {
-			t.Errorf("%s = %q, want a folder in %s", k, got, home)
+	for _, k := range moved {
+		if got, _ := lookup(env, k); got != home && !strings.HasPrefix(got, home+string(filepath.Separator)) {
+			t.Errorf("%s is not in the test's own folder", k)
 		}
 	}
-	for _, k := range []string{"SUBAUD_TOKEN", "PAGE_PUBLIC_DOMAIN", "DIAZO_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "GIT_DIR", "TMUX", "TMUX_PANE"} {
-		if v, ok := lookup(env, k); ok {
-			t.Errorf("%s = %q, want it gone", k, v)
+	for _, k := range gone {
+		if _, ok := lookup(env, k); ok {
+			t.Errorf("%s is still set", k)
 		}
 	}
 }

@@ -204,19 +204,19 @@ func TestTheServeGetsNoneOfTheLiveSetup(t *testing.T) {
 	}
 	for k, real := range live {
 		if v, _ := value(k); v == real {
-			t.Errorf("the serve gets the test's %s=%s", k, v)
+			t.Errorf("the serve gets the test's %s", k)
 		}
 	}
 	if v, _ := value("XDG_CONFIG_HOME"); !strings.HasPrefix(v, c.home+string(filepath.Separator)) {
-		t.Errorf("XDG_CONFIG_HOME = %q, want a folder in the scratch home %s", v, c.home)
+		t.Error("XDG_CONFIG_HOME is not in the scratch home")
 	}
 	if v, _ := value("HOME"); v != c.home {
-		t.Errorf("HOME = %q, want the scratch home %s", v, c.home)
+		t.Error("HOME is not the scratch home")
 	}
 	if v, _ := value("ENV_CHECK_HOME"); v == "" || v != os.Getenv("ENV_CHECK_HOME") {
-		t.Errorf("ENV_CHECK_HOME = %q, want the scratch tool home %s", v, os.Getenv("ENV_CHECK_HOME"))
+		t.Error("ENV_CHECK_HOME is not the scratch tool home")
 	}
 	if v, _ := value("ENV_CHECK_CLOCK"); v != "1s" {
-		t.Errorf("ENV_CHECK_CLOCK = %q, want Server.Env's 1s", v)
+		t.Error("ENV_CHECK_CLOCK is not Server.Env's")
 	}
 }

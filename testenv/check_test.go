@@ -48,6 +48,8 @@ func module(t *testing.T, root string) {
 		"replace github.com/subaud-tools/tools-common => "+repo+"\n")
 }
 
+// A package with tests is named when it has no TestMain, and when its TestMain
+// runs them without Main.
 func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 	root := t.TempDir()
 	module(t, root)
@@ -60,6 +62,11 @@ func TestCheckEveryPackageNamesThePackageWithoutTheCall(t *testing.T) {
 	f := run(t, func(tb testing.TB) { testenv.CheckEveryPackage(tb, root) })
 	if !f.Failed() || !strings.Contains(f.log.String(), "example.com/m/b") || strings.Contains(f.log.String(), "example.com/m/a") || strings.Contains(f.log.String(), "example.com/m/c") {
 		t.Fatalf("want a failure naming only example.com/m/b, got failed=%v:\n%s", f.Failed(), f.log.String())
+	}
+
+	write(t, filepath.Join(root, "b", "main_test.go"), strings.Replace(withMain("b"), "te.Main(m)", "m.Run()", 1)+"\nvar _ = te.Env\n")
+	if f := run(t, func(tb testing.TB) { testenv.CheckEveryPackage(tb, root) }); !strings.Contains(f.log.String(), "example.com/m/b") {
+		t.Fatalf("a TestMain that doesn't call Main passed:\n%s", f.log.String())
 	}
 
 	if f := run(t, func(tb testing.TB) {
