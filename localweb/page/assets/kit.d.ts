@@ -233,7 +233,7 @@ export interface ConfirmHandle {
   setDisabled(disabled: boolean): void;
 }
 
-/** A sheet that asks one question: title, body, the action (danger or fill) and Cancel; focus on the action; Esc, backdrop or Cancel close it with nothing done; the action awaits run(): resolved closes, rejected shows the reason in `.kit-sheet-error` and enables the action again. */
+/** A sheet that asks one question, before removing, deleting, replacing or stopping something: title (the question, with what would be lost in it), body (a list or a field for a name to type, never a sentence), the action (danger or fill) and Cancel; focus on the action; Esc, backdrop or Cancel close it with nothing done; the action awaits run(): resolved closes, rejected shows the reason in `.kit-sheet-error` and enables the action again. */
 export function confirm(o: { title: string; body?: Node | string; action: { label: string; tone: 'danger' | 'fill' }; run(): Promise<unknown>; disabled?: boolean }): ConfirmHandle;
 
 /** Whether any sheet is open (the keyboard layer suspends page keys while one is). */
@@ -436,8 +436,9 @@ export interface BandFold {
 
 /**
  * The strip under the bar with the page's title, measured from diazo's: 104px
- * high at every width, a phone included, with or without its second line, so a
- * tool sets no height of its own. An 18px bold title, then on its line beside
+ * high at every width, a phone included, with or without its second line, and a
+ * line higher only when badges under a title on a phone need one, so a tool
+ * sets no height of its own. The title stands at one height either way. An 18px bold title, then on its line beside
  * (a state pill, a size, an email), fold, and at the line's right end
  * (div.kit-band-end) the fold entries with at: 'end', end (the page's actions),
  * search (input.kit-band-search, 240px when there is room, never under 96px,
@@ -660,7 +661,7 @@ export function textField(o: TextFieldOptions & { lines?: undefined }): { el: HT
 /** With lines (2 or more) the field is a textarea of that many rows, for text with line breaks such as a pasted config. */
 export function textField(o: TextFieldOptions & { lines: number }): { el: HTMLElement; input: HTMLInputElement | HTMLTextAreaElement };
 
-/** A checkbox and its words in one label.kit-tick, the box centred on the words, 8px between them; a press on the words ticks the box. onChange gets checked on every change. */
+/** A checkbox and its words in one label.kit-tick, the box centred on the words, drawn as a list's tick box, the words 26px in (`--kit-indent`); a press on the words ticks the box. onChange gets checked on every change. */
 export function tick(o: {
   label: Node | string;
   checked?: boolean;
@@ -972,7 +973,7 @@ export function popOut(o: { wrap: HTMLElement; btn: HTMLElement; pop: HTMLElemen
 /** Puts a top-layer pop (one with the popover attribute, position fixed) at its button, as pickField and rowMenu do: 4px below the button when it fits there or there is more room below than above, else 4px above it; never taller than the room, scrolling inside itself. Across, the default is pickField's: on the button's left edge when it fits within the nearest card or sheet and the window, else its right edge when it fits from that, else the left edge wrapped to the room, never narrower than the button. right is a row menu's: on the button's right edge when it fits within the window, else its left edge, else the edge with more room, wrapped to it. Give it to popOut as place. */
 export function placePop(btn: HTMLElement, pop: HTMLElement, o?: { right?: boolean }): void;
 
-/** A tinted box inside a card that asks before something happens: its words, then a row of buttons (none, no row). tone: signal (the default) or danger. */
+/** A tinted box inside a card, for an error or for something an agent proposes; removing, deleting, replacing or stopping something asks with confirm instead. Its words, then a row of buttons (none, no row). tone: signal (the default) or danger. */
 export function confirmBox(o: { tone?: 'signal' | 'danger'; body: Node | string | Array<Node | string>; buttons?: Button[] }): HTMLElement;
 
 /** The card a list shows with nothing in it: a centred line of muted words and one button (none, no button). */
@@ -1786,7 +1787,7 @@ export type RowMenuItem = RowMenuButton | RowMenuLink | RowMenuSeparator | RowMe
 /** A row's ⋯ button and its menu (.kit-row-menu): a press opens it, and a press on an item, outside it or Esc closes it; a press on a disabled item or a heading leaves it open. An item's detail is a muted line under its label, and a menu holding any caps its width (min(340px, 100vw - 16px)) so the lines wrap. The menu (.kit-row-pop, hidden while closed) stays inside the wrapper in the page's markup and shows in the top layer (the popover attribute), placed from the ⋯ button by placePop: on the button's right edge 4px below it, on its left edge when the right would run past the window, above it when there is more room above, never taller than the room (it scrolls inside itself), and kept at the button while the page scrolls or the window is resized. Opening or closing it moves nothing: the page grows no longer and does not scroll. It draws above everything in the page, a sheet included; a walk's ring and note (spotlight) and the tour stay above it. Its width is what it had inside the wrapper (140px at least, no wider than the wrapper unless a word needs it). rowMenu sets top, left, right, bottom, width, max-width and max-height on the menu's own style, so a page's CSS for those on .kit-row-pop no longer places or sizes it; min-width still applies. One is open on the page at a time: opening another closes it. label is the button's aria-label; onMenu hears it open and close. open draws it already open, as the one open menu on the page (closing any other), without scrolling it into view or taking focus, for a caller that redraws its rows and keeps which menu is open from onMenu; onMenu does not hear that opening, only the closing. A menu drawn open before it is in the page has hidden off at once and shows at its button once it is in the page, before the page is next drawn; a focus the caller gives one of its items as soon as the row is in (a queued microtask) lands. An open menu taken off the page and not put back in the same change closes without telling onMenu. buttonClass replaces kit-row-more on the ⋯ button (kit-ctl for a header's bordered look). With one item (headings and lines aside) a ⋯ would hide a single thing, so rowMenu draws that item as its button instead: div.kit-row-menu holding button.kit-btn (danger and disabled as the item is, data-action and data-walk kept; a.kit-btn for an item with href) whose press runs it, with no ⋯ and no menu (label, onMenu, open and buttonClass then do nothing); its detail becomes the button's title and its accessible description (aria-describedby names a hidden span.kit-row-detail after it). keepMenu draws the ⋯ even for one item. */
 export function rowMenu(o: { label: string; items: RowMenuItem[]; onMenu?(open: boolean): void; open?: boolean; buttonClass?: string; keepMenu?: boolean; align?: 'left' }): HTMLElement;
 
-/** A row's actions in fixed columns (div.kit-row-slots): one span.kit-slot per slot, in order, each widths[i] wide (a number is px, a string any CSS width; 96px when left out), 8px apart, what it holds filling it (a kit-btn, a comboButton, a pickField). A slot given null stays empty and keeps its width, so the buttons line up across rows and don't move when a row's state changes. On a phone (640px or less) the first slot takes its own line and the rest share the next while their buttons fit whole, each at least its button's width, wrapping onto more lines when they don't; an empty slot takes no room. The widths ride on the element as --row-slots (and --row-slots-rest, the slots after the first). Put the main action first and filled, the danger action last. */
+/** A row's actions in fixed columns (div.kit-row-slots): one span.kit-slot per slot, in order, each widths[i] wide (a number is px, a string any CSS width; 96px when left out), 8px apart, what it holds filling it (a kit-btn, a comboButton, a pickField). A slot given null stays empty and keeps its width, so the buttons line up across rows and don't move when a row's state changes. On a phone (640px or less) the first slot takes its own line and the rest share the next while their buttons fit whole, each at least its button's width, wrapping onto more lines when they don't; an empty slot takes no room. The widths ride on the element as --row-slots (and --row-slots-rest, the slots after the first). Put the main action first, the danger action last; fill the main one only on a row that needs the reader. */
 export function rowSlots(slots: Array<Node | null>, widths?: Array<number | string>): HTMLElement;
 
 /** One way of a comboButton: a rowMenu item, usually { label, run, danger? }. */
@@ -1848,7 +1849,7 @@ export function needsPill(o: { items: NeedsItem[]; open(id: string): void }): Ne
 /** The line after an answer: how many are left and a button naming next, which calls open. Given items (the pill's list), it counts left itself, leaving out items withAgent, and a next withAgent gives way to the first item left; left is then ignored. With none left it says so, with no button. It never moves the page. */
 export function nextLine(o: { left?: number; items?: NeedsItem[]; next?: NeedsItem | null; open(id: string): void; done?: string }): HTMLElement;
 
-/** Shows el with its answer control on screen: the element marked data-answer, else a text box in it. On an el too tall for the screen the control wins. A text box is focused. */
+/** Shows el with its answer control on screen: the element marked data-answer, else a text box in it. A card in the middle column stops 24px under the band, where the first card stands. On an el too tall for the screen the control wins. A text box is focused. */
 export function arrive(el: Element): void;
 
 // ---- prose.js
