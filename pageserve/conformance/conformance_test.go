@@ -82,13 +82,18 @@ func TestAServerOnYourOwnMachinePasses(t *testing.T) {
 }
 
 // A server that doesn't read the machine file fails: here it looks in another
-// config folder, and advertises its loopback address.
+// config folder, and advertises its loopback address. So does one that hands
+// out a link with the token in it there.
 func TestAServerThatIgnoresTheMachineFileFails(t *testing.T) {
 	t.Setenv(localweb.PublicDomainEnv, "")
 	s := scratchServer(t)
 	s.Machine = &localweb.Machine{V: 1, Name: "Mini", Home: "https://mini.example.ts.net",
 		Tools: []localweb.MachineTool{{Name: "scratch", Origin: "https://mini.example.ts.net:8401"}}}
-	s.Env = append(s.Env, "SUBAUD_HOME="+t.TempDir())
+	s.Env = []string{"SCRATCH_BREAK=link"}
+	if err := runRule(t, s, "build"); err == nil || !strings.Contains(err.Error(), "link has its token") {
+		t.Fatalf("a link with the token: %v", err)
+	}
+	s.Env = []string{"SUBAUD_HOME=" + t.TempDir()}
 	err := runRule(t, s, "build")
 	if err == nil || !strings.Contains(err.Error(), "want https://mini.example.ts.net:8401") {
 		t.Fatalf("%v", err)

@@ -85,6 +85,8 @@ func serve(ctx context.Context, broke string) error {
 		if err := os.Mkdir(filepath.Join(state, "tabs.json"), 0o700); err != nil {
 			return err
 		}
+	case "link": // a link that carries the token where none should
+		o.Entry = func(e *pageserve.Entry) { e.URL = e.Base + "/?t=" + e.Token }
 	case "stop": // a tool whose own server takes the stop with the cookie
 		return cookieStop(ctx, o)
 	case "build": // a tool route that answers without the header
