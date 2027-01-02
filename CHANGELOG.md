@@ -21,6 +21,7 @@ tags and PRs.
 - Page kit, `confirm` with tone `danger`: when it ignores the second press of a double press, the focus goes back to Cancel, or to its field. It stayed on the red button, so an Enter after that answered. On a touch screen it also ignores a tap within half a second of opening, as each of two quick taps can count as one.
 - Page kit, `draftList`: a double press on one draft's Discard no longer discards the next one too, which moved up under the pointer. On a touch screen a tap within half a second of a row going is ignored.
 - Page kit, `sortedList` with columns: a folded group hides its rows, on a phone too. They stayed in view.
+- The getting-started walk of galley finds Share at the top of the page, where galley 1.4.0 has it.
 
 ## 0.230.0
 
