@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/dop251/goja v0.0.0-20261023133238-1622cea953df
+	github.com/subaud-tools/tools-common v0.229.0
 	github.com/yuin/goldmark v1.8.5
 )
 
