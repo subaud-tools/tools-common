@@ -23,6 +23,7 @@ const mixed = `{"permissions":{"allow":["Read"]},"hooks":{
   {"matcher":"","hooks":[{"type":"command","command":"~/.local/bin/muster hook Stop claude"}]},
   {"matcher":"deliberate","hooks":[{"type":"command","command":"muster hook Stop claude"}]}
  ],
+ "SubagentStop":[{"hooks":[{"type":"command","command":"muster hook Stop claude"}]}],
  "SessionStart":[{"matcher":"startup|resume","hooks":[{"type":"command","command":"muster hook SessionStart claude"}]}],
  "SessionEnd":[{"hooks":[{"type":"command","command":"muster hook SessionEnd claude"}]}]
 }}`
@@ -36,6 +37,7 @@ func TestRemoveOnlyExactOwnedCommandHooks(t *testing.T) {
   {"hooks":[{"type":"command","command":"echo unrelated"},{"type":"prompt","command":"muster hook Stop claude"}],"extra":"keep"},
   {"matcher":"deliberate","hooks":[{"type":"command","command":"muster hook Stop claude"}]}
  ],
+ "SubagentStop":[{"hooks":[{"type":"command","command":"muster hook Stop claude"}]}],
  "SessionStart":[{"matcher":"startup|resume","hooks":[{"type":"command","command":"muster hook SessionStart claude"}]}],
  "SessionEnd":[{"hooks":[{"type":"command","command":"muster hook SessionEnd claude"}]}]
  }}`)

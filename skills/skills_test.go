@@ -149,17 +149,34 @@ func TestInstallFollowsTheHomeVariable(t *testing.T) {
 	}
 }
 
-// An existing SKILL.md of another name is never replaced.
+// An existing SKILL.md of another name, or of none, is never replaced, and
+// gets no file of the tool's beside it. A skill next to the tool's, and a file
+// of the person's own in the tool's, stay when the tool's is written.
 func TestInstallRefusesAForeignSkill(t *testing.T) {
 	h := home(t)
 	foreign := filepath.Join(h, ".claude/skills/tool/SKILL.md")
-	write(t, foreign, "---\nname: other\n---\n")
-	_, errw, err := install("claude-code")
-	if exitCode(err) != 1 || !strings.Contains(errw, "not tool's") {
+	for _, theirs := range []string{"---\nname: other\n---\n", "my notes, with no front matter\n"} {
+		write(t, foreign, theirs)
+		_, errw, err := installFiles(files(), "claude-code")
+		if exitCode(err) != 1 || !strings.Contains(errw, "not tool's") {
+			t.Fatalf("%v %s", err, errw)
+		}
+		if got := read(t, foreign); got != theirs {
+			t.Error("a foreign skill was overwritten")
+		}
+		if ents, _ := os.ReadDir(filepath.Dir(foreign)); len(ents) != 1 {
+			t.Errorf("wrote beside a foreign skill: %v", ents)
+		}
+	}
+	next, mine := filepath.Join(h, ".claude/skills/mine/SKILL.md"), filepath.Join(h, ".claude/skills/tool/notes.md")
+	write(t, next, "---\nname: mine\n---\n")
+	write(t, mine, "my notes\n")
+	write(t, foreign, "---\nname: tool\n---\nolder\n")
+	if _, errw, err := installFiles(files(), "claude-code"); err != nil {
 		t.Fatalf("%v %s", err, errw)
 	}
-	if got := read(t, foreign); got != "---\nname: other\n---\n" {
-		t.Error("a foreign skill was overwritten")
+	if read(t, next) != "---\nname: mine\n---\n" || read(t, mine) != "my notes\n" || read(t, foreign) != body {
+		t.Error("installing the tool's skill changed what is beside it")
 	}
 }
 
@@ -269,10 +286,11 @@ func TestRefreshLeavesWhatIsNotStale(t *testing.T) {
 	if err := os.Chtimes(match, old, old); err != nil {
 		t.Fatal(err)
 	}
+	write(t, filepath.Join(filepath.Dir(match), "feature.md"), feature)
 	foreign := filepath.Join(h, ".pi/agent/skills/tool/SKILL.md")
 	write(t, foreign, "---\nname: other\n---\n")
 
-	got, err := skills.Refresh("tool", []byte(body))
+	got, err := skills.RefreshFiles("tool", files())
 	if err != nil || len(got) != 0 {
 		t.Fatalf("rewrote %v, %v", got, err)
 	}
@@ -284,6 +302,9 @@ func TestRefreshLeavesWhatIsNotStale(t *testing.T) {
 	}
 	if s := read(t, foreign); s != "---\nname: other\n---\n" {
 		t.Error("a foreign skill was rewritten")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(foreign), "feature.md")); err == nil {
+		t.Error("wrote an extra file into another skill")
 	}
 }
 
