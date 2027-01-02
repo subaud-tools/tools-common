@@ -2,9 +2,10 @@
 // kit-brand, kit-bar-brand-menu, kit-row-menu, kit-ctl, from /_kit/kit.css),
 // drawn from the place the page's host gives (GET /api/split/place): the
 // brand names the tool whose page is in front on the right (the page's host,
-// cast, with none), and its ▾ opens a menu of the workspace, ⌂ Workspace
-// tools (when the place names a launcher; on a person's own machine the
-// machine's name alone, then ⌂ Home) and the place's tools, the brand's
+// cast, with none), after the kit's icon of it (/_kit/icons/), and its ▾
+// opens a menu of the workspace, ⌂ Workspace tools (when the place names a
+// launcher; on a person's own machine the machine's name alone, then ⌂ Home)
+// and the place's tools, the brand's
 // marked here, drawn with the markup the kit's bar() uses for its brand
 // menu. A plain click on the brand or a tool leaves the split page for that
 // tool's front page, starting a stopped tool first. A host that gives no
@@ -60,6 +61,8 @@ export function startBar(session: string, leave: (href: string) => void, signedO
   let place: Place | null = null;
   let pending = ''; // the tool pressed, until its call answers
   let last: { list: TabList; pagesShow: boolean } = { list: { session, tabs: [], selected: '' }, pagesShow: false };
+  let named = ''; // the tool the brand shows, so drawing it again changes nothing
+  const noIcon = new Set<string>(); // the tools the kit has no icon of
   let noteFor = ''; // the selected tab when the note last showed: a new one clears it
   let signInPill: HTMLElement | null = null;
 
@@ -151,6 +154,26 @@ export function startBar(session: string, leave: (href: string) => void, signedO
   };
   onPress(brand, () => brandTool(place?.tools ?? [], last.list, last.pagesShow, location.origin));
 
+  // showName puts the tool's icon and its name on the brand. The name goes
+  // into the icon's address, so it is only ever one from the place's list. A tool
+  // the kit has no icon of shows its name alone, and isn't asked for again.
+  const showName = (tool: string): void => {
+    if (tool === named) return;
+    named = tool;
+    if (noIcon.has(tool)) {
+      brand.replaceChildren(tool);
+      return;
+    }
+    const icon = document.createElement('img');
+    icon.alt = '';
+    icon.addEventListener('error', () => {
+      noIcon.add(tool);
+      icon.remove();
+    });
+    icon.src = `/_kit/icons/${encodeURIComponent(tool)}.svg`;
+    brand.replaceChildren(icon, tool);
+  };
+
   const view: BarView = {
     draw(list, pagesShow) {
       last = { list, pagesShow };
@@ -160,7 +183,7 @@ export function startBar(session: string, leave: (href: string) => void, signedO
       brand.hidden = !b;
       brandMenu.hidden = !b || !more;
       if (!b) return;
-      brand.textContent = b.name;
+      showName(b.name);
       if (b.href !== '') brand.href = b.href;
       else brand.removeAttribute('href');
       more?.setAttribute('aria-label', `${b.name}: workspace and tools`);

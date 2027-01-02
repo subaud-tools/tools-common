@@ -265,7 +265,7 @@ code { font: .88em var(--kit-mono); }
   font: var(--kit-size-control) var(--kit-mono);
 }
 .kit-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-right: 6px; }
-.kit-brand svg { width: 18px; height: 18px; }
+.kit-brand :is(svg, img) { width: 18px; height: 18px; }
 a.kit-brand { color: inherit; text-decoration: none; }
 a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 /* the brand's ▾ (dom.js bar): right after the brand, joined to it, a menu of
