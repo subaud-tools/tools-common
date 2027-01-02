@@ -220,12 +220,17 @@ func TestKeyRefusesADocumentNamingAnotherBillet(t *testing.T) {
 }
 
 // The key is read from the billet picked and nowhere else: a redirect,
-// even to a billet serving a good document, is refused, and so is an
-// origin that is plain http and not this computer.
+// even to a place serving a good document, is refused, and so are an
+// origin that is plain http and not this computer, and a document that names
+// another billet.
 func TestKeyFollowsNoRedirect(t *testing.T) {
-	srv := storetest.NewServer(t)
-	hop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, srv.URL+wire.KeyPath, http.StatusFound)
+	var hop *httptest.Server
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(otherBillet(t, hop.URL)) // a key of its own, in the picked billet's name
+	}))
+	defer elsewhere.Close()
+	hop = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+wire.KeyPath, http.StatusFound)
 	}))
 	defer hop.Close()
 	if got, err := Machine(hop.URL, unsigned, nil).Key(context.Background()); err == nil {
@@ -233,5 +238,12 @@ func TestKeyFollowsNoRedirect(t *testing.T) {
 	}
 	if got, err := Machine("http://billet.example.com", unsigned, nil).Key(context.Background()); err == nil {
 		t.Fatalf("Key = %+v over plain http", got)
+	}
+	liar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(otherBillet(t, "https://home.example.com"))
+	}))
+	defer liar.Close()
+	if got, err := Machine(liar.URL, unsigned, nil).Key(context.Background()); err == nil {
+		t.Fatalf("Key = %+v from a billet naming another", got)
 	}
 }

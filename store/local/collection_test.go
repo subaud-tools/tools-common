@@ -58,12 +58,19 @@ func TestACollectionTakesOnlyItsOwnersWritesAtItsNumber(t *testing.T) {
 	}
 	_, err = st.WriteAs(ctx, "bob", wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}, Handoff: 1})
 	wantCode(t, "bob's write", err, wire.CodeForbidden, "")
+	_, err = st.PutFileAs(ctx, "bob", 1, "c.md", []byte("bob's"))
+	wantCode(t, "bob's file", err, wire.CodeForbidden, "")
+	_, err = st.WriteAs(ctx, "", wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}, Handoff: 1})
+	wantCode(t, "a write by nobody", err, wire.CodeForbidden, "")
 	_, err = st.WriteAs(ctx, "alice", wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}, Handoff: 2})
 	wantCode(t, "a write at handoff 2", err, wire.CodeMoved, wire.Local)
 	_, err = st.WriteAs(ctx, "alice", wire.WriteRequest{Ops: []wire.Op{put("c", `{}`)}})
 	wantCode(t, "a write naming no handoff", err, wire.CodeBadRequest, "")
 	if _, err := st.Get(ctx, wire.Key{PK: "layer", SK: "c"}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("a refused write was written: %v", err)
+	}
+	if _, _, err := st.GetFile(ctx, "c.md"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a refused file was written: %v", err)
 	}
 	// The plain tool store in the same database is another scope.
 	plain, err := local.Open(ctx, path, wire.Kempt, local.Options{})
