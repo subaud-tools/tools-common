@@ -301,7 +301,8 @@ function startSwipe(term: Terminal): void {
     (ev) => {
       const finger = ev.touches[0];
       const screen = panel.querySelector('.xterm-screen');
-      if (from === null || !finger || !screen) return;
+      // A terminal hidden mid-swipe has no lines to count.
+      if (from === null || !finger || !screen?.clientHeight) return;
       const moved = steps(from, finger.clientY, screen.clientHeight / term.rows);
       from = moved.from;
       if (moved.steps === 0) return; // it may still be a tap

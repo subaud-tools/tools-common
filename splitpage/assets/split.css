@@ -321,6 +321,7 @@ body {
 @media (pointer: coarse) {
   #term-keys {
     display: flex;
+    flex-wrap: wrap;
   }
 }
 #term-keys button {

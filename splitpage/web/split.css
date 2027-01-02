@@ -133,6 +133,7 @@ body {
 @media (pointer: coarse) {
   #term-keys {
     display: flex;
+    flex-wrap: wrap; /* a narrow panel keeps every key */
   }
 }
 
