@@ -134,7 +134,7 @@ func TestSigninStoresTheTokensPrivately(t *testing.T) {
 	if s.Sessions["b.example"].Refresh != "refresh-b" {
 		t.Fatalf("the sign-in to b.example is lost: %+v", s)
 	}
-	if _, err := a.StartSignIn(ctx, "http://127.0.0.2:1", "court@subaud.io"); err == nil || !strings.Contains(err.Error(), "only over https") {
+	if _, err := a.StartSignIn(ctx, "http://127.0.0.2:1", "ann@example.com"); err == nil || !strings.Contains(err.Error(), "only over https") {
 		t.Fatalf("a sign-in over plain http to another address: %v, want a refusal", err)
 	}
 
@@ -152,7 +152,7 @@ func TestSigninStoresTheTokensPrivately(t *testing.T) {
 		if err := errors.Join(os.WriteFile(sessionsPath(), []byte(c.body), 0o600), os.Chmod(sessionsPath(), c.mode)); err != nil {
 			t.Fatal(err)
 		}
-		p, err := a.StartSignIn(ctx, srv.URL, "court@subaud.io")
+		p, err := a.StartSignIn(ctx, srv.URL, "ann@example.com")
 		if err != nil {
 			t.Fatal(err)
 		}
