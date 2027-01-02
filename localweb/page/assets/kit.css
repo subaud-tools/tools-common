@@ -31,10 +31,11 @@
    SPACING, one value each, so a part's spacing is the kit's and never its own:
      --kit-pad-y       a container's padding top and bottom (14px): a card,
                        a sheet, an inline detail
-     --kit-pad-x       a container's padding left and right (16px)
+     --kit-pad-x       a container's padding left and right (16px), and the
+                       space over a question's buttons (a sheet's, a confirm
+                       box's)
      --kit-gap         the space between a stack's parts (12px), and between
-                       a card's body and its buttons, a sheet's body and its
-                       buttons, the band's two lines
+                       a card's body and its buttons, the band's two lines
      --kit-gap-tight   the space between controls in a row (8px), and under
                        a label (a sheet's head, the thread's)
      --kit-indent      one level in (26px): a tree's children under their
@@ -145,18 +146,17 @@ code { font: .88em var(--kit-mono); }
   display: flex; flex-direction: column; gap: var(--kit-gap);
 }
 /* the sheet's parts keep their height (the sheet scrolls, not them); the
-   head sits a tight gap over the body, the body a gap over the buttons, and
-   nothing in the body adds space at its top or foot */
+   head sits a tight gap over the body, the buttons --kit-pad-x under whatever
+   is above them, and nothing in the body adds space at its top or foot */
 .kit-sheet > * { flex: none; margin-block: 0; }
 /* A question names what it is about, and a name keeps its case. */
 .kit-sheet > .kit-sheet-head {
-  margin-bottom: calc(var(--kit-gap-tight) - var(--kit-gap)); overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
   font: 650 var(--kit-size-body)/1.4 var(--kit-sans); letter-spacing: 0; text-transform: none; color: var(--kit-fg);
 }
-/* a form stands further from its title and its buttons than its fields do from
-   each other (10px) */
+.kit-sheet > .kit-sheet-head:where(:has(+ .kit-sheet-body)) { margin-bottom: calc(var(--kit-gap-tight) - var(--kit-gap)); }
+/* a form stands further from its title than its fields do from each other (10px) */
 .kit-sheet > .kit-sheet-head:has(+ .kit-sheet-body .kit-field) { margin-bottom: calc(var(--kit-pad-x) - var(--kit-gap)); }
-.kit-sheet > .kit-sheet-body:has(.kit-field) + .kit-btns { margin-top: calc(var(--kit-pad-x) - var(--kit-gap)); }
 .kit-sheet-body { font-size: 15px; }
 .kit-sheet-body > :first-child { margin-top: 0; }
 .kit-sheet-body > :last-child { margin-bottom: 0; }
@@ -164,7 +164,7 @@ code { font: .88em var(--kit-mono); }
 /* the sheet's error spot ends its button row, taking the rest of it, or a line
    of its own when less than 10em is left; empty it takes no space, and one
    line fits the row's height */
-.kit-sheet > .kit-btns { align-items: center; }
+.kit-sheet > .kit-btns { align-items: center; margin-top: calc(var(--kit-pad-x) - var(--kit-gap)); }
 .kit-sheet-error { flex: 1 1 10em; min-width: 0; margin: 0; color: var(--kit-danger); font: var(--kit-size-meta) var(--kit-mono); overflow-wrap: anywhere; }
 .kit-sheet-error:empty { display: none; }
 
@@ -482,7 +482,8 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
    Measured from diazo's: 16px 24px padding on the panel ground over a
    hairline, an 18px bold title, two 28px lines 12px apart. It is 104px high
    at every width, a phone included, with or without its second line, so the
-   columns start at one place on every page; a tool sets no height of its own.
+   columns start at one place on every page; it grows by a line only when the
+   badges under a title on a phone need one. A tool sets no height of its own.
    The title line: the title, beside, fold, then at its right end the end
    (actions, search, the one ⋯). The second line: under (the track or the
    pills), then at its right end underEnd and sort.
@@ -491,11 +492,13 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-app:has(> .kit-band) { grid-template-rows: auto auto minmax(0, 1fr); }
 .kit-app > .kit-band { grid-column: 1 / -1; grid-row: 2; }
 .kit-app:has(> .kit-band) > :not(.kit-bar, .kit-band) { grid-row: -2; }
-/* its lines sit in the middle of its fixed height, as much room above them as
-   below */
+/* its title line starts 17.5px under its top, with a second line or without,
+   so the title is at one height on every page; two lines leave as much room
+   under them as above. Only a phone's band with words under its title and a
+   second line has less room, and sits in the middle (below) */
 .kit-band {
-  box-sizing: border-box; height: 104px; padding: 0 24px; min-width: 0; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: center;
+  box-sizing: border-box; min-height: 104px; padding: 17.5px 24px 6px; min-width: 0; overflow: hidden;
+  display: flex; flex-direction: column;
   border-bottom: 1px solid var(--kit-line); background: var(--kit-panel);
 }
 .kit-band-line { display: flex; align-items: center; gap: 12px; height: 28px; min-width: 0; }
@@ -543,9 +546,15 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-band-sub > * { flex: none; }
 .kit-band-sub > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .kit-band .kit-band-sub > .kit-pill:not(.kit-badge) { display: block; height: 16px; line-height: 16px; padding: 0; background: none; border: 0; }
-/* a state badge there stays a badge, at its own height, the line as high */
-.kit-band-sub:has(.kit-badge) { height: 20px; }
+/* a state badge there stays a badge, at its own height, and badges too many
+   for one line wrap onto the next; words after them take what is left of the
+   line, with an ellipsis, and never a line of their own */
+.kit-band-sub:has(.kit-badge) { height: auto; flex-wrap: wrap; row-gap: 4px; }
+.kit-band-sub:has(.kit-badge) > :last-child:not(.kit-badge) { flex: 1 1 0; }
 .kit-band .kit-band-sub .kit-pill.kit-badge { height: 20px; line-height: 18px; }
+/* with a second line too there is no room for 17.5px: the three sit in the
+   middle, at least 6px from the band's top and foot */
+.kit-band:has(> .kit-band-sub + .kit-band-under) { justify-content: center; padding-top: 6px; }
 .kit-band-under-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .kit-band-end { display: contents; }
 .kit-band-end > * { flex: none; margin-left: -4px; }
@@ -674,7 +683,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-row.has-box { grid-template-columns: 16px minmax(0, 1fr) auto; }
 .kit-row:hover, .kit-row.cur { background: var(--kit-card); }
 .kit-row.open { background: var(--kit-card); box-shadow: inset 3px 0 0 var(--kit-signal); }
-.kit-box { width: 14px; height: 14px; border: 1.5px solid var(--kit-muted); border-radius: 4px; margin-top: 5px; }
+/* the kit's one tick box: a list's (.kit-box) and a real checkbox in a
+   .kit-tick are drawn alike */
+.kit-box, .kit-tick input[type="checkbox"] { --tone: var(--kit-signal); width: 14px; height: 14px; border: 1.5px solid var(--kit-muted); border-radius: 4px; }
+.kit-box { margin-top: 5px; }
 .kit-row.sel .kit-box { background: var(--kit-signal); border-color: var(--kit-signal); }
 .kit-kicker { font: 11.5px var(--kit-mono); color: var(--kit-muted); }
 .kit-title { font-size: 14.5px; line-height: var(--kit-leading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -714,9 +726,10 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-card.edge-wait { border-left: 3px solid var(--kit-wait); }
 /* the header is one line at a fixed height, with or without a pill: its parts
    sit centred on it and nothing wraps. The key (pushed right) gives way first,
-   then the crumb, each with an ellipsis; a pill never shrinks. */
+   then the crumb, each with an ellipsis; a pill never shrinks. The crumb is the
+   card's name, bold and as typed. */
 .kit-card-head {
-  font: var(--kit-size-label) var(--kit-mono); letter-spacing: .06em; text-transform: uppercase;
+  font: var(--kit-size-meta) var(--kit-mono);
   color: var(--kit-muted); margin-bottom: var(--kit-gap-tight);
   display: flex; align-items: center; height: 18px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -725,7 +738,7 @@ a.kit-brand:hover, a.kit-brand:focus-visible { text-decoration: underline; }
 .kit-card-head > .kit-card-crumb, .kit-card-head > .kit-card-key {
   min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
-.kit-card-head > .kit-card-crumb { flex-shrink: 1; }
+.kit-card-head > .kit-card-crumb { flex-shrink: 1; font-weight: 700; }
 /* a small control at the head's right end (card's end) */
 .kit-card-head:has(> .kit-card-end) { height: 24px; overflow: visible; }
 .kit-card-end { margin-left: auto; flex: none; }
@@ -990,8 +1003,14 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
    that opens it: a rule down its left edge */
 .kit-add-inset { margin: 10px 0 0 12px; padding-left: 12px; border-left: 2px solid var(--kit-line); }
 
-/* a checkbox and its words in one label (dom.js tick), the box centred on them */
+/* a checkbox and its words in one label (dom.js tick), the box centred on
+   them, the words one --kit-indent in. The box is a real checkbox drawn as a
+   list's .kit-box; one that can't change is muted. Forced colours drop a
+   fill, so there the browser draws it. */
 .kit-tick { display: inline-flex; gap: 8px; align-items: center; }
+.kit-tick input[type="checkbox"] { appearance: none; flex: none; margin: 0 4px 0 0; }
+.kit-tick input[type="checkbox"]:disabled { --tone: var(--kit-muted); border-color: var(--kit-line); }
+@media (forced-colors: active) { .kit-tick input[type="checkbox"] { appearance: auto; } }
 /* ticks one per line (dom.js tickList), each with its words and a muted
    detail under them; a long label wraps inside the list */
 .kit-tick-list { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
@@ -1066,8 +1085,13 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 .kit-tag-add > .kit-field { flex: 1; margin: 0; }
 .kit-tag-field > .kit-chip-pick, .kit-tag-adder > .kit-chip-pick { margin-top: 0; }
 
-/* a confirm box inside a card (dom.js confirmBox): a signal or danger tint */
-.kit-confirm { margin-top: 10px; padding: 12px 14px; border-radius: var(--kit-radius-control); font-size: 14.5px; }
+/* a confirm box inside a card (dom.js confirmBox): a signal or danger tint,
+   --kit-gap above and below it, none at a card's top or foot, nor alone in a
+   stack's part, which has the stack's gap */
+.kit-confirm { margin-block: var(--kit-gap); padding: 12px 14px; border-radius: var(--kit-radius-control); font-size: 14.5px; }
+.kit-card > .kit-confirm:first-child { margin-top: 0; }
+.kit-card > .kit-confirm:last-child { margin-bottom: 0; }
+.kit-stack > * > .kit-confirm:only-child { margin-block: 0; }
 .kit-confirm.signal { background: var(--kit-signal-soft); }
 .kit-confirm.danger { background: color-mix(in srgb, var(--kit-danger) 6%, transparent); }
 .kit-confirm-body p { margin: 0 0 8px; }
@@ -1075,7 +1099,7 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
 .kit-confirm-body li { overflow-wrap: anywhere; }
 .kit-confirm-body code { font: 12.5px var(--kit-mono); }
 .kit-confirm-body > :last-child { margin-bottom: 0; }
-.kit-confirm > .kit-btns { margin-top: 10px; }
+.kit-confirm > .kit-btns { margin-top: var(--kit-pad-x); }
 
 /* a list with nothing in it (dom.js emptyCard) */
 .kit-card.kit-empty-card { text-align: center; padding: 26px 10px; }
@@ -1153,6 +1177,8 @@ textarea.kit-input { resize: vertical; line-height: var(--kit-leading); white-sp
    the frame too. The wide view (frame's wide) lifts the cap. */
 .kit-mid .kit-card:not(.kit-empty-card) { padding: 14px 16px; border-radius: var(--kit-radius); }
 .kit-mid .kit-card, .kit-sorted > .kit-card, .kit-group.kit-card { max-width: 1100px; }
+/* a card scrolled to (needs.js arrive) stops where the first card stands */
+.kit-mid .kit-card { scroll-margin-top: 24px; }
 /* a front page has no right column: the empty track is 0 wide, so the middle
    runs to the window's edge. The wide view (frame's wide) runs the middle
    over the right column's space; the band, the left column and the middle's
@@ -1643,6 +1669,9 @@ a.kit-index-main { text-decoration: none; }
 .kit-notice .kit-btn:not(.fill) { background: var(--kit-card); }
 .kit-notice.page { margin: 0; border-radius: 0; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
 .kit-mid > .kit-notice.page { margin: -24px -24px 24px; }
+/* the strip runs to the window's edge: its column keeps no room for a scroll
+   bar it doesn't have */
+.kit-mid:has(> .kit-notice.page) { scrollbar-gutter: auto; }
 @media (width <= 640px) { .kit-notice.page { padding-inline: 12px; } }
 
 /* how far a thing is (marks.js progressBar): one fill, or a segment per part */
@@ -1851,8 +1880,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-pick-ondemand .kit-pickrow.sel {
   box-shadow: -38px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent), 16px 0 0 color-mix(in srgb, var(--kit-signal) 8%, transparent);
 }
-.kit-box[aria-checked="true"] { background: var(--kit-signal); border-color: var(--kit-signal); }
-.kit-box[aria-checked="mixed"] { background: linear-gradient(var(--kit-signal), var(--kit-signal)) center / 8px 2px no-repeat; border-color: var(--kit-signal); }
+.kit-box[aria-checked="true"], .kit-tick input[type="checkbox"]:checked { background: var(--tone); border-color: var(--tone); }
+.kit-box[aria-checked="mixed"], .kit-tick input[type="checkbox"]:indeterminate { background: linear-gradient(var(--tone), var(--tone)) center / 8px 2px no-repeat; border-color: var(--tone); }
 .kit-group.kit-drop-before { box-shadow: 0 -2px 0 var(--kit-signal); }
 .kit-group.kit-drop-after { box-shadow: 0 2px 0 var(--kit-signal); }
 /* a sorted list's columns (sortedList's columns): the whole list
@@ -2233,7 +2262,13 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
    not left undrawn: a diagram is measured there, and search reads its text. */
 .kit-app.kit-record { grid-template-rows: auto auto minmax(0, 1fr); }
 .kit-app > .kit-rec-band { grid-column: 1 / -1; }
-.kit-rec-band-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 24px; border-bottom: 1px solid var(--kit-line); }
+/* as high as every page's band, its line in the middle; the kit's own band put
+   inside it (recordPage's band) brings its own */
+.kit-rec-band:not(:has(> .kit-band)) {
+  box-sizing: border-box; min-height: 104px; display: flex; flex-direction: column; justify-content: center;
+  border-bottom: 1px solid var(--kit-line); background: var(--kit-panel);
+}
+.kit-rec-band-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 24px; }
 .kit-rec-band-line > .kit-stages { flex: 1 1 auto; min-width: 0; margin-top: 0; }
 .kit-rec-find { position: relative; flex: 0 0 240px; margin-left: auto; }
 @media (max-width: 600px) { .kit-rec-band-line { padding: 8px 12px; } .kit-rec-find { flex: 1 1 100%; } .kit-rec-hits { width: 100%; } }
@@ -2252,7 +2287,7 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-rec-hits:empty { display: none; }
 .kit-rec-main { position: relative; overflow-wrap: anywhere; }
 .kit-rec-tab.off { position: absolute; top: 0; left: -100000px; width: 100%; height: 0; overflow: hidden; visibility: hidden; }
-.kit-record [id] { scroll-margin-top: 12px; }
+.kit-record [id]:not(.kit-card) { scroll-margin-top: 12px; }
 .kit-rec-tab > * > .kit-card + .kit-card, .kit-rec-tab > .kit-card + .kit-card { margin-top: 16px; }
 .kit-rec-thread { border-left: 2px solid var(--kit-line); margin: 12px 0 0 4px; padding-left: 12px; }
 .kit-rec-index { padding: 14px 16px 8px; }
@@ -2392,6 +2427,8 @@ button.kit-group-grip:hover, button.kit-group-grip:focus-visible, button.kit-gro
 .kit-guide-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 /* guideAsks: an empty front page's summary and asks, and a link to the Guide */
 .kit-guide-asks-box { max-width: 640px; margin: 24px auto; padding: 18px 20px; border: 1px solid var(--kit-line); border-radius: var(--kit-radius); background: var(--kit-panel); overflow-wrap: anywhere; }
+/* in the middle column it stands where a card does */
+.kit-mid .kit-guide-asks-box { max-width: 1100px; margin: 0 0 14px; padding: var(--kit-pad-y) var(--kit-pad-x); }
 .kit-guide-asks-box .kit-label { margin: 0 0 6px; }
 .kit-guide-asks-more {
   margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kit-size-body);

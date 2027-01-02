@@ -8,12 +8,12 @@
      --share-ink     its text                (--kit-fg)
      --share-muted   a heading's text        (--kit-muted)
      --share-line    its hairline            (--kit-line)
-     --share-hover   a row's hover outline   (--kit-signal)
+     --share-hover   a row's hover fill      (--kit-bg)
      --share-lift    its elevation           (--kit-lift)
-     --share-font    its rows' font family   (--kit-mono)
+     --share-font    its rows' font family   (--kit-sans)
 
-   A row takes the page's font size and line height otherwise, as galley's
-   rows did, and only its size is set: 12px. */
+   Its look is the kit's one menu, a row's ⋯ (.kit-row-pop in kit.css): change
+   the two together. */
 
 .kit-share-menu {
   position: absolute;
@@ -22,39 +22,33 @@
   z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 4px;
   padding: 6px;
   border: 1px solid var(--share-line, var(--kit-line, #e3e5ec));
-  border-radius: 6px;
+  border-radius: var(--kit-radius, 8px);
   background: var(--share-ground, var(--kit-card, #ffffff));
   color: var(--share-ink, var(--kit-fg, #1a1d27));
   box-shadow: var(--share-lift, var(--kit-lift, 0 6px 22px rgba(0, 0, 0, .16)));
-  font-family: var(--share-font, var(--kit-mono, ui-monospace, Menlo, monospace));
+  font: var(--kit-size-control, 13px) var(--share-font, var(--kit-sans, system-ui, sans-serif));
 }
 .kit-share-menu[hidden] { display: none; }
-/* A row rests borderless and takes the hairline back on hover; it reserves
-   the 1px either way, so hovering one cannot move the others. */
 .kit-share-menu button {
   font: inherit;
-  font-size: 12px;
-  padding: 5px 14px;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--kit-radius-control, 6px);
   background: transparent;
   color: inherit;
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
 }
-.kit-share-menu button:hover { border-color: var(--share-hover, var(--kit-signal, #a4512a)); }
-/* A heading over the rows after it: the kit's section label (.kit-label), set
-   in from the menu's edge to line up with the rows' text. */
+.kit-share-menu button:hover, .kit-share-menu button:focus-visible { background: var(--share-hover, var(--kit-bg, #f4f5f8)); }
+/* A heading over the rows after it, as the ⋯ menu's (.kit-row-head). */
 .kit-share-heading {
-  font-size: 10.5px;
-  letter-spacing: .08em;
+  font: 11px var(--kit-mono, ui-monospace, Menlo, monospace);
+  letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--share-muted, var(--kit-muted, #59606f));
-  padding: 4px 15px 0;
+  padding: 7px 9px 2px;
   overflow-wrap: anywhere;
 }
-.kit-share-heading:not(:first-child) { margin-top: 6px; }

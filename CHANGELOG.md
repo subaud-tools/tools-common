@@ -4,6 +4,25 @@ Root module releases are tagged `vX.Y.Z`; the separate `sqlitedb`,
 `mermaidkit` and `store` modules are tagged `sqlitedb/vX.Y.Z`, `mermaidkit/vX.Y.Z` and `store/vX.Y.Z`. Releases before this file are described by their
 tags and PRs.
 
+## 0.228.0
+
+### Changed
+- Page kit: one look for what every tool draws. No function changes its name or its arguments.
+- Page kit, `card`: a card's name is bold and as typed, and a badge beside it is in small letters. Heads are no longer in capitals, so a tool that wrote one in small letters now shows it so: give it a capital first. A head made of nodes is bold where its name is in `.kit-card-crumb`, as `card` puts a head given as text.
+- Page kit, `sheet` and `confirm`: 16px over the buttons of every dialog. It was 8px under a question alone and 12px under a line or a list.
+- Page kit, `confirmBox`: 16px over its buttons, and 12px above and below the box, with none at a card's top or foot.
+- Page kit, `band`: a page's title stands at one height, with a second line or without (on a phone with words under the title and a second line, as high as they leave room for). A page that added an empty second line for this can take it out.
+- Page kit, `recordPage`: a Record's band is as high as every page's, on the same ground, so the columns start at one place. A tool that puts the kit's own `band` in it sees no change.
+- Page kit, `guideAsks`: in the middle column an empty page's asks stand where a card does.
+- Page kit, `shareMenu`: the Share menu looks as a row's ⋯ menu does. `--share-hover` is now a row's hover fill, and was its outline; `--share-font` is the sans face when left out.
+- Page kit, `tick` and `tickList`: a tick box is drawn as a list's is, and muted when it can't be changed. It is still a real checkbox. Its words stand 26px in, 2px less than before.
+- PAGE-STANDARD.md and the laying-out-a-page skill: removing, deleting, replacing or stopping something asks with `confirm`, and `confirmBox` is for an error or something an agent proposes; a row's main button comes first with an outline, and is filled only on a row that needs the reader; a card's name is bold and as typed; what needs the reader is said once on a page. The list of where each server stands is gone.
+
+### Fixed
+- Page kit, `arrive`: a card it opens keeps its 24px under the band. It went up against it.
+- Page kit, `band`: on a phone, badges too many for the line under a title wrap onto the next, and the band grows by that line. The last was cut.
+- Page kit, `notice`: one about the whole page runs to the window's edge. It stopped 15px short.
+
 ## 0.227.0
 
 ### Added
