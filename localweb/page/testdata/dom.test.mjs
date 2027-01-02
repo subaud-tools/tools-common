@@ -55,6 +55,18 @@ test('an update from the agent leaves words being written in a list of drafts as
   assert.equal(box().value, 'from elsewhere', 'nothing unsaved: the update shows');
 });
 
+test('a double press on a draft\'s Discard takes that draft, not the one that moves up under it', () => {
+  const gone = [];
+  let drafts = ['a', 'b'].map(id => ({ id, quote: `on ${id}`, text: id }));
+  const list = draftList({ drafts, empty: 'none', onEdit() {}, onDelete: id => { gone.push(id); drafts = drafts.filter(d => d.id !== id); list.redraw({ drafts }); } });
+  show(list.el);
+  button(document.body, 'Discard').click();
+  button(document.body, 'Discard').dispatchEvent({ type: 'click', detail: 2, stopImmediatePropagation() { this.stopped = this.stoppedNow = true; }, preventDefault() {} });
+  assert.deepEqual(gone, ['a']);
+  button(document.body, 'Discard').click();
+  assert.deepEqual(gone, ['a', 'b'], 'a press of its own takes it');
+});
+
 test('an update from the agent leaves a file being typed in as it is', () => {
   const ed = fileEditor({ name: 'notes.txt', path: '/notes.txt', text: 'before', onInput() {} });
   show(ed.el);

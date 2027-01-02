@@ -124,6 +124,8 @@ class FakeElement extends FakeNode {
   get children() { return this.childNodes.filter(c => c instanceof FakeElement); }
   get firstChild() { return this.childNodes[0] ?? null; }
   get firstElementChild() { return this.children[0] ?? null; }
+  get nextElementSibling() { const c = this.parentElement?.children; return c ? c[c.indexOf(this) + 1] ?? null : null; }
+  get lastElementChild() { return this.children.at(-1) ?? null; }
   get childElementCount() { return this.children.length; }
   get textContent() { return this.childNodes.map(c => c.textContent).join(''); }
   set textContent(v) { this.replaceChildren(...(v === '' ? [] : [String(v)])); }
