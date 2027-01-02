@@ -36,7 +36,9 @@
 // ring while the step waits (galley's Add instruction in the box, before
 // Revise is there); prepare is then what to do meanwhile, and a press on that
 // control is not the step's done. A control in a closed kit menu (the bar's
-// sections where they don't fit) has the menu's button ringed until it opens.
+// sections where they don't fit) has the menu's button ringed until it opens,
+// and the title then says to open it first ("Open Configured, then press
+// Update.").
 //
 // A walk's intro card is { intro: { tool, title, text } }: centred, no ring,
 // the tool, the title and the text, and one filled button, Start, which
@@ -175,6 +177,13 @@ export async function spotlight(step) {
   // target is the control; opener the button of the closed menu it is in.
   const target = () => shownEl(sel);
   const opener = () => [...document.querySelectorAll(sel)].map(e => e.closest('.kit-row-menu')?.querySelector(':scope > button')).find(e => e && isShown(e)) || null;
+  // openFirst is the title while the control is in a closed menu: it names the
+  // menu as its button shows it, or by its label where that is only a sign (⋯).
+  const openFirst = btn => {
+    const shows = btn.textContent.replace('▾', '').trim();
+    const name = /[\p{L}\p{N}]/u.test(shows) ? shows : btn.getAttribute('aria-label') || 'the menu';
+    return `Open ${name}, then ${step.title.charAt(0).toLowerCase()}${step.title.slice(1)}`;
+  };
   // ready: the step is ready though its control isn't on the page yet.
   const ready = () => !!step.ready && !!shownEl(hook(step.ready));
   const ringAt = e => {
@@ -231,6 +240,8 @@ export async function spotlight(step) {
     // While preparing, a prepare line stands alone; with none, the title
     // shows above "getting this ready". The ok button waits for the control.
     title.hidden = !doing && !!step.prepare;
+    const words = t && !real && step.title ? openFirst(t) : step.title || '';
+    if (title.textContent !== words) title.textContent = words;
     if (note) note.hidden = !doing;
     if (acts) acts.hidden = !t;
     const lights = t || (step.wait_ring ? shownEl(hook(step.wait_ring)) : null);

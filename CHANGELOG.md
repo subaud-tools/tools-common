@@ -10,6 +10,9 @@ tags and PRs.
 
 - The next versions of `sqlitedb`, `mermaidkit`, `store` and `threadstore` need root v0.229.0 or later, for their tests: a program that takes one gets what changed in the root since its own version with it.
 
+### Fixed
+- Page kit, `spotlight`: while the control a walk's step names is in a closed menu, the note says to open that menu first, by the name it shows ("Open Configured, then press Update."). It said "Press Update." beside a menu named Configured, and kempt's own Update button updates the device. Once the menu is open, the words are the step's own, as before. Tools need no change.
+
 ## 0.230.0
 
 ### Added
